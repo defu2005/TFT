@@ -97,6 +97,8 @@ Server lưu archive và `session.json` trong thư mục con `v2/` của `--outpu
 | GET | `/api/owned/{job_id}/snapshots/{snapshot_id}` | Inspector, metadata, khoảng thiếu và trạng thái hash |
 | GET | `/api/owned/{job_id}/snapshots/{snapshot_id}?address=2000&offset=0` | Đọc tối đa 256 byte đã thu thập trong vùng bắt đầu tại địa chỉ hex đã cho |
 | GET | `/api/owned/{job_id}/snapshots/{snapshot_id}/download` | Tải archive `.tftsnap` |
+| GET | `/api/owned/{job_id}/diff/{left_id}/{right_id}` | So sánh hai snapshot V2 trong phiên |
+| GET | `/api/owned/{job_id}/diff/{left_id}/{right_id}/download` | Tải diff dưới dạng JSON |
 
 POST dùng `Content-Type: application/json` và Origin của dashboard localhost. Ví dụ body cho chụp một lần là `{"mode":"single","max_capture_seconds":5}`. Với `mode:"continuous"`, thêm `duration_seconds` và `interval_seconds`. Giới hạn capture là 0,01–60 giây, thời lượng và nhịp phiên là 0,1–3.600 giây. Có tối đa 120 nhịp mỗi phiên. Worker nối tiếp và ghi lại các nhịp bị trễ. Thời gian chụp giới hạn worker đọc và nhận stream. Chuẩn bị ADB và kiểm tra/ghi ZIP có giới hạn riêng. Job kiểm tra dung lượng trống và giới hạn archive mới theo phiên.
 
@@ -112,3 +114,13 @@ python -B -m unittest discover -s tools/mobile-capture/ram-workbench/backend -p 
 ```
 
 Đặt `TFT_TEST_PROBE` bằng đường dẫn tới bản native biên dịch cho máy đang chạy test để kiểm chứng byte thật. Số liệu và phạm vi kiểm thử ở [RAM Snapshot Audit](../../../docs/RAM_SNAPSHOT_AUDIT.md).
+
+## So sánh snapshot
+
+Khi phiên có ít nhất hai snapshot, chọn **So sánh snapshot trong phiên** ở Inspector. Công cụ ghép hai bộ đệm thử nghiệm theo vai trò để so sánh được cả khi địa chỉ thay đổi giữa hai lần chạy. Các ánh xạ có tên được ghép theo tên và offset file khi có đủ thông tin. Ánh xạ mơ hồ được đếm là chưa ghép. Byte chỉ xuất hiện ở một phía được báo là chưa đối chiếu.
+
+Dùng CLI để so sánh archive V2 từ các phiên khác nhau hoặc xuất báo cáo cho nhiều mốc. CLI so sánh từng cặp kế tiếp theo thứ tự tham số.
+
+```powershell
+python -B tools/mobile-capture/ram-workbench/backend/owned_diff.py before.tftsnap after.tftsnap
+```
