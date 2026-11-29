@@ -24,3 +24,35 @@ Nhánh hiện tại dùng timeout 25 giây trên từng lệnh ADB, giữ khóa 
 4. Thêm cấu hình capture và Inspector vào dashboard hiện tại. Kiểm thử pipeline local, sau đó kiểm thử trên K40 khi ADB nhận diện thiết bị. Ưu tiên P0 trước diff engine.
 
 File dự kiến đổi gồm `permission_probe.c`, `server.py`, backend snapshot/job và frontend dashboard. Audit này dùng làm báo cáo tiến độ và tham chiếu kiểm thử.
+
+## Bàn giao V2 — 2026-11-29
+
+| Phase | Trạng thái | Kết quả và phạm vi |
+|---|---|---|
+| 0 | TESTED | Kiểm tra source và endpoint trên hai ref. |
+| 1–3 | TESTED cục bộ | Byte thật từ trang tự cấp phát của fixture native. Kiểm kê toàn bộ map của fixture. Kiểm thử định danh lần chạy sai, ánh xạ đổi, frame cụt và vùng ngoài phạm vi. |
+| 4–5 | TESTED cục bộ | Deadline, hủy khi đang capture, chụp lặp, bỏ nhịp khi worker trước chưa xong và lưu snapshot sau khi dừng. ADB được mô phỏng trong test điều phối. |
+| 6 | TESTED cục bộ | Ghi V2, xác minh SHA-256, mở archive thiếu và đọc fixture archive V1 từ schema tham chiếu. |
+| 7–8 | TESTED cục bộ | API, session manifest, giới hạn dung lượng, dashboard, bộ lọc và hex theo trang. Tình trạng và đồng hồ cập nhật trong lúc chạy. Số byte và vùng cập nhật sau khi có snapshot. |
+| 9 | BLOCKED trên K40 | Đã kiểm thử local và build ARM64. `adb -d get-state` trả `no devices found` nên chưa đo CPU/RAM trên K40, chưa xác minh USB hoặc shutdown worker native trên K40. |
+| 10 | NOT STARTED | Diff chờ kiểm thử V2 trên thiết bị. |
+
+### File thay đổi
+
+- `backend/permission_probe.c` hỗ trợ thêm stream tự chụp. `backend/owned_reader.py` thu stream, đối chiếu định danh và kiểm kê ánh xạ.
+- `backend/owned_archive.py` ghi archive nguyên tử và Inspector offline. `backend/owned_jobs.py` quản lý thời gian, job và lưu phiên.
+- `backend/mobile_pilot.py` cho phép đặt timeout từng lệnh ADB. `backend/server.py` thêm API capture, tải và Inspector.
+- `frontend/index.html`, `frontend/owned.js` và `frontend/style.css` cung cấp biểu mẫu, trạng thái, kiểm tra hash và trình xem hex.
+- `backend/test_owned_snapshot.py` kiểm thử 16 trường hợp. [README](../tools/mobile-capture/ram-workbench/README.md) ghi API, định dạng và hướng dẫn build/chạy.
+
+### Kiểm thử và benchmark
+
+| Lệnh hoặc phương pháp | Kết quả |
+|---|---|
+| `python -B -m unittest discover -s tools/mobile-capture/ram-workbench/backend -p test_owned_snapshot.py` trên Windows | 15 đạt, một test native bỏ qua vì binary Linux. |
+| Lệnh tương tự trên Ubuntu 24.04 WSL, với `TFT_TEST_PROBE=/tmp/tft-owned-probe-linux` | 16/16 đạt, gồm kiểm tra byte thực của fixture Linux. |
+| GCC native và GCC ARM64 Linux static, `-O2 -Wall -Wextra -Werror` | Hai bản build thành công. CLI cũ của fixture đọc 8.192 byte và báo `EFAULT` với trang `PROT_NONE` trên Linux. |
+| Chromium headless qua HTTP loopback với ADB mô phỏng | Chụp một lần, xác minh SHA, chuyển trang hex, link tải, chụp lặp, Dừng và không tràn ngang ở 390 px. |
+| Benchmark WSL, 60 lượt chạy worker native rồi ghi và tự kiểm tra archive ZIP ở thư mục tạm | 60/60 khớp. Mỗi lượt kiểm kê 27 mappings, đọc 8.192 byte từ hai vùng, archive 23.073 byte. Trung vị 2,232 ms, P95 3,795 ms. Tổng CPU tiến trình con 47,324 ms, RSS đỉnh tiến trình con do hệ điều hành báo 19.456 KiB. |
+
+Benchmark đo pipeline laptop. Số mappings, độ trễ và tài nguyên thực tế qua USB cần phép đo riêng. Phần `PROT_NONE` được ghi metadata ngoài phạm vi đọc. Dung lượng địa chỉ ánh xạ trong báo cáo là virtual memory. Capture bị ngắt trước khi nhận đầy đủ inventory có cờ `inventory_complete=false` nếu worker đã gửi header. Nếu ngắt trước header thì manifest thiếu định danh và hàng vùng.

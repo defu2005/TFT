@@ -62,3 +62,53 @@ Lab tìm scrcpy trong bộ portable đã cài hoặc trong PATH. Có thể chỉ
 | Ba vùng do tiến trình mẫu tự cấp phát, quyền shell và root | Cả hai lượt đọc 8.192/12.288 byte. Vùng PROT_NONE thiếu 4.096 byte với EFAULT. Hai file có cùng SHA-256 |
 | Metadata vùng nhớ | Đã trả ánh xạ TFT, surfaceflinger và init. ADB tự về UID 2000 sau lượt cần root |
 | Kết nối điện thoại | Endpoint mở cửa sổ scrcpy có hình. Yêu cầu lặp dùng lại tiến trình. Yêu cầu không có Origin cục bộ bị từ chối |
+# Snapshot V2 cho tiến trình mẫu
+
+Dashboard `http://127.0.0.1:8765/` có mục **Phiên snapshot Android**. Chọn **Một snapshot** để đặt thời gian tối đa cho worker, hoặc **Chụp lặp** để đặt thêm thời lượng phiên và khoảng cách giữa các lần bắt đầu. Inspector cho phép lọc quyền/kết quả/địa chỉ, xem hex có phân trang và tải từng archive. Phiên giữ lại những snapshot đã hoàn tất khi bấm Dừng.
+
+Worker chụp byte thật từ các trang do chính nó cấp phát. Giá trị trong trang là dữ liệu tổng hợp, có nhãn để đối chiếu. Worker kiểm kê `/proc/self/maps` của nó. Hai vùng thử nghiệm có cờ đọc đủ điều kiện capture. Vùng `PROT_NONE` và các ánh xạ khác vẫn có metadata. Tên process và định danh lần chạy nằm trong manifest. Dashboard dùng thiết bị USB khớp `--model` và yêu cầu ADB shell UID 2000.
+
+## Build và chạy V2
+
+Trên Linux/WSL với `aarch64-linux-gnu-gcc`, chạy ở gốc repo:
+
+```sh
+aarch64-linux-gnu-gcc -static -O2 -Wall -Wextra -Werror \
+  tools/mobile-capture/ram-workbench/backend/permission_probe.c -o /tmp/permission-probe-arm64
+```
+
+Chép file build vào thư mục chứa công cụ ngoài repo. Mặc định trên Windows là `%LOCALAPPDATA%/tft-capture-evidence/ram-workbench-tools/permission-probe-arm64`. Có thể chọn file khác bằng `--permission-probe`.
+
+```powershell
+python -B tools/mobile-capture/ram-workbench/backend/server.py
+```
+
+Server lưu archive và `session.json` trong thư mục con `v2/` của `--output`. Thiết bị ngắt giữa phiên sẽ kết thúc capture hiện tại và giữ các frame đầy đủ đã đến laptop. Có thể bắt đầu lại sau khi kết nối USB. Khi kết nối mất trong lúc dọn, file executable của fixture có thể còn lại trên thiết bị ở `/data/local/tmp/tft-owned-v2-<session-id>`.
+
+## API V2
+
+| Method | Đường dẫn | Kết quả |
+|---|---|---|
+| GET | `/api/owned` | Phiên hiện tại hoặc gần nhất bọc trong `{"job": ...}` |
+| POST | `/api/owned` | Bắt đầu job, trả HTTP 202. Job trùng trả HTTP 409 |
+| GET | `/api/owned/{job_id}` | Trạng thái và danh sách snapshot của phiên |
+| POST | `/api/owned/{job_id}/cancel` | Body `{}`, yêu cầu dừng |
+| GET | `/api/owned/{job_id}/session` | Tải manifest của phiên đã kết thúc |
+| GET | `/api/owned/{job_id}/snapshots/{snapshot_id}` | Inspector, metadata, khoảng thiếu và trạng thái hash |
+| GET | `/api/owned/{job_id}/snapshots/{snapshot_id}?address=2000&offset=0` | Đọc tối đa 256 byte đã thu thập trong vùng bắt đầu tại địa chỉ hex đã cho |
+| GET | `/api/owned/{job_id}/snapshots/{snapshot_id}/download` | Tải archive `.tftsnap` |
+
+POST dùng `Content-Type: application/json` và Origin của dashboard localhost. Ví dụ body cho chụp một lần là `{"mode":"single","max_capture_seconds":5}`. Với `mode:"continuous"`, thêm `duration_seconds` và `interval_seconds`. Giới hạn capture là 0,01–60 giây, thời lượng và nhịp phiên là 0,1–3.600 giây. Có tối đa 120 nhịp mỗi phiên. Worker nối tiếp và ghi lại các nhịp bị trễ. Thời gian chụp giới hạn worker đọc và nhận stream. Chuẩn bị ADB và kiểm tra/ghi ZIP có giới hạn riêng. Job kiểm tra dung lượng trống và giới hạn archive mới theo phiên.
+
+## Định dạng `.tftsnap` V2
+
+Archive ZIP gồm `manifest.json`, `memory.bin`, `maps.txt`, `regions.json`, `missing_ranges.json`, `capture_stats.json` và `integrity.json`. Manifest ghi phiên bản, thời gian, định danh, phạm vi và lý do dừng. Địa chỉ là chuỗi hex và đầu mút cuối của vùng nằm ngoài khoảng. `memory.bin` chứa các byte đã thu thập xếp liên tiếp. `payload_offset` và `captured_bytes` liên kết từng vùng với payload. `missing_ranges.json` khai báo các phần chưa thu được của vùng đủ điều kiện. Vùng ngoài phạm vi capture được đánh dấu trong `regions.json`. Archive có SHA-256 cho từng thành phần trừ chính `integrity.json`.
+
+Inspector offline hỗ trợ V2 và archive V1 dạng `process_full` từ nhánh tham chiếu. Với V1, công cụ kiểm tra SHA-256 của `memory.bin` theo manifest. Với V2, công cụ kiểm tra hash của toàn bộ thành phần được khai báo.
+
+```powershell
+python -B tools/mobile-capture/ram-workbench/backend/owned_archive.py <snapshot.tftsnap>
+python -B -m unittest discover -s tools/mobile-capture/ram-workbench/backend -p test_owned_snapshot.py
+```
+
+Đặt `TFT_TEST_PROBE` bằng đường dẫn tới bản native biên dịch cho máy đang chạy test để kiểm chứng byte thật. Số liệu và phạm vi kiểm thử ở [RAM Snapshot Audit](../../../docs/RAM_SNAPSHOT_AUDIT.md).
