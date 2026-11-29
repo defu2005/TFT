@@ -23,6 +23,14 @@ function feedback(text, error = false) {
   get("feedback").classList.toggle("error", error);
 }
 
+function setBusy(value) {
+  busy = value;
+  updateForm();
+  get("run-permission-probe").disabled = busy;
+  get("connect-phone").disabled = busy;
+  document.dispatchEvent(new Event("lab-busy-change"));
+}
+
 function selection() {
   const id = get("capture").querySelector("[name=region]:checked")?.value;
   if (id === "custom") return { region: id, offset: get("offset").valueAsNumber, length: get("length").valueAsNumber };
@@ -49,6 +57,9 @@ function updateForm() {
 }
 
 async function refreshDevice() {
+  if (busy) return;
+  setBusy(true);
+  document.dispatchEvent(new Event("lab-device-refresh"));
   try {
     const { device, regions } = await api("/api/device");
     get("device").textContent = device === "ares" ? "K40 Gaming · USB sẵn sàng" : `${device} · USB sẵn sàng`;
@@ -71,7 +82,7 @@ async function refreshDevice() {
     get("device").textContent = error.message || "USB chưa sẵn sàng";
     get("device").classList.add("error");
   } finally {
-    updateForm();
+    setBusy(false);
   }
 }
 
@@ -166,9 +177,102 @@ function showPermissionReport(report) {
   permissionStatus(verified ? "Dữ liệu đọc được và vùng bị thiếu đều khớp kết quả dự kiến." : "Kết quả khác so với dự kiến.", !verified);
 }
 
+function metricValue(value, suffix = "") {
+  return typeof value === "number" && Number.isFinite(value) ? `${number.format(value)}${suffix}` : "—";
+}
+
+function processErrorLabel(code) {
+  if (!code || code === "none") return "—";
+  const labels = {
+    PROCESS_CHANGED: "Process đã đổi trong lúc chụp; hãy tải lại vùng nhớ",
+    PROCESS_UNAVAILABLE: "Không còn truy cập được process để đối chiếu",
+    MAPPING_CHANGED: "Vùng nhớ đã đổi hoặc không còn đối chiếu được; hãy tải lại bản đồ",
+    TRANSFER_MISMATCH: "Tệp trên laptop không khớp tệp trên điện thoại",
+    IDENTITY_MISMATCH: "Process không còn khớp lần đã chọn; hãy tải lại vùng nhớ",
+    IDENTITY_CHANGED: "Danh tính process đã đổi trong lúc chụp",
+    IDENTITY_UNAVAILABLE: "Không xác nhận được danh tính process",
+    EPERM: "Bị từ chối quyền đọc", EACCES: "Bị từ chối quyền đọc",
+    ESRCH: "Process đã thoát hoặc không còn tồn tại",
+    EFAULT: "Địa chỉ không đọc được", EINVAL: "Tham số đọc không hợp lệ",
+    ENOSYS: "Thiết bị không hỗ trợ cách đọc này", ENOMEM: "Thiếu bộ nhớ",
+    EIO: "Lỗi đọc hoặc ghi dữ liệu", EINTR: "Lượt đọc bị gián đoạn",
+    READ_ERROR: "Lỗi đọc bộ nhớ", WRITE_ERROR: "Không ghi được đầy đủ snapshot",
+    SHORT_READ: "Chỉ đọc được một phần", TIME_LIMIT: "Đã hết thời gian chụp",
+  };
+  return labels[code] ? `${labels[code]} (${code})` : String(code);
+}
+
+function processStatusLabel(report) {
+  const errors = [report.error, report.capture_error, ...(Array.isArray(report.segments) ? report.segments : []).map(segment => segment.error)];
+  if (report.identity_verified === false || report.mapping_verified === false || report.verified_file === false) return "Snapshot không hợp lệ";
+  const denied = errors.some(error => /EACCES|EPERM|permission denied|access denied/i.test(String(error || "")));
+  if (report.status === "partial") return denied ? "Thiếu một phần · có đoạn bị từ chối" : "Thiếu một phần";
+  if (report.status === "complete") return "Đã đọc đủ";
+  if (report.status === "denied" || denied) return "Bị từ chối quyền đọc";
+  if (report.status === "failed") return "Lượt chụp thất bại";
+  return "Chưa có trạng thái";
+}
+
+function showProcessReport(report) {
+  get("process-report").hidden = false;
+  const identity = report.process || {};
+  const mapping = report.mapping || {};
+  get("process-report-source").textContent = `${identity.name || "Process chưa lưu tên"} · PID ${identity.pid ?? "—"} · ${report.time ? new Date(report.time).toLocaleString("vi-VN") : "Chưa lưu thời gian"}`;
+  get("process-report-range").textContent = `Địa chỉ bắt đầu ${report.address || mapping.start || "—"} · Yêu cầu ${metricValue(report.requested_bytes ?? report.length, " byte")} · Quyền ${mapping.permissions || "—"}`;
+  const status = get("process-report-status");
+  status.textContent = processStatusLabel(report);
+  status.classList.toggle("error", report.status === "partial" || report.status === "failed" || report.status === "denied" || report.identity_verified === false || report.mapping_verified === false || report.verified_file === false);
+  const problems = get("process-report-errors");
+  problems.replaceChildren();
+  const errors = [...new Set([report.error, report.capture_error].filter(error => error && error !== "none"))];
+  for (const error of errors) element("li", processErrorLabel(error), problems);
+  if (report.identity_verified === false && !errors.some(error => /IDENTITY|PROCESS/.test(error))) element("li", "Không xác nhận được danh tính process trong suốt lượt chụp.", problems);
+  if (report.mapping_verified === false && !errors.includes("MAPPING_CHANGED")) element("li", "Không xác nhận được vùng nhớ vẫn khớp bản đồ đã chọn.", problems);
+  if (report.verified_file === false && !errors.includes("TRANSFER_MISMATCH")) element("li", "Đối chiếu tệp truyền qua ADB không khớp.", problems);
+  problems.hidden = !problems.children.length;
+  const metrics = get("process-metrics");
+  metrics.replaceChildren();
+  const transfer = report.verified_file === true ? "Khớp" : report.verified_file === false ? "Không khớp" : "Chưa đối chiếu";
+  const values = [
+    ["Đã đọc / yêu cầu", `${metricValue(report.bytes)} / ${metricValue(report.requested_bytes ?? report.length)} B`],
+    ["Số byte thiếu", metricValue(report.missing_bytes, " B")],
+    ["Quyền lúc chụp", permissionIdentity(report)],
+    ["Truyền tệp SHA-256", transfer],
+    ["Chụp trên thiết bị", metricValue(report.run_ms, " ms")],
+    ["Tải qua ADB", metricValue(report.pull_ms, " ms")],
+  ];
+  if (typeof report.identity_verified === "boolean") values.push(["Danh tính process", report.identity_verified ? "Đã xác nhận" : "Không xác nhận"]);
+  if (typeof report.mapping_verified === "boolean") values.push(["Vùng nhớ đã chọn", report.mapping_verified ? "Đã đối chiếu" : "Không xác nhận"]);
+  for (const [label, value] of values) {
+    const card = element("div", null, metrics);
+    card.className = "metric";
+    element("small", label, card);
+    element("strong", value, card);
+  }
+  get("process-device-hash").textContent = report.device_sha256 || "—";
+  get("process-local-hash").textContent = report.sha256 || "—";
+  get("process-preview").textContent = report.preview || "Không có byte để hiển thị.";
+  const rows = get("process-segments");
+  rows.replaceChildren();
+  for (const segment of Array.isArray(report.segments) ? report.segments : []) {
+    const row = element("tr", null, rows);
+    element("td", segment.address || "—", row).className = "address";
+    for (const value of [segment.requested_bytes, segment.bytes, segment.file_offset]) element("td", metricValue(value), row);
+    const error = processErrorLabel(segment.error);
+    element("td", error, row).classList.toggle("error", error !== "—");
+  }
+  if (!rows.children.length) element("td", "Báo cáo không có chi tiết từng đoạn.", element("tr", null, rows)).colSpan = 5;
+  for (const [id, suffix] of [["process-json", ""], ["process-binary", "/snapshot"]]) {
+    const link = get(id);
+    link.hidden = !report.id;
+    if (report.id) link.href = `/api/runs/${encodeURIComponent(report.id)}${suffix}`;
+    else link.removeAttribute("href");
+  }
+}
+
 get("run-permission-probe").addEventListener("click", async () => {
-  const button = get("run-permission-probe");
-  button.disabled = true;
+  if (busy) return;
+  setBusy(true);
   permissionStatus("Đang chạy tiến trình mẫu trên K40…");
   try {
     const report = await api("/api/runs", {
@@ -180,7 +284,7 @@ get("run-permission-probe").addEventListener("click", async () => {
   } catch (error) {
     permissionStatus(error.message, true);
   } finally {
-    button.disabled = false;
+    setBusy(false);
   }
 });
 
@@ -194,14 +298,19 @@ async function loadHistory() {
     showPermissionReport(await api(`/api/runs/${latestPermission.id}`));
   }
   for (const run of runs) {
-    const summary = run.kind === "permissions" ? `Quyền vùng nhớ · ${permissionIdentity(run)} · ${number.format(run.bytes)} / ${number.format(run.requested_bytes)} byte` : `Offset ${run.offset}, ${run.length} byte · ${run.verified}/${run.count} khớp`;
+    const summary = run.kind === "process"
+      ? `RAM process · ${run.process?.name || "Process"} · PID ${run.process?.pid ?? "—"} · ${metricValue(run.bytes)} / ${metricValue(run.requested_bytes ?? run.length)} byte · ${processStatusLabel(run)}`
+      : run.kind === "permissions" ? `Quyền vùng nhớ · ${permissionIdentity(run)} · ${number.format(run.bytes)} / ${number.format(run.requested_bytes)} byte` : `Bộ đệm tổng hợp · Offset ${run.offset}, ${run.length} byte · ${run.verified}/${run.count} khớp`;
     const label = `${new Date(run.time).toLocaleString("vi-VN")} · ${summary}`;
     const button = element("button", label, element("li", null, list));
     button.type = "button";
     button.addEventListener("click", async () => {
       try {
         const report = await api(`/api/runs/${run.id}`);
-        if (report.kind === "permissions") {
+        if (report.kind === "process") {
+          showProcessReport(report);
+          get("process-report-title").scrollIntoView({block: "nearest"});
+        } else if (report.kind === "permissions") {
           showPermissionReport(report);
           get("permission-title").scrollIntoView({block: "nearest"});
         } else showReport(report);
@@ -217,8 +326,7 @@ get("errors-only").addEventListener("change", renderSamples);
 get("capture").addEventListener("submit", async event => {
   event.preventDefault();
   if (busy || !selection()) return;
-  busy = true;
-  updateForm();
+  setBusy(true);
   feedback("Đang ghi trên Android và đối chiếu trên laptop…");
   try {
     const report = await api("/api/runs", {
@@ -232,17 +340,16 @@ get("capture").addEventListener("submit", async event => {
   } catch (error) {
     feedback(error.message, true);
   } finally {
-    busy = false;
-    updateForm();
+    setBusy(false);
   }
 });
-refreshDevice();
+const deviceReady = refreshDevice();
 loadHistory().catch(error => feedback(error.message, true));
 
 get("connect-phone").addEventListener("click", async () => {
-  const button = get("connect-phone");
+  if (busy) return;
   const status = get("phone-status");
-  button.disabled = true;
+  setBusy(true);
   status.textContent = "Đang mở scrcpy trên laptop…";
   status.classList.remove("error");
   try {
@@ -256,6 +363,6 @@ get("connect-phone").addEventListener("click", async () => {
     status.textContent = error.message;
     status.classList.add("error");
   } finally {
-    button.disabled = false;
+    setBusy(false);
   }
 });

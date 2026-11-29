@@ -11,7 +11,7 @@
 <body>
   <main>
     <header>
-      <div><h1>RAM Snapshot Lab</h1><p>Đo và xác minh snapshot bộ đệm tổng hợp trên Android qua USB.</p></div>
+      <div><h1>RAM Snapshot Lab</h1><p>Chọn process Android, chụp vùng RAM và kiểm tra tệp qua USB.</p></div>
       <div class="phone-controls">
         <div class="connection"><span id="device" role="status">Đang dò USB…</span><button id="refresh" type="button">Dò lại</button><button id="connect-phone" type="button">Kết nối điện thoại</button></div>
         <p id="phone-status" role="status" aria-live="polite"></p>
@@ -35,10 +35,10 @@
     </section>
     <section class="panel process-panel" aria-labelledby="process-title">
       <div class="section-head">
-        <h2 id="process-title">Vùng nhớ theo process</h2>
+        <h2 id="process-title">RAM theo process</h2>
         <button id="refresh-processes" type="button">Làm mới process</button>
       </div>
-      <p>Xem loại ánh xạ, kích thước và quyền truy cập. Đọc byte trong phần snapshot dùng bộ đệm riêng của pilot.</p>
+      <p>Chọn TFT hoặc process đang chạy, tải bản đồ vùng nhớ rồi chọn vùng cần chụp.</p>
       <form id="inspect-process" class="process-form">
         <label>Tìm theo tên hoặc PID<input id="process-search" type="search" placeholder="TFT, surfaceflinger…"></label>
         <label>Process đang chạy<select id="process-choice" required></select></label>
@@ -54,17 +54,45 @@
         </div>
         <div class="table-wrap">
           <table>
-            <thead><tr><th>Vùng</th><th>Quyền</th><th>Kích thước</th><th>Loại ánh xạ</th></tr></thead>
+            <thead><tr><th>Vùng</th><th>Dải địa chỉ</th><th>Quyền</th><th>Kích thước</th><th>Loại ánh xạ</th></tr></thead>
             <tbody id="mapping-list"></tbody>
           </table>
         </div>
         <div class="mapping-pages"><button id="map-prev" type="button">Trang trước</button><span id="map-page"></span><button id="map-next" type="button">Trang sau</button></div>
         <div class="mapping-detail" id="mapping-detail" aria-live="polite">Chọn một vùng trong bảng để xem chi tiết.</div>
+        <form id="process-capture" class="process-capture" hidden>
+          <h3>Chụp vùng đã chọn</h3>
+          <p id="process-selection" class="process-identity"></p>
+          <div class="field-row">
+            <label>Offset từ đầu vùng (byte)<input id="process-offset" type="number" min="0" step="1" value="0" required></label>
+            <label>Số byte cần chụp<input id="process-length" type="number" min="1" step="1" required></label>
+          </div>
+          <p id="process-range" class="address"></p>
+          <p id="process-limit-note" class="form-note"></p>
+          <label class="root-choice"><input id="process-use-root" type="checkbox"> Dùng Rooted debugging</label>
+          <p class="form-note">Dùng quyền root đã bật trên điện thoại; trả ADB về quyền ban đầu sau lượt chụp.</p>
+          <p class="form-note">Bộ nhớ có thể thay đổi trong lúc chụp.</p>
+          <button id="capture-process" class="primary" type="submit" disabled>Chụp vùng đã chọn</button>
+        </form>
       </div>
+      <p id="process-capture-status" role="status" aria-live="polite"></p>
+      <section id="process-report" class="process-report" aria-labelledby="process-report-title" hidden>
+        <div class="section-head"><h3 id="process-report-title">Snapshot RAM của process</h3><div class="permission-downloads"><a id="process-json" download="process-report.json">Báo cáo JSON</a><a id="process-binary" download="process-snapshot.bin">Snapshot</a></div></div>
+        <p id="process-report-source" class="process-identity"></p>
+        <p id="process-report-range" class="address"></p>
+        <p id="process-report-status" role="status"></p>
+        <ul id="process-report-errors" class="report-errors" hidden></ul>
+        <div id="process-metrics" class="metrics"></div>
+        <details class="process-checksum"><summary>SHA-256 khi truyền tệp</summary><p>Đối chiếu tệp trên điện thoại và laptop.</p><dl><dt>Thiết bị</dt><dd id="process-device-hash"></dd><dt>Laptop</dt><dd id="process-local-hash"></dd></dl></details>
+        <div class="process-preview"><h3>32 byte đầu đã đọc (hex)</h3><code id="process-preview"></code></div>
+        <h3>Các đoạn đã đọc</h3>
+        <div class="table-wrap"><table><thead><tr><th>Địa chỉ</th><th>Yêu cầu (byte)</th><th>Đã đọc (byte)</th><th>Offset trong tệp</th><th>Lỗi</th></tr></thead><tbody id="process-segments"></tbody></table></div>
+      </section>
     </section>
     <div class="workspace">
       <section class="panel setup">
-        <h2>Vùng bộ nhớ</h2>
+        <h2>Bộ đệm tổng hợp</h2>
+        <p class="form-note">Kiểm tra đường truyền bằng dữ liệu mẫu do pilot tự tạo.</p>
         <form id="capture">
           <fieldset id="regions"><legend class="sr-only">Chọn vùng</legend><div id="region-list"></div></fieldset>
           <div id="custom" class="field-row" hidden>

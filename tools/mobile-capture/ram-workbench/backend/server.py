@@ -14,6 +14,7 @@ import uuid
 from mobile_pilot import Pilot, PilotError
 from process_maps import inspect, processes
 from permission_probe import capture_permissions
+from process_snapshot import capture_process_snapshot
 from phone_window import PhoneWindow, default_scrcpy
 
 ROOT = Path(__file__).resolve().parents[4]
@@ -39,6 +40,20 @@ class Handler(BaseHTTPRequestHandler):
     def send_json(self, data, status=200):
         self.send_bytes(status, json.dumps(data, ensure_ascii=False).encode(), "application/json; charset=utf-8")
 
+    def send_snapshot(self, path, download):
+        # Process ranges can be much larger than a synthetic sample. Stream them.
+        with path.open("rb") as stream:
+            size = os.fstat(stream.fileno()).st_size
+            self.send_response(200)
+            self.send_header("Content-Type", "application/octet-stream")
+            self.send_header("Content-Length", str(size))
+            self.send_header("Content-Disposition", f'attachment; filename="{download}"')
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
+            self.end_headers()
+            shutil.copyfileobj(stream, self.wfile, 64 * 1024)
+
     def allowed_host(self):
         if self.headers.get("Host") == self.server.host:
             return True
@@ -53,20 +68,34 @@ class Handler(BaseHTTPRequestHandler):
             if route in STATIC:
                 name, content_type = STATIC[route]
                 self.send_bytes(200, (FRONTEND / name).read_bytes(), content_type + "; charset=utf-8")
-            elif route == "/api/device":
-                self.send_json({"device": self.server.pilot.model, "regions": self.server.pilot.regions()})
-            elif route == "/api/processes":
-                self.send_json({"processes": processes(self.server.pilot)})
+            elif route in ("/api/device", "/api/processes"):
+                # Bootstrap loads the catalog and process list concurrently.
+                # Queue read-only device requests rather than failing one of them.
+                if not self.server.capture_lock.acquire(timeout=30):
+                    self.send_json({"error": "Đang có một thao tác trên thiết bị. Hãy thử lại khi hoàn tất."}, 409)
+                    return
+                try:
+                    if route == "/api/device":
+                        response = {"device": self.server.pilot.model, "regions": self.server.pilot.regions()}
+                    else:
+                        response = {"processes": processes(self.server.pilot)}
+                finally:
+                    self.server.capture_lock.release()
+                self.send_json(response)
             elif route == "/api/runs":
-                reports = sorted(self.server.output.glob("*/report.json"), key=lambda p: p.stat().st_mtime, reverse=True)
+                reports = sorted(
+                    (path for path in self.server.output.glob("*/report.json")
+                     if re.fullmatch(r"[a-f0-9]{32}", path.parent.name)),
+                    key=lambda path: path.stat().st_mtime, reverse=True,
+                )
                 rows = [json.loads(p.read_text(encoding="utf-8")) for p in reports[:30]]
-                self.send_json([{k: v for k, v in row.items() if k != "samples"} for row in rows])
+                self.send_json([{k: v for k, v in row.items() if k not in ("samples", "segments")} for row in rows])
             elif match := REPORT.fullmatch(route):
                 folder = self.server.output / match[1]
                 if not (folder / "report.json").is_file():
                     self.send_json({"error": "Không tìm thấy lần đo."}, 404)
                 elif match[2]:
-                    self.send_bytes(200, (folder / "snapshot.bin").read_bytes(), "application/octet-stream", f"snapshot-{match[1]}.bin")
+                    self.send_snapshot(folder / "snapshot.bin", f"snapshot-{match[1]}.bin")
                 else:
                     self.send_bytes(200, (folder / "report.json").read_bytes(), "application/json; charset=utf-8")
             else:
@@ -88,6 +117,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self.server.capture_lock.acquire(blocking=False):
             self.send_json({"error": "Đang có một lần đo chạy."}, 409)
             return
+        status = 200
         try:
             size = int(self.headers.get("Content-Length", "0"))
             if not 0 < size <= MAX_BODY:
@@ -96,37 +126,49 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(request, dict):
                 raise ValueError("Yêu cầu cần là một đối tượng JSON.")
             if self.path == "/api/phone/connect":
-                self.send_json(self.server.phone.connect(self.server.pilot))
-                return
-            if self.path == "/api/process-maps":
-                self.send_json(inspect(self.server.pilot, request.get("pid"), request.get("name")))
-                return
-            run_id = uuid.uuid4().hex
-            staging = self.server.output / f".{run_id}"
-            staging.mkdir()
-            try:
-                if request.get("kind") == "permissions":
-                    report = capture_permissions(self.server.pilot, self.server.permission_probe, staging)
-                else:
-                    report = self.server.pilot.capture(
-                        staging, request.get("region"), request.get("offset"),
-                        request.get("length"), request.get("count"),
-                    )
-                report.update(id=run_id, time=datetime.now().astimezone().isoformat(), device=self.server.pilot.model)
-                (staging / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
-                staging.rename(self.server.output / run_id)
-            finally:
-                if staging.exists():
-                    shutil.rmtree(staging)
-            self.send_json(report, 201)
+                response = self.server.phone.connect(self.server.pilot)
+            elif self.path == "/api/process-maps":
+                response = inspect(self.server.pilot, request.get("pid"), request.get("name"))
+            else:
+                response = self.capture_run(request)
+                status = 201
         except ValueError as exc:
-            self.send_json({"error": str(exc)}, 400)
+            response, status = {"error": str(exc)}, 400
         except PilotError as exc:
-            self.send_json({"error": str(exc)}, 503)
+            response, status = {"error": str(exc)}, 503
         except OSError:
-            self.send_json({"error": "Không lưu được bằng chứng cục bộ."}, 500)
+            response, status = {"error": "Không lưu được bằng chứng cục bộ."}, 500
         finally:
             self.server.capture_lock.release()
+        # The next UI action may start as soon as the response reaches it.
+        self.send_json(response, status)
+
+    def capture_run(self, request):
+        kind = request.get("kind")
+        if kind not in (None, "pilot", "permissions", "process"):
+            raise ValueError("Loại snapshot không hợp lệ.")
+        run_id = uuid.uuid4().hex
+        staging = self.server.output / f".{run_id}"
+        staging.mkdir()
+        try:
+            if kind == "process":
+                report = capture_process_snapshot(
+                    self.server.pilot, self.server.process_snapshot, staging, request,
+                )
+            elif kind == "permissions":
+                report = capture_permissions(self.server.pilot, self.server.permission_probe, staging)
+            else:
+                report = self.server.pilot.capture(
+                    staging, request.get("region"), request.get("offset"),
+                    request.get("length"), request.get("count"),
+                )
+            report.update(id=run_id, time=datetime.now().astimezone().isoformat(), device=self.server.pilot.model)
+            (staging / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+            staging.rename(self.server.output / run_id)
+            return report
+        finally:
+            if staging.exists():
+                shutil.rmtree(staging)
 
 
 def main():
@@ -138,6 +180,7 @@ def main():
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--output", type=Path, default=local / "tft-capture-evidence/ram-workbench")
     parser.add_argument("--permission-probe", type=Path, default=local / "tft-capture-evidence/ram-workbench-tools/permission-probe-arm64")
+    parser.add_argument("--process-snapshot", type=Path, default=local / "tft-capture-evidence/ram-workbench-tools/process-snapshot-arm64", help="ARM64 helper for reading selected process memory")
     parser.add_argument("--scrcpy", default=default_scrcpy(local))
     args = parser.parse_args()
     output = args.output.resolve()
@@ -149,6 +192,7 @@ def main():
         server.output = output
         server.pilot = Pilot(args.adb, args.model)
         server.permission_probe = args.permission_probe.resolve()
+        server.process_snapshot = args.process_snapshot.resolve()
         server.capture_lock = Lock()
         server.phone = PhoneWindow(args.scrcpy, output / "scrcpy.log")
         print(f"http://{server.host}", flush=True)
