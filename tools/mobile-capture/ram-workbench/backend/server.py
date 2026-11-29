@@ -8,18 +8,24 @@ from pathlib import Path
 import re
 import shutil
 from threading import Lock
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 import uuid
+from zipfile import BadZipFile
 
 from mobile_pilot import Pilot, PilotError
 from process_maps import inspect, processes
+from owned_archive import inspect_snapshot
+from owned_jobs import CaptureBusy, OwnedJobs
 from permission_probe import capture_permissions
 from phone_window import PhoneWindow, default_scrcpy
 
 ROOT = Path(__file__).resolve().parents[4]
 FRONTEND = Path(__file__).resolve().parents[1] / "frontend"
-STATIC = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"), "/processes.js": ("processes.js", "text/javascript"), "/style.css": ("style.css", "text/css")}
+STATIC = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"), "/processes.js": ("processes.js", "text/javascript"), "/owned.js": ("owned.js", "text/javascript"), "/style.css": ("style.css", "text/css")}
 REPORT = re.compile(r"/api/runs/([a-f0-9]{32})(/snapshot)?")
+OWNED = "/api/owned"
+OWNED_JOB = re.compile(OWNED + r"/([a-f0-9]{32})(/cancel|/session)?")
+OWNED_SNAPSHOT = re.compile(OWNED + r"/([a-f0-9]{32})/snapshots/([a-f0-9]{32})(/download)?")
 MAX_BODY = 4096
 
 
@@ -48,7 +54,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if not self.allowed_host():
             return
-        route = urlsplit(self.path).path
+        url = urlsplit(self.path)
+        route = url.path
         try:
             if route in STATIC:
                 name, content_type = STATIC[route]
@@ -61,6 +68,36 @@ class Handler(BaseHTTPRequestHandler):
                 reports = sorted(self.server.output.glob("*/report.json"), key=lambda p: p.stat().st_mtime, reverse=True)
                 rows = [json.loads(p.read_text(encoding="utf-8")) for p in reports[:30]]
                 self.send_json([{k: v for k, v in row.items() if k != "samples"} for row in rows])
+            elif route == OWNED:
+                self.send_json({"job": self.server.owned.get()})
+            elif (match := OWNED_JOB.fullmatch(route)) and not match[2]:
+                job = self.server.owned.get(match[1])
+                self.send_json({"job": job}, 200 if job else 404)
+            elif match and match[2] == "/session":
+                manifest = self.server.owned.output / match[1] / "session.json"
+                if not manifest.is_file():
+                    self.send_json({"error": "Phiên chưa có báo cáo."}, 404)
+                else:
+                    self.send_bytes(200, manifest.read_bytes(), "application/json", "session.json")
+            elif match := OWNED_SNAPSHOT.fullmatch(route):
+                archive = self.server.owned.output / match[1] / f"{match[2]}.tftsnap"
+                if not archive.is_file():
+                    self.send_json({"error": "Không tìm thấy snapshot."}, 404)
+                elif match[3]:
+                    self.send_bytes(200, archive.read_bytes(), "application/zip", archive.name)
+                elif url.query:
+                    try:
+                        query = parse_qs(url.query, strict_parsing=True, max_num_fields=2)
+                        address, = query["address"]
+                        offset, = query["offset"]
+                        if not re.fullmatch(r"[a-f0-9]{1,16}", address) or not re.fullmatch(r"[0-9]{1,6}", offset):
+                            raise ValueError
+                        result = inspect_snapshot(archive, preview_limit=0, view=(int(address, 16), int(offset)))
+                        self.send_json({"view": result["view"], "verified": result["verified"]})
+                    except (ValueError, KeyError):
+                        self.send_json({"error": "Địa chỉ hoặc offset không hợp lệ."}, 400)
+                else:
+                    self.send_json(inspect_snapshot(archive))
             elif match := REPORT.fullmatch(route):
                 folder = self.server.output / match[1]
                 if not (folder / "report.json").is_file():
@@ -73,19 +110,22 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json({"error": "Không tìm thấy đường dẫn."}, 404)
         except PilotError as exc:
             self.send_json({"error": str(exc)}, 503)
-        except (OSError, ValueError):
+        except (BadZipFile, OSError, KeyError, TypeError, ValueError):
             self.send_json({"error": "Không đọc được dữ liệu của lần đo."}, 500)
 
     def do_POST(self):
         if not self.allowed_host():
             return
-        if self.path not in ("/api/runs", "/api/process-maps", "/api/phone/connect"):
+        job_match = OWNED_JOB.fullmatch(self.path)
+        cancelling = bool(job_match and job_match[2] == "/cancel")
+        owned = self.path == OWNED or cancelling
+        if self.path not in ("/api/runs", "/api/process-maps", "/api/phone/connect") and not owned:
             self.send_json({"error": "Không tìm thấy đường dẫn."}, 404)
             return
         if self.headers.get("Origin") != f"http://{self.server.host}" or self.headers.get_content_type() != "application/json":
             self.send_json({"error": "Yêu cầu cần đến từ giao diện cục bộ."}, 403)
             return
-        if not self.server.capture_lock.acquire(blocking=False):
+        if not owned and not self.server.capture_lock.acquire(blocking=False):
             self.send_json({"error": "Đang có một lần đo chạy."}, 409)
             return
         try:
@@ -95,6 +135,15 @@ class Handler(BaseHTTPRequestHandler):
             request = json.loads(self.rfile.read(size))
             if not isinstance(request, dict):
                 raise ValueError("Yêu cầu cần là một đối tượng JSON.")
+            if cancelling:
+                if request:
+                    raise ValueError("Yêu cầu dừng không nhận thông số.")
+                accepted = self.server.owned.cancel(job_match[1])
+                self.send_json({"accepted": accepted}, 202 if accepted else 404)
+                return
+            if owned:
+                self.send_json({"job": self.server.owned.start(request)}, 202)
+                return
             if self.path == "/api/phone/connect":
                 self.send_json(self.server.phone.connect(self.server.pilot))
                 return
@@ -123,10 +172,13 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json({"error": str(exc)}, 400)
         except PilotError as exc:
             self.send_json({"error": str(exc)}, 503)
+        except CaptureBusy as exc:
+            self.send_json({"error": str(exc)}, 409)
         except OSError:
             self.send_json({"error": "Không lưu được bằng chứng cục bộ."}, 500)
         finally:
-            self.server.capture_lock.release()
+            if not owned:
+                self.server.capture_lock.release()
 
 
 def main():
@@ -150,12 +202,15 @@ def main():
         server.pilot = Pilot(args.adb, args.model)
         server.permission_probe = args.permission_probe.resolve()
         server.capture_lock = Lock()
+        server.owned = OwnedJobs(output / "v2", server.pilot, server.permission_probe, server.capture_lock)
         server.phone = PhoneWindow(args.scrcpy, output / "scrcpy.log")
         print(f"http://{server.host}", flush=True)
         try:
             server.serve_forever()
         except KeyboardInterrupt:
             pass
+        finally:
+            server.owned.close()
 
 
 if __name__ == "__main__":

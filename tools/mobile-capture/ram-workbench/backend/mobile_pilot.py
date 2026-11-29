@@ -21,11 +21,11 @@ class Pilot:
         self.model = model
         self.selector = selector
 
-    def command(self, *args, input_data=None):
+    def command(self, *args, input_data=None, timeout=25):
         try:
             return subprocess.run(
                 [self.adb, *self.selector, *map(str, args)], input=input_data,
-                check=True, capture_output=True, timeout=25,
+                check=True, capture_output=True, timeout=timeout,
             ).stdout.decode("utf-8").strip()
         except (OSError, subprocess.SubprocessError) as exc:
             raise PilotError("ADB không thực hiện được lệnh. Kiểm tra USB và quyền gỡ lỗi.") from exc

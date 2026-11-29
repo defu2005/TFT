@@ -2,9 +2,13 @@
 #define _DEFAULT_SOURCE
 #include <errno.h>
 #include <fcntl.h>
+#include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
+#include <sys/time.h>
+#include <time.h>
 #include <unistd.h>
 
 struct region {
@@ -25,8 +29,86 @@ static int fail(const char *operation)
     return 1;
 }
 
+static long long milliseconds(void)
+{
+    struct timespec stamp;
+    if (clock_gettime(CLOCK_MONOTONIC, &stamp) == -1)
+        exit(fail("clock_gettime"));
+    return (long long)stamp.tv_sec * 1000 + stamp.tv_nsec / 1000000;
+}
+
+/* This protocol only describes and reads memory owned by this invocation. */
+static int stream_owned(const char *nonce, unsigned sequence, unsigned budget)
+{
+    if (strlen(nonce) != 32 || strspn(nonce, "0123456789abcdef") != 32 ||
+        sequence == 0 || sequence > 120 || budget == 0 || budget > 60000)
+        return 2;
+
+    long long deadline = milliseconds() + budget;
+    struct itimerval watchdog = {0};
+    watchdog.it_value.tv_sec = budget / 1000;
+    watchdog.it_value.tv_usec = (budget % 1000) * 1000;
+    if (setitimer(ITIMER_REAL, &watchdog, NULL) == -1)
+        return fail("setitimer");
+
+    long page = sysconf(_SC_PAGESIZE);
+    if (page <= 0 || page > 65536)
+        return fail("page size");
+    size_t size = (size_t)page;
+    unsigned char *arena = mmap(NULL, 5 * size, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (arena == MAP_FAILED || mprotect(arena + size, 3 * size, PROT_READ | PROT_WRITE) == -1)
+        return fail("allocate");
+    unsigned char *memory = arena + size;
+    for (size_t i = 0; i < 3; i++) {
+        memset(memory + i * size, (unsigned char)(regions[i].value + sequence - 1), size);
+        if (mprotect(memory + i * size, size, regions[i].protection) == -1)
+            return fail("mprotect");
+    }
+
+    FILE *maps = fopen("/proc/self/maps", "r");
+    if (maps == NULL)
+        return fail("maps");
+    printf("OWNED %s %ld %zu %llx\n", nonce, (long)getpid(), size,
+           (unsigned long long)(uintptr_t)memory);
+    char line[8192];
+    while (fgets(line, sizeof(line), maps)) {
+        if (!strchr(line, '\n'))
+            return fail("map line");
+        printf("M %s", line);
+    }
+    if (ferror(maps) || fclose(maps) == EOF)
+        return fail("read maps");
+    if (puts("MAPS_END") == EOF || fflush(stdout) == EOF)
+        return fail("flush maps");
+
+    static const char hex[] = "0123456789abcdef";
+    char frame[2049];
+    for (size_t offset = 0; offset < 2 * size;) {
+        if (milliseconds() >= deadline)
+            return 124;
+        size_t length = 2 * size - offset;
+        if (length > 1024)
+            length = 1024;
+        for (size_t i = 0; i < length; i++) {
+            unsigned value = memory[offset + i];
+            frame[2 * i] = hex[value >> 4];
+            frame[2 * i + 1] = hex[value & 15];
+        }
+        frame[2 * length] = '\0';
+        if (printf("D %zu %s\n", offset, frame) < 0 || fflush(stdout) == EOF)
+            return fail("stream data");
+        offset += length;
+    }
+    if (puts("DONE") == EOF || fflush(stdout) == EOF)
+        return fail("flush data");
+    return 0;
+}
+
 int main(int argc, char *argv[])
 {
+    if (argc == 5 && strcmp(argv[1], "--stream-owned") == 0)
+        return stream_owned(argv[2], (unsigned)strtoul(argv[3], NULL, 10),
+                            (unsigned)strtoul(argv[4], NULL, 10));
     if (argc != 2)
         return 2;
     long page = sysconf(_SC_PAGESIZE);

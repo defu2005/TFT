@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="/style.css">
   <script src="/app.js" defer></script>
   <script src="/processes.js" defer></script>
+  <script src="/owned.js" defer></script>
 </head>
 <body>
   <main>
@@ -17,6 +18,48 @@
         <p id="phone-status" role="status" aria-live="polite"></p>
       </div>
     </header>
+    <section class="panel process-panel owned-panel" aria-labelledby="owned-title">
+      <h2 id="owned-title">Phiên snapshot Android</h2>
+      <p>Đọc bộ nhớ thật do tiến trình thử nghiệm cấp phát. Nội dung trong vùng là dữ liệu tổng hợp.</p>
+      <form id="owned-form">
+        <div class="owned-fields">
+          <label>Tiến trình<select name="target" disabled><option>Mẫu quyền vùng nhớ qua USB</option></select></label>
+          <label>Chế độ<select name="mode"><option value="single">Một snapshot</option><option value="continuous">Chụp lặp</option></select></label>
+          <label>Thời gian tối đa mỗi ảnh (giây)<input name="max_capture_seconds" type="number" min=".01" max="60" step="any" value="5" required></label>
+          <label class="owned-repeat" hidden>Thời lượng phiên (giây)<input name="duration_seconds" type="number" min=".1" max="3600" step="any" value="15" required disabled></label>
+          <label class="owned-repeat" hidden>Khoảng cách giữa lần chụp (giây)<input name="interval_seconds" type="number" min=".1" max="3600" step="any" value="3" required disabled></label>
+        </div>
+        <div class="owned-actions"><button id="owned-start" type="submit" disabled>Bắt đầu chụp</button><button id="owned-stop" type="button" disabled>Dừng</button></div>
+      </form>
+      <p id="owned-status" role="status" aria-live="polite"></p>
+      <progress id="owned-progress" aria-label="Thời gian phiên snapshot" hidden></progress>
+      <p id="owned-clock"></p>
+      <p id="owned-error" class="error" role="alert"></p>
+      <div id="owned-results" hidden>
+        <div id="owned-metrics" class="metrics"></div>
+        <div class="owned-fields">
+          <label>Snapshot<select id="owned-snapshot"></select></label>
+          <div class="permission-downloads"><a id="owned-download">Tải .tftsnap</a><a id="owned-session" download="session.json">Báo cáo phiên</a></div>
+        </div>
+        <p id="owned-integrity" role="status"></p>
+        <div class="owned-fields owned-filter">
+          <label>Tìm vùng<input id="owned-search" type="search" placeholder="Tên, loại hoặc địa chỉ"></label>
+          <label>Quyền<select id="owned-permissions"><option value="">Tất cả</option></select></label>
+          <label>Kết quả<select id="owned-result"><option value="">Tất cả</option></select></label>
+          <label>Khoảng địa chỉ hex<input id="owned-range" type="text" placeholder="Ví dụ 0x1000-0x2000"></label>
+        </div>
+        <p id="owned-matches"></p>
+        <div class="table-wrap" tabindex="0" aria-label="Các vùng snapshot">
+          <table><thead><tr><th>Địa chỉ</th><th>Quyền</th><th>Ánh xạ</th><th>Kích thước (B)</th><th>Đã đọc (B)</th><th>Kết quả</th><th>Hex đầu vùng</th></tr></thead><tbody id="owned-rows"></tbody></table>
+        </div>
+        <section id="owned-hex" hidden aria-labelledby="owned-hex-title">
+          <h3 id="owned-hex-title">Dữ liệu hex</h3>
+          <p id="owned-hex-status" role="status"></p>
+          <pre id="owned-hex-bytes" tabindex="0" aria-label="Các byte đã đọc"></pre>
+          <div class="owned-actions"><button id="owned-hex-prev" type="button" disabled>Trang trước</button><button id="owned-hex-next" type="button" disabled>Trang sau</button></div>
+        </section>
+      </div>
+    </section>
     <section class="panel process-panel" aria-labelledby="permission-title">
       <div class="section-head">
         <h2 id="permission-title">Snapshot theo quyền vùng nhớ</h2>

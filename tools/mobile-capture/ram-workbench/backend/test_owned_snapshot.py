@@ -1,0 +1,284 @@
+"""Regression tests for the owned fixture; simulated transport is labeled."""
+from contextlib import contextmanager
+from hashlib import sha256
+from http.server import ThreadingHTTPServer
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+from threading import Event, Lock, Thread
+import time
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+from zipfile import ZipFile
+
+from owned_archive import inspect_snapshot, write_snapshot
+from owned_jobs import CaptureBusy, OwnedJobs, configuration
+from owned_reader import decode_stream, read_stream
+from server import Handler
+
+NONCE = "0" * 32
+ACTIVE = {"PREPARING", "CAPTURING", "FINALIZING", "WAITING"}
+
+
+def frames(nonce=NONCE, sequence=1, blocks=8, finish=True):
+    # Simulated transport, with five full map inventory entries.
+    parts = [
+        f"OWNED {nonce} 123 4096 2000",
+        "M 1000-2000 ---p 00000000 00:00 0",
+        "M 2000-3000 rw-p 00000000 00:00 0",
+        "M 3000-4000 r--p 00000000 00:00 0",
+        "M 4000-6000 ---p 00000000 00:00 0",
+        "M 6000-9000 r-xp 00000000 01:02 1 /lab/probe",
+        "MAPS_END",
+    ]
+    for index in range(blocks):
+        parts.append(f"D {index * 1024} " + ("{:02x}".format(0x40 + sequence + index // 4) * 1024))
+    if finish:
+        parts.append("DONE")
+    return ("\n".join(parts) + "\n").encode()
+
+
+class ArchiveTests(unittest.TestCase):
+    def test_complete_inventory_excludes_guard_and_nonfixture(self):
+        identity, data, rows, maps, reason, verified = decode_stream(frames(), NONCE, 1, "completed")
+        self.assertTrue(identity["inventory_complete"])
+        self.assertEqual(len(maps.splitlines()), len(rows))
+        self.assertEqual([r["status"] for r in rows], ["not_eligible", "captured", "captured", "not_eligible", "not_eligible"])
+        self.assertEqual(rows[3]["reason"], "no_read_permission")
+        self.assertEqual(rows[4]["backing"], "file")
+        self.assertEqual(data, b"A" * 4096 + b"B" * 4096)
+        self.assertEqual(reason, "completed")
+        self.assertTrue(verified)
+
+    def test_partial_and_missing_ranges_exclude_unfinished_frame(self):
+        raw = frames(blocks=5, finish=False) + b"D 5120 ffff"
+        _, data, rows, maps, reason, _ = decode_stream(raw, NONCE, 1, "timeout")
+        self.assertEqual(len(data), 5120)
+        self.assertEqual(rows[2]["status"], "partial")
+        with TemporaryDirectory() as temp:
+            path = Path(temp) / "snapshot.tftsnap"
+            write_snapshot(path, {"status": "incomplete", "termination_reason": reason}, data, rows, maps)
+            result = inspect_snapshot(path)
+            self.assertTrue(result["verified"])
+            self.assertEqual(result["missing_ranges"], [{"start": "3400", "end": "4000", "bytes": 3072, "reason": "timeout"}])
+            self.assertEqual(result["manifest"]["stats"]["captured_bytes"], 5120)
+            # Replace bytes without updating the integrity manifest.
+            tampered = path.with_name("changed.tftsnap")
+            with ZipFile(path) as source, ZipFile(tampered, "w") as target:
+                for name in source.namelist():
+                    target.writestr(name, b"X" * len(data) if name == "memory.bin" else source.read(name))
+            self.assertFalse(inspect_snapshot(tampered)["verified"])
+
+    def test_changed_mapping_is_rejected(self):
+        _, data, _, _, reason, _ = decode_stream(frames().replace(b"3000-4000 r--p", b"3000-4000 rw-p"),
+                                                  NONCE, 1, "completed")
+        self.assertEqual((data, reason), (b"", "mapping_changed"))
+
+    def test_wrong_process_nonce_is_rejected(self):
+        _, data, _, _, reason, _ = decode_stream(frames(), "1" * 32, 1, "completed")
+        self.assertEqual((data, reason), (b"", "read_failed"))
+
+    def test_frame_mismatch_rejected(self):
+        with self.assertRaisesRegex(ValueError, "fixture"):
+            decode_stream(frames().replace(b"D 0 41", b"D 0 42"), NONCE, 1, "completed")
+
+    def test_open_v1_snapshot(self):
+        memory = b"abc"
+        manifest = dict(format="tft-ram-snapshot", format_version=1, kind="process_full", bytes=len(memory),
+                        memory_sha256=sha256(memory).hexdigest(), regions=[{"index": 0}],
+                        segments=[dict(bytes=3, file_offset=0, mapping_index=0, address="1000",
+                                       requested_bytes=5, error="EFAULT")])
+        with TemporaryDirectory() as temp:
+            path = Path(temp) / "legacy.tftsnap"
+            with ZipFile(path, "w") as archive:
+                archive.writestr("manifest.json", json.dumps(manifest))
+                archive.writestr("memory.bin", memory)
+                archive.writestr("maps-before.txt", "test")
+                archive.writestr("maps-after.txt", "test")
+            result = inspect_snapshot(path)
+        self.assertTrue(result["verified"])
+        self.assertEqual(result["regions"][0]["preview"], "61 62 63")
+        self.assertEqual(result["missing_ranges"][0]["start"], "1003")
+
+    @unittest.skipUnless(os.environ.get("TFT_TEST_PROBE"), "set TFT_TEST_PROBE to the native fixture executable")
+    def test_real_native_own_memory(self):
+        raw = subprocess.check_output([os.environ["TFT_TEST_PROBE"], "--stream-owned", NONCE, "3", "1000"])
+        identity, data, rows, maps, reason, verified = decode_stream(raw, NONCE, 3, "completed")
+        size = identity["page_size"]
+        self.assertEqual(data, b"C" * size + b"D" * size)
+        self.assertEqual(len(rows), len(maps.splitlines()))
+        self.assertEqual(sum(row["captured_bytes"] for row in rows), 2 * size)
+        self.assertTrue(any(row["reason"] == "no_read_permission" and row["size"] >= size for row in rows))
+        self.assertTrue(verified)
+        self.assertEqual(reason, "completed")
+
+    def test_stop_subprocess_and_keep_complete_transport_frames(self):
+        # A host child acts as ADB and reports one frame before stalling.
+        for mode in ("timeout", "cancelled"):
+            with self.subTest(mode=mode), TemporaryDirectory() as temp:
+                script = Path(temp) / "slow.py"
+                signal = Path(temp) / "ready"
+                raw = frames(blocks=1, finish=False)
+                script.write_text(f"import pathlib, sys, time\n"
+                                  f"sys.stdout.buffer.write({raw!r}); sys.stdout.flush()\n"
+                                  f"pathlib.Path({str(signal)!r}).touch(); time.sleep(20)\n", encoding="utf-8")
+                device = SimpleNamespace(adb=sys.executable, selector=(str(script),))
+                cancel = Event()
+
+                def cancel_after_frame():
+                    until = time.monotonic() + 1
+                    while not signal.exists() and time.monotonic() < until:
+                        time.sleep(.01)
+                    if mode == "cancelled":
+                        cancel.set()
+
+                thread = Thread(target=cancel_after_frame)
+                thread.start()
+                result, reason = read_stream(device, "/fixture", NONCE, 1, time.monotonic() + 1, cancel)
+                thread.join()
+                self.assertEqual((result, reason), (raw, mode))
+
+
+@contextmanager
+def simulated_prepare(*args):
+    yield None, "/fixture"
+
+
+def simulated_read(pilot, remote, nonce, sequence, deadline, cancel):
+    return frames(nonce, sequence), "completed"
+
+
+class JobTests(unittest.TestCase):
+    def setUp(self):
+        temp = TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        prep = patch("owned_jobs.prepare", simulated_prepare)
+        prep.start()
+        self.addCleanup(prep.stop)
+        read = patch("owned_jobs.read_stream", side_effect=simulated_read)
+        self.read = read.start()
+        self.addCleanup(read.stop)
+        self.jobs = OwnedJobs(self.root / "v2", SimpleNamespace(model="ares"), None, Lock())
+        self.addCleanup(self.jobs.close)
+
+    def wait(self, predicate):
+        deadline = time.monotonic() + 4
+        while time.monotonic() < deadline:
+            job = self.jobs.get()
+            if job and predicate(job):
+                return job
+            time.sleep(.01)
+        self.fail(f"Job did not reach expected state: {self.jobs.get()}")
+
+    def test_session_and_persistence(self):
+        config = dict(mode="continuous", max_capture_seconds=.1, duration_seconds=.35, interval_seconds=.1)
+        job = self.jobs.start(config)
+        with self.assertRaises(CaptureBusy):
+            self.jobs.start(config)
+        job = self.wait(lambda row: row["state"] not in ACTIVE)
+        self.assertEqual(job["state"], "COMPLETED")
+        self.assertEqual([row["sequence"] for row in job["snapshots"]], [1, 2, 3, 4])
+        recovered = OwnedJobs(self.jobs.output, self.jobs.pilot, None, Lock()).get(job["id"])
+        self.assertEqual(recovered, job)
+
+    def test_stopping_session_keeps_archive(self):
+        config = dict(mode="continuous", max_capture_seconds=.4, duration_seconds=1, interval_seconds=.5)
+        job = self.jobs.start(config)
+        self.wait(lambda row: row["snapshots"])
+        self.assertTrue(self.jobs.cancel(job["id"]))
+        job = self.wait(lambda row: row["state"] not in ACTIVE)
+        self.assertEqual(job["state"], "CANCELLED")
+        self.assertEqual(len(job["snapshots"]), 1)
+
+    def test_cancel_during_capture_keeps_received_frames(self):
+        def cancelled(_, __, nonce, sequence, deadline, cancel):
+            cancel.wait(.5)
+            return frames(nonce, sequence, 1, False), "cancelled"
+        self.read.side_effect = cancelled
+        job = self.jobs.start(dict(mode="single", max_capture_seconds=1))
+        self.wait(lambda row: row["state"] == "CAPTURING")
+        self.jobs.cancel(job["id"])
+        job = self.wait(lambda row: row["state"] not in ACTIVE)
+        self.assertEqual(job["state"], "CANCELLED")
+        self.assertEqual(job["snapshots"][0]["stats"]["captured_bytes"], 1024)
+
+    def test_timeout_partial_and_storage_limit(self):
+        self.read.side_effect = lambda _, __, nonce, sequence, *_args: (frames(nonce, sequence, 1, False), "timeout")
+        config = dict(mode="single", max_capture_seconds=.1)
+        first = self.jobs.start(config)
+        result = self.wait(lambda row: row["state"] not in ACTIVE)
+        self.assertEqual(result["state"], "PARTIAL")
+        snapshot = result["snapshots"][0]
+        archive = self.jobs.output / first["id"] / f"{snapshot['id']}.tftsnap"
+        self.assertTrue(inspect_snapshot(archive)["verified"])
+        with patch("owned_jobs.shutil.disk_usage", return_value=SimpleNamespace(free=0)):
+            self.jobs.start(config)
+            result = self.wait(lambda row: row["state"] not in ACTIVE)
+        self.assertEqual(result["reason"], "storage_limit")
+        self.assertFalse(result["snapshots"])
+
+    def test_slow_snapshot_skips_and_never_overlaps(self):
+        def slow(*args):
+            time.sleep(.16)
+            return simulated_read(*args)
+        self.read.side_effect = slow
+        self.jobs.start(dict(mode="continuous", max_capture_seconds=.25, duration_seconds=.27, interval_seconds=.1))
+        result = self.wait(lambda row: row["state"] not in ACTIVE)
+        self.assertEqual(result["skipped"], [{"sequence": 2, "reason": "previous_capture_overran"}])
+        self.assertEqual([r["sequence"] for r in result["snapshots"]], [1, 3])
+        self.assertEqual(result["state"], "PARTIAL")
+
+    def test_transport_loss_keeps_received_data(self):
+        self.read.side_effect = lambda _, __, nonce, sequence, *_args: (frames(nonce, sequence, 5, False), "read_failed")
+        self.jobs.start(dict(mode="single", max_capture_seconds=.1))
+        result = self.wait(lambda row: row["state"] not in ACTIVE)
+        self.assertEqual(result["state"], "PARTIAL")
+        self.assertEqual(result["snapshots"][0]["stats"]["captured_bytes"], 5120)
+
+    def test_configuration_rejects_pid_and_invalid_duration(self):
+        with self.assertRaises(ValueError):
+            configuration(dict(mode="single", max_capture_seconds=1, pid=123))
+        with self.assertRaises(ValueError):
+            configuration(dict(mode="single", max_capture_seconds=float("nan")))
+
+    def test_http_start_download_inspect_and_origin_check(self):
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.addCleanup(server.server_close)
+        server.host = f"127.0.0.1:{server.server_port}"
+        server.owned = self.jobs
+        thread = Thread(target=server.serve_forever)
+        thread.start()
+        self.addCleanup(thread.join)
+        self.addCleanup(server.shutdown)
+        base = f"http://{server.host}/api/owned"
+        body = b'{"mode":"single","max_capture_seconds":1}'
+        with self.assertRaises(HTTPError) as denied:
+            urlopen(Request(base, data=body, headers={"Content-Type": "application/json"}), timeout=2)
+        self.assertEqual(denied.exception.code, 403)
+        denied.exception.close()
+        request = Request(base, data=body, headers={"Content-Type": "application/json", "Origin": f"http://{server.host}"})
+        with urlopen(request, timeout=2) as response:
+            self.assertEqual(response.status, 202)
+        job = self.wait(lambda row: row["state"] not in ACTIVE)
+        with urlopen(f"{base}/{job['id']}/session", timeout=2) as response:
+            self.assertEqual(json.load(response)["state"], "COMPLETED")
+        path = f"{base}/{job['id']}/snapshots/{job['snapshots'][0]['id']}"
+        with urlopen(path, timeout=2) as response:
+            self.assertTrue(json.load(response)["verified"])
+        with urlopen(path + "?address=2000&offset=4000", timeout=2) as response:
+            view = json.load(response)["view"]
+            self.assertEqual(len(bytes.fromhex(view["hex"])), 96)
+            self.assertEqual(view["start"], "2fa0")
+        with urlopen(path + "/download", timeout=2) as response:
+            self.assertEqual(response.read(4), b"PK\x03\x04")
+
+
+if __name__ == "__main__":
+    unittest.main()

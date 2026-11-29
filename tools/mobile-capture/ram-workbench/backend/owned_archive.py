@@ -1,0 +1,153 @@
+"""Write V2 fixture archives and inspect V1/V2 archives offline."""
+import argparse
+from collections import Counter
+from hashlib import sha256
+import json
+from pathlib import Path
+from zipfile import BadZipFile, ZIP_STORED, ZipFile
+
+MAX_METADATA = 32 * 1024 * 1024
+
+
+def encode(value):
+    return json.dumps(value, ensure_ascii=False, indent=2).encode("utf-8")
+
+
+def write_snapshot(path, manifest, payload, regions, maps):
+    missing = [
+        {"start": format(int(row["start"], 16) + row["captured_bytes"], "x"),
+         "end": row["end"], "bytes": row["requested_bytes"] - row["captured_bytes"],
+         "reason": row["reason"]}
+        for row in regions if row["requested_bytes"] > row["captured_bytes"]
+    ]
+    permissions = Counter()
+    for row in regions:
+        permissions[row["permissions"]] += row["size"]
+    eligible = sum(row["requested_bytes"] for row in regions)
+    stats = dict(total_mappings=len(regions),
+                 readable_mappings=sum(row["permissions"].startswith("r") for row in regions),
+                 eligible_mappings=sum(row["eligible"] for row in regions),
+                 captured_mappings=sum(row["status"] == "captured" for row in regions),
+                 partial_mappings=sum(row["status"] == "partial" for row in regions),
+                 status_counts=dict(Counter(row["status"] for row in regions)),
+                 mapped_bytes=sum(permissions.values()), bytes_by_permissions=dict(permissions),
+                 eligible_bytes=eligible, captured_bytes=len(payload),
+                 eligible_missing_bytes=eligible - len(payload),
+                 coverage=len(payload) / eligible if eligible else None)
+    manifest = dict(manifest, format="tft-ram-snapshot", format_version=2, kind="owned_fixture",
+                    memory_file="memory.bin", stats=stats)
+    members = {
+        "manifest.json": encode(manifest), "memory.bin": payload, "maps.txt": maps.encode("utf-8"),
+        "regions.json": encode(regions), "missing_ranges.json": encode(missing),
+        "capture_stats.json": encode(stats),
+    }
+    hashes = {name: sha256(data).hexdigest() for name, data in members.items()}
+    pending = path.with_suffix(".tmp")
+    try:
+        with ZipFile(pending, "x", compression=ZIP_STORED) as archive:
+            for name, data in members.items():
+                archive.writestr(name, data)
+            archive.writestr("integrity.json", encode(hashes))
+        opened = inspect_snapshot(pending)
+        if not opened["verified"]:
+            raise ValueError("Integrity check failed after writing the snapshot.")
+        pending.replace(path)
+    finally:
+        pending.unlink(missing_ok=True)
+    return manifest
+
+
+def inspect_snapshot(path, *, preview_limit=32, view=None):
+    with ZipFile(path) as archive:
+        names = archive.namelist()
+        if len(names) != len(set(names)):
+            raise ValueError("Archive contains duplicate members.")
+
+        def read_json(name):
+            if archive.getinfo(name).file_size > MAX_METADATA:
+                raise ValueError("Snapshot metadata exceeds the inspection limit.")
+            return json.loads(archive.read(name))
+
+        manifest = read_json("manifest.json")
+        version = manifest.get("format_version")
+        if manifest.get("format") != "tft-ram-snapshot" or type(version) is not int or version not in (1, 2):
+            raise ValueError("Unsupported snapshot format.")
+
+        memory_size = archive.getinfo("memory.bin").file_size
+        if version == 2:
+            members = {"manifest.json", "memory.bin", "maps.txt", "regions.json",
+                       "missing_ranges.json", "capture_stats.json"}
+            hashes = read_json("integrity.json")
+            if (set(hashes) != members or set(names) != members | {"integrity.json"}
+                    or manifest.get("kind") != "owned_fixture"
+                    or memory_size > 2 * 65536
+                    or any(archive.getinfo(name).file_size > MAX_METADATA for name in members - {"memory.bin"})):
+                raise ValueError("Unsupported V2 archive layout.")
+            verified = all(sha256(archive.read(name)).hexdigest() == hashes[name] for name in members)
+            regions = read_json("regions.json")
+            missing = read_json("missing_ranges.json")
+            preview_ranges = [(row, row["payload_offset"], row["captured_bytes"]) for row in regions
+                              if row["captured_bytes"]]
+        else:
+            if manifest.get("kind") != "process_full" or memory_size != manifest.get("bytes"):
+                raise ValueError("Unsupported V1 archive layout.")
+            with archive.open("memory.bin") as memory:
+                digest = sha256()
+                for block in iter(lambda: memory.read(1024 * 1024), b""):
+                    digest.update(block)
+            verified = digest.hexdigest() == manifest.get("memory_sha256")
+            regions = manifest["regions"]
+            by_index = {row["index"]: row for row in regions}
+            preview_ranges = []
+            missing = []
+            for segment in manifest["segments"]:
+                actual = segment["bytes"]
+                row = by_index[segment["mapping_index"]]
+                if actual and "preview" not in row:
+                    preview_ranges.append((row, segment["file_offset"], actual))
+                    row["preview"] = ""
+                if actual < segment["requested_bytes"]:
+                    start = int(segment["address"], 16)
+                    missing.append(dict(start=format(start + actual, "x"),
+                                        end=format(start + segment["requested_bytes"], "x"),
+                                        reason=segment["error"], bytes=segment["requested_bytes"] - actual))
+        hex_view = None
+        if verified and (preview_limit or view):
+            with archive.open("memory.bin") as memory:
+                if view:
+                    if version != 2:
+                        raise ValueError("Region paging requires a V2 archive.")
+                    address, skip = view
+                    selection = next(((row, offset, size) for row, offset, size in preview_ranges
+                                      if int(row["start"], 16) == address), None)
+                    if not selection or not 0 <= skip < selection[2]:
+                        raise ValueError("Offset is outside captured data.")
+                    _, offset, size = selection
+                    if type(offset) is not int or not 0 <= offset < offset + size <= memory_size:
+                        raise ValueError("Invalid snapshot payload range.")
+                    memory.seek(offset + skip)
+                    block = memory.read(min(256, size - skip))
+                    hex_view = dict(start=format(address + skip, "x"), offset=skip, total=size, hex=block.hex(" "))
+                for row, offset, size in sorted(preview_ranges, key=lambda sample: sample[1]):
+                    if type(offset) is not int or type(size) is not int or not 0 <= offset < offset + size <= memory_size:
+                        raise ValueError("Invalid snapshot payload range.")
+                    if preview_limit:
+                        memory.seek(offset)
+                        row["preview"] = memory.read(min(size, preview_limit)).hex(" ")
+        return dict(manifest=manifest, regions=regions, missing_ranges=missing, verified=verified, view=hex_view)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("snapshot", type=Path)
+    args = parser.parse_args()
+    try:
+        result = inspect_snapshot(args.snapshot)
+    except (BadZipFile, KeyError, TypeError, OSError, ValueError) as exc:
+        parser.exit(2, f"Invalid snapshot: {exc}\n")
+    print(json.dumps(result, ensure_ascii=True, indent=2))
+    return 0 if result["verified"] else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

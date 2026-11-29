@@ -1,0 +1,293 @@
+"use strict";
+
+const ownedElement = (id) => document.getElementById(`owned-${id}`);
+const ownedForm = ownedElement("form");
+const ownedMode = ownedForm.elements.namedItem("mode");
+const ownedActive = new Set(["PREPARING", "CAPTURING", "WAITING", "FINALIZING"]);
+const ownedStates = {
+  PREPARING: "Đang chuẩn bị qua USB",
+  CAPTURING: "Đang đọc vùng mẫu",
+  WAITING: "Đang đợi nhịp tiếp theo",
+  FINALIZING: "Đang kiểm tra và lưu archive",
+  COMPLETED: "Hoàn tất",
+  PARTIAL: "Phiên có snapshot chưa đầy đủ hoặc nhịp bị bỏ qua",
+  CANCELLED: "Đã dừng",
+  FAILED: "Không hoàn tất",
+  timeout: "Hết thời gian chụp",
+  cancelled: "Đã dừng theo yêu cầu",
+  storage_limit: "Không đủ dung lượng lưu",
+  read_failed: "Worker dừng hoặc mất kết nối USB",
+  mapping_changed: "Ánh xạ thay đổi",
+  captured: "Đã đọc",
+  partial: "Đọc một phần",
+  not_eligible: "Ngoài phạm vi đọc",
+  not_attempted: "Chưa thử đọc",
+  incomplete_inventory: "Chưa nhận đủ danh sách vùng",
+  no_read_permission: "Vùng không có quyền đọc",
+  outside_owned_buffers: "Ngoài các bộ đệm mẫu",
+  permission_denied: "Quyền truy cập bị từ chối",
+};
+const ownedNumber = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 1 });
+let ownedJob;
+let ownedPending = false;
+let ownedPoll;
+let ownedArchive;
+let ownedPath;
+let ownedHex;
+let ownedMetricsId;
+
+async function ownedRequest(path, payload) {
+  const options = payload === undefined ? undefined : {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
+  };
+  const response = await fetch(path, options);
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || "Không tìm thấy phiên.");
+  return data;
+}
+
+function ownedControls() {
+  const active = ownedActive.has(ownedJob?.state);
+  ownedElement("start").disabled = ownedPending || active;
+  ownedElement("stop").disabled = ownedPending || !active;
+  ownedElement("stop").textContent = ownedJob?.configuration.mode === "continuous" ? "Dừng phiên" : "Hủy chụp";
+}
+
+function ownedOptions(select, values) {
+  const previous = select.value;
+  select.replaceChildren(new Option("Tất cả", ""), ...values.map((value) => new Option(ownedStates[value] || value, value)));
+  if (values.includes(previous)) select.value = previous;
+}
+
+function ownedFilter() {
+  if (!ownedArchive) return;
+  const term = ownedElement("search").value.trim().toLowerCase();
+  const permissions = ownedElement("permissions").value;
+  const status = ownedElement("result").value;
+  const input = ownedElement("range").value.trim();
+  const bounds = input.match(/^(?:0x)?([0-9a-f]{1,16})\s*-\s*(?:0x)?([0-9a-f]{1,16})$/i);
+  const first = bounds ? BigInt(`0x${bounds[1]}`) : 0n;
+  const last = bounds ? BigInt(`0x${bounds[2]}`) : 0n;
+  const rows = ownedElement("rows");
+  rows.replaceChildren();
+  if (input && (!bounds || last <= first)) {
+    ownedElement("matches").textContent = "Nhập hai địa chỉ hex theo thứ tự tăng dần.";
+    return;
+  }
+  const mappings = ownedArchive.regions.filter((row) =>
+    (!term || [row.pathname, row.start, row.end, row.backing].some((value) => value?.toLowerCase().includes(term)))
+    && (!permissions || permissions === row.permissions) && (!status || status === row.status)
+    && (!bounds || BigInt(`0x${row.start}`) < last && BigInt(`0x${row.end}`) > first));
+  const missing = ownedArchive.missing_ranges.length;
+  ownedElement("matches").textContent = `${mappings.length}/${ownedArchive.regions.length} vùng · ${missing} khoảng thiếu trong archive`;
+  for (const row of mappings) {
+    const element = rows.insertRow();
+    const missingBytes = row.requested_bytes - row.captured_bytes;
+    const result = [
+      ownedStates[row.status] || row.status,
+      row.reason && row.reason !== row.status ? ownedStates[row.reason] || row.reason : "",
+      missingBytes > 0 ? `thiếu ${ownedNumber.format(missingBytes)} B` : "",
+    ].filter(Boolean).join(" · ");
+    const address = `${row.start}–${row.end}`;
+    const cell = element.insertCell();
+    if (row.preview) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = address;
+      button.setAttribute("aria-label", `Xem hex vùng ${address}`);
+      button.addEventListener("click", () => void ownedHexPage(row.start, 0));
+      cell.append(button);
+    } else cell.textContent = address;
+    for (const value of [row.permissions,
+      `${row.pathname || "Ẩn danh"} · ${row.sharing === "private" ? "riêng" : "chia sẻ"}`,
+      ownedNumber.format(row.size), ownedNumber.format(row.captured_bytes), result, row.preview || "—"]) {
+      element.insertCell().textContent = value;
+    }
+  }
+}
+
+async function ownedHexPage(address, offset) {
+  const path = ownedPath;
+  const selection = { address, offset };
+  ownedHex = selection;
+  ownedElement("hex").hidden = false;
+  ownedElement("hex-prev").disabled = true;
+  ownedElement("hex-next").disabled = true;
+  ownedElement("hex-status").textContent = "Đang đọc archive…";
+  ownedElement("hex-bytes").textContent = "";
+  try {
+    const { view, verified } = await ownedRequest(`${path}?address=${address}&offset=${offset}`);
+    if (ownedHex !== selection || path !== ownedPath) return;
+    if (!verified || !view) throw new Error("SHA-256 không khớp.");
+    const bytes = view.hex.split(" ");
+    const lines = [];
+    for (let index = 0; index < bytes.length; index += 16) {
+      const first = (BigInt(`0x${view.start}`) + BigInt(index)).toString(16);
+      lines.push(`${first}  ${bytes.slice(index, index + 16).join(" ")}`);
+    }
+    ownedElement("hex-bytes").textContent = lines.join("\n");
+    ownedElement("hex-status").textContent = `Byte ${offset + 1}–${offset + bytes.length} / ${view.total}`;
+    ownedElement("hex-prev").disabled = offset === 0;
+    ownedElement("hex-next").disabled = offset + bytes.length >= view.total;
+  } catch (error) {
+    if (ownedHex === selection) ownedElement("hex-status").textContent = error.message;
+  }
+}
+
+async function ownedInspect() {
+  if (!ownedJob) return;
+  const id = ownedElement("snapshot").value;
+  if (!id) return;
+  const report = ownedJob.snapshots.find((snapshot) => snapshot.id === id);
+  if (report) ownedMetrics(report);
+  const path = `/api/owned/${ownedJob.id}/snapshots/${id}`;
+  if (path === ownedPath) return;
+  ownedPath = path;
+  ownedElement("integrity").textContent = "Đang kiểm tra SHA-256…";
+  ownedElement("download").removeAttribute("href");
+  ownedElement("rows").replaceChildren();
+  ownedElement("hex").hidden = true;
+  ownedHex = undefined;
+  ownedArchive = undefined;
+  try {
+    const archive = await ownedRequest(path);
+    if (ownedPath !== path) return;
+    ownedArchive = archive;
+    const manifest = archive.manifest;
+    const summary = manifest.status === "complete" ? "Đầy đủ phần đủ điều kiện" :
+      `Chưa đầy đủ · ${ownedStates[manifest.termination_reason] || manifest.termination_reason}`;
+    ownedElement("integrity").textContent = `${summary} · ${archive.verified ? "SHA-256 khớp" : "SHA-256 không khớp"}`;
+    ownedElement("download").href = `${path}/download`;
+    for (const [id, field] of [["permissions", "permissions"], ["result", "status"]]) {
+      ownedOptions(ownedElement(id), [...new Set(archive.regions.map((row) => row[field]))].sort());
+    }
+    ownedFilter();
+  } catch (error) {
+    if (ownedPath === path) {
+      ownedPath = undefined;
+      ownedElement("integrity").textContent = error.message;
+    }
+  }
+}
+
+function ownedRender(job) {
+  if (job?.id !== ownedJob?.id) {
+    ownedPath = undefined;
+    ownedArchive = undefined;
+  }
+  ownedJob = job;
+  ownedControls();
+  if (!job) return;
+  const active = ownedActive.has(job.state);
+  const reason = job.reason && !["session_deadline", "completed", "cancelled"].includes(job.reason) ?
+    ` · ${ownedStates[job.reason] || job.reason}` : "";
+  const status = ownedStates[job.state] + reason;
+  if (ownedElement("status").textContent !== status) ownedElement("status").textContent = status;
+  const progress = ownedElement("progress");
+  const duration = job.configuration.duration_seconds || job.configuration.max_capture_seconds;
+  progress.hidden = !active || job.remaining_seconds === null;
+  progress.max = duration;
+  progress.value = Math.min(duration, job.elapsed_seconds);
+  const last = job.snapshots.at(-1);
+  const clock = `${ownedNumber.format(job.elapsed_seconds)} giây · ${job.snapshots.length} snapshot · ${job.skipped.length} nhịp bỏ qua`;
+  ownedElement("clock").textContent = active && job.remaining_seconds !== null ?
+    `${clock} · còn ${ownedNumber.format(job.remaining_seconds)} giây` : clock;
+  ownedElement("results").hidden = !last;
+  if (!last) return;
+  const select = ownedElement("snapshot");
+  if (select.options.length !== job.snapshots.length || select.options[0]?.value !== job.snapshots[0].id) {
+    const previous = select.value;
+    select.replaceChildren(...job.snapshots.map((row) =>
+      new Option(`Lần ${row.sequence} · ${row.status === "complete" ? "Đầy đủ" : "Chưa đầy đủ"}`, row.id)));
+    select.value = job.snapshots.some((row) => row.id === previous) ? previous : last.id;
+  }
+  const session = ownedElement("session");
+  session.hidden = active;
+  session.href = `/api/owned/${job.id}/session`;
+  void ownedInspect();
+}
+
+function ownedMetrics(report) {
+  if (ownedMetricsId === report.id) return;
+  ownedMetricsId = report.id;
+  const bytes = report.stats;
+  const values = [
+    ["Vùng đã kiểm kê", bytes.total_mappings], ["Có cờ đọc", bytes.readable_mappings],
+    ["Không có cờ đọc", bytes.total_mappings - bytes.readable_mappings],
+    ["Đọc trọn / một phần", `${bytes.captured_mappings} / ${bytes.partial_mappings}`],
+    ["Bị từ chối quyền", bytes.status_counts.permission_denied || 0],
+    ["Dữ liệu đã đọc (B)", bytes.captured_bytes], ["Thiếu (B)", bytes.eligible_missing_bytes],
+    ["Độ phủ vùng được phép", bytes.coverage === null ? "—" : `${ownedNumber.format(100 * bytes.coverage)}%`],
+    ["Tốc độ (B/s)", report.bytes_per_second ?? "—"],
+  ];
+  ownedElement("metrics").replaceChildren(...values.map(([label, value]) => {
+    const box = document.createElement("div");
+    box.className = "metric";
+    const number = document.createElement("strong");
+    number.textContent = typeof value === "number" ? ownedNumber.format(value) : value;
+    const caption = document.createElement("small");
+    caption.textContent = label;
+    box.append(number, caption);
+    return box;
+  }));
+}
+
+async function ownedRefresh() {
+  try {
+    const { job } = await ownedRequest("/api/owned");
+    ownedRender(job);
+    ownedElement("error").textContent = "";
+  } catch (error) {
+    ownedElement("error").textContent = error.message;
+  } finally {
+    if (ownedActive.has(ownedJob?.state)) ownedPoll = setTimeout(ownedRefresh, 500);
+  }
+}
+
+ownedMode.addEventListener("change", () => {
+  const repeating = ownedMode.value === "continuous";
+  for (const group of ownedForm.querySelectorAll(".owned-repeat")) {
+    group.hidden = !repeating;
+    group.querySelector("input").disabled = !repeating;
+  }
+  ownedElement("start").textContent = repeating ? "Bắt đầu phiên" : "Bắt đầu chụp";
+});
+ownedForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  ownedPending = true;
+  clearTimeout(ownedPoll);
+  ownedControls();
+  ownedElement("error").textContent = "";
+  ownedElement("status").textContent = "Đang gửi yêu cầu chụp";
+  try {
+    const config = Object.fromEntries(new FormData(ownedForm));
+    for (const key of Object.keys(config)) if (key !== "mode") config[key] = Number(config[key]);
+    ownedRender((await ownedRequest("/api/owned", config)).job);
+    void ownedRefresh();
+  } catch (error) {
+    ownedElement("error").textContent = error.message;
+    ownedElement("status").textContent = ownedJob ? ownedStates[ownedJob.state] : "";
+  } finally {
+    ownedPending = false;
+    ownedControls();
+  }
+});
+ownedElement("stop").addEventListener("click", async () => {
+  ownedPending = true;
+  ownedControls();
+  try {
+    await ownedRequest(`/api/owned/${ownedJob.id}/cancel`, {});
+    clearTimeout(ownedPoll);
+    void ownedRefresh();
+  } catch (error) {
+    ownedElement("error").textContent = error.message;
+  } finally {
+    ownedPending = false;
+    ownedControls();
+  }
+});
+ownedElement("snapshot").addEventListener("change", ownedInspect);
+ownedElement("hex-prev").addEventListener("click", () => void ownedHexPage(ownedHex.address, ownedHex.offset - 256));
+ownedElement("hex-next").addEventListener("click", () => void ownedHexPage(ownedHex.address, ownedHex.offset + 256));
+for (const id of ["search", "permissions", "result", "range"]) ownedElement(id).addEventListener("input", ownedFilter);
+void ownedRefresh().finally(ownedControls);
