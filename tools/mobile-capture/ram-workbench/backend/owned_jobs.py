@@ -1,6 +1,7 @@
 """Schedule single and repeated self-snapshots on one device."""
 from copy import deepcopy
 from datetime import datetime, timezone
+import errno
 import json
 import logging
 import math
@@ -10,7 +11,7 @@ import time
 import uuid
 
 from mobile_pilot import PilotError
-from owned_archive import encode, write_snapshot
+from owned_archive import encode, snapshot_stats, write_snapshot
 from owned_reader import decode_stream, prepare, read_stream
 
 MAX_SLOTS = 120
@@ -33,8 +34,13 @@ def configuration(request):
     limits = {"max_capture_seconds": (0.01, 60)}
     if mode == "continuous":
         limits.update(duration_seconds=(0.1, 3600), interval_seconds=(0.1, 3600))
-    if set(request) != set(limits) | {"mode"}:
+    required = set(limits) | {"mode"}
+    if not required <= request.keys() <= required | {"device_id", "target"}:
         raise ValueError("Thông số capture không hợp lệ.")
+    if request.get("target", "permission_probe") != "permission_probe":
+        raise ValueError("Hãy chọn tiến trình mẫu của Lab.")
+    if "device_id" in request and (type(request["device_id"]) is not int or not 1 <= request["device_id"] <= 4294967295):
+        raise ValueError("Thiết bị USB không hợp lệ.")
     for field, (minimum, maximum) in limits.items():
         value = request[field]
         if type(value) not in (int, float) or not minimum <= value <= maximum:
@@ -57,6 +63,7 @@ class OwnedJobs:
         self.worker = None
         self.closing = False
         self.clock = None
+        self.pending_cleanup = {}
 
     def get(self, job_id=None):
         with self.lock:
@@ -80,7 +87,7 @@ class OwnedJobs:
                 raise CaptureBusy("Thiết bị đang dùng cho một yêu cầu khác.")
             job = dict(id=uuid.uuid4().hex, state="PREPARING", device=self.pilot.model, configuration=config,
                        created_at=timestamp(), snapshots=[], skipped=[], reason=None, elapsed_seconds=0,
-                       remaining_seconds=None)
+                       remaining_seconds=None, progress=None)
             self.job = job
             self.clock = None
             self.cancel_event = Event()
@@ -122,11 +129,16 @@ class OwnedJobs:
         state, reason = "FAILED", "read_failed"
         try:
             folder.mkdir()
-            with prepare(self.pilot, self.binary, job_id, cancel) as (pilot, remote):
+            with prepare(self.pilot, self.binary, job_id, cancel, device_id=config.get("device_id"),
+                         cleanup=self.pending_cleanup) as (pilot, remote):
                 state, reason = self._capture(pilot, remote, folder, config, cancel)
         except (ValueError, OSError, PilotError) as exc:
-            reason = "cancelled" if cancel.is_set() else str(exc)
-            state = "CANCELLED" if cancel.is_set() else "FAILED"
+            if cancel.is_set():
+                state, reason = "CANCELLED", "cancelled"
+            else:
+                state = "PARTIAL" if self.get(job_id)["snapshots"] else "FAILED"
+                reason = ("storage_limit" if isinstance(exc, OSError) and
+                          exc.errno in {errno.ENOSPC, errno.EDQUOT, errno.EFBIG} else str(exc))
         finally:
             # Publish terminal state only after the session manifest is on disk.
             self._update(state="FINALIZING")
@@ -197,10 +209,22 @@ class OwnedJobs:
         started_at = timestamp()
         began = time.monotonic()
         self._update(state="CAPTURING", sequence=sequence, elapsed_seconds=began - start,
-                     remaining_seconds=max(0, end - began))
-        raw, reason = read_stream(pilot, remote, snapshot_id, sequence, deadline, cancel)
+                     remaining_seconds=max(0, end - began), progress=None)
+
+        def progress(received):
+            try:
+                identity, data, regions, _, reason, _ = decode_stream(received, snapshot_id, sequence, "not_attempted")
+            except ValueError:
+                return  # Final decoding reports the invalid frame.
+            if identity:
+                elapsed = max(time.monotonic() - began, 0.001)
+                self._update(progress=dict(snapshot_stats(regions, len(data)),
+                                           inventory_complete=identity["inventory_complete"],
+                                           bytes_per_second=len(data) / elapsed))
+
+        raw, reason = read_stream(pilot, remote, snapshot_id, sequence, deadline, cancel, progress)
         identity, payload, regions, maps, reason, verified = decode_stream(raw, snapshot_id, sequence, reason)
-        self._update(state="FINALIZING")
+        self._update(state="FINALIZING", progress=None)
         path = folder / f"{snapshot_id}.tftsnap"
         elapsed = time.monotonic() - began
         manifest = dict(id=snapshot_id, session_id=folder.name, sequence=sequence, device=self.pilot.model,

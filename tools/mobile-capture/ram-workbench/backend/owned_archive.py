@@ -13,6 +13,26 @@ def encode(value):
     return json.dumps(value, ensure_ascii=False, indent=2).encode("utf-8")
 
 
+def snapshot_stats(regions, captured_bytes):
+    totals = {field: Counter() for field in ("permissions", "backing", "sharing", "status")}
+    for row in regions:
+        for field, counts in totals.items():
+            counts[row[field]] += row["size"]
+    eligible = sum(row["requested_bytes"] for row in regions)
+    return dict(total_mappings=len(regions),
+                 readable_mappings=sum(row["permissions"].startswith("r") for row in regions),
+                 eligible_mappings=sum(row["eligible"] for row in regions),
+                 captured_mappings=sum(row["status"] == "captured" for row in regions),
+                 partial_mappings=sum(row["status"] == "partial" for row in regions),
+                 missing_mappings=sum(row["eligible"] and not row["captured_bytes"] for row in regions),
+                 status_counts=dict(Counter(row["status"] for row in regions)),
+                 mapped_bytes=sum(totals["permissions"].values()),
+                 **{f"bytes_by_{field}": dict(counts) for field, counts in totals.items()},
+                 eligible_bytes=eligible, captured_bytes=captured_bytes,
+                 eligible_missing_bytes=eligible - captured_bytes,
+                 coverage=captured_bytes / eligible if eligible else None)
+
+
 def write_snapshot(path, manifest, payload, regions, maps):
     missing = [
         {"start": format(int(row["start"], 16) + row["captured_bytes"], "x"),
@@ -20,20 +40,7 @@ def write_snapshot(path, manifest, payload, regions, maps):
          "reason": row["reason"]}
         for row in regions if row["requested_bytes"] > row["captured_bytes"]
     ]
-    permissions = Counter()
-    for row in regions:
-        permissions[row["permissions"]] += row["size"]
-    eligible = sum(row["requested_bytes"] for row in regions)
-    stats = dict(total_mappings=len(regions),
-                 readable_mappings=sum(row["permissions"].startswith("r") for row in regions),
-                 eligible_mappings=sum(row["eligible"] for row in regions),
-                 captured_mappings=sum(row["status"] == "captured" for row in regions),
-                 partial_mappings=sum(row["status"] == "partial" for row in regions),
-                 status_counts=dict(Counter(row["status"] for row in regions)),
-                 mapped_bytes=sum(permissions.values()), bytes_by_permissions=dict(permissions),
-                 eligible_bytes=eligible, captured_bytes=len(payload),
-                 eligible_missing_bytes=eligible - len(payload),
-                 coverage=len(payload) / eligible if eligible else None)
+    stats = snapshot_stats(regions, len(payload))
     manifest = dict(manifest, format="tft-ram-snapshot", format_version=2, kind="owned_fixture",
                     memory_file="memory.bin", stats=stats)
     members = {

@@ -70,4 +70,20 @@ ADB nhận `ares`, shell UID 2000. Lần đầu ADB Windows trả frame có đu�
 | Tài nguyên native | Một lượt đo bằng `adb shell toybox time -v` với stream chuyển tới `/dev/null`. CPU 2,331 ms, RSS đỉnh 3.936 KiB, thời gian thực 2,622 ms. |
 | Diff API, offline và giao diện | Hai snapshot có địa chỉ khác nhau nhưng ghép đúng hai bộ đệm. Đối chiếu đủ 8.192 byte và phát hiện 8.192 byte đổi theo giá trị fixture. Khi so với archive timeout, đối chiếu 0 byte và báo 8.192 byte chưa biết. JSON tải về khớp API. Chromium hiển thị Diff Viewer với archive thật ở chiều rộng 390 px. |
 
-Sau bổ sung CRLF và diff, bộ test có 19/19 đạt trên WSL, Windows có 18 đạt và một test native Linux bỏ qua. Kiểm thử cúp đường truyền, ổ thiếu chỗ và hủy khi worker còn đang truyền dùng mô phỏng. Capture thực xác nhận deadline khi chạy qua USB và dọn worker sau phiên. Log, archive và bằng chứng benchmark lưu ngoài Git dưới `%LOCALAPPDATA%/tft-capture-evidence/`.
+Sau bổ sung CRLF và diff, bộ test có 19/19 đạt trên WSL, Windows có 18 đạt và một test native Linux bỏ qua. Log, archive và bằng chứng benchmark lưu ngoài Git dưới `%LOCALAPPDATA%/tft-capture-evidence/`.
+
+### Kiểm thử tiến độ, ngắt kết nối và phục hồi
+
+Fixture ARM64 kiểm thử dùng cùng mã nguồn với bản bình thường và thêm 180 ms sau mỗi frame. Nhịp này cho phép quan sát và dừng worker trong lúc truyền thật qua USB trên K40.
+
+| Thử nghiệm | Kết quả |
+|---|---|
+| Chọn thiết bị và tiến trình | API nhận diện được K40, chấp nhận đúng transport đang kết nối. Test danh sách giả lập hai thiết bị USB xác nhận backend giữ cả hai mục và loại ADB mạng, emulator hoặc thiết bị chưa cấp quyền. |
+| Tiến độ và hủy giữa lần chụp | API trả 13 vùng, 1.024 byte đã đọc và 7.168 byte còn lại trước khi hủy. Archive `cancelled` giữ đúng 1.024 byte, khai báo 7.168 byte thiếu và qua kiểm tra SHA-256. |
+| Dashboard với K40 | Chromium chọn thiết bị và fixture, hiển thị dữ liệu đang truyền, hủy và mở lại archive dở cùng SHA-256. |
+| Hết giờ khi đang truyền | Với giới hạn 420 ms, archive giữ 3.072 byte và ghi thiếu 5.120 byte. Kiểm tra SHA-256 đạt. |
+| Ngắt ADB thật | Làm ngắt transport qua `adb -t <transport> reconnect` giữa lần chụp. Archive giữ 1.024 byte, ghi thiếu 7.168 byte và báo `read_failed`. ADB chưa tự thấy thiết bị ngay sau thao tác. |
+| Kết nối lại | Khởi động lại ADB trên laptop với danh sách transport rỗng. K40 nhận lại mà không rút cáp. Lần chụp tiếp theo đủ 8.192 byte. Kiểm tra thư mục tạm trên K40 không còn executable của các lần thử. |
+| Lỗi ghi theo giới hạn hệ điều hành | Chạy worker native Linux và giới hạn tệp của backend 4 KiB bằng `RLIMIT_FSIZE`. Ghi ZIP thất bại, trả `storage_limit`, ghi được session manifest lỗi và dọn ZIP dở. Ngưỡng dung lượng trống cũng có test tự động. |
+
+Đã kiểm tra bảo toàn các frame hợp lệ nếu frame kế tiếp có dữ liệu sai hoặc lệch offset. Trạng thái `permission_denied` ở từng vùng đủ điều kiện và trường hợp tiếp tục đọc vùng sau khi một vùng gặp lỗi riêng vẫn cần kiểm thử với reader native. Bộ chọn hai thiết bị được kiểm thử bằng dữ liệu ADB mô phỏng, do lần thử phần cứng chỉ có một K40.

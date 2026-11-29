@@ -90,6 +90,7 @@ Server lưu archive và `session.json` trong thư mục con `v2/` của `--outpu
 | Method | Đường dẫn | Kết quả |
 |---|---|---|
 | GET | `/api/owned` | Phiên hiện tại hoặc gần nhất bọc trong `{"job": ...}` |
+| GET | `/api/owned/devices` | Thiết bị USB tương thích và tiến trình thử nghiệm có thể chọn. Trả mã transport ADB tạm thời và model |
 | POST | `/api/owned` | Bắt đầu job, trả HTTP 202. Job trùng trả HTTP 409 |
 | GET | `/api/owned/{job_id}` | Trạng thái và danh sách snapshot của phiên |
 | POST | `/api/owned/{job_id}/cancel` | Body `{}`, yêu cầu dừng |
@@ -101,6 +102,8 @@ Server lưu archive và `session.json` trong thư mục con `v2/` của `--outpu
 | GET | `/api/owned/{job_id}/diff/{left_id}/{right_id}/download` | Tải diff dưới dạng JSON |
 
 POST dùng `Content-Type: application/json` và Origin của dashboard localhost. Ví dụ body cho chụp một lần là `{"mode":"single","max_capture_seconds":5}`. Với `mode:"continuous"`, thêm `duration_seconds` và `interval_seconds`. Giới hạn capture là 0,01–60 giây, thời lượng và nhịp phiên là 0,1–3.600 giây. Có tối đa 120 nhịp mỗi phiên. Worker nối tiếp và ghi lại các nhịp bị trễ. Thời gian chụp giới hạn worker đọc và nhận stream. Chuẩn bị ADB và kiểm tra/ghi ZIP có giới hạn riêng. Job kiểm tra dung lượng trống và giới hạn archive mới theo phiên.
+
+Dashboard gửi thêm `device_id` từ endpoint thiết bị và `target: "permission_probe"`. Khi ADB cấp transport mới, bấm **Dò thiết bị USB** để chọn lại. Các tệp tạm chưa xóa được vì ngắt kết nối được dọn khi Lab chạy lần kế tiếp trên cùng máy, trong cùng phiên server. Trạng thái job gồm `progress` khi backend đã nhận frame hợp lệ của lần capture đang chạy. Các bộ đếm bao gồm byte đã đọc, byte và vùng còn lại, tốc độ nhận, độ phủ và mức đầy đủ của inventory.
 
 ## Định dạng `.tftsnap` V2
 

@@ -3,6 +3,8 @@
 const ownedElement = (id) => document.getElementById(`owned-${id}`);
 const ownedForm = ownedElement("form");
 const ownedMode = ownedForm.elements.namedItem("mode");
+const ownedDevice = ownedForm.elements.namedItem("device_id");
+const ownedTarget = ownedForm.elements.namedItem("target");
 const ownedActive = new Set(["PREPARING", "CAPTURING", "WAITING", "FINALIZING"]);
 const ownedStates = {
   PREPARING: "Đang chuẩn bị qua USB",
@@ -36,6 +38,7 @@ let ownedPath;
 let ownedHex;
 let ownedMetricsId;
 let ownedDiffPath;
+let ownedScanning = false;
 
 async function ownedRequest(path, payload) {
   const options = payload === undefined ? undefined : {
@@ -49,9 +52,33 @@ async function ownedRequest(path, payload) {
 
 function ownedControls() {
   const active = ownedActive.has(ownedJob?.state);
-  ownedElement("start").disabled = ownedPending || active;
+  ownedDevice.disabled = active || ownedScanning || ownedDevice.options.length === 0;
+  ownedTarget.disabled = active || ownedScanning || ownedTarget.options.length === 0;
+  ownedElement("start").disabled = ownedPending || active || ownedDevice.disabled || ownedTarget.disabled;
   ownedElement("stop").disabled = ownedPending || !active;
+  ownedElement("rescan").disabled = ownedScanning;
   ownedElement("stop").textContent = ownedJob?.configuration.mode === "continuous" ? "Dừng phiên" : "Hủy chụp";
+}
+
+async function ownedScan() {
+  ownedScanning = true;
+  ownedControls();
+  const feedback = ownedElement("error");
+  try {
+    const { devices, targets } = await ownedRequest("/api/owned/devices");
+    const previous = ownedDevice.value;
+    ownedDevice.replaceChildren(...devices.map((row) =>
+      new Option(`${row.label} (${row.model}) · USB ${row.id}`, row.id)));
+    if (devices.some((row) => String(row.id) === previous)) ownedDevice.value = previous;
+    ownedTarget.replaceChildren(...targets.map((row) => new Option(row.label, row.id)));
+    feedback.textContent = devices.length ? "" : "Chưa thấy thiết bị Android phù hợp qua USB.";
+  } catch (error) {
+    ownedDevice.replaceChildren();
+    feedback.textContent = error.message;
+  } finally {
+    ownedScanning = false;
+    ownedControls();
+  }
 }
 
 function ownedOptions(select, values) {
@@ -194,6 +221,9 @@ function ownedRender(job) {
   const clock = `${ownedNumber.format(job.elapsed_seconds)} giây · ${job.snapshots.length} snapshot · ${job.skipped.length} nhịp bỏ qua`;
   ownedElement("clock").textContent = active && job.remaining_seconds !== null ?
     `${clock} · còn ${ownedNumber.format(job.remaining_seconds)} giây` : clock;
+  const live = ownedElement("live");
+  live.hidden = job.state !== "CAPTURING" || !job.progress;
+  if (!live.hidden) ownedCounters(live, job.progress, job.progress.bytes_per_second, true);
   ownedElement("results").hidden = !last;
   if (!last) return;
   const select = ownedElement("snapshot");
@@ -277,17 +307,22 @@ async function ownedCompare(event) {
 function ownedMetrics(report) {
   if (ownedMetricsId === report.id) return;
   ownedMetricsId = report.id;
-  const bytes = report.stats;
+  ownedCounters(ownedElement("metrics"), report.stats, report.bytes_per_second, false);
+}
+
+function ownedCounters(element, bytes, speed, live) {
   const values = [
     ["Vùng đã kiểm kê", bytes.total_mappings], ["Có cờ đọc", bytes.readable_mappings],
     ["Không có cờ đọc", bytes.total_mappings - bytes.readable_mappings],
     ["Đọc trọn / một phần", `${bytes.captured_mappings} / ${bytes.partial_mappings}`],
     ["Bị từ chối quyền", bytes.status_counts.permission_denied || 0],
-    ["Dữ liệu đã đọc (B)", bytes.captured_bytes], ["Thiếu (B)", bytes.eligible_missing_bytes],
+    ["Dữ liệu đã đọc (B)", bytes.captured_bytes],
+    [live ? "Còn lại (B)" : "Thiếu (B)", bytes.eligible_missing_bytes],
+    [live ? "Vùng còn lại" : "Vùng chưa đọc trọn", bytes.eligible_mappings - bytes.captured_mappings],
     ["Độ phủ vùng được phép", bytes.coverage === null ? "—" : `${ownedNumber.format(100 * bytes.coverage)}%`],
-    ["Tốc độ (B/s)", report.bytes_per_second ?? "—"],
+    ["Tốc độ (B/s)", speed ?? "—"],
   ];
-  ownedElement("metrics").replaceChildren(...values.map(([label, value]) => {
+  element.replaceChildren(...values.map(([label, value]) => {
     const box = document.createElement("div");
     box.className = "metric";
     const number = document.createElement("strong");
@@ -303,11 +338,11 @@ async function ownedRefresh() {
   try {
     const { job } = await ownedRequest("/api/owned");
     ownedRender(job);
-    ownedElement("error").textContent = "";
+    if (ownedDevice.options.length) ownedElement("error").textContent = "";
   } catch (error) {
     ownedElement("error").textContent = error.message;
   } finally {
-    if (ownedActive.has(ownedJob?.state)) ownedPoll = setTimeout(ownedRefresh, 500);
+    if (ownedActive.has(ownedJob?.state)) ownedPoll = setTimeout(ownedRefresh, 150);
   }
 }
 
@@ -321,14 +356,14 @@ ownedMode.addEventListener("change", () => {
 });
 ownedForm.addEventListener("submit", async (event) => {
   event.preventDefault();
+  const config = Object.fromEntries(new FormData(ownedForm));
   ownedPending = true;
   clearTimeout(ownedPoll);
   ownedControls();
   ownedElement("error").textContent = "";
   ownedElement("status").textContent = "Đang gửi yêu cầu chụp";
   try {
-    const config = Object.fromEntries(new FormData(ownedForm));
-    for (const key of Object.keys(config)) if (key !== "mode") config[key] = Number(config[key]);
+    for (const key of Object.keys(config)) if (!["mode", "target"].includes(key)) config[key] = Number(config[key]);
     ownedRender((await ownedRequest("/api/owned", config)).job);
     void ownedRefresh();
   } catch (error) {
@@ -353,6 +388,7 @@ ownedElement("stop").addEventListener("click", async () => {
     ownedControls();
   }
 });
+ownedElement("rescan").addEventListener("click", ownedScan);
 ownedElement("snapshot").addEventListener("change", ownedInspect);
 ownedElement("diff-form").addEventListener("submit", ownedCompare);
 ownedElement("diff-left").addEventListener("change", ownedClearDiff);
@@ -361,3 +397,4 @@ ownedElement("hex-prev").addEventListener("click", () => void ownedHexPage(owned
 ownedElement("hex-next").addEventListener("click", () => void ownedHexPage(ownedHex.address, ownedHex.offset + 256));
 for (const id of ["search", "permissions", "result", "range"]) ownedElement(id).addEventListener("input", ownedFilter);
 void ownedRefresh().finally(ownedControls);
+void ownedScan();

@@ -23,18 +23,20 @@
       <p>Đọc bộ nhớ thật do tiến trình thử nghiệm cấp phát. Nội dung trong vùng là dữ liệu tổng hợp.</p>
       <form id="owned-form">
         <div class="owned-fields">
-          <label>Tiến trình<select name="target" disabled><option>Mẫu quyền vùng nhớ qua USB</option></select></label>
+          <label>Thiết bị USB<select name="device_id" required disabled></select></label>
+          <label>Tiến trình<select name="target" required disabled></select></label>
           <label>Chế độ<select name="mode"><option value="single">Một snapshot</option><option value="continuous">Chụp lặp</option></select></label>
           <label>Thời gian tối đa mỗi ảnh (giây)<input name="max_capture_seconds" type="number" min=".01" max="60" step="any" value="5" required></label>
           <label class="owned-repeat" hidden>Thời lượng phiên (giây)<input name="duration_seconds" type="number" min=".1" max="3600" step="any" value="15" required disabled></label>
           <label class="owned-repeat" hidden>Khoảng cách giữa lần chụp (giây)<input name="interval_seconds" type="number" min=".1" max="3600" step="any" value="3" required disabled></label>
         </div>
-        <div class="owned-actions"><button id="owned-start" type="submit" disabled>Bắt đầu chụp</button><button id="owned-stop" type="button" disabled>Dừng</button></div>
+        <div class="owned-actions"><button id="owned-start" type="submit" disabled>Bắt đầu chụp</button><button id="owned-stop" type="button" disabled>Dừng</button><button id="owned-rescan" type="button">Dò thiết bị USB</button></div>
       </form>
       <p id="owned-status" role="status" aria-live="polite"></p>
       <progress id="owned-progress" aria-label="Thời gian phiên snapshot" hidden></progress>
       <p id="owned-clock"></p>
       <p id="owned-error" class="error" role="alert"></p>
+      <div id="owned-live" class="metrics" aria-label="Số liệu của lần chụp đang chạy" hidden></div>
       <div id="owned-results" hidden>
         <div id="owned-metrics" class="metrics"></div>
         <div class="owned-fields">

@@ -2,7 +2,8 @@
 from contextlib import contextmanager
 import re
 import subprocess
-from tempfile import TemporaryFile
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import time
 
 from mobile_pilot import Pilot, PilotError
@@ -11,61 +12,100 @@ from process_maps import MAP_ROW
 STREAM_LIMIT = 1024 * 1024
 
 
+def device_catalog(pilot):
+    """Return local USB candidates by ephemeral ADB transport ID."""
+    host = Pilot(pilot.adb, pilot.model, ())
+    rows = []
+    for line in host.command("devices", "-l", timeout=5).splitlines():
+        fields = line.split()
+        if len(fields) < 3 or fields[1] != "device":
+            continue
+        serial = fields[0]
+        # Windows USB transports can omit the usb: field and return an unknown device path.
+        if ":" in serial or serial.startswith("emulator-") or serial.endswith(("_adb-tls-connect._tcp", "_adb._tcp")):
+            continue
+        details = dict(field.split(":", 1) for field in fields[2:] if ":" in field)
+        transport = details.get("transport_id", "")
+        model = details.get("device")
+        if model == pilot.model and transport.isascii() and transport.isdecimal() and len(transport) <= 10:
+            rows.append(dict(id=int(transport), model=model, label=details.get("model", model).replace("_", " ")))
+    return rows
+
+
 @contextmanager
-def prepare(pilot, binary, token, cancel):
+def prepare(pilot, binary, token, cancel, *, device_id=None, cleanup=None):
     if not binary.is_file():
         raise PilotError("Thiếu permission-probe-arm64 V2. Xem hướng dẫn build.")
-    serial = pilot.command("get-serialno", timeout=5)
-    scoped = Pilot(pilot.adb, pilot.model, ("-s", serial))
+    if device_id is None:
+        serial = pilot.command("get-serialno", timeout=5)
+        scoped = Pilot(pilot.adb, pilot.model, ("-s", serial))
+    else:
+        if not any(device["id"] == device_id for device in device_catalog(pilot)):
+            raise PilotError("Thiết bị USB đã đổi hoặc ngắt. Hãy dò lại thiết bị.")
+        scoped = Pilot(pilot.adb, pilot.model, ("-t", str(device_id)))
+        serial = scoped.command("get-serialno", timeout=5)
     if (scoped.command("shell", "getprop", "ro.product.device", timeout=5) != pilot.model
             or scoped.command("shell", "id", "-u", timeout=5) != "2000"
             or scoped.command("shell", "uname", "-m", timeout=5) != "aarch64"):
         raise PilotError("Cần đúng thiết bị Android ARM64 với ADB shell UID 2000.")
     remote = f"/data/local/tmp/tft-owned-v2-{token}"
+    pending = cleanup.setdefault(serial, set()) if cleanup is not None else set()
+    for path in sorted(pending):
+        if cancel.is_set():
+            break
+        scoped.command("shell", "rm", "-f", path, timeout=3)
+        pending.remove(path)
     try:
         if not cancel.is_set():
+            pending.add(remote)
             scoped.command("push", binary, remote, timeout=10)
         if not cancel.is_set():
             scoped.command("shell", "chmod", "700", remote, timeout=5)
         yield scoped, remote
     finally:
-        try:
-            scoped.command("shell", "rm", "-f", remote, timeout=3)
-        except PilotError:
-            # The UUID path can be cleaned once this same device reconnects.
-            pass
+        if remote in pending:
+            try:
+                scoped.command("shell", "rm", "-f", remote, timeout=3)
+                pending.remove(remote)
+            except PilotError:
+                pass
 
 
-def read_stream(pilot, remote, snapshot_id, sequence, deadline, cancel):
+def read_stream(pilot, remote, snapshot_id, sequence, deadline, cancel, progress=None):
     """Return the captured prefix even when the ADB shell is interrupted."""
     remaining = deadline - time.monotonic()
     if cancel.is_set() or remaining <= 0:
         return b"", "cancelled" if cancel.is_set() else "timeout"
     budget = min(60000, max(1, int(remaining * 1000)))
-    with TemporaryFile() as output:
+    with TemporaryDirectory(prefix="tft-owned-stream-") as staging:
+        spool = Path(staging) / "stream"
         try:
-            with subprocess.Popen(
+            with spool.open("wb") as output, spool.open("rb") as received, subprocess.Popen(
                 [pilot.adb, *pilot.selector, "shell", "-T", "exec", remote,
                  "--stream-owned", snapshot_id, str(sequence), str(budget)],
                 stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.DEVNULL,
             ) as worker:
                 reason = None
+                raw = bytearray()
                 while worker.poll() is None:
+                    chunk = received.read(STREAM_LIMIT + 1 - len(raw))
+                    raw.extend(chunk)
+                    if progress and b"\n" in chunk and len(raw) <= STREAM_LIMIT:
+                        progress(raw)
                     remaining = deadline - time.monotonic()
                     if cancel.is_set() or remaining <= 0:
                         reason = "cancelled" if cancel.is_set() else "timeout"
-                    elif output.tell() > STREAM_LIMIT:
+                    elif len(raw) > STREAM_LIMIT:
                         reason = "read_failed"
                     if reason:
                         worker.kill()
                         break
                     cancel.wait(min(remaining, 0.025))
                 code = worker.wait()
-            output.seek(0)
-            raw = output.read(STREAM_LIMIT + 1)
+                raw.extend(received.read(STREAM_LIMIT + 1 - len(raw)))
             if len(raw) > STREAM_LIMIT:
-                return raw[:STREAM_LIMIT], reason or "read_failed"
-            return raw, reason or {0: "completed", 124: "timeout", 142: "timeout"}.get(code, "read_failed")
+                return bytes(raw[:STREAM_LIMIT]), reason or "read_failed"
+            return bytes(raw), reason or {0: "completed", 124: "timeout", 142: "timeout"}.get(code, "read_failed")
         except OSError as exc:
             raise PilotError("Không khởi chạy được ADB worker.") from exc
 
@@ -100,15 +140,24 @@ def decode_stream(raw, snapshot_id, sequence, reason):
                                 sharing="private" if permissions[3] == "p" else "shared"))
         elif phase == "maps" and line == "MAPS_END":
             phase = "data"
-        elif phase == "data" and (chunk := re.fullmatch(r"D ([0-9]{1,6}) ([0-9a-f]{2,2048})", line)):
+        elif phase == "data" and (chunk := re.fullmatch(r"D ([0-9]{1,6}) ((?:[0-9a-f]{2}){1,1024})", line)):
             block = bytes.fromhex(chunk[2])
             if int(chunk[1]) != len(data) or len(data) + len(block) > 2 * size:
-                raise ValueError("Invalid frame offset or size.")
+                reason = "read_failed"
+                break
+            first = min(len(block), max(0, size - len(data)))
+            expected = bytes([0x40 + sequence]) * first + bytes([0x41 + sequence]) * (len(block) - first)
+            if block != expected:
+                reason = "read_failed"
+                break
             data.extend(block)
         elif phase == "data" and line == "DONE":
             phase = "done"
-        else:
+        elif phase == "maps":
             raise ValueError("Invalid owned-stream frame.")
+        else:
+            reason = "read_failed"
+            break
 
     complete_inventory = phase != "maps"
     if reason == "completed" and (phase != "done" or len(data) != 2 * size):
@@ -125,7 +174,6 @@ def decode_stream(raw, snapshot_id, sequence, reason):
         data.clear()
         reason = "mapping_changed"
 
-    verified = True
     for row in regions:
         start = int(row["start"], 16)
         row.update(eligible=False, captured_bytes=0, payload_offset=None, requested_bytes=0,
@@ -141,14 +189,11 @@ def decode_stream(raw, snapshot_id, sequence, reason):
             offset = index * size
             sample = data[offset:offset + size]
             actual = len(sample)
-            verified &= sample == bytes([0x40 + sequence + index]) * actual
             row.update(eligible=True, requested_bytes=size, captured_bytes=actual,
                        payload_offset=offset if actual else None,
                        status="captured" if actual == size else "partial" if actual else reason,
                        reason=None if actual == size else reason)
 
-    if not verified:
-        raise ValueError("Bytes received disagree with the project's fixture.")
     identity = dict(pid=pid, name="permission-probe-arm64", invocation=snapshot_id, page_size=size,
                     inventory_complete=complete_inventory)
     return identity, bytes(data), regions, "\n".join(maps) + ("\n" if maps else ""), reason, bool(data)

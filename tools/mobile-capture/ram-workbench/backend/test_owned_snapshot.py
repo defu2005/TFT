@@ -17,10 +17,10 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 from zipfile import ZipFile
 
-from owned_archive import inspect_snapshot, write_snapshot
+from owned_archive import inspect_snapshot, snapshot_stats, write_snapshot
 from owned_diff import diff_snapshots
 from owned_jobs import CaptureBusy, OwnedJobs, configuration
-from owned_reader import decode_stream, read_stream
+from owned_reader import decode_stream, device_catalog, read_stream
 from server import Handler
 
 NONCE = "0" * 32
@@ -46,6 +46,19 @@ def frames(nonce=NONCE, sequence=1, blocks=8, finish=True):
 
 
 class ArchiveTests(unittest.TestCase):
+    def test_device_catalog_exposes_only_device_transports(self):
+        text = ("usb-one device model:Redmi_K40G device:ares transport_id:8\n"
+                "usb-two device usb:2-1 device:ares transport_id:9\n"
+                "socket:5555 device device:ares transport_id:10\n"
+                "wireless._adb-tls-connect._tcp device device:ares transport_id:11\n"
+                "offline unauthorized device:ares transport_id:12\n"
+                "other device device:different transport_id:13\n")
+        with patch("owned_reader.Pilot") as host:
+            host.return_value.command.return_value = text
+            rows = device_catalog(SimpleNamespace(adb="adb", model="ares"))
+        self.assertEqual(rows, [{"id": 8, "model": "ares", "label": "Redmi K40G"},
+                                {"id": 9, "model": "ares", "label": "ares"}])
+
     def test_adb_crlf_stream(self):
         identity, data, rows, _, reason, verified = decode_stream(
             frames().replace(b"\n", b"\r\n"), NONCE, 1, "completed")
@@ -54,6 +67,9 @@ class ArchiveTests(unittest.TestCase):
         self.assertEqual(data, b"A" * 4096 + b"B" * 4096)
         self.assertEqual(reason, "completed")
         self.assertTrue(verified)
+        stats = snapshot_stats(rows, len(data))
+        for group in ("permissions", "backing", "sharing", "status"):
+            self.assertEqual(sum(stats[f"bytes_by_{group}"].values()), stats["mapped_bytes"])
 
     def test_complete_inventory_excludes_guard_and_nonfixture(self):
         identity, data, rows, maps, reason, verified = decode_stream(frames(), NONCE, 1, "completed")
@@ -94,9 +110,13 @@ class ArchiveTests(unittest.TestCase):
         _, data, _, _, reason, _ = decode_stream(frames(), "1" * 32, 1, "completed")
         self.assertEqual((data, reason), (b"", "read_failed"))
 
-    def test_frame_mismatch_rejected(self):
-        with self.assertRaisesRegex(ValueError, "fixture"):
-            decode_stream(frames().replace(b"D 0 41", b"D 0 42"), NONCE, 1, "completed")
+    def test_frame_mismatch_keeps_only_verified_prefix(self):
+        for offset in (0, 2048):
+            with self.subTest(offset=offset):
+                raw = frames().replace(f"D {offset} 41".encode(), f"D {offset} 42".encode())
+                _, data, regions, _, reason, verified = decode_stream(raw, NONCE, 1, "completed")
+                self.assertEqual((data, reason, verified), (b"A" * offset, "read_failed", bool(offset)))
+                self.assertEqual(sum(row["captured_bytes"] for row in regions), offset)
 
     def test_open_v1_snapshot(self):
         memory = b"abc"
@@ -194,11 +214,11 @@ class DiffTests(unittest.TestCase):
 
 
 @contextmanager
-def simulated_prepare(*args):
+def simulated_prepare(*args, **kwargs):
     yield None, "/fixture"
 
 
-def simulated_read(pilot, remote, nonce, sequence, deadline, cancel):
+def simulated_read(pilot, remote, nonce, sequence, deadline, cancel, progress=None):
     return frames(nonce, sequence), "completed"
 
 
@@ -246,12 +266,16 @@ class JobTests(unittest.TestCase):
         self.assertEqual(len(job["snapshots"]), 1)
 
     def test_cancel_during_capture_keeps_received_frames(self):
-        def cancelled(_, __, nonce, sequence, deadline, cancel):
+        def cancelled(_, __, nonce, sequence, deadline, cancel, progress):
+            raw = frames(nonce, sequence, 1, False)
+            progress(raw)
             cancel.wait(.5)
-            return frames(nonce, sequence, 1, False), "cancelled"
+            return raw, "cancelled"
         self.read.side_effect = cancelled
         job = self.jobs.start(dict(mode="single", max_capture_seconds=1))
-        self.wait(lambda row: row["state"] == "CAPTURING")
+        reading = self.wait(lambda row: row["state"] == "CAPTURING" and row["progress"])
+        self.assertEqual(reading["progress"]["captured_bytes"], 1024)
+        self.assertEqual(reading["progress"]["eligible_missing_bytes"], 7168)
         self.jobs.cancel(job["id"])
         job = self.wait(lambda row: row["state"] not in ACTIVE)
         self.assertEqual(job["state"], "CANCELLED")
@@ -274,10 +298,11 @@ class JobTests(unittest.TestCase):
 
     def test_slow_snapshot_skips_and_never_overlaps(self):
         def slow(*args):
-            time.sleep(.16)
+            if args[3] == 1:
+                time.sleep(.22)
             return simulated_read(*args)
         self.read.side_effect = slow
-        self.jobs.start(dict(mode="continuous", max_capture_seconds=.25, duration_seconds=.27, interval_seconds=.1))
+        self.jobs.start(dict(mode="continuous", max_capture_seconds=.4, duration_seconds=.45, interval_seconds=.18))
         result = self.wait(lambda row: row["state"] not in ACTIVE)
         self.assertEqual(result["skipped"], [{"sequence": 2, "reason": "previous_capture_overran"}])
         self.assertEqual([r["sequence"] for r in result["snapshots"]], [1, 3])

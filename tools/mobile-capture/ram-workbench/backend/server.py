@@ -17,6 +17,7 @@ from process_maps import inspect, processes
 from owned_archive import inspect_snapshot
 from owned_diff import diff_snapshots
 from owned_jobs import CaptureBusy, OwnedJobs
+from owned_reader import device_catalog
 from permission_probe import capture_permissions
 from phone_window import PhoneWindow, default_scrcpy
 
@@ -72,6 +73,9 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json([{k: v for k, v in row.items() if k != "samples"} for row in rows])
             elif route == OWNED:
                 self.send_json({"job": self.server.owned.get()})
+            elif route == f"{OWNED}/devices":
+                self.send_json({"devices": device_catalog(self.server.pilot),
+                                "targets": [{"id": "permission_probe", "label": "Mẫu quyền vùng nhớ"}]})
             elif (match := OWNED_JOB.fullmatch(route)) and not match[2]:
                 job = self.server.owned.get(match[1])
                 self.send_json({"job": job}, 200 if job else 404)
