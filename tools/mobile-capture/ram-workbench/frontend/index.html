@@ -11,34 +11,18 @@
 <body>
   <main>
     <header>
-      <div><h1>RAM Snapshot Lab</h1><p>Chọn process Android, chụp vùng RAM và kiểm tra tệp qua USB.</p></div>
+      <div><h1>RAM Snapshot Lab</h1><p>Lưu RAM của process Android vào một tệp để phân tích sau.</p></div>
       <div class="phone-controls">
         <div class="connection"><span id="device" role="status">Đang dò USB…</span><button id="refresh" type="button">Dò lại</button><button id="connect-phone" type="button">Kết nối điện thoại</button></div>
         <p id="phone-status" role="status" aria-live="polite"></p>
       </div>
     </header>
-    <section class="panel process-panel" aria-labelledby="permission-title">
-      <div class="section-head">
-        <h2 id="permission-title">Snapshot theo quyền vùng nhớ</h2>
-        <button id="run-permission-probe" type="button">Chạy tiến trình mẫu</button>
-      </div>
-      <p>Tiến trình mẫu tự tạo ba vùng: đọc/ghi, chỉ đọc và không truy cập.</p>
-      <p id="permission-status" role="status" aria-live="polite"></p>
-      <div id="permission-results" hidden>
-        <div id="permission-metrics" class="metrics"></div>
-        <div class="table-wrap"><table>
-          <thead><tr><th>Vùng</th><th>Quyền</th><th>Cần đọc (byte)</th><th>Đã đọc (byte)</th><th>Thiếu (byte)</th><th>Kết quả</th></tr></thead>
-          <tbody id="permission-rows"></tbody>
-        </table></div>
-        <div class="permission-downloads"><a id="permission-json" download="permission-report.json">Báo cáo JSON</a><a id="permission-binary">Snapshot</a></div>
-      </div>
-    </section>
     <section class="panel process-panel" aria-labelledby="process-title">
       <div class="section-head">
         <h2 id="process-title">RAM theo process</h2>
         <button id="refresh-processes" type="button">Làm mới process</button>
       </div>
-      <p>Chọn TFT hoặc process đang chạy, tải bản đồ vùng nhớ rồi chọn vùng cần chụp.</p>
+      <p>Chọn TFT hoặc process đang chạy rồi tải bản đồ vùng nhớ.</p>
       <form id="inspect-process" class="process-form">
         <label>Tìm theo tên hoặc PID<input id="process-search" type="search" placeholder="TFT, surfaceflinger…"></label>
         <label>Process đang chạy<select id="process-choice" required></select></label>
@@ -46,6 +30,18 @@
       </form>
       <p id="process-status" role="status" aria-live="polite"></p>
       <div id="mapping-results" hidden>
+        <section class="full-capture-controls" aria-labelledby="full-capture-title">
+          <h3 id="full-capture-title">Chụp toàn bộ RAM process</h3>
+          <p id="full-process-selection" class="process-identity"></p>
+          <p id="full-process-estimate"></p>
+          <p class="form-note">Bao gồm tất cả vùng có quyền đọc: bộ nhớ ứng dụng, heap, stack và thư viện đã nạp. Bộ lọc trong bảng bên dưới chỉ đổi cách xem.</p>
+          <label class="root-choice"><input id="process-use-root" type="checkbox"> Dùng Rooted debugging</label>
+          <p class="form-note">Dùng quyền root đã bật trên điện thoại; trả ADB về quyền ban đầu sau lượt chụp.</p>
+          <form id="process-full-capture"><button id="capture-process-full" class="primary" type="submit" disabled>Chụp toàn bộ RAM process</button></form>
+          <p class="form-note">Nhận một tệp <strong>snapshot.tftsnap</strong> chứa dữ liệu đã đọc, bản đồ vùng nhớ và thông tin phần bị thiếu.</p>
+          <p class="form-note">Bộ nhớ có thể thay đổi trong lúc chụp.</p>
+        </section>
+        <h3 class="region-mode-title">Hoặc chọn riêng một vùng</h3>
         <div class="mapping-filters">
           <label><input id="map-read" type="checkbox"> Có quyền đọc (r)</label>
           <label><input id="map-write" type="checkbox"> Có quyền ghi (w)</label>
@@ -69,25 +65,56 @@
           </div>
           <p id="process-range" class="address"></p>
           <p id="process-limit-note" class="form-note"></p>
-          <label class="root-choice"><input id="process-use-root" type="checkbox"> Dùng Rooted debugging</label>
-          <p class="form-note">Dùng quyền root đã bật trên điện thoại; trả ADB về quyền ban đầu sau lượt chụp.</p>
-          <p class="form-note">Bộ nhớ có thể thay đổi trong lúc chụp.</p>
-          <button id="capture-process" class="primary" type="submit" disabled>Chụp vùng đã chọn</button>
+          <button id="capture-process" type="submit" disabled>Chụp vùng đã chọn</button>
         </form>
       </div>
       <p id="process-capture-status" role="status" aria-live="polite"></p>
+      <section id="process-job" class="process-job" aria-labelledby="process-job-title" hidden>
+        <div class="section-head"><h3 id="process-job-title">Đang chụp toàn bộ process</h3><button id="cancel-process-job" type="button" disabled>Dừng chụp</button></div>
+        <p id="process-job-identity" class="process-identity"></p>
+        <p id="process-job-phase" role="status" aria-live="polite"></p>
+        <progress id="process-job-progress" max="1" aria-label="Tiến độ chụp RAM"></progress>
+        <p id="process-job-counts"></p>
+        <p id="process-job-address" class="address"></p>
+        <p id="process-job-error" class="error" role="status" hidden></p>
+        <button id="retry-process-job" type="button" hidden>Kiểm tra lại</button>
+      </section>
       <section id="process-report" class="process-report" aria-labelledby="process-report-title" hidden>
         <div class="section-head"><h3 id="process-report-title">Snapshot RAM của process</h3><div class="permission-downloads"><a id="process-json" download="process-report.json">Báo cáo JSON</a><a id="process-binary" download="process-snapshot.bin">Snapshot</a></div></div>
         <p id="process-report-source" class="process-identity"></p>
         <p id="process-report-range" class="address"></p>
         <p id="process-report-status" role="status"></p>
+        <p id="process-report-note" class="form-note"></p>
         <ul id="process-report-errors" class="report-errors" hidden></ul>
         <div id="process-metrics" class="metrics"></div>
-        <details class="process-checksum"><summary>SHA-256 khi truyền tệp</summary><p>Đối chiếu tệp trên điện thoại và laptop.</p><dl><dt>Thiết bị</dt><dd id="process-device-hash"></dd><dt>Laptop</dt><dd id="process-local-hash"></dd></dl></details>
+        <details class="process-checksum"><summary id="process-checksum-title">SHA-256 khi truyền tệp</summary><p id="process-checksum-note">Đối chiếu tệp trên điện thoại và laptop.</p><dl><dt id="process-device-hash-label">Thiết bị</dt><dd id="process-device-hash"></dd><dt id="process-local-hash-label">Laptop</dt><dd id="process-local-hash"></dd><dt id="process-archive-hash-label" hidden>Tệp snapshot.tftsnap</dt><dd id="process-archive-hash" hidden></dd></dl></details>
         <div class="process-preview"><h3>32 byte đầu đã đọc (hex)</h3><code id="process-preview"></code></div>
+        <section id="process-regions-section" hidden>
+          <h3>Tổng kết các vùng nhớ</h3>
+          <p id="process-regions-summary" class="form-note"></p>
+          <div class="table-wrap"><table><thead><tr><th>Dải địa chỉ</th><th>Quyền</th><th>Ánh xạ</th><th>Yêu cầu (byte)</th><th>Đã lưu (byte)</th><th>Kết quả</th></tr></thead><tbody id="process-region-rows"></tbody></table></div>
+          <div class="mapping-pages"><button id="report-regions-prev" type="button">Trang trước</button><span id="report-regions-page"></span><button id="report-regions-next" type="button">Trang sau</button></div>
+        </section>
         <h3>Các đoạn đã đọc</h3>
         <div class="table-wrap"><table><thead><tr><th>Địa chỉ</th><th>Yêu cầu (byte)</th><th>Đã đọc (byte)</th><th>Offset trong tệp</th><th>Lỗi</th></tr></thead><tbody id="process-segments"></tbody></table></div>
+        <div class="mapping-pages"><button id="report-segments-prev" type="button">Trang trước</button><span id="report-segments-page"></span><button id="report-segments-next" type="button">Trang sau</button></div>
       </section>
+    </section>
+    <section class="panel process-panel" aria-labelledby="permission-title">
+      <div class="section-head">
+        <h2 id="permission-title">Snapshot theo quyền vùng nhớ</h2>
+        <button id="run-permission-probe" type="button">Chạy tiến trình mẫu</button>
+      </div>
+      <p>Tiến trình mẫu tự tạo ba vùng: đọc/ghi, chỉ đọc và không truy cập.</p>
+      <p id="permission-status" role="status" aria-live="polite"></p>
+      <div id="permission-results" hidden>
+        <div id="permission-metrics" class="metrics"></div>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Vùng</th><th>Quyền</th><th>Cần đọc (byte)</th><th>Đã đọc (byte)</th><th>Thiếu (byte)</th><th>Kết quả</th></tr></thead>
+          <tbody id="permission-rows"></tbody>
+        </table></div>
+        <div class="permission-downloads"><a id="permission-json" download="permission-report.json">Báo cáo JSON</a><a id="permission-binary">Snapshot</a></div>
+      </div>
     </section>
     <div class="workspace">
       <section class="panel setup">

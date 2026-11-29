@@ -119,6 +119,8 @@ def mapping_rows(text):
             "index": len(rows) + 1, "bytes": last - first,
             "permissions": permissions, "kind": kind,
             "start": hex(first), "end": hex(last),
+            "pathname": name, "file_offset": hex(int(file_offset, 16)),
+            "device": device, "inode": str(int(inode)),
             "mapping_id": hashlib.sha256(identity.encode("utf-8")).hexdigest(),
         })
     return rows

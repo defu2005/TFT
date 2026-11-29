@@ -77,6 +77,15 @@ class MappingTests(unittest.TestCase):
             with self.subTest(line=line), self.assertRaises(PilotError):
                 process_maps.mapping_rows(line)
 
+    def test_mapping_retains_file_identity_without_numeric_precision_loss(self):
+        row = process_maps.mapping_rows(
+            "a0000000001000-a0000000002000 r-xp 0020000000000001 08:01 9007199254740993 /data/app/fixture lib.so (deleted)"
+        )[0]
+        self.assertEqual(row["pathname"], "/data/app/fixture lib.so (deleted)")
+        self.assertEqual(row["file_offset"], "0x20000000000001")
+        self.assertEqual(row["device"], "08:01")
+        self.assertEqual(row["inode"], "9007199254740993")
+
     def test_process_identity_handles_parentheses_in_comm(self):
         identity = process_maps.process_identity(Device().pilot(), 42, "owned.fixture")
         self.assertEqual(identity["start_time_ticks"], "123456")

@@ -1,6 +1,6 @@
 # RAM Snapshot Lab
 
-Công cụ cục bộ để chụp vùng nhớ của process Android đã chọn, kiểm tra quyền đọc và đối chiếu bộ đệm tổng hợp. Backend điều phối USB ADB, lưu snapshot cùng báo cáo trên laptop.
+Công cụ cục bộ để chụp toàn bộ các vùng có thể đọc của process Android đã chọn vào **một file `.tftsnap`**, giữ địa chỉ và metadata để phân tích offline. Có thể chụp riêng một vùng, kiểm tra quyền đọc hoặc đối chiếu bộ đệm tổng hợp. Backend điều phối USB ADB và lưu bằng chứng trên laptop.
 
 ## Chạy
 
@@ -29,7 +29,68 @@ Chọn TFT hoặc tìm process theo tên/PID, rồi bấm **Xem vùng nhớ**. C
 
 Endpoint trả metadata từ `/proc/<pid>/maps`, gồm địa chỉ đầu/cuối dạng chuỗi hex, kích thước và mã nhận dạng mapping. Khi quyền shell bị từ chối, backend dùng Rooted debugging đã bật sẵn để đọc bản đồ rồi trả ADB về UID ban đầu. Chuyển quyền ADB có thể làm scrcpy ngắt.
 
-## Snapshot RAM của process đã chọn
+## Chụp toàn bộ RAM process vào một file
+
+1. Mở TFT trên điện thoại, chọn đúng process TFT trong Lab và bấm **Xem vùng nhớ**.
+2. Xem số vùng có cờ đọc và dung lượng dự kiến. Chọn **Dùng Rooted debugging** nếu cần quyền root đã bật trên thiết bị.
+3. Bấm **Chụp toàn bộ RAM process**. Lab tự duyệt mọi mapping có cờ `r` tại lúc bắt đầu, gồm heap, stack, vùng ẩn danh, thư viện và các tệp được ánh xạ trong process. Bộ lọc của bảng và vùng đang chọn không thu hẹp lượt chụp toàn process.
+4. Theo dõi tiến độ. Có thể tải lại trang để theo dõi tiếp, hoặc bấm dừng để kết thúc sau phần đang xử lý và đóng gói dữ liệu đã lấy được.
+5. Tải **một file `.tftsnap`** từ kết quả hoặc Lịch sử. File chứa byte RAM, địa chỉ gốc, tên mapping và báo cáo đầy đủ; không cần giữ một file JSON rời để phân tích sau.
+
+Chế độ này **không giới hạn tổng snapshot ở 64 MiB**. Reader chia công việc thành các phần tối đa 16 MiB, truyền từng phần rồi ghi tuần tự vào archive ZIP64. Bộ nhớ của chương trình và file tạm không tăng theo toàn bộ dung lượng RAM. Máy chủ kiểm tra dung lượng trống dự kiến trước khi đọc; không tự cắt bớt snapshot để vừa một giới hạn tổng cố định. Vẫn cần đủ dung lượng trên laptop và trên thiết bị cho phần tạm.
+
+Phạm vi là **các vùng trong không gian địa chỉ của process đang chọn**, theo bản đồ lúc bắt đầu. Không lọc chỉ những tên tệp có chữ TFT, vì dữ liệu game có thể nằm trong vùng ẩn danh. Những process khác không được tự động gom vào file. Vùng không có cờ đọc vẫn được ghi trong metadata với trạng thái `excluded`; vùng dự kiến đọc nhưng bị từ chối, thay đổi hoặc chưa kịp đọc có lý do riêng trong `segments`.
+
+Root không bảo đảm mọi lượt đọc thành công: [SELinux trên Android áp dụng cả với process root](https://source.android.com/docs/security/features/selinux), còn mapping có thể thay đổi khi game đang chạy. Reader sử dụng quyền hệ điều hành hiện có và giữ mã lỗi thật. Không dừng game trong lúc chụp, nên dữ liệu ở đầu và cuối file có thể được lấy tại những thời điểm khác nhau.
+
+### Nội dung file `.tftsnap`
+
+Đây là một archive ZIP64 không nén, có thể mở bằng công cụ ZIP thông thường. Nó chứa:
+
+| Thành phần | Nội dung |
+| --- | --- |
+| `memory.bin` | Các byte đọc được và đã xác minh khi truyền, nối tiếp theo thứ tự chụp |
+| `manifest.json` | Phiên bản định dạng, process, thời gian, quyền, thống kê, mapping, segment và checksum |
+| `maps-before.txt` | Bản đồ `/proc/<pid>/maps` dùng lập kế hoạch chụp |
+| `maps-after.txt` | Bản đồ cuối lượt chụp nếu còn truy cập được; lỗi được ghi trong manifest |
+
+Manifest dùng `format: "tft-ram-snapshot"`, `format_version: 1`, `kind: "process_full"` và `memory_sha256` cho payload. Địa chỉ luôn là chuỗi hex. `regions` giữ mọi mapping ban đầu, gồm đường dẫn, quyền, offset trong tệp, số byte dự kiến/thực tế và trạng thái. `segments` ánh xạ `file_offset` trong `memory.bin` về `address` của process; `chunks` ghi đối chiếu từng phần truyền từ thiết bị.
+
+**Không chèn byte 0 vào lỗ hổng.** Một segment có `requested_bytes` lớn hơn `bytes` nghĩa là phần sau các byte đã đọc bị thiếu. Không được coi hai đoạn liền nhau trong file là liền nhau trong địa chỉ RAM nếu manifest cho biết có khoảng trống. Các công cụ phân tích cần dùng bảng segment, không suy địa chỉ từ offset file đơn thuần.
+
+Trạng thái `complete` đòi hỏi đủ toàn bộ byte đã lên kế hoạch cùng các đối chiếu thành công. `partial` giữ những phần hợp lệ khi còn thiếu hoặc có mapping thay đổi; `failed` thể hiện không có dữ liệu đọc được, không xác nhận được phiên process hoặc không xác nhận được khôi phục quyền ADB (`access_restored: false`). `cancelled` vẫn là một archive mở được nếu việc đóng gói thành công. `verified_file` ghi nhận đối chiếu những phần truyền từ thiết bị; `memory_sha256` kiểm tra payload đã đóng gói. Khi một chunk truyền hỏng bị loại, `verified_file` có thể là false trong khi payload gồm các chunk tốt trước đó vẫn kiểm được hash. Các cờ này không đồng nghĩa đã lấy đủ RAM hoặc giải mã được trạng thái game.
+
+Metadata có ngân sách 32 MiB, riêng với dung lượng RAM. Nếu số đoạn lỗi hoặc metadata tăng quá mức, reader dừng với `METADATA_LIMIT` và ghi phần chưa đọc thành khoảng thiếu khi còn đủ ngân sách để hoàn tất manifest. Bản đồ ban đầu đã quá lớn sẽ bị từ chối trước khi chụp.
+
+### API lượt chụp dài
+
+`POST /api/runs` với `kind: "process_full"`, `pid`, `name`, `start_time_ticks` và boolean `use_root` trả HTTP 202 cùng `id` của job. `GET /api/jobs` phục hồi trạng thái sau khi tải lại trang; `GET /api/jobs/<id>` trả tiến độ hoặc báo cáo kết quả. `POST /api/jobs/<id>/cancel` với `{}` yêu cầu dừng và không phải chờ khóa thiết bị. Các POST vẫn yêu cầu Origin của giao diện loopback và `Content-Type: application/json`.
+
+Job chỉ công bố kết quả sau khi archive và báo cáo đã được ghi hoàn chỉnh. `GET /api/runs/<id>/snapshot` trả file `.tftsnap` cho lượt chụp toàn process, còn lượt chụp riêng vùng vẫn trả `.bin`. Lịch sử tồn tại trên đĩa; trạng thái job đang chạy nằm trong phiên server. Khi tắt server bình thường, các worker được yêu cầu dừng và hoàn tất dọn quyền/kết nối; đóng cưỡng bức ứng dụng hoặc mất điện không bảo đảm giữ được file đang ghi.
+
+Nếu archive đã hoàn tất nhưng ghi báo cáo Lịch sử hoặc đổi tên thư mục thất bại, server giữ nguyên file trong thư mục tạm của lượt đó và báo đường dẫn trong lỗi. File `.tftsnap` vẫn tự đủ dữ liệu để sao chép và phân tích offline; lượt này chưa xuất hiện trong Lịch sử. Các job đã kết thúc chỉ giữ tham chiếu trong bộ nhớ; metadata chi tiết được đọc từ đĩa khi mở kết quả.
+
+### Phân tích offline
+
+`backend/snapshot_inspect.py` chỉ cần Python, không cần điện thoại, ADB hay server đang chạy. Các lệnh xuất JSON để có thể đưa tiếp vào script phân tích. Thay `capture.tftsnap` bằng đường dẫn file đã tải.
+
+```powershell
+# Xem thống kê và kiểm SHA-256 của toàn bộ memory.bin bằng cách đọc tuần tự.
+python -B tools/mobile-capture/ram-workbench/backend/snapshot_inspect.py capture.tftsnap summary --verify
+
+# Tìm chuỗi UTF-8 hoặc mẫu byte hex, trả địa chỉ gốc trong process.
+python -B tools/mobile-capture/ram-workbench/backend/snapshot_inspect.py capture.tftsnap find --text "TFT" --limit 20
+python -B tools/mobile-capture/ram-workbench/backend/snapshot_inspect.py capture.tftsnap find --hex "54 46 54" --limit 20
+
+# Đọc lại 64 byte tại địa chỉ đã có trong báo cáo hoặc kết quả tìm kiếm.
+python -B tools/mobile-capture/ram-workbench/backend/snapshot_inspect.py capture.tftsnap read --address 0x12340000 --length 64
+```
+
+Tìm kiếm đọc tuần tự với bộ đệm giới hạn và không ghép mẫu qua lỗ hổng địa chỉ. Lệnh `read` tối đa 1 MiB mỗi lần và báo rõ nếu địa chỉ yêu cầu chứa phần không có trong snapshot; nó không lấy dữ liệu từ máy đang chạy để bù vào. Công cụ kiểm định định dạng, các offset và độ dài trước khi diễn giải archive, không giải nén tệp tới một đường dẫn do archive chỉ định.
+
+Các lệnh này giúp khảo sát byte và địa chỉ. Chúng chưa biết cấu trúc dữ liệu TFT để tự suy ra vàng, máu, cấp hoặc shop; việc giải mã và đối chiếu giữa nhiều lượt chụp là bước phân tích tiếp theo.
+
+## Chụp riêng một vùng RAM
 
 1. Chọn TFT hoặc process cần xem, rồi bấm **Xem vùng nhớ**.
 2. Chọn một vùng có cờ đọc `r`. Form **Snapshot process** giữ đúng PID, phiên chạy và vùng đã chọn.

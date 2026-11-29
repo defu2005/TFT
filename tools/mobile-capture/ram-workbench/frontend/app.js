@@ -3,6 +3,10 @@ const number = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 2 });
 let catalog = [];
 let activeReport;
 let busy = false;
+let activeProcessReport;
+let reportRegionPage = 0;
+let reportSegmentPage = 0;
+const REPORT_PAGE_SIZE = 100;
 
 function element(tag, text, parent) {
   const node = document.createElement(tag);
@@ -14,7 +18,11 @@ function element(tag, text, parent) {
 async function api(url, options) {
   const response = await fetch(url, options);
   const data = await response.json();
-  if (!response.ok) throw new Error(data.error);
+  if (!response.ok) {
+    const error = new Error(data.error || "Không thực hiện được yêu cầu.");
+    error.status = response.status;
+    throw error;
+  }
   return data;
 }
 
@@ -24,7 +32,7 @@ function feedback(text, error = false) {
 }
 
 function setBusy(value) {
-  busy = value;
+  busy = value || (typeof fullCaptureBlocked === "function" && fullCaptureBlocked());
   updateForm();
   get("run-permission-probe").disabled = busy;
   get("connect-phone").disabled = busy;
@@ -198,13 +206,17 @@ function processErrorLabel(code) {
     EIO: "Lỗi đọc hoặc ghi dữ liệu", EINTR: "Lượt đọc bị gián đoạn",
     READ_ERROR: "Lỗi đọc bộ nhớ", WRITE_ERROR: "Không ghi được đầy đủ snapshot",
     SHORT_READ: "Chỉ đọc được một phần", TIME_LIMIT: "Đã hết thời gian chụp",
+    CANCELLED: "Đã dừng theo yêu cầu", NO_READ_PERMISSION: "Vùng không có quyền đọc",
+    NO_READABLE_REGIONS: "Không có vùng có quyền đọc", DISK_FULL: "Không đủ dung lượng để lưu",
+    ENOSPC: "Không đủ dung lượng để lưu", TRANSFER_ERROR: "Không tải được dữ liệu từ điện thoại",
   };
   return labels[code] ? `${labels[code]} (${code})` : String(code);
 }
 
 function processStatusLabel(report) {
   const errors = [report.error, report.capture_error, ...(Array.isArray(report.segments) ? report.segments : []).map(segment => segment.error)];
-  if (report.identity_verified === false || report.mapping_verified === false || report.verified_file === false) return "Snapshot không hợp lệ";
+  if (report.status === "cancelled") return "Đã dừng · lưu phần đã đọc";
+  if (report.kind !== "process_full" && (report.identity_verified === false || report.mapping_verified === false || report.verified_file === false)) return "Snapshot không hợp lệ";
   const denied = errors.some(error => /EACCES|EPERM|permission denied|access denied/i.test(String(error || "")));
   if (report.status === "partial") return denied ? "Thiếu một phần · có đoạn bị từ chối" : "Thiếu một phần";
   if (report.status === "complete") return "Đã đọc đủ";
@@ -213,12 +225,82 @@ function processStatusLabel(report) {
   return "Chưa có trạng thái";
 }
 
+function regionIsReadable(region) {
+  return typeof region.readable === "boolean" ? region.readable : String(region.permissions || "").includes("r");
+}
+
+function processRegionCounts(report) {
+  const regions = Array.isArray(report.regions) ? report.regions : [];
+  return {
+    total: report.total_regions ?? regions.length,
+    readable: report.readable_regions ?? regions.filter(regionIsReadable).length,
+    excluded: report.excluded_regions ?? regions.filter(region => !regionIsReadable(region) || region.status === "excluded").length,
+    withData: regions.filter(region => region.captured_bytes > 0).length,
+    complete: regions.filter(region => region.status === "complete").length,
+    incomplete: regions.filter(region => regionIsReadable(region) && (region.missing_bytes > 0 || ["partial", "failed", "cancelled", "skipped"].includes(region.status))).length,
+  };
+}
+
+function renderProcessRegions() {
+  const regions = Array.isArray(activeProcessReport?.regions) ? activeProcessReport.regions : [];
+  const pages = Math.max(1, Math.ceil(regions.length / REPORT_PAGE_SIZE));
+  reportRegionPage = Math.max(0, Math.min(reportRegionPage, pages - 1));
+  get("report-regions-page").textContent = `Trang ${reportRegionPage + 1}/${pages} · ${number.format(regions.length)} vùng`;
+  get("report-regions-prev").disabled = reportRegionPage === 0;
+  get("report-regions-next").disabled = reportRegionPage + 1 >= pages;
+  const rows = get("process-region-rows");
+  rows.replaceChildren();
+  const labels = { complete: "Đủ", partial: "Thiếu một phần", failed: "Lỗi", cancelled: "Đã dừng", excluded: "Bỏ qua · không có quyền đọc", skipped: "Chưa chụp", pending: "Chưa chụp" };
+  for (const region of regions.slice(reportRegionPage * REPORT_PAGE_SIZE, (reportRegionPage + 1) * REPORT_PAGE_SIZE)) {
+    const row = element("tr", null, rows);
+    element("td", `${region.start || "—"} – ${region.end || "—"}`, row).className = "address";
+    element("td", region.permissions || "—", row);
+    element("td", region.pathname || region.kind || "Ẩn danh", row);
+    element("td", metricValue(region.requested_bytes ?? (regionIsReadable(region) ? region.bytes : 0)), row);
+    element("td", metricValue(region.captured_bytes), row);
+    const label = labels[region.status] || "Chưa có kết quả";
+    const error = processErrorLabel(region.error);
+    element("td", error === "—" ? label : `${label} · ${error}`, row).classList.toggle("error", regionIsReadable(region) && region.status !== "complete");
+  }
+  if (!rows.children.length) element("td", "Báo cáo không có danh sách vùng nhớ.", element("tr", null, rows)).colSpan = 6;
+}
+
+function renderProcessSegments() {
+  const segments = Array.isArray(activeProcessReport?.segments) ? activeProcessReport.segments : [];
+  const pages = Math.max(1, Math.ceil(segments.length / REPORT_PAGE_SIZE));
+  reportSegmentPage = Math.max(0, Math.min(reportSegmentPage, pages - 1));
+  get("report-segments-page").textContent = `Trang ${reportSegmentPage + 1}/${pages} · ${number.format(segments.length)} đoạn`;
+  get("report-segments-prev").disabled = reportSegmentPage === 0;
+  get("report-segments-next").disabled = reportSegmentPage + 1 >= pages;
+  const rows = get("process-segments");
+  rows.replaceChildren();
+  for (const segment of segments.slice(reportSegmentPage * REPORT_PAGE_SIZE, (reportSegmentPage + 1) * REPORT_PAGE_SIZE)) {
+    const row = element("tr", null, rows);
+    element("td", segment.address || "—", row).className = "address";
+    for (const value of [segment.requested_bytes, segment.bytes, segment.file_offset]) element("td", metricValue(value), row);
+    const error = processErrorLabel(segment.error);
+    element("td", error, row).classList.toggle("error", error !== "—");
+  }
+  if (!rows.children.length) element("td", "Báo cáo không có chi tiết từng đoạn.", element("tr", null, rows)).colSpan = 5;
+}
+
 function showProcessReport(report) {
+  activeProcessReport = report;
+  reportRegionPage = 0;
+  reportSegmentPage = 0;
+  const full = report.kind === "process_full";
+  const counts = processRegionCounts(report);
   get("process-report").hidden = false;
+  get("process-report-title").textContent = full ? "Snapshot toàn bộ process" : "Snapshot RAM của process";
   const identity = report.process || {};
   const mapping = report.mapping || {};
   get("process-report-source").textContent = `${identity.name || "Process chưa lưu tên"} · PID ${identity.pid ?? "—"} · ${report.time ? new Date(report.time).toLocaleString("vi-VN") : "Chưa lưu thời gian"}`;
-  get("process-report-range").textContent = `Địa chỉ bắt đầu ${report.address || mapping.start || "—"} · Yêu cầu ${metricValue(report.requested_bytes ?? report.length, " byte")} · Quyền ${mapping.permissions || "—"}`;
+  get("process-report-range").textContent = full
+    ? `${number.format(counts.readable)} vùng có quyền đọc · Yêu cầu ${metricValue(report.requested_bytes, " byte")} · ${number.format(counts.excluded)} vùng bỏ qua`
+    : `Địa chỉ bắt đầu ${report.address || mapping.start || "—"} · Yêu cầu ${metricValue(report.requested_bytes ?? report.length, " byte")} · Quyền ${mapping.permissions || "—"}`;
+  get("process-report-note").textContent = full
+    ? "Tệp snapshot.tftsnap chứa dữ liệu đã đọc và bản đồ phần bị thiếu. Vùng không có quyền đọc được tính riêng. Bộ nhớ có thể thay đổi trong lúc chụp."
+    : "Bộ nhớ có thể thay đổi trong lúc chụp.";
   const status = get("process-report-status");
   status.textContent = processStatusLabel(report);
   status.classList.toggle("error", report.status === "partial" || report.status === "failed" || report.status === "denied" || report.identity_verified === false || report.mapping_verified === false || report.verified_file === false);
@@ -228,7 +310,7 @@ function showProcessReport(report) {
   for (const error of errors) element("li", processErrorLabel(error), problems);
   if (report.identity_verified === false && !errors.some(error => /IDENTITY|PROCESS/.test(error))) element("li", "Không xác nhận được danh tính process trong suốt lượt chụp.", problems);
   if (report.mapping_verified === false && !errors.includes("MAPPING_CHANGED")) element("li", "Không xác nhận được vùng nhớ vẫn khớp bản đồ đã chọn.", problems);
-  if (report.verified_file === false && !errors.includes("TRANSFER_MISMATCH")) element("li", "Đối chiếu tệp truyền qua ADB không khớp.", problems);
+  if (report.verified_file === false && !errors.includes("TRANSFER_MISMATCH")) element("li", full ? "Có phần tải về không khớp; phần đó được ghi nhận là thiếu trong snapshot." : "Đối chiếu tệp truyền qua ADB không khớp.", problems);
   problems.hidden = !problems.children.length;
   const metrics = get("process-metrics");
   metrics.replaceChildren();
@@ -237,10 +319,19 @@ function showProcessReport(report) {
     ["Đã đọc / yêu cầu", `${metricValue(report.bytes)} / ${metricValue(report.requested_bytes ?? report.length)} B`],
     ["Số byte thiếu", metricValue(report.missing_bytes, " B")],
     ["Quyền lúc chụp", permissionIdentity(report)],
-    ["Truyền tệp SHA-256", transfer],
+    [full ? "Đối chiếu dữ liệu tải về" : "Truyền tệp SHA-256", transfer],
     ["Chụp trên thiết bị", metricValue(report.run_ms, " ms")],
     ["Tải qua ADB", metricValue(report.pull_ms, " ms")],
   ];
+  if (full) values.push(
+    ["Tổng số vùng", number.format(counts.total)],
+    ["Vùng đã có dữ liệu", number.format(counts.withData)],
+    ["Vùng chụp đủ", number.format(counts.complete)],
+    ["Vùng thiếu / lỗi", number.format(counts.incomplete)],
+    ["Vùng bỏ qua", number.format(counts.excluded)],
+    ["Byte ngoài phạm vi đọc", metricValue(report.excluded_bytes, " B")],
+    ["Dung lượng tệp", metricValue(report.archive_bytes, " B")],
+  );
   if (typeof report.identity_verified === "boolean") values.push(["Danh tính process", report.identity_verified ? "Đã xác nhận" : "Không xác nhận"]);
   if (typeof report.mapping_verified === "boolean") values.push(["Vùng nhớ đã chọn", report.mapping_verified ? "Đã đối chiếu" : "Không xác nhận"]);
   for (const [label, value] of values) {
@@ -249,19 +340,24 @@ function showProcessReport(report) {
     element("small", label, card);
     element("strong", value, card);
   }
+  get("process-checksum-title").textContent = full ? "SHA-256 nội dung và tệp snapshot" : "SHA-256 khi truyền tệp";
+  get("process-checksum-note").textContent = full ? "Dấu kiểm tra nội dung RAM đã lưu và tệp tải về để đối chiếu khi phân tích sau." : "Đối chiếu tệp trên điện thoại và laptop.";
+  get("process-device-hash-label").hidden = full;
+  get("process-device-hash").hidden = full;
   get("process-device-hash").textContent = report.device_sha256 || "—";
-  get("process-local-hash").textContent = report.sha256 || "—";
-  get("process-preview").textContent = report.preview || "Không có byte để hiển thị.";
-  const rows = get("process-segments");
-  rows.replaceChildren();
-  for (const segment of Array.isArray(report.segments) ? report.segments : []) {
-    const row = element("tr", null, rows);
-    element("td", segment.address || "—", row).className = "address";
-    for (const value of [segment.requested_bytes, segment.bytes, segment.file_offset]) element("td", metricValue(value), row);
-    const error = processErrorLabel(segment.error);
-    element("td", error, row).classList.toggle("error", error !== "—");
-  }
-  if (!rows.children.length) element("td", "Báo cáo không có chi tiết từng đoạn.", element("tr", null, rows)).colSpan = 5;
+  get("process-local-hash-label").textContent = full ? "Nội dung RAM đã lưu" : "Laptop";
+  get("process-local-hash").textContent = (full ? report.memory_sha256 : report.sha256) || "—";
+  get("process-archive-hash-label").hidden = !full;
+  get("process-archive-hash").hidden = !full;
+  get("process-archive-hash").textContent = report.archive_sha256 || "—";
+  get("process-preview").textContent = report.preview || (report.bytes > 0 ? "Báo cáo chưa cung cấp phần xem trước." : "Không có byte để hiển thị.");
+  get("process-regions-section").hidden = !full;
+  get("process-regions-summary").textContent = `${number.format(counts.total)} vùng: ${number.format(counts.withData)} vùng có dữ liệu, ${number.format(counts.excluded)} vùng bỏ qua, ${number.format(counts.incomplete)} vùng thiếu hoặc lỗi.`;
+  renderProcessRegions();
+  renderProcessSegments();
+  get("process-binary").textContent = full ? "Tải snapshot.tftsnap" : "Snapshot";
+  get("process-binary").download = full ? "snapshot.tftsnap" : "process-snapshot.bin";
+  get("process-binary").classList.toggle("download-primary", full);
   for (const [id, suffix] of [["process-json", ""], ["process-binary", "/snapshot"]]) {
     const link = get(id);
     link.hidden = !report.id;
@@ -298,8 +394,8 @@ async function loadHistory() {
     showPermissionReport(await api(`/api/runs/${latestPermission.id}`));
   }
   for (const run of runs) {
-    const summary = run.kind === "process"
-      ? `RAM process · ${run.process?.name || "Process"} · PID ${run.process?.pid ?? "—"} · ${metricValue(run.bytes)} / ${metricValue(run.requested_bytes ?? run.length)} byte · ${processStatusLabel(run)}`
+    const summary = ["process", "process_full"].includes(run.kind)
+      ? `${run.kind === "process_full" ? "Toàn bộ RAM process" : "RAM một vùng"} · ${run.process?.name || "Process"} · PID ${run.process?.pid ?? "—"} · ${metricValue(run.bytes)} / ${metricValue(run.requested_bytes ?? run.length)} byte · ${processStatusLabel(run)}`
       : run.kind === "permissions" ? `Quyền vùng nhớ · ${permissionIdentity(run)} · ${number.format(run.bytes)} / ${number.format(run.requested_bytes)} byte` : `Bộ đệm tổng hợp · Offset ${run.offset}, ${run.length} byte · ${run.verified}/${run.count} khớp`;
     const label = `${new Date(run.time).toLocaleString("vi-VN")} · ${summary}`;
     const button = element("button", label, element("li", null, list));
@@ -307,7 +403,7 @@ async function loadHistory() {
     button.addEventListener("click", async () => {
       try {
         const report = await api(`/api/runs/${run.id}`);
-        if (report.kind === "process") {
+        if (["process", "process_full"].includes(report.kind)) {
           showProcessReport(report);
           get("process-report-title").scrollIntoView({block: "nearest"});
         } else if (report.kind === "permissions") {
@@ -343,8 +439,14 @@ get("capture").addEventListener("submit", async event => {
     setBusy(false);
   }
 });
-const deviceReady = refreshDevice();
+// Device actions stay locked until processes.js has checked for a running job.
+setBusy(true);
 loadHistory().catch(error => feedback(error.message, true));
+
+get("report-regions-prev").addEventListener("click", () => { reportRegionPage--; renderProcessRegions(); });
+get("report-regions-next").addEventListener("click", () => { reportRegionPage++; renderProcessRegions(); });
+get("report-segments-prev").addEventListener("click", () => { reportSegmentPage--; renderProcessSegments(); });
+get("report-segments-next").addEventListener("click", () => { reportSegmentPage++; renderProcessSegments(); });
 
 get("connect-phone").addEventListener("click", async () => {
   if (busy) return;
