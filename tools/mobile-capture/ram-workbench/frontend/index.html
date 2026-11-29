@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>RAM Snapshot Lab</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+  <script src="/processes.js" defer></script>
+</head>
+<body>
+  <main>
+    <header>
+      <div><h1>RAM Snapshot Lab</h1><p>Đo và xác minh snapshot bộ đệm tổng hợp trên Android qua USB.</p></div>
+      <div class="phone-controls">
+        <div class="connection"><span id="device" role="status">Đang dò USB…</span><button id="refresh" type="button">Dò lại</button><button id="connect-phone" type="button">Kết nối điện thoại</button></div>
+        <p id="phone-status" role="status" aria-live="polite"></p>
+      </div>
+    </header>
+    <section class="panel process-panel" aria-labelledby="permission-title">
+      <div class="section-head">
+        <h2 id="permission-title">Snapshot theo quyền vùng nhớ</h2>
+        <button id="run-permission-probe" type="button">Chạy tiến trình mẫu</button>
+      </div>
+      <p>Tiến trình mẫu tự tạo ba vùng: đọc/ghi, chỉ đọc và không truy cập.</p>
+      <p id="permission-status" role="status" aria-live="polite"></p>
+      <div id="permission-results" hidden>
+        <div id="permission-metrics" class="metrics"></div>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Vùng</th><th>Quyền</th><th>Cần đọc (byte)</th><th>Đã đọc (byte)</th><th>Thiếu (byte)</th><th>Kết quả</th></tr></thead>
+          <tbody id="permission-rows"></tbody>
+        </table></div>
+        <div class="permission-downloads"><a id="permission-json" download="permission-report.json">Báo cáo JSON</a><a id="permission-binary">Snapshot</a></div>
+      </div>
+    </section>
+    <section class="panel process-panel" aria-labelledby="process-title">
+      <div class="section-head">
+        <h2 id="process-title">Vùng nhớ theo process</h2>
+        <button id="refresh-processes" type="button">Làm mới process</button>
+      </div>
+      <p>Xem loại ánh xạ, kích thước và quyền truy cập. Đọc byte trong phần snapshot dùng bộ đệm riêng của pilot.</p>
+      <form id="inspect-process" class="process-form">
+        <label>Tìm theo tên hoặc PID<input id="process-search" type="search" placeholder="TFT, surfaceflinger…"></label>
+        <label>Process đang chạy<select id="process-choice" required></select></label>
+        <button id="load-maps" type="submit" disabled>Xem vùng nhớ</button>
+      </form>
+      <p id="process-status" role="status" aria-live="polite"></p>
+      <div id="mapping-results" hidden>
+        <div class="mapping-filters">
+          <label><input id="map-read" type="checkbox"> Có quyền đọc (r)</label>
+          <label><input id="map-write" type="checkbox"> Có quyền ghi (w)</label>
+          <label><input id="map-exec" type="checkbox"> Có quyền thực thi (x)</label>
+          <span id="mapping-count"></span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Vùng</th><th>Quyền</th><th>Kích thước</th><th>Loại ánh xạ</th></tr></thead>
+            <tbody id="mapping-list"></tbody>
+          </table>
+        </div>
+        <div class="mapping-pages"><button id="map-prev" type="button">Trang trước</button><span id="map-page"></span><button id="map-next" type="button">Trang sau</button></div>
+        <div class="mapping-detail" id="mapping-detail" aria-live="polite">Chọn một vùng trong bảng để xem chi tiết.</div>
+      </div>
+    </section>
+    <div class="workspace">
+      <section class="panel setup">
+        <h2>Vùng bộ nhớ</h2>
+        <form id="capture">
+          <fieldset id="regions"><legend class="sr-only">Chọn vùng</legend><div id="region-list"></div></fieldset>
+          <div id="custom" class="field-row" hidden>
+            <label>Offset (byte)<input id="offset" type="number" min="0" value="4096"></label>
+            <label>Độ dài (byte)<input id="length" type="number" min="1" value="1024"></label>
+          </div>
+          <label for="count">Số mẫu</label>
+          <input id="count" type="number" min="1" max="120" value="60" required>
+          <p id="estimate"></p>
+          <button id="start" class="primary" disabled>Chạy snapshot</button>
+        </form>
+        <p id="feedback" role="status" aria-live="polite"></p>
+      </section>
+      <section class="panel result">
+        <div class="section-head"><h2>Kết quả</h2><div id="exports" hidden><a id="json" download="report.json">JSON</a><a id="binary">Snapshot</a></div></div>
+        <p id="empty">Kết quả xác minh và nội dung mẫu sẽ hiện tại đây.</p>
+        <div id="details" hidden>
+          <div id="metrics" class="metrics"></div>
+          <details id="checksum"><summary>Kiểm tra SHA-256</summary><dl><dt>Thiết bị</dt><dd id="device-hash"></dd><dt>Laptop</dt><dd id="local-hash"></dd></dl></details>
+          <div class="section-head sample-head"><h3>Mẫu</h3><label><input type="checkbox" id="errors-only"> Chỉ hiện mẫu lỗi</label></div>
+          <div class="table-wrap"><table><thead><tr><th>Mẫu</th><th>Byte</th><th>Đối chiếu</th><th>32 byte đầu (hex)</th></tr></thead><tbody id="sample-list"></tbody></table></div>
+        </div>
+      </section>
+    </div>
+    <section class="panel history"><h2>Lịch sử</h2><ul id="history"></ul></section>
+  </main>
+</body>
+</html>
