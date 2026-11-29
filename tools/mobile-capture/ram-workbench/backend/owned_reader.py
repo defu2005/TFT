@@ -72,7 +72,7 @@ def read_stream(pilot, remote, snapshot_id, sequence, deadline, cancel):
 
 def decode_stream(raw, snapshot_id, sequence, reason):
     # An incomplete line is never interpreted as captured memory.
-    lines = raw[:raw.rfind(b"\n") + 1].decode("utf-8", errors="replace").split("\n")[:-1]
+    lines = [line.removesuffix(b"\r").decode("utf-8", errors="replace") for line in raw.split(b"\n")[:-1]]
     header = (re.fullmatch(r"OWNED ([0-9a-f]{32}) ([1-9][0-9]{0,9}) (\d{1,5}) ([0-9a-f]{1,16})", lines[0])
               if lines else None)
     if not header or header[1] != snapshot_id:

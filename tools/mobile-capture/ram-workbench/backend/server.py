@@ -15,6 +15,7 @@ from zipfile import BadZipFile
 from mobile_pilot import Pilot, PilotError
 from process_maps import inspect, processes
 from owned_archive import inspect_snapshot
+from owned_diff import diff_snapshots
 from owned_jobs import CaptureBusy, OwnedJobs
 from permission_probe import capture_permissions
 from phone_window import PhoneWindow, default_scrcpy
@@ -26,6 +27,7 @@ REPORT = re.compile(r"/api/runs/([a-f0-9]{32})(/snapshot)?")
 OWNED = "/api/owned"
 OWNED_JOB = re.compile(OWNED + r"/([a-f0-9]{32})(/cancel|/session)?")
 OWNED_SNAPSHOT = re.compile(OWNED + r"/([a-f0-9]{32})/snapshots/([a-f0-9]{32})(/download)?")
+OWNED_DIFF = re.compile(OWNED + r"/([a-f0-9]{32})/diff/([a-f0-9]{32})/([a-f0-9]{32})(/download)?")
 MAX_BODY = 4096
 
 
@@ -98,6 +100,18 @@ class Handler(BaseHTTPRequestHandler):
                         self.send_json({"error": "Địa chỉ hoặc offset không hợp lệ."}, 400)
                 else:
                     self.send_json(inspect_snapshot(archive))
+            elif match := OWNED_DIFF.fullmatch(route):
+                directory = self.server.owned.output / match[1]
+                left = directory / f"{match[2]}.tftsnap"
+                right = directory / f"{match[3]}.tftsnap"
+                if not left.is_file() or not right.is_file():
+                    self.send_json({"error": "Không tìm thấy snapshot để so sánh."}, 404)
+                else:
+                    diff = diff_snapshots(left, right)
+                    if match[4]:
+                        self.send_bytes(200, json.dumps(diff, indent=2).encode(), "application/json", "snapshot-diff.json")
+                    else:
+                        self.send_json(diff)
             elif match := REPORT.fullmatch(route):
                 folder = self.server.output / match[1]
                 if not (folder / "report.json").is_file():

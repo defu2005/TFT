@@ -18,6 +18,7 @@ from urllib.request import Request, urlopen
 from zipfile import ZipFile
 
 from owned_archive import inspect_snapshot, write_snapshot
+from owned_diff import diff_snapshots
 from owned_jobs import CaptureBusy, OwnedJobs, configuration
 from owned_reader import decode_stream, read_stream
 from server import Handler
@@ -45,6 +46,15 @@ def frames(nonce=NONCE, sequence=1, blocks=8, finish=True):
 
 
 class ArchiveTests(unittest.TestCase):
+    def test_adb_crlf_stream(self):
+        identity, data, rows, _, reason, verified = decode_stream(
+            frames().replace(b"\n", b"\r\n"), NONCE, 1, "completed")
+        self.assertTrue(identity["inventory_complete"])
+        self.assertEqual(len(rows), 5)
+        self.assertEqual(data, b"A" * 4096 + b"B" * 4096)
+        self.assertEqual(reason, "completed")
+        self.assertTrue(verified)
+
     def test_complete_inventory_excludes_guard_and_nonfixture(self):
         identity, data, rows, maps, reason, verified = decode_stream(frames(), NONCE, 1, "completed")
         self.assertTrue(identity["inventory_complete"])
@@ -143,6 +153,44 @@ class ArchiveTests(unittest.TestCase):
                 result, reason = read_stream(device, "/fixture", NONCE, 1, time.monotonic() + 1, cancel)
                 thread.join()
                 self.assertEqual((result, reason), (raw, mode))
+
+
+class DiffTests(unittest.TestCase):
+    def snapshot(self, folder, name, raw, sequence, reason):
+        nonce = sha256(name.encode()).hexdigest()[:32]
+        raw = raw.replace(NONCE.encode(), nonce.encode(), 1)
+        identity, data, rows, maps, reason, _ = decode_stream(raw, nonce, sequence, reason)
+        path = folder / f"{name}.tftsnap"
+        write_snapshot(path, {"id": name, "process": identity}, data, rows, maps)
+        return path
+
+    def test_relocated_buffers_and_partial_snapshot(self):
+        raw = frames(sequence=2, blocks=5, finish=False)
+        for before, after in [(b"6000-9000", b"e000-11000"), (b"4000-6000", b"c000-e000"),
+                              (b"3000-4000", b"b000-c000"), (b"2000-3000", b"a000-b000"),
+                              (b"1000-2000", b"9000-a000"), (b"4096 2000", b"4096 a000")]:
+            raw = raw.replace(before, after)
+        with TemporaryDirectory() as temp:
+            folder = Path(temp)
+            old = self.snapshot(folder, "old", frames(), 1, "completed")
+            new = self.snapshot(folder, "new", raw, 2, "timeout")
+            change = diff_snapshots(old, new)
+        self.assertEqual(change["totals"], dict(compared_bytes=5120, changed_bytes=5120, unknown_bytes=3072))
+        self.assertEqual(change["mapping_changes"], [])
+        self.assertEqual({row["right_start"] for row in change["buffers"]}, {"a000", "b000"})
+        self.assertEqual(change["unpaired_mappings"], {"left": 1, "right": 1})
+
+    def test_mapping_add_remove_and_permission_change(self):
+        old_raw = frames().replace(b"MAPS_END", b"M a000-b000 r--p 00000000 01:02 2 /old\nMAPS_END")
+        new_raw = frames().replace(b"r-xp 00000000 01:02 1", b"r--p 00000000 01:02 1")
+        new_raw = new_raw.replace(b"MAPS_END", b"M a000-b000 r--p 00000000 01:02 2 /new\nMAPS_END")
+        with TemporaryDirectory() as temp:
+            folder = Path(temp)
+            old = self.snapshot(folder, "old", old_raw, 1, "completed")
+            new = self.snapshot(folder, "new", new_raw, 1, "completed")
+            change = diff_snapshots(old, new)
+        self.assertEqual({row["status"] for row in change["mapping_changes"]}, {"added", "removed", "changed"})
+        self.assertEqual(change["totals"]["changed_bytes"], 0)
 
 
 @contextmanager

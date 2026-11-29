@@ -85,3 +85,6 @@ li + li { margin-top: 6px; }
 #owned-rows td:nth-child(3) { white-space: normal; min-width: 145px; overflow-wrap: anywhere; }
 #owned-hex { margin-top: 14px; }
 #owned-hex-bytes { overflow: auto; padding: 10px; background: #111b17; }
+#owned-diff { margin-top: 16px; border-top: 1px solid var(--border); padding-top: 10px; }
+#owned-diff summary { cursor: pointer; font-weight: 600; }
+#owned-diff-download { color: var(--accent); align-self: center; }

@@ -1,0 +1,116 @@
+"""Compare verified fixture archives without treating holes as changed bytes."""
+import argparse
+from collections import defaultdict
+import json
+from itertools import groupby, pairwise
+from pathlib import Path
+import re
+from zipfile import BadZipFile, ZipFile
+
+from owned_archive import inspect_snapshot
+
+
+def load(path):
+    inspected = inspect_snapshot(path)
+    manifest = inspected["manifest"]
+    if not inspected["verified"] or manifest["format_version"] != 2:
+        raise ValueError("Diff requires a verified V2 fixture archive.")
+    with ZipFile(path) as archive:
+        memory = archive.read("memory.bin")
+        offsets = {}
+        for line in archive.read("maps.txt").decode().splitlines():
+            address, _, offset, *_ = line.split(maxsplit=5)
+            offsets[address.split("-")[0]] = offset
+    return manifest, inspected["regions"], memory, offsets
+
+
+def mapping_keys(rows, offsets, same_invocation):
+    matches = defaultdict(list)
+    for row in rows:
+        name = row["pathname"]
+        if row["eligible"]:
+            key = ("buffer", row["permissions"][:2])
+        elif row["reason"] == "no_read_permission":
+            key = ("guard", "PROT_NONE")
+        elif same_invocation:
+            key = ("address", row["start"])
+        elif name:
+            if re.fullmatch(r"/data/local/tmp/tft-owned-v2-[a-f0-9]{32}", name):
+                name = "permission-probe-arm64"
+            key = ("named", name, offsets.get(row["start"]))
+        else:
+            key = ("anonymous",)
+        matches[key].append(row)
+    return matches
+
+
+def diff_snapshots(left_path, right_path):
+    left, left_rows, old_bytes, old_offsets = load(left_path)
+    right, right_rows, new_bytes, new_offsets = load(right_path)
+    before = left.get("process") or {}
+    after = right.get("process") or {}
+    same = bool(before.get("invocation") and before.get("invocation") == after.get("invocation"))
+    inventory_complete = bool(before.get("inventory_complete") and after.get("inventory_complete"))
+    old_maps = mapping_keys(left_rows, old_offsets, same)
+    new_maps = mapping_keys(right_rows, new_offsets, same)
+    mapping_changes = []
+    buffers = []
+    ambiguous = [0, 0]
+    for key in sorted(old_maps.keys() | new_maps.keys(), key=str):
+        old = old_maps.get(key, [])
+        new = new_maps.get(key, [])
+        if key[0] == "anonymous" or len(old) > 1 or len(new) > 1:
+            ambiguous[0] += len(old)
+            ambiguous[1] += len(new)
+            continue
+        if not old or not new:
+            if key[0] == "buffer":
+                row = (old or new)[0]
+                buffers.append(dict(buffer=key[1], left_start=row["start"] if old else None,
+                                    right_start=row["start"] if new else None, compared_bytes=0,
+                                    changed_bytes=0, unknown_bytes=row["size"], changed_ranges=[]))
+            if inventory_complete:
+                mapping_changes.append(dict(status="added" if new else "removed",
+                                            left=old[0] if old else None, right=new[0] if new else None))
+            continue
+        first, second = old[0], new[0]
+        if any(first[field] != second[field] for field in ("size", "permissions", "sharing")):
+            mapping_changes.append(dict(status="changed", left=first, right=second))
+        if key[0] != "buffer":
+            continue
+        compared = min(first["captured_bytes"], second["captured_bytes"])
+        start_a, start_b = first["payload_offset"], second["payload_offset"]
+        if compared:
+            common = zip(old_bytes[start_a:start_a + compared], new_bytes[start_b:start_b + compared], strict=True)
+        else:
+            common = ()
+        ranges = []
+        for changed, group in groupby(enumerate(common), key=lambda row: row[1][0] != row[1][1]):
+            if changed:
+                start = next(group)[0]
+                ranges.append(dict(offset=start, bytes=1 + sum(1 for _ in group)))
+        buffers.append(dict(buffer=key[1], left_start=first["start"], right_start=second["start"],
+                            compared_bytes=compared, changed_bytes=sum(row["bytes"] for row in ranges),
+                            unknown_bytes=max(first["size"], second["size"]) - compared,
+                            changed_ranges=ranges))
+    return dict(left_id=left.get("id"), right_id=right.get("id"), inventory_complete=inventory_complete,
+                unpaired_mappings=dict(left=ambiguous[0], right=ambiguous[1]),
+                buffers=buffers, mapping_changes=mapping_changes,
+                totals={field: sum(row[field] for row in buffers) for field in
+                        ("compared_bytes", "changed_bytes", "unknown_bytes")})
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("archives", metavar="archive.tftsnap", nargs="+", type=Path)
+    args = parser.parse_args()
+    if len(args.archives) < 2:
+        parser.error("Provide two or more archives.")
+    try:
+        print(json.dumps([diff_snapshots(left, right) for left, right in pairwise(args.archives)], indent=2))
+    except (BadZipFile, KeyError, TypeError, OSError, ValueError) as exc:
+        parser.exit(2, f"Cannot compare snapshots: {exc}\n")
+
+
+if __name__ == "__main__":
+    main()

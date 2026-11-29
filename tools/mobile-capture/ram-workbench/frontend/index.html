@@ -58,6 +58,25 @@
           <pre id="owned-hex-bytes" tabindex="0" aria-label="Các byte đã đọc"></pre>
           <div class="owned-actions"><button id="owned-hex-prev" type="button" disabled>Trang trước</button><button id="owned-hex-next" type="button" disabled>Trang sau</button></div>
         </section>
+        <details id="owned-diff" hidden>
+          <summary>So sánh snapshot trong phiên</summary>
+          <form id="owned-diff-form" class="owned-fields">
+            <label>Mốc trước<select id="owned-diff-left" required></select></label>
+            <label>Mốc sau<select id="owned-diff-right" required></select></label>
+            <div class="owned-actions"><button type="submit">So sánh</button><a id="owned-diff-download" hidden>Tải diff JSON</a></div>
+          </form>
+          <p id="owned-diff-status" role="status"></p>
+          <div id="owned-diff-results" hidden>
+            <div class="table-wrap"><table>
+              <thead><tr><th>Bộ đệm</th><th>Địa chỉ trước</th><th>Địa chỉ sau</th><th>Byte thay đổi</th><th>Byte chưa đối chiếu</th></tr></thead>
+              <tbody id="owned-diff-buffers"></tbody>
+            </table></div>
+            <div class="table-wrap"><table>
+              <thead><tr><th>Trạng thái</th><th>Ánh xạ</th><th>Trước</th><th>Sau</th></tr></thead>
+              <tbody id="owned-diff-mappings"></tbody>
+            </table></div>
+          </div>
+        </details>
       </div>
     </section>
     <section class="panel process-panel" aria-labelledby="permission-title">

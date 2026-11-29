@@ -35,6 +35,7 @@ let ownedArchive;
 let ownedPath;
 let ownedHex;
 let ownedMetricsId;
+let ownedDiffPath;
 
 async function ownedRequest(path, payload) {
   const options = payload === undefined ? undefined : {
@@ -174,6 +175,7 @@ function ownedRender(job) {
   if (job?.id !== ownedJob?.id) {
     ownedPath = undefined;
     ownedArchive = undefined;
+    ownedClearDiff();
   }
   ownedJob = job;
   ownedControls();
@@ -204,7 +206,72 @@ function ownedRender(job) {
   const session = ownedElement("session");
   session.hidden = active;
   session.href = `/api/owned/${job.id}/session`;
+  ownedDiffOptions(job.snapshots);
   void ownedInspect();
+}
+
+function ownedClearDiff() {
+  ownedDiffPath = undefined;
+  ownedElement("diff-results").hidden = true;
+  ownedElement("diff-download").hidden = true;
+  ownedElement("diff-status").textContent = "";
+}
+
+function ownedDiffOptions(snapshots) {
+  ownedElement("diff").hidden = snapshots.length < 2;
+  if (snapshots.length < 2) return;
+  for (const [side, index] of [["left", 0], ["right", snapshots.length - 1]]) {
+    const select = ownedElement(`diff-${side}`);
+    if (select.options.length === snapshots.length && select.options[0]?.value === snapshots[0].id) continue;
+    const previous = select.value;
+    select.replaceChildren(...snapshots.map((row) => new Option(`Lần ${row.sequence}`, row.id)));
+    select.value = snapshots.some((row) => row.id === previous) ? previous : snapshots[index].id;
+  }
+}
+
+function ownedDiffRows(target, rows) {
+  const body = ownedElement(target);
+  body.replaceChildren();
+  for (const row of rows) {
+    const element = body.insertRow();
+    for (const value of row) element.insertCell().textContent = value;
+  }
+}
+
+async function ownedCompare(event) {
+  event.preventDefault();
+  ownedClearDiff();
+  const left = ownedElement("diff-left").value;
+  const right = ownedElement("diff-right").value;
+  const status = ownedElement("diff-status");
+  if (left === right) {
+    status.textContent = "Chọn hai snapshot khác nhau.";
+    return;
+  }
+  const path = `/api/owned/${ownedJob.id}/diff/${left}/${right}`;
+  ownedDiffPath = path;
+  status.textContent = "Đang đối chiếu archive…";
+  try {
+    const diff = await ownedRequest(path);
+    if (ownedDiffPath !== path) return;
+    const totals = diff.totals;
+    const unpaired = diff.unpaired_mappings;
+    const n = (value) => ownedNumber.format(value);
+    status.textContent = `${n(totals.changed_bytes)}/${n(totals.compared_bytes)} byte thay đổi · ${n(totals.unknown_bytes)} byte chưa đối chiếu · ${unpaired.left}/${unpaired.right} ánh xạ chưa ghép`;
+    if (!diff.inventory_complete) status.textContent += " · danh sách vùng chưa đầy đủ";
+    ownedDiffRows("diff-buffers", diff.buffers.map((row) =>
+      [row.buffer, row.left_start || "—", row.right_start || "—", n(row.changed_bytes), n(row.unknown_bytes)]));
+    const labels = { added: "Mới", removed: "Đã mất", changed: "Đổi thuộc tính" };
+    const mapSummary = (row) => row ? `${row.start}–${row.end} · ${row.permissions} · ${n(row.size)} B` : "—";
+    ownedDiffRows("diff-mappings", diff.mapping_changes.map((row) =>
+      [labels[row.status], (row.left || row.right).pathname || "Ẩn danh", mapSummary(row.left), mapSummary(row.right)]));
+    ownedElement("diff-results").hidden = false;
+    const download = ownedElement("diff-download");
+    download.href = `${path}/download`;
+    download.hidden = false;
+  } catch (error) {
+    if (ownedDiffPath === path) status.textContent = error.message;
+  }
 }
 
 function ownedMetrics(report) {
@@ -287,6 +354,9 @@ ownedElement("stop").addEventListener("click", async () => {
   }
 });
 ownedElement("snapshot").addEventListener("change", ownedInspect);
+ownedElement("diff-form").addEventListener("submit", ownedCompare);
+ownedElement("diff-left").addEventListener("change", ownedClearDiff);
+ownedElement("diff-right").addEventListener("change", ownedClearDiff);
 ownedElement("hex-prev").addEventListener("click", () => void ownedHexPage(ownedHex.address, ownedHex.offset - 256));
 ownedElement("hex-next").addEventListener("click", () => void ownedHexPage(ownedHex.address, ownedHex.offset + 256));
 for (const id of ["search", "permissions", "result", "range"]) ownedElement(id).addEventListener("input", ownedFilter);
