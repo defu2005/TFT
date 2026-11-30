@@ -63,7 +63,7 @@ class RootAppRegistryTests(unittest.TestCase):
             self.assertEqual(registration["registration"], "REGISTERED")
             self.assertEqual(registration["verification"], "VERIFIED")
             self.assertTrue(registration["operator_confirmed"])
-            self.assertEqual(registration["access"], "UNSUPPORTED")
+            self.assertEqual(registration["access"], "NOT_AUTHORIZED")
             with patch("root_app_registry.scoped_device", return_value=device):
                 with self.assertRaises(ValueError):
                     RootAppRegistry(unapproved.path, {}).reader_pins(None, 71, PKG)
