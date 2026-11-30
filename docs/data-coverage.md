@@ -1,5 +1,7 @@
 # Ma trận độ phủ TFT Coach
 
+Replay trận file01 đã ghép 42 mốc HP có hàng người chơi đối chiếu được từ chú thích lưu trữ. Ở cửa sổ 250 ms có 56 snapshot cùng có HP và vàng, nhưng chỉ hai snapshot có thêm stage. [Nguồn và kết quả](handoffs/codex-archived-hp-telemetry.md)
+
 Audit một VOD Nifty cho thấy giảm thời hạn giữ giá trị từ 5 giây xuống 1 giây giảm lỗi timer trên cả ba bộ nhãn của cùng trận. Độ phủ stage, vàng, cấp và XP cũng giảm ở bộ heldout2. [Số đo và cách tái lập](handoffs/codex-hud-freshness-audit.md)
 
 Cập nhật ngày 30/11/2026. Cột độ phủ mô tả khả năng hiện tại của adapter offline HUD Set 18. Đối với luồng 23 log OCR lịch sử, lịch đặt mẫu là 4 Hz, số khung thực và độ trễ thay đổi theo stream, nên tỷ lệ nhận dạng bao gồm cả khung HUD bị che. Phép thử bốn ảnh có nhãn ghi nhận một bố cục 480p cụ thể. Xem [phương pháp, phiên bản và kết quả](handoffs/codex-data-first.md).

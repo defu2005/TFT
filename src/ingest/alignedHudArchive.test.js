@@ -45,7 +45,7 @@ function fixture(t) {
     write("alignment.json", JSON.stringify({...alignment, nifty, ...changes}))
   }
   save()
-  return {path, directory, rows, save}
+  return {path, directory, rows, save, source, write}
 }
 
 test("aligns sparse field events without turning absence into a new reading", t => {
@@ -77,4 +77,29 @@ test("rejects an altered artifact, a different VOD cut and repeated fields", t =
   assert.throws(() => readAlignedHudArchive(path), /does not match/)
   save([rows[0], rows[0], ...rows.slice(1)])
   assert.throws(() => readAlignedHudArchive(path), /duplicate Nifty field/)
+})
+
+test("separates anchored HP readings, estimates, conflicts and withdrawals", t => {
+  const {path, rows, save, source, write} = fixture(t)
+  const rail = [93, 94, 85, 82, 81, 76, 56, 32]
+  const annotation = (t_file_s, streamer_hp, streamer_rail_row, hp_rail) => ({
+    t_file_s, streamer_hp, streamer_rail_row, hp_rail,
+    gold: 100, // This source has authority only for HP.
+  })
+  const labels = [annotation(0, 94, 2, rail), annotation(0.1, 85, null, rail),
+    annotation(0.2, 85, 2, rail), annotation(0.3, null, null, null)]
+  const manualHp = {...write("hp.jsonl", labels.map(JSON.stringify).join("\n")), source, version: "hp-test"}
+  save(rows.map(row => ({...row, schemaVersion: 1})), {manualHp})
+  const {records, audit} = readAlignedHudArchive(path)
+  assert.deepEqual(audit.manualHp, {observed: 1, estimated: 1, conflict: 1, unknown: 1})
+  assert.ok(records.some(record => record.source.version === "nifty-collector-v1-1234abc"))
+  const hp = records.filter(record => record.source.streamId === "manual-hp-rail")
+  assert.deepEqual(hp.map(record => record.fields), [
+    {hp: {status: "observed", value: 94}}, {hp: {status: "estimated", value: 85}},
+    {hp: {status: "conflict", value: null}}, {hp: {status: "unknown", value: null}},
+  ])
+  const states = [...observationTimeline(records, {maxAgeMs: 100, alignedMatchClock: true})]
+  assert.equal(states.find(state => state.timeMs === 100).fields.hp.status, "estimated")
+  assert.equal(states.find(state => state.timeMs === 200).fields.hp.status, "conflict")
+  assert.equal(states.find(state => state.timeMs === 300).fields.hp.status, "unknown")
 })
