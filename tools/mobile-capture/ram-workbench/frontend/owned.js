@@ -172,7 +172,7 @@ function ownedControls() {
   ownedElement("root-raw-authorize").disabled = locked || !registeredVerified || !!details?.reason ||
     details?.raw_reader_authorized === true || !rawConsent.checked;
   ownedElement("root-raw-revoke").disabled = locked || !rootApp || !samePackage ||
-    details?.raw_reader_authorized !== true;
+    details?.access !== "NOT_PROBED";
   ownedElement("root-app-consent-field").hidden = !rootApp;
   rootConsent.disabled = locked || !rootApp;
   rootConsent.required = rootApp;
@@ -508,7 +508,8 @@ async function ownedRootAction(action) {
       row.package, row.system ? "Hệ thống" : "Bên thứ ba", `Android user ${row.user ?? "—"} · UID ${row.uid ?? "—"}`,
       `Phiên bản ${row.version_name ?? "—"} (${row.version_code ?? "—"})`, `${row.apk_count} APK`,
       row.discovery, row.review, row.registration ?? "Chưa đăng ký", row.verification, row.access,
-      row.raw_reader_authorized ? "Đã cho phép Lab thử kernel access" : "Chưa cho phép Lab thử kernel access",
+      row.raw_reader_authorized ? "Đã cấp quyền thử trong registry" :
+        row.access === "NOT_PROBED" ? "Được phép thử qua cấu hình legacy" : "Chưa cho phép Lab thử kernel access",
       reasons[row.reason], row.access_reason === "raw_reader_authorization_required" ?
         "Cần cấp quyền thử riêng trong Lab trước khi probe PID" : "", "Chứng chỉ ký chưa có dữ liệu"
     ].filter(Boolean).join(" · ");
