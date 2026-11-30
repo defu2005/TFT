@@ -291,8 +291,9 @@ class RootAppRegistry:
             row["verification"] = "CHANGED"
         raw_authorized = bool(record and record.get("raw_reader_authorized"))
         legacy_pin = self.approvals.get(package)
-        legacy_authorized = bool(record and not record.get("raw_reader_revoked_at") and legacy_pin and
-                                 registered_hashes(record) == apk_pins(legacy_pin))
+        legacy_authorized = bool(record and record["verification"] == "VERIFIED"
+                                 and not record.get("raw_reader_revoked_at") and legacy_pin
+                                 and registered_hashes(record) == apk_pins(legacy_pin))
         authorized = raw_authorized or legacy_authorized
         access = "UNSUPPORTED" if row["reason"] else "NOT_PROBED" if authorized else "NOT_AUTHORIZED"
         reason = row["reason"] or (None if authorized else "raw_reader_authorization_required")
