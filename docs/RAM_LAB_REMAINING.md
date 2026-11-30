@@ -146,7 +146,7 @@ Chạy trên Redmi K40 Gaming và Windows từ base `f457446b4ff717cd79fe228694b
 | P3 · LLDB host crash | DEVICE_VERIFIED | Khôi phục phiên, dọn đúng forward hết hạn, xác minh stop report và không còn tracer. |
 | P3 · LLDB timeout và PID thay đổi | DEVICE_VERIFIED | Kiểm hết lease, app thử thoát trong phiên, giữ report và attach/detach sau khi khởi động lại app với PID mới. |
 | P3 · Root Child rút cáp vật lý kéo dài | DEVICE_VERIFIED | Bốn child đang chạy, USB gián đoạn 111,30 giây. Archive giữ SHA-256 và capture lại thành công. |
-| P3 · LLDB rút cáp vật lý kéo dài | BLOCKED | Ca đầu xác minh ngắt USB và phục hồi. Ca đo đủ thời lượng đang chờ evidence kết thúc. |
+| P3 · LLDB rút cáp vật lý kéo dài | DEVICE_VERIFIED | Mất USB 102,47 giây khi debugger còn hoạt động. Stop report giữ SHA-256, tracer và forward đã dọn, attach/detach lại thành công trên transport mới. |
 | Q01 · Regression cuối | DEVICE_VERIFIED | WSL Python 98/98, Windows 95 đạt và 3 skip native, Node 194/194, LLDB validator 9/9, native WSL và Chromium K40. |
 
 ### P0 · Quyền của backend và danh tính
@@ -162,7 +162,7 @@ Chạy trên Redmi K40 Gaming và Windows từ base `f457446b4ff717cd79fe228694b
 - K40 kiểm PID sai package, start ticks lệch, timeout 10 ms, hủy và restart app thử. PID cũ 24362 bị từ chối trước khi capture. PID mới 29736 đọc lại 262.144 B. Log `r03-root-negative.log`.
 - Benchmark 7 lượt trên K40 nhận khoảng 4,16 MB/s theo thời gian capture. p50/p95/p99 lần lượt 997,34/1.203,90/1.264,85 ms. Tổng ZIP 39.384.649 B. Giữ 4 MiB/PID và 64 MiB ZIP/phiên. P1 dùng khung 4 KiB, giới hạn stream tối đa 16 MiB cho capture 4 MiB, giải mã từng dòng hoàn chỉnh để tránh giữ bản sao của toàn bộ danh sách frame, giữ riêng phần thiếu và báo cáo coverage theo byte và mapping. Chưa đo RSS host riêng cho parser mới. Log `r03-root-benchmark.json`.
 - Chromium với bản cuối trên transport 33 đọc qua hai APK đã có `org.ramlab.acceptance` và `org.ramlab.acceptance.second`, mỗi APK một UID và hai PID. Sáu phiên bật single, nhiều PID và continuous. 14/14 archive qua SHA-256, tổng 58.720.256 B nhận và 44.040.192 B đối chiếu. Tổng ZIP 78.719.004 B trên sáu phiên. Throughput 4,01 MB/s, latency p50/p95/p99 là 1.044,86/1.186,00/1.248,76 ms. Log `r03-root-chromium-final.log`, `r03-root-chromium-second.log` và `r03-root-benchmark-final.json`. Hai APK dùng cùng mã app thử với package riêng. Gate nghiệm thu trên hai ứng dụng độc lập có dữ liệu chuẩn vẫn mở.
-- Regression sau thay đổi đạt WSL Python 103/103, Windows Python 100 đạt và 3 skip native, Node 194/194, LLDB validator 9/9, native WSL và CMake NDK ARM64.
+- Regression sau thay đổi đạt WSL Python 103/103, Windows Python 100 đạt và 3 skip native, Node 194/194, LLDB validator 9/9, native WSL và CMake NDK ARM64. Chromium trên transport 38 qua Debug Reader `f8bde0a59140479fb849861f3f446654`, Perfetto `e63f26768b57489e88900b7210e48ac4` và ca hủy `2728888e48b643e79e618059d5cf17b1`, LLDB attach/detach `4e16ff839f574d2cbd88802f07415f22` và mở báo cáo ELF. Log `r03-legacy-browser.log`.
 
 ### P1 · Ngân sách 4 MiB và ảnh hưởng lên đích
 
@@ -187,6 +187,8 @@ Chạy trên Redmi K40 Gaming và Windows từ base `f457446b4ff717cd79fe228694b
 - Sau lần rút cáp đó, Lab mở lại stop report với SHA-256 `c59312b9b69b8b4e100aff9f2ba88bffbf4dac4ac2f6aac682b64ef104ee2b81` khớp giá trị đo khi máy còn ngắt kết nối. Xác minh helper đã thoát, ADB forward đã dọn và tracer của PID 24362 về 0. Phiên mới `ace84e42c8d34a2ab81c511dde47dfbd` attach/detach thành công. Log `final-physical-lldb-dec01.log` và `final-physical-lldb-reconcile.log`.
 - Root Child `479c18c8e6914fb8992a0ef0a36d394d` chạy trên transport 27 và lưu snapshot trong cửa sổ thử. Job đã hủy, helper tạm đã gỡ và ADB đã trả về UID 2000 trước lần mất kết nối kế tiếp. Chưa quan sát ngắt cáp khi Root Child đang capture. Log `final-physical-root-dec01.log`.
 - Root Child `3c1c19b7f81f4032b13347678e70f172` chạy liên tục với bốn child khi người vận hành rút USB. Windows và ADB xác nhận mất kết nối 111,30 giây, transport 33 → 34. Job trả `PARTIAL/transport_lost`. Bốn archive xác minh trước khi rút vẫn khớp SHA-256. Không còn helper cũ hoặc ADB forward. Phiên mới `e870467e675840d9af6d60e3d46575ef` đọc đủ 8.192 B. Log `r03-final-physical-root.log`.
+- Lượt LLDB `94279c2c2073443a8d4c6580754968dc` ghi `FAILED/debugger_exited` trước mốc rút cáp. Khi K40 trở lại ở transport 37, PID 2142 đã thoát, không còn forward hay helper của phiên, và stop report giữ SHA-256 `70b71fe4af05208214bfdb79095c4705be6e5ee5a56385b0769b307b9b83775e`. Lượt này xác minh giữ evidence nhưng chưa kiểm mất USB trong phiên còn hoạt động. Log `r03-final-physical-lldb-repeat.log`.
+- Lượt LLDB `84bef6b1acee4a01af9c6fcdb7aba7d8` dùng process thử nghiệm đang ở foreground (PID 10303). Khi rút cáp, Windows và ADB cùng mất thiết bị trong 102,47 giây. Phiên trả `DISCONNECTED/transport_lost`. Transport 37 → 38, stop report giữ SHA-256 `14b912d29d41583fc7b1f61d4b370ede0c9b33db403ef7633759782550eb79a0`, tracer về 0, không còn forward hay helper. Phiên mới `a3a6c9484a424b53b245dfeb88561afc` attach/detach thành công. Log `r03-final-physical-lldb-foreground.log`.
 
 ### Regression cuối và build
 
