@@ -52,16 +52,16 @@ export function validateObservation(o){
   if(o.schema!=="tft.observation.v1")fail("unsupported schema");
   if(!token(o.matchId)||!["real","synthetic"].includes(o.label))fail("invalid match or label");
   if(o.set!==null&&!token(o.set)||o.patch!==null&&!token(o.patch))fail("invalid set or patch");
-  if(!["utc","match"].includes(o.timeBasis)||!Number.isSafeInteger(o.timeMs)||o.timeMs<0||!Number.isSafeInteger(o.sequence)||o.sequence<0)fail("invalid clock or sequence");
+  if(!["utc","match","media"].includes(o.timeBasis)||!Number.isSafeInteger(o.timeMs)||o.timeMs<0||!Number.isSafeInteger(o.sequence)||o.sequence<0)fail("invalid clock or sequence");
   keys(o.source,["kind","streamId","version","evidenceId"],[],"source");
   if(!["screen","api","client-log","manual","authorized-export","fixture"].includes(o.source.kind)||!["streamId","version","evidenceId"].every(k=>token(o.source[k])))fail("invalid source provenance");
   if(o.source.kind==="fixture"&&o.label!=="synthetic")fail("fixture cannot be real");
   keys(o.fields,["gold","level","hp","stage","shop"],["xp","round","phase"],"fields");
   for(const [name,field] of Object.entries(o.fields)){
     keys(field,["status","value"],[],name);
-    if(!["observed","unknown","conflict","estimated"].includes(field.status))fail(name+" invalid status");
-    if(field.status==="unknown"||field.status==="conflict"){
-      if(field.value!==null)fail(name+" unknown/conflict must be null");
+    if(!["observed","unknown","conflict","estimated","stale","unsupported"].includes(field.status))fail(name+" invalid status");
+    if(["unknown","conflict","stale","unsupported"].includes(field.status)){
+      if(field.value!==null)fail(name+" "+field.status+" must be null");
     }else if(!validValue(name,field.value))fail(name+" invalid value");
   }
   return o;
