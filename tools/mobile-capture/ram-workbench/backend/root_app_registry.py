@@ -156,8 +156,8 @@ class RootAppRegistry:
             if record and (uid != record["uid"] or version != record.get("version_code")):
                 verification = "CHANGED"
             legacy_pin = self.approvals.get(name)
-            legacy_authorized = bool(record and verification == "VERIFIED" and legacy_pin and
-                                     registered_hashes(record) == apk_pins(legacy_pin))
+            legacy_authorized = bool(record and verification == "VERIFIED" and not record.get("raw_reader_revoked_at")
+                                     and legacy_pin and registered_hashes(record) == apk_pins(legacy_pin))
             raw_authorized = bool(record and record.get("raw_reader_authorized") and
                                   verification == "VERIFIED") or legacy_authorized
             access = "UNSUPPORTED" if reason else "NOT_PROBED" if raw_authorized else "NOT_AUTHORIZED"
@@ -289,7 +289,7 @@ class RootAppRegistry:
             row["verification"] = "CHANGED"
         raw_authorized = bool(record and record.get("raw_reader_authorized"))
         legacy_pin = self.approvals.get(package)
-        legacy_authorized = bool(record and legacy_pin and
+        legacy_authorized = bool(record and not record.get("raw_reader_revoked_at") and legacy_pin and
                                  registered_hashes(record) == apk_pins(legacy_pin))
         authorized = raw_authorized or legacy_authorized
         access = "UNSUPPORTED" if row["reason"] else "NOT_PROBED" if authorized else "NOT_AUTHORIZED"
@@ -312,7 +312,8 @@ class RootAppRegistry:
             if not record or record["verification"] != "VERIFIED":
                 raise ValueError("Cần đăng ký và xác minh APK trước khi kiểm tra kernel access.")
             legacy_pin = self.approvals.get(package)
-            legacy_authorized = bool(legacy_pin and registered_hashes(record) == apk_pins(legacy_pin))
+            legacy_authorized = bool(not record.get("raw_reader_revoked_at") and legacy_pin and
+                                      registered_hashes(record) == apk_pins(legacy_pin))
             if not record.get("raw_reader_authorized") and not legacy_authorized:
                 raise ValueError("Chưa cho phép Lab thử raw access cho package này. Hãy dùng nút Cho phép thử đọc RAM.")
             rows = self.catalog(device)["apps"]
