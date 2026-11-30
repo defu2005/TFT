@@ -245,8 +245,6 @@ class RootAppRegistry:
             raise ValueError("Đăng ký cần xác nhận quyền kiểm thử và UID từ Package Manager.")
         if action == "raw-authorize" and (not confirmed or not record):
             raise ValueError("Cần đăng ký ứng dụng và xác nhận riêng quyền cho phép Lab thử kernel access.")
-        if action == "raw-revoke" and not record:
-            raise ValueError("Ứng dụng chưa có đăng ký để thu hồi quyền thử đọc.")
         observed = self.inspect(device, package)
         if action in ("register", "verify", "raw-authorize"):
             latest = next((item for item in self.catalog(device)["apps"] if item["package"] == package), None)
@@ -313,6 +311,10 @@ class RootAppRegistry:
             record = records.get(key)
             if not record or record["verification"] != "VERIFIED":
                 raise ValueError("Cần đăng ký và xác minh APK trước khi kiểm tra kernel access.")
+            legacy_pin = self.approvals.get(package)
+            legacy_authorized = bool(legacy_pin and registered_hashes(record) == apk_pins(legacy_pin))
+            if not record.get("raw_reader_authorized") and not legacy_authorized:
+                raise ValueError("Chưa cho phép Lab thử raw access cho package này. Hãy dùng nút Cho phép thử đọc RAM.")
             rows = self.catalog(device)["apps"]
             row = next((item for item in rows if item["package"] == package), None)
             if (row is None or row["uid"] != record["uid"] or
@@ -328,8 +330,4 @@ class RootAppRegistry:
                               raw_reader_authorized_at=None, raw_reader_revoked_at=datetime.now(timezone.utc).isoformat())
                 self._save(records)
                 raise ValueError("APK đã thay đổi hoặc không thể xác minh đủ SHA-256; cần review và đăng ký lại.")
-            legacy_pin = self.approvals.get(package)
-            legacy_authorized = bool(legacy_pin and hashes == apk_pins(legacy_pin))
-            if not record.get("raw_reader_authorized") and not legacy_authorized:
-                raise ValueError("Chưa cho phép Lab thử raw access cho package này. Hãy dùng nút Cho phép thử đọc RAM.")
             return {package: pin_from_hashes(hashes)}, record["uid"]
