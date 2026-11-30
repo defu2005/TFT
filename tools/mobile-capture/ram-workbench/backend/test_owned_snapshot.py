@@ -5,6 +5,7 @@ from http.server import ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -100,6 +101,54 @@ class ArchiveTests(unittest.TestCase):
                 for name in source.namelist():
                     target.writestr(name, b"X" * len(data) if name == "memory.bin" else source.read(name))
             self.assertFalse(inspect_snapshot(tampered)["verified"])
+
+    def test_region_error_keeps_later_buffer_and_packed_offsets(self):
+        lines = frames().splitlines()
+        start = lines.index(b"MAPS_END") + 1
+        for prefix_blocks in (0, 2):
+            with self.subTest(prefix_blocks=prefix_blocks), TemporaryDirectory() as temp:
+                offset = prefix_blocks * 1024
+                raw = b"\n".join(lines[:start + prefix_blocks] +
+                                 [f"E {offset} permission_denied".encode()] +
+                                 lines[start + 4:]) + b"\n"
+                identity, data, rows, maps, reason, verified = decode_stream(raw, NONCE, 1, "completed")
+                self.assertEqual((data, reason, verified),
+                                 (b"A" * offset + b"B" * 4096, "region_read_errors", True))
+                self.assertEqual(rows[1]["status"], "partial" if offset else "permission_denied")
+                self.assertEqual(rows[1]["reason"], "permission_denied")
+                self.assertEqual(rows[2]["payload_offset"], offset)
+                self.assertEqual(rows[2]["status"], "captured")
+                path = Path(temp) / "fault.tftsnap"
+                write_snapshot(path, {"status": "incomplete", "termination_reason": reason}, data, rows, maps)
+                result = inspect_snapshot(path, view=(0x3000, 0))
+                self.assertTrue(result["verified"])
+                self.assertEqual(result["missing_ranges"], [{
+                    "start": format(0x2000 + offset, "x"), "end": "3000",
+                    "bytes": 4096 - offset, "reason": "permission_denied"}])
+                self.assertEqual(bytes.fromhex(result["view"]["hex"]), b"B" * 256)
+
+    def test_invalid_region_error_does_not_skip_bytes(self):
+        raw = frames(blocks=1, finish=False) + b"E 2048 permission_denied\n"
+        _, data, rows, _, reason, _ = decode_stream(raw, NONCE, 1, "completed")
+        self.assertEqual((data, reason), (b"A" * 1024, "read_failed"))
+        self.assertEqual(rows[1]["reason"], "read_failed")
+
+    @unittest.skipUnless(sys.platform.startswith("linux") and shutil.which("cc"), "requires Linux and a C compiler")
+    def test_native_first_region_revoked_after_inventory(self):
+        with TemporaryDirectory() as temp:
+            binary = Path(temp) / "probe"
+            source = Path(__file__).with_name("permission_probe.c")
+            subprocess.run(["cc", "-O2", "-Wall", "-Wextra", "-Werror",
+                            "-DTFT_OWNED_TEST_REVOKE_FIRST", str(source), "-o", str(binary)],
+                           check=True, timeout=30)
+            raw = subprocess.check_output([str(binary), "--stream-owned", NONCE, "1", "5000"], timeout=10)
+        identity, data, rows, maps, reason, verified = decode_stream(raw, NONCE, 1, "completed")
+        size = identity["page_size"]
+        eligible = [row for row in rows if row["eligible"]]
+        self.assertEqual((data, reason, verified), (b"B" * size, "region_read_errors", True))
+        self.assertEqual([row["status"] for row in eligible], ["permission_denied", "captured"])
+        self.assertEqual([row["payload_offset"] for row in eligible], [None, 0])
+        self.assertEqual(len(rows), len(maps.splitlines()))
 
     def test_changed_mapping_is_rejected(self):
         _, data, _, _, reason, _ = decode_stream(frames().replace(b"3000-4000 r--p", b"3000-4000 rw-p"),
@@ -255,6 +304,20 @@ class JobTests(unittest.TestCase):
         self.assertEqual([row["sequence"] for row in job["snapshots"]], [1, 2, 3, 4])
         recovered = OwnedJobs(self.jobs.output, self.jobs.pilot, None, Lock()).get(job["id"])
         self.assertEqual(recovered, job)
+
+    def test_region_failure_does_not_abort_continuous_session(self):
+        def partial(pilot, remote, nonce, sequence, deadline, cancel, progress=None):
+            lines = frames(nonce, sequence).splitlines()
+            start = lines.index(b"MAPS_END") + 1
+            return b"\n".join(lines[:start] + [b"E 0 read_failed"] + lines[start + 4:]) + b"\n", "completed"
+        self.read.side_effect = partial
+        self.jobs.start(dict(mode="continuous", max_capture_seconds=.1, duration_seconds=.35, interval_seconds=.1))
+        job = self.wait(lambda row: row["state"] not in ACTIVE)
+        self.assertEqual(job["state"], "PARTIAL")
+        self.assertEqual([row["sequence"] for row in job["snapshots"]], [1, 2, 3, 4])
+        for row in job["snapshots"]:
+            self.assertEqual(row["termination_reason"], "region_read_errors")
+            self.assertEqual(row["stats"]["captured_bytes"], 4096)
 
     def test_stopping_session_keeps_archive(self):
         config = dict(mode="continuous", max_capture_seconds=.4, duration_seconds=1, interval_seconds=.5)

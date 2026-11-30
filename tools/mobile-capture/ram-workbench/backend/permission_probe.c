@@ -81,16 +81,55 @@ static int stream_owned(const char *nonce, unsigned sequence, unsigned budget)
     if (puts("MAPS_END") == EOF || fflush(stdout) == EOF)
         return fail("flush maps");
 
+    /* Test build only: revoke read access to the first self-owned page
+       after inventory, so the kernel copy fails without a fatal load. */
+#ifdef TFT_OWNED_TEST_REVOKE_FIRST
+    if (mprotect(memory, size, PROT_NONE) == -1)
+        return fail("test revoke");
+#endif
+    int channel[2];
+    if (pipe(channel) == -1)
+        return fail("pipe");
     static const char hex[] = "0123456789abcdef";
     char frame[2049];
+    unsigned char block[1024];
     for (size_t offset = 0; offset < 2 * size;) {
         if (milliseconds() >= deadline)
             return 124;
-        size_t length = 2 * size - offset;
-        if (length > 1024)
-            length = 1024;
+        /* A failed kernel copy skips only this fixture page's unread tail.
+           Never dereference a page that has lost read permission. */
+        size_t length = size - offset % size;
+        if (length > sizeof(block))
+            length = sizeof(block);
+        ssize_t copied;
+        do {
+            copied = write(channel[1], memory + offset, length);
+        } while (copied == -1 && errno == EINTR);
+        if (copied <= 0) {
+            int denied = copied == -1 && (errno == EACCES || errno == EPERM);
+#ifdef TFT_OWNED_TEST_REVOKE_FIRST
+            /* EFAULT is known to mean revoked access in this test case. */
+            if (copied == -1 && errno == EFAULT && offset < size)
+                denied = 1;
+#endif
+            if (printf("E %zu %s\n", offset, denied ? "permission_denied" : "read_failed") < 0 ||
+                fflush(stdout) == EOF)
+                return fail("stream region error");
+            offset += size - offset % size;
+            continue;
+        }
+        size_t received = 0;
+        while (received < (size_t)copied) {
+            ssize_t n = read(channel[0], block + received, (size_t)copied - received);
+            if (n == -1 && errno == EINTR)
+                continue;
+            if (n <= 0)
+                return fail("read pipe");
+            received += (size_t)n;
+        }
+        length = received;
         for (size_t i = 0; i < length; i++) {
-            unsigned value = memory[offset + i];
+            unsigned value = block[i];
             frame[2 * i] = hex[value >> 4];
             frame[2 * i + 1] = hex[value & 15];
         }
@@ -99,6 +138,8 @@ static int stream_owned(const char *nonce, unsigned sequence, unsigned budget)
             return fail("stream data");
         offset += length;
     }
+    if (close(channel[0]) == -1 || close(channel[1]) == -1)
+        return fail("close pipe");
     if (puts("DONE") == EOF || fflush(stdout) == EOF)
         return fail("flush data");
     return 0;

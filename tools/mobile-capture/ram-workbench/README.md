@@ -127,3 +127,9 @@ Dùng CLI để so sánh archive V2 từ các phiên khác nhau hoặc xuất b�
 ```powershell
 python -B tools/mobile-capture/ram-workbench/backend/owned_diff.py before.tftsnap after.tftsnap
 ```
+
+## Lỗi riêng từng vùng trong fixture V2
+
+Worker chỉ đọc hai trang do chính nó cấp phát. Nếu kernel không sao chép được một phần của trang, worker gửi frame `E <offset> <permission_denied|read_failed>` rồi chuyển sang trang tiếp theo. Offset thuộc không gian hai trang ban đầu, còn `payload_offset` trong archive thuộc payload đã đóng gói, không chứa byte giả. Phiên chụp lặp không dừng chỉ vì một trang lỗi; snapshot ghi `region_read_errors` và trạng thái incomplete. Lỗi transport hoặc frame không hợp lệ vẫn được xử lý theo luồng cũ.
+
+Test Linux biên dịch riêng với `TFT_OWNED_TEST_REVOKE_FIRST` để thu hồi quyền đọc của trang đầu thuộc chính fixture sau khi gửi inventory. Không bật macro này khi build bản sử dụng thông thường. Test kiểm tra lỗi kernel thật trong fixture, dữ liệu trang thứ hai, offset đóng gói, missing range, archive và tiếp tục phiên. Cần chạy suite và kiểm chứng ARM64/K40 trước khi cập nhật báo cáo nghiệm thu phần cứng.

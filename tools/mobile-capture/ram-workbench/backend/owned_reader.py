@@ -123,7 +123,9 @@ def decode_stream(raw, snapshot_id, sequence, reason):
 
     regions = []
     maps = []
-    data = bytearray()
+    buffers = [bytearray(), bytearray()]
+    region_errors = {}
+    cursor = 0
     phase = "maps"
     for line in lines[1:]:
         if phase == "maps" and line.startswith("M "):
@@ -142,15 +144,24 @@ def decode_stream(raw, snapshot_id, sequence, reason):
             phase = "data"
         elif phase == "data" and (chunk := re.fullmatch(r"D ([0-9]{1,6}) ((?:[0-9a-f]{2}){1,1024})", line)):
             block = bytes.fromhex(chunk[2])
-            if int(chunk[1]) != len(data) or len(data) + len(block) > 2 * size:
+            if int(chunk[1]) != cursor or cursor + len(block) > 2 * size:
                 reason = "read_failed"
                 break
-            first = min(len(block), max(0, size - len(data)))
+            first = min(len(block), max(0, size - cursor))
             expected = bytes([0x40 + sequence]) * first + bytes([0x41 + sequence]) * (len(block) - first)
             if block != expected:
                 reason = "read_failed"
                 break
-            data.extend(block)
+            buffers[0].extend(block[:first])
+            buffers[1].extend(block[first:])
+            cursor += len(block)
+        elif phase == "data" and (error := re.fullmatch(r"E ([0-9]{1,6}) (permission_denied|read_failed)", line)):
+            if int(error[1]) != cursor or cursor >= 2 * size:
+                reason = "read_failed"
+                break
+            index = cursor // size
+            region_errors[index] = error[2]
+            cursor = (index + 1) * size
         elif phase == "data" and line == "DONE":
             phase = "done"
         elif phase == "maps":
@@ -160,8 +171,11 @@ def decode_stream(raw, snapshot_id, sequence, reason):
             break
 
     complete_inventory = phase != "maps"
-    if reason == "completed" and (phase != "done" or len(data) != 2 * size):
-        reason = "read_failed"
+    if reason == "completed":
+        if phase != "done" or cursor != 2 * size:
+            reason = "read_failed"
+        elif region_errors:
+            reason = "region_read_errors"
     inventory = {int(row["start"], 16): row for row in regions}
     captured_fixture = {base: ("rw-p", 0), base + size: ("r--p", 1)}
     guard = next((row for row in regions if int(row["start"], 16) <= base + 2 * size
@@ -171,9 +185,11 @@ def decode_stream(raw, snapshot_id, sequence, reason):
             for address, (mode, _) in captured_fixture.items())
         or guard is None or guard["permissions"] != "---p"
     ):
-        data.clear()
+        buffers = [bytearray(), bytearray()]
+        region_errors.clear()
         reason = "mapping_changed"
 
+    data = bytearray()
     for row in regions:
         start = int(row["start"], 16)
         row.update(eligible=False, captured_bytes=0, payload_offset=None, requested_bytes=0,
@@ -186,13 +202,15 @@ def decode_stream(raw, snapshot_id, sequence, reason):
             row.update(status="not_attempted", reason="incomplete_inventory")
         elif start in captured_fixture:
             _, index = captured_fixture[start]
-            offset = index * size
-            sample = data[offset:offset + size]
+            sample = buffers[index]
             actual = len(sample)
+            offset = len(data)
+            data.extend(sample)
+            missing_reason = region_errors.get(index, reason)
             row.update(eligible=True, requested_bytes=size, captured_bytes=actual,
                        payload_offset=offset if actual else None,
-                       status="captured" if actual == size else "partial" if actual else reason,
-                       reason=None if actual == size else reason)
+                       status="captured" if actual == size else "partial" if actual else missing_reason,
+                       reason=None if actual == size else missing_reason)
 
     identity = dict(pid=pid, name="permission-probe-arm64", invocation=snapshot_id, page_size=size,
                     inventory_complete=complete_inventory)
