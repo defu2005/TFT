@@ -1,0 +1,85 @@
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+from root_app_registry import RootAppRegistry
+
+
+PKG = "org.example.owned"
+BASE = "a" * 64
+SPLIT = "b" * 64
+
+
+class Device:
+    model = "ares"
+    adb_uid = 0
+
+    def __init__(self, serial="phone"):
+        self.serial = serial
+        self.base = BASE
+
+    def command(self, *args, timeout):
+        if args == ("get-serialno",):
+            return self.serial
+        if args[-1] == "getenforce":
+            return "Enforcing"
+        if args[-1] == "-s":
+            return "package:android"
+        if args[-1] == "--show-versioncode":
+            return f"package:{PKG} versionCode:1 uid:10100\npackage:android versionCode:34 uid:1000\n" + (
+                "package:org.example.one versionCode:1 uid:10101\npackage:org.example.two versionCode:1 uid:10101")
+        if args[-1] == "0":
+            return f"package:{PKG}\npackage:android\npackage:org.example.one\npackage:org.example.two"
+        if args[1:3] == ("pm", "path"):
+            return "package:/data/app/owned/base.apk\npackage:/data/app/owned/split_en.apk"
+        if args[1] == "dumpsys":
+            return "    versionName=1.2"
+        if args[1] == "sha256sum":
+            return self.base if args[-1].endswith("/base.apk") else SPLIT
+        raise AssertionError(args)
+
+
+class RootAppRegistryTests(unittest.TestCase):
+    def test_review_persistence_device_isolation_changed_apk_and_revocation(self):
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "registry.json"
+            pins = {PKG: f"{BASE},split_en.apk:{SPLIT}"}
+            registry = RootAppRegistry(path, pins)
+            device = Device()
+            catalog = {row["package"]: row for row in registry.catalog(device)["apps"]}
+            self.assertEqual(len(catalog), 4)
+            self.assertTrue(catalog["android"]["system"])
+            self.assertEqual(catalog["org.example.one"]["reason"], "shared_uid")
+            review = registry.action(device, PKG, "details")
+            hashes = review["apk_hashes"]
+            self.assertEqual(hashes, {"base.apk": BASE, "split_en.apk": SPLIT})
+            with self.assertRaises(ValueError):
+                registry.action(device, PKG, "register", False, hashes)
+            with self.assertRaises(ValueError):
+                registry.action(device, "org.example.unknown", "register", True, hashes)
+            self.assertFalse(path.exists())
+            registry.action(device, PKG, "register", True, hashes)
+            restarted = RootAppRegistry(path, pins)
+            for selected in (device, Device("another")):
+                with patch("root_app_registry.scoped_device", return_value=selected):
+                    if selected is device:
+                        self.assertEqual(restarted.reader_pins(None, 71, PKG), (pins, 10100))
+                    else:
+                        with self.assertRaises(ValueError):
+                            restarted.reader_pins(None, 71, PKG)
+            device.base = "c" * 64
+            self.assertEqual(restarted.action(device, PKG, "verify")["verification"], "CHANGED")
+            with patch("root_app_registry.scoped_device", return_value=device):
+                with self.assertRaises(ValueError):
+                    restarted.reader_pins(None, 71, PKG)
+            restarted.action(device, PKG, "unregister")
+            self.assertIsNone(restarted.action(device, PKG, "details")["registration"])
+
+    def test_invalid_registry_is_preserved(self):
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "registry.json"
+            path.write_bytes(b"{invalid")
+            with self.assertRaises(ValueError):
+                RootAppRegistry(path, {}).action(Device(), PKG, "unregister")
+            self.assertEqual(path.read_bytes(), b"{invalid")

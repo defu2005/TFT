@@ -259,7 +259,9 @@ API `POST /api/owned/access` giữ request cũ và nhận tùy chọn boolean `p
 
 ### Root App Reader — snapshot ứng dụng được cấp phép
 
-Root App Reader dùng chung bộ chọn thiết bị, bộ lập lịch, Archive, Hex và Diff. Server chỉ hiển thị các package đã cài và được người vận hành ghim SHA-256. Tính năng hỗ trợ Android ARM64, ADB UID 0 và package của Android user 0 có UID riêng. APK có thể là bản phát hành nếu người vận hành sở hữu app hoặc có quyền kiểm thử. Quyền đọc thực tế do kernel quyết định.
+Root App Reader dùng chung bộ chọn thiết bị, bộ lập lịch, Archive, Hex và Diff. Danh mục hiển thị tất cả package Android user 0 và có bộ lọc hệ thống, bên thứ ba, đăng ký và không hỗ trợ. Chọn package để xem UID, phiên bản và số APK. Package name là nhãn dự phòng. Luồng hiện tại chưa đọc icon và chứng chỉ ký.
+
+Danh mục dùng được với ADB shell. Capture cần Android ARM64, ADB UID 0, package bên thứ ba có UID app riêng và bộ APK đã được phê duyệt độc lập. Xem SHA-256 trên dashboard, xác nhận quyền kiểm thử rồi bấm **Đăng ký Root App Reader**. Kiểm quyền đọc bằng kernel diễn ra khi chọn tiến trình. Trạng thái `DISCOVERED`, `REGISTERED`, `VERIFIED`, `READABLE` và `UNSUPPORTED` mô tả các bước riêng biệt.
 
 Build target `root-app-reader-arm64` bằng CMake và NDK. Với cơ chế root đã cấp, người vận hành triển khai vào `/data/local/tft-lab/root-app-reader`. Thư mục cần thuộc UID 0 với quyền 0700. Helper cần thuộc UID 0, quyền 0500 hoặc 0700. Đối chiếu SHA-256 với file build cục bộ và xác minh `--check` trả `root-app-reader-v2` cho Full Readable.
 
@@ -267,7 +269,9 @@ Build target `root-app-reader-arm64` bằng CMake và NDK. Với cơ chế root 
 python -B tools/mobile-capture/ram-workbench/backend/server.py --root-app-sha256 '<SHA-256 của helper ARM64>' --root-app-package 'com.example.owned=<SHA-256 của APK đã duyệt>'
 ~~~
 
-Lặp `--root-app-package` cho từng ứng dụng được cấp phép. Với split APK, thêm `,split_config.arm64_v8a.apk:<SHA-256>` vào cùng giá trị pin của base APK, một mục cho mỗi split đã duyệt. Danh sách cài thực tế phải khớp trọn bộ. Cập nhật pin sau khi duyệt bản APK mới. Dashboard kiểm UID riêng, SELinux context, package, PID và start ticks, rồi thử đọc một byte bằng kernel. Xác nhận quyền chụp trước khi chạy single hoặc continuous, tối đa tám PID mỗi nhịp. Shared UID và isolated UID vẫn ngoài phạm vi đọc. Sau khi process khởi động lại hoặc USB đổi transport, quét lại và chọn PID mới.
+Có thể cung cấp danh sách APK đã duyệt một lần qua `--root-app-approvals <file-ngoài-repo>`, mỗi dòng một mục `package=hash`. `--root-app-package` cũ vẫn nhận cùng định dạng phê duyệt. Với split APK, nối `,split_config.arm64_v8a.apk:<SHA-256>` vào pin của base, một mục cho mỗi split. Tập APK đã cài phải khớp toàn bộ. File `root-app-registry.json` trong thư mục output lưu đăng ký theo thiết bị và Android user. Dùng **Xác minh APK** sau khi cập nhật và **Hủy đăng ký** để thu hồi quyền của Lab. Sau khi APK thay đổi, cần duyệt bộ APK mới và đăng ký lại.
+
+Dashboard kiểm UID riêng, SELinux context, package, PID và start ticks, rồi thử đọc một byte bằng kernel. Xác nhận quyền chụp trước khi chạy single hoặc continuous, tối đa tám PID mỗi nhịp. Shared UID và isolated UID vẫn ngoài phạm vi đọc. Sau khi process khởi động lại hoặc USB đổi transport, quét lại và chọn PID mới.
 
 **Quick Capture** giữ cap 4 MiB/PID và 64 MiB ZIP/phiên. **Full Readable Capture** lưu Archive V3, mặc định 64 MiB/PID và 256 MiB ZIP/phiên, với trần tương ứng 1 GiB và 2 GiB. Dashboard cho cấu hình thời gian, metadata và dung lượng đĩa dự phòng. Số byte có cờ đọc là inventory tại lúc kiểm, quyền đọc được quyết định trong từng lần đọc.
 

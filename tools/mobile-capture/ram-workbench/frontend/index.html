@@ -34,6 +34,22 @@
           </select></label>
           <label class="owned-app-field" hidden>Tìm ứng dụng<input id="owned-package-search" type="search" placeholder="Tên package" disabled></label>
           <label class="owned-app-field" hidden>Package<select id="owned-package" disabled></select></label>
+          <fieldset id="owned-root-registry" hidden>
+            <legend>Ứng dụng trên Android user 0</legend>
+            <label>Lọc ứng dụng<select id="owned-root-filter">
+              <option value="all">Tất cả</option><option value="system">Hệ thống</option>
+              <option value="third-party">Bên thứ ba</option><option value="registered">Đã đăng ký</option>
+              <option value="unregistered">Chưa đăng ký</option><option value="unsupported">Không hỗ trợ</option>
+            </select></label>
+            <p id="owned-root-details" role="status"></p>
+            <ul id="owned-root-hashes"></ul>
+            <label><input type="checkbox" id="owned-root-registration-consent"> Tôi có quyền kiểm thử ứng dụng và đã kiểm tra bộ APK.</label>
+            <div class="owned-actions">
+              <button type="button" id="owned-root-register">Đăng ký Root App Reader</button>
+              <button type="button" id="owned-root-verify">Xác minh APK</button>
+              <button type="button" id="owned-root-unregister">Hủy đăng ký</button>
+            </div>
+          </fieldset>
           <label id="owned-debug-pid-field" hidden>PID đang chạy<select id="owned-debug-pids" multiple size="4" aria-describedby="owned-debug-limit" disabled></select><small id="owned-debug-limit">Chọn tối đa tám PID.</small></label>
           <label id="owned-debug-budget-field" hidden>Giới hạn mỗi PID
             <select id="owned-debug-budget" disabled>

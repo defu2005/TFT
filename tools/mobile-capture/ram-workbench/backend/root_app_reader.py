@@ -9,7 +9,6 @@ from app_memory import scoped_device
 from debug_reader import EXIT_REASONS, STREAM_METADATA_LIMIT
 from mobile_pilot import PilotError
 from owned_reader import receive_stream
-from process_maps import processes
 
 
 PACKAGE_PIN = re.compile(r"([A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+)=([a-f0-9]{64})(.*)")
@@ -56,7 +55,7 @@ def installed_apks(listing, pinned):
 
 
 class RootAppReader:
-    def __init__(self, pilot, device_id, package, pins, binary_digest):
+    def __init__(self, pilot, device_id, package, pins, binary_digest, *, registered_uid=None):
         if package not in pins or not binary_digest:
             raise ValueError("Package chưa được ghim SHA-256 cho Root App Reader.")
         self.device = scoped_device(pilot, device_id)
@@ -77,6 +76,8 @@ class RootAppReader:
         if not match or not 10000 <= int(match[1]) <= 19999:
             raise PilotError("Không xác minh được UID ứng dụng Android user 0.")
         self.uid = int(match[1])
+        if registered_uid is not None and self.uid != registered_uid:
+            raise PilotError("UID ứng dụng đã đổi, hãy xác minh và đăng ký lại.")
         unique = self.device.command("shell", "cmd", "package", "list", "packages", "-U",
                                      "--user", "0", "--uid", self.uid, timeout=4)
         if unique != match[0]:
@@ -113,8 +114,14 @@ class RootAppReader:
         self.version = version
 
     def targets(self):
-        rows = processes(self.device)
-        return [row for row in rows if row["name"] == self.package or row["name"].startswith(self.package + ":")]
+        listing = self.device.command("shell", "ps", "-A", "-o", "PID,UID,NAME", timeout=5)
+        targets = []
+        for line in listing.splitlines():
+            row = re.fullmatch(r"\s*([1-9][0-9]{0,9})\s+([0-9]{1,10})\s+(\S+)\s*", line)
+            if row and (row[3] == self.package or row[3].startswith(self.package + ":")):
+                targets.append(dict(pid=int(row[1]), uid=int(row[2]), name=row[3],
+                                    role="main" if row[3] == self.package else "secondary"))
+        return targets
 
     def _command(self, pid, operation, *args):
         return (*self.command, str(self.uid), operation, str(pid), self.package, *map(str, args))

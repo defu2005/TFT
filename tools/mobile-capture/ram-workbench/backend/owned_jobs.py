@@ -108,7 +108,8 @@ def configuration(request):
 
 class OwnedJobs:
     def __init__(self, output, pilot, binary, device_lock, *, debug_reader=None, debug_packages=(),
-                 root_child_digest=None, trace_processor=None, root_app_digest=None, root_app_pins=None):
+                 root_child_digest=None, trace_processor=None, root_app_digest=None, root_app_pins=None,
+                 root_app_registry=None):
         self.output = output
         self.output.mkdir(exist_ok=True)
         self.pilot = pilot
@@ -118,6 +119,7 @@ class OwnedJobs:
         self.root_child_digest = root_child_digest
         self.root_app_digest = root_app_digest
         self.root_app_pins = dict(root_app_pins or {})
+        self.root_app_registry = root_app_registry
         self.trace_processor = trace_processor
         self.device_lock = device_lock
         self.lock = Lock()
@@ -169,6 +171,12 @@ class OwnedJobs:
         with self.lock:
             if self.closing or not self.device_lock.acquire(blocking=False):
                 raise CaptureBusy("Thiết bị đang dùng cho một yêu cầu khác.")
+            try:
+                if config.get("target") == "root_app_process" and self.root_app_registry is not None:
+                    self.root_app_registry.reader_pins(self.pilot, config["device_id"], config["package"])
+            except (ValueError, OSError, PilotError):
+                self.device_lock.release()
+                raise
             job = dict(id=uuid.uuid4().hex, state="PREPARING", device=self.pilot.model, configuration=config,
                        created_at=timestamp(), snapshots=[], skipped=[], reason=None, elapsed_seconds=0,
                        remaining_seconds=None, progress=None)
@@ -242,8 +250,7 @@ class OwnedJobs:
                                    self.pending_cleanup) as (pilot, remote, targets):
                     state, reason = self._capture(pilot, remote, folder, config, cancel, targets)
             elif config.get("target") == "root_app_process":
-                reader = RootAppReader(self.pilot, config["device_id"], config["package"],
-                                       self.root_app_pins, self.root_app_digest)
+                reader = self.root_app_reader(config["device_id"], config["package"])
                 targets = []
                 for pid in config["pids"]:
                     if cancel.is_set():
@@ -283,6 +290,12 @@ class OwnedJobs:
             finally:
                 self._update(**result)
                 self.device_lock.release()
+
+    def root_app_reader(self, device_id, package):
+        if self.root_app_registry is None:
+            return RootAppReader(self.pilot, device_id, package, self.root_app_pins, self.root_app_digest)
+        pins, uid = self.root_app_registry.reader_pins(self.pilot, device_id, package)
+        return RootAppReader(self.pilot, device_id, package, pins, self.root_app_digest, registered_uid=uid)
 
     def _profile(self, folder, config, cancel):
         def phase(state):

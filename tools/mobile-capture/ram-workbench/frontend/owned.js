@@ -73,7 +73,8 @@ let ownedRootChildrenEnabled = false;
 let ownedPerfettoEnabled = false;
 let ownedProfileLoaded;
 let ownedDebugPackages = [];
-let ownedRootAppPackages = [];
+let ownedRootApps = [];
+let ownedRootDetails;
 let ownedDebugTarget;
 let ownedLldbEnabled = false;
 let ownedLldbBusy = false;
@@ -115,8 +116,7 @@ function ownedAccessSummary() {
   if (ownedIsRootApp()) {
     const result = ownedDebugTarget;
     return prefix + (result ? ` · Reader UID 0 · App UID ${result.target_uid} · ${result.selinux_context}` :
-      ownedRootAppPackages.length ? " · Cần ADB UID 0. Chọn package đã ghim để kiểm quyền đọc từng PID." :
-        " · Máy chủ chưa cấu hình APK cho Root App Reader.");
+      " · Chọn ứng dụng để xem thông tin đăng ký. Probe PID cần ADB UID 0.");
   }
   if (ownedIsDebug()) {
     const message = ownedDebugTarget ?
@@ -156,6 +156,14 @@ function ownedControls() {
   consent.disabled = locked || !perfetto;
   consent.required = perfetto;
   const rootConsent = ownedElement("root-app-consent");
+  ownedElement("root-registry").hidden = !rootApp;
+  ownedElement("root-registry").disabled = locked || !rootApp;
+  const details = ownedRootDetails;
+  const reviewed = details?.package === ownedPackage.value && details?.matches_approval;
+  ownedElement("root-register").disabled = !reviewed || !!details?.reason ||
+    details?.verification === "VERIFIED" || !ownedElement("root-registration-consent").checked;
+  ownedElement("root-verify").disabled = !ownedPackage.value;
+  ownedElement("root-unregister").disabled = !details?.registration || details.package !== ownedPackage.value;
   ownedElement("root-app-consent-field").hidden = !rootApp;
   rootConsent.disabled = locked || !rootApp;
   rootConsent.required = rootApp;
@@ -393,8 +401,16 @@ function ownedClearApp() {
 function ownedFilterPackages() {
   const old = ownedPackage.value;
   const term = ownedPackageSearch.value.trim().toLowerCase();
-  const visible = ownedPackages.filter((name) => name.toLowerCase().includes(term));
-  ownedPackage.replaceChildren(new Option("Chọn ứng dụng", ""), ...visible.map((name) => new Option(name, name)));
+  const filter = ownedElement("root-filter").value;
+  const rows = ownedIsRootApp() ? ownedRootApps.filter(row =>
+    (filter === "all" || (filter === "system" && row.system) || (filter === "third-party" && !row.system)
+     || (filter === "registered" && row.registration) || (filter === "unregistered" && !row.registration)
+     || (filter === "unsupported" && row.access === "UNSUPPORTED")) &&
+    (row.package.toLowerCase().includes(term) || row.label.toLowerCase().includes(term))) :
+    ownedPackages.filter(name => name.toLowerCase().includes(term)).map(name => ({package: name, label: name}));
+  const visible = rows.map(row => row.package);
+  ownedPackage.replaceChildren(new Option("Chọn ứng dụng", ""), ...rows.map(row =>
+    new Option(row.registration ? `${row.label} · ${row.registration}` : row.label, row.package)));
   if (visible.includes(old)) ownedPackage.value = old;
   ownedControls();
 }
@@ -404,8 +420,10 @@ async function ownedLoadPackages(force = false) {
   const key = `${ownedDevice.value}:${ownedOperation.value}`;
   if (!force && ownedCatalogDevice === key) return;
   ownedDebugTarget = undefined;
+  ownedRootDetails = undefined;
+  ownedRootApps = [];
   ownedDebugPids.replaceChildren();
-  if (ownedIsDebug() || (ownedIsRootApp() && ownedReaderAccess?.adb.uid !== 0)) {
+  if (ownedIsDebug()) {
     ownedPackages = ownedIsDebug() && ownedReaderAccess?.modes.debug.memory_access === "requires_target_probe" ?
       ownedDebugPackages : [];
     ownedCatalogDevice = key;
@@ -418,17 +436,75 @@ async function ownedLoadPackages(force = false) {
   ownedClearApp();
   ownedFilterPackages();
   try {
-    const {packages, device_access} = await ownedRequest("/api/app-memory/packages", {device_id: Number(ownedDevice.value)});
-    ownedPackages = ownedIsRootApp() ? packages.filter((name) => ownedRootAppPackages.includes(name)) : packages;
+    const request = {device_id: Number(ownedDevice.value)};
+    if (ownedIsRootApp()) {
+      const report = await ownedRequest("/api/owned/root-app-catalog", request);
+      ownedRootApps = report.apps;
+      ownedPackages = report.apps.map(row => row.package);
+      ownedElement("status").textContent = `${report.apps.length} package đã cài · ADB UID ${report.execution_uid} · SELinux ${report.selinux}`;
+    } else {
+      const {packages, device_access} = await ownedRequest("/api/app-memory/packages", request);
+      ownedPackages = packages;
+      ownedElement("status").textContent = `${packages.length} package · ADB UID ${device_access.uid}`;
+    }
     ownedCatalogDevice = key;
     ownedFilterPackages();
-    ownedElement("status").textContent = ownedIsRootApp() ? `${ownedPackages.length} package đã cài và được cấu hình.` :
-      ownedNumber.format(packages.length) + " package · ADB " + device_access.access + " (UID " + device_access.uid + ") · SELinux " + device_access.selinux + ". Chọn app để đo.";
   } catch (error) {
     ownedElement("error").textContent = error.message;
   } finally {
     ownedScanning = false;
     ownedControls();
+  }
+  if (ownedIsRootApp() && ownedPackage.value) await ownedRootAction("details");
+}
+
+async function ownedRootAction(action) {
+  const selected = ownedPackage.value;
+  const previousDetails = ownedRootDetails;
+  ownedRootDetails = undefined;
+  ownedDebugTarget = undefined;
+  ownedDebugPids.replaceChildren();
+  ownedElement("root-details").textContent = "";
+  ownedElement("root-hashes").replaceChildren();
+  if (!ownedIsRootApp() || !selected) { ownedControls(); return; }
+  ownedScanning = true;
+  const request = {device_id: Number(ownedDevice.value), package: selected};
+  if (action === "register") {
+    request.authorized = ownedElement("root-registration-consent").checked;
+    request.apk_hashes = previousDetails?.apk_hashes;
+  }
+  ownedElement("root-registration-consent").checked = false;
+  ownedElement("root-app-consent").checked = false;
+  const feedback = ownedElement("error");
+  feedback.textContent = "";
+  ownedControls();
+  try {
+    if (action === "unregister") await ownedRequest("/api/owned/root-app-unregister", request);
+    const row = await ownedRequest(`/api/owned/root-app-${action === "unregister" ? "details" : action}`, request);
+    ownedRootDetails = row;
+    ownedRootApps = ownedRootApps.map(app => app.package === row.package ? {...app, ...row} : app);
+    ownedFilterPackages();
+    const reasons = {system_app: "Ứng dụng hệ thống", shared_uid: "UID dùng chung",
+      uid_outside_app_range: "UID ngoài phạm vi hỗ trợ", uid_unavailable: "Chưa xác minh được UID"};
+    ownedElement("root-details").textContent = [
+      row.package, row.system ? "Hệ thống" : "Bên thứ ba", `UID ${row.uid ?? "—"}`,
+      `Phiên bản ${row.version_name ?? "—"} (${row.version_code ?? "—"})`, `${row.apk_count} APK`,
+      row.registration ?? "Chưa đăng ký", row.verification, row.access,
+      reasons[row.reason], row.approved ? "" : "Chưa có bộ APK được phê duyệt", "Chứng chỉ ký chưa có dữ liệu"
+    ].filter(Boolean).join(" · ");
+    for (const [name, hash] of Object.entries(row.apk_hashes ?? {})) {
+      const item = document.createElement("li");
+      item.textContent = `${name} · ${hash}`;
+      ownedElement("root-hashes").append(item);
+    }
+  } catch (error) {
+    feedback.textContent = error.message;
+  } finally {
+    ownedScanning = false;
+    ownedControls();
+  }
+  if (ownedRootDetails?.verification === "VERIFIED" && ownedReaderAccess?.adb.uid === 0) {
+    await ownedLoadDebugTargets();
   }
 }
 
@@ -449,7 +525,8 @@ async function ownedLoadDebugTargets() {
       device_id: Number(ownedDevice.value), package: ownedPackage.value,
     });
     ownedDebugPids.replaceChildren(...ownedDebugTarget.processes.map((row) => {
-      const status = root ? (row.memory_access === "readable" ? "Đọc được" :
+      const status = root ? (row.memory_access === "readable" ? "READABLE" :
+        row.memory_access === "unsupported_uid" ? "UNSUPPORTED · UID khác package" :
         (ownedStates[row.memory_access] || row.memory_access)) : "";
       const option = new Option(`${row.name} · PID ${row.pid}${status ? " · " + status : ""}`, row.pid);
       option.disabled = root && row.memory_access !== "readable";
@@ -475,7 +552,6 @@ async function ownedScan() {
   try {
     const { devices, targets } = await ownedRequest("/api/owned/devices");
     ownedDebugPackages = targets.find((target) => target.id === "debug_process")?.packages ?? [];
-    ownedRootAppPackages = targets.find((target) => target.id === "root_app_process")?.packages ?? [];
     ownedRootChildrenEnabled = targets.some((target) => target.id === "root_owned_child");
     ownedPerfettoEnabled = targets.some((target) => target.id === "perfetto_profile");
     const previous = ownedDevice.value;
@@ -978,12 +1054,22 @@ ownedPackageSearch.addEventListener("input", () => {
   const previous = ownedPackage.value;
   ownedClearApp();
   ownedFilterPackages();
-  if (ownedIsProcessCapture() && previous !== ownedPackage.value) void ownedLoadDebugTargets();
+  if (ownedIsRootApp() && previous !== ownedPackage.value) void ownedRootAction("details");
+  else if (ownedIsDebug() && previous !== ownedPackage.value) void ownedLoadDebugTargets();
 });
 ownedPackage.addEventListener("change", () => {
   ownedClearApp();
-  if (ownedIsProcessCapture()) void ownedLoadDebugTargets();
+  if (ownedIsRootApp()) void ownedRootAction("details");
+  else if (ownedIsDebug()) void ownedLoadDebugTargets();
 });
+ownedElement("root-filter").addEventListener("change", () => {
+  ownedFilterPackages();
+  void ownedRootAction("details");
+});
+ownedElement("root-registration-consent").addEventListener("change", ownedControls);
+for (const action of ["register", "verify", "unregister"]) {
+  ownedElement(`root-${action}`).addEventListener("click", () => void ownedRootAction(action));
+}
 ownedDebugPids.addEventListener("change", () => {
   ownedElement("root-app-consent").checked = false;
   ownedControls();

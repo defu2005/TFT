@@ -38,3 +38,7 @@
 
 - Giữ Quick Capture trên Archive V2 và thêm Full Capture trên Archive V3. Ưu tiên frame hex có offset và CRC32 qua ADB, spool đĩa có giới hạn và giải mã từng dòng. Binary framing cần kiểm transport riêng. Archive giữ ZIP_STORED cho payload và hash theo khối để giới hạn bộ nhớ host. [Archive](../tools/mobile-capture/ram-workbench/backend/owned_archive.py) · [Đo K40](RAM_LAB_REMAINING.md#full-readable-và-archive-v3)
 - Ghim SHA-256 từng APK đã cài, gồm cả split, và giữ điều kiện UID riêng. Dùng kiểm tra inventory đầu/cuối để hạn chế gắn nhãn full khi mapping thay đổi. Giữ biên đọc 4 KiB trên K40 cho đến khi có phép đo gom nhiều page. [Native helper](../tools/mobile-capture/ram-workbench/backend/debug_reader.c) · [Ghim APK](../tools/mobile-capture/ram-workbench/backend/root_app_reader.py)
+
+## 2026-12-01 — Danh mục và đăng ký Root App Reader
+
+- Tách danh mục của Package Manager khỏi quyền capture. Giữ nguồn phê duyệt APK độc lập với thao tác đăng ký trong UI. Chọn registry ngoài repo, khóa theo hash của model/USB serial, Android user và package. Dùng atomic replace sau kiểm UID, split và SHA-256. Mỗi lần probe/capture tiếp tục dùng kiểm tra đã có của native reader. [Registry](../tools/mobile-capture/ram-workbench/backend/root_app_registry.py) · [Nghiệm thu](RAM_LAB_REMAINING.md#danh-mục-và-đăng-ký-root-app-reader)

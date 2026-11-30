@@ -12,7 +12,7 @@ from urllib.parse import parse_qs, urlsplit
 import uuid
 from zipfile import BadZipFile
 
-from app_memory import app_maps, app_profile, package_catalog
+from app_memory import app_maps, app_profile, package_catalog, scoped_device, valid_package
 from debug_reader import PACKAGE
 from lldb_jobs import LldbJobs, MAX_REPORT as MAX_LLDB_REPORT
 from mobile_pilot import Pilot, PilotError
@@ -24,7 +24,8 @@ from owned_reader import device_catalog
 from permission_probe import capture_permissions
 from phone_window import PhoneWindow, default_scrcpy
 from reader_access import debug_targets, reader_access
-from root_app_reader import RootAppReader, package_pins
+from root_app_reader import package_pins
+from root_app_registry import RootAppRegistry
 
 ROOT = Path(__file__).resolve().parents[4]
 FRONTEND = Path(__file__).resolve().parents[1] / "frontend"
@@ -39,6 +40,7 @@ LLDB = f"{OWNED}/lldb"
 LLDB_DETACH = re.compile(LLDB + r"/([a-f0-9]{32})/detach")
 LLDB_REPORT = re.compile(LLDB + r"/([a-f0-9]{32})/stops/([0-9]{1,10})")
 MAX_BODY = 4096
+ROOT_APP_ACTION = re.compile(OWNED + r"/root-app-(catalog|details|register|unregister|verify)")
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -187,9 +189,10 @@ class Handler(BaseHTTPRequestHandler):
         lldb_detach = LLDB_DETACH.fullmatch(self.path)
         lldb_action = self.path == LLDB or lldb_detach is not None
         owned = self.path == OWNED or cancelling or lldb_action
+        root_app_action = ROOT_APP_ACTION.fullmatch(self.path)
         if self.path not in ("/api/runs", "/api/process-maps", "/api/phone/connect",
                              f"{OWNED}/access", f"{OWNED}/debug-targets", f"{OWNED}/root-app-targets",
-                             "/api/app-memory/packages", "/api/app-memory/profile", "/api/app-memory/maps") and not owned:
+                             "/api/app-memory/packages", "/api/app-memory/profile", "/api/app-memory/maps") and not owned and not root_app_action:
             self.send_json({"error": "Không tìm thấy đường dẫn."}, 404)
             return
         if self.headers.get("Origin") != f"http://{self.server.host}" or self.headers.get_content_type() != "application/json":
@@ -232,17 +235,32 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == f"{OWNED}/debug-targets":
                 self.send_json(debug_targets(self.server.pilot, request, self.server.owned.debug_packages))
                 return
+            if root_app_action:
+                action = root_app_action[1]
+                fields = {"device_id"} if action == "catalog" else {"device_id", "package"}
+                if action == "register":
+                    fields.update(("authorized", "apk_hashes"))
+                if set(request) != fields or ("package" in fields and not valid_package(request["package"])):
+                    raise ValueError("Yêu cầu danh mục hoặc đăng ký không hợp lệ.")
+                registry = self.server.owned.root_app_registry
+                device = scoped_device(self.server.pilot, request["device_id"])
+                if action == "catalog":
+                    self.send_json(registry.catalog(device))
+                else:
+                    self.send_json(registry.action(device, request["package"], action,
+                                                   request.get("authorized") is True, request.get("apk_hashes")))
+                return
             if self.path == f"{OWNED}/root-app-targets":
                 if set(request) != {"device_id", "package"} or not isinstance(request["package"], str):
                     raise ValueError("Chọn đúng một package Root App Reader.")
                 owned_jobs = self.server.owned
-                root_app = RootAppReader(self.server.pilot, request["device_id"], request["package"],
-                                         owned_jobs.root_app_pins, owned_jobs.root_app_digest)
+                root_app = owned_jobs.root_app_reader(request["device_id"], request["package"])
                 candidates = root_app.targets()
                 if len(candidates) > 8:
                     raise ValueError("Root App Reader hỗ trợ tối đa tám PID của một package.")
                 for candidate in candidates:
-                    ticks, reason = root_app.probe(candidate["pid"])
+                    ticks, reason = (root_app.probe(candidate["pid"]) if candidate["uid"] == root_app.uid
+                                     else (None, "unsupported_uid"))
                     candidate.update(start_ticks=ticks, memory_access=reason,
                                      inventory=root_app.inventories.get(candidate["pid"]))
                 self.send_json(dict(package=root_app.package, execution_uid=0, target_uid=root_app.uid,
@@ -311,6 +329,7 @@ def main():
     parser.add_argument("--root-app-sha256", help="SHA-256 of the installed Root App Reader helper.")
     parser.add_argument("--root-app-package", action="append", default=[], metavar="PACKAGE=SHA256",
                         help="Individually authorized package and SHA-256 of its trusted APK. Repeat as needed.")
+    parser.add_argument("--root-app-approvals", type=Path, help="External UTF-8 file of preapproved package pins, one per line.")
     parser.add_argument("--trace-processor", type=Path, help="Trusted locally installed native Perfetto Trace Processor.")
     parser.add_argument("--lldb", type=Path, help="Trusted local LLDB executable with embedded Python support.")
     parser.add_argument("--lldb-server-sha256", help="SHA-256 of the lldb-server packaged in authorized debug APKs.")
@@ -321,12 +340,19 @@ def main():
     if args.root_child_sha256 and not re.fullmatch(r"[0-9a-f]{64}", args.root_child_sha256):
         parser.error("--root-child-sha256 must be 64 lowercase hexadecimal characters")
     try:
-        pins = package_pins(args.root_app_package)
-    except ValueError as exc:
+        approval_lines = list(args.root_app_package)
+        if args.root_app_approvals:
+            approvals = args.root_app_approvals.resolve()
+            if approvals.is_relative_to(ROOT) or approvals.stat().st_size > 1024 * 1024:
+                raise ValueError("Root app approval file must be bounded and outside the repository.")
+            approval_lines.extend(line.strip() for line in approvals.read_text(encoding="utf-8-sig").splitlines()
+                                  if line.strip() and not line.lstrip().startswith("#"))
+        pins = package_pins(approval_lines)
+    except (OSError, ValueError) as exc:
         parser.error(str(exc))
-    if bool(pins) != bool(args.root_app_sha256) or (
+    if (pins and not args.root_app_sha256) or (
             args.root_app_sha256 and not re.fullmatch(r"[a-f0-9]{64}", args.root_app_sha256)):
-        parser.error("--root-app-package and a valid --root-app-sha256 are required together")
+        parser.error("Approved Root App packages require a valid --root-app-sha256")
     if args.trace_processor and not args.trace_processor.is_file():
         parser.error("--trace-processor must be an existing local binary")
     if args.lldb or args.lldb_server_sha256:
@@ -347,6 +373,7 @@ def main():
                                  debug_reader=args.debug_reader.resolve() if args.debug_reader else None,
                                  debug_packages=args.debug_package, root_child_digest=args.root_child_sha256,
                                  root_app_digest=args.root_app_sha256, root_app_pins=pins,
+                                 root_app_registry=RootAppRegistry(output / "root-app-registry.json", pins),
                                  trace_processor=args.trace_processor.resolve() if args.trace_processor else None)
         server.lldb = LldbJobs(output / "v2" / "lldb", server.owned, args.lldb.resolve(),
                                args.lldb_server_sha256) if args.lldb else None

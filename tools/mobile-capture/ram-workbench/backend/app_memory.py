@@ -47,14 +47,14 @@ def selinux_state(scoped):
     return value if value in {"Enforcing", "Permissive", "Disabled"} else "unknown"
 
 
-def installed_packages(scoped):
-    output = scoped.command("shell", "pm", "list", "packages", timeout=10)
+def installed_packages(scoped, *flags):
+    output = scoped.command("shell", "pm", "list", "packages", *flags, timeout=10)
     packages = set()
     for line in output.splitlines():
         name = line.strip().removeprefix("package:")
         if line.strip().startswith("package:") and valid_package(name):
             packages.add(name)
-    if not packages:
+    if not packages and "-s" not in flags:
         raise PilotError("Không nhận được danh sách package từ Android.")
     return sorted(packages)
 

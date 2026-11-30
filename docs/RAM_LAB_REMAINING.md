@@ -214,3 +214,15 @@ Chạy trên Redmi K40 Gaming và Windows từ base `f457446b4ff717cd79fe228694b
 - Pha nhận ADB spool hex vào đĩa. Pha giải mã duyệt từng dòng hoàn chỉnh sau khi nhận, ghi trực tiếp sang file payload. Chưa đo wire binary hoặc decode đồng thời với nhận dữ liệu. Tải ZIP và Diff làm việc theo khối. Hex xác minh hash archive trước khi đọc offset.
 - Các ca frame sai, archive hỏng, vượt giới hạn, đổi start ticks, cancel và lỗi transport được kiểm ở regression. Còn mở ca mapping đổi thực tế, host crash trong Full mode, USB disconnect Full mode, APK split thực tế và các ca thuộc hai app độc lập.
 - Regression đạt WSL Python 105/105, Windows 102 đạt và 3 skip native, Node 194/194, LLDB validator 9/9 và native WSL. Chromium K40 kiểm lại Debug Reader, Perfetto capture/cancel, LLDB attach/detach và mở ELF sau khi đưa ADB về UID 2000. Log `full-v3-legacy-chromium.log`.
+
+## Danh mục và đăng ký Root App Reader
+
+| Gate | Trạng thái | Bằng chứng |
+|---|---|---|
+| Danh mục Android user 0 | DEVICE_VERIFIED | K40 transport 42 trả 238 package gồm 232 hệ thống và 6 bên thứ ba. Có 37 mục mang UID dùng chung. Chromium kiểm bộ lọc và tìm kiếm. |
+| Đăng ký, xác minh, restart, hủy đăng ký | DEVICE_VERIFIED | Duyệt SHA-256 của APK thử trong Chromium rồi đăng ký. Sau restart, xác minh và probe lại được hai PID. Sau khi hủy, probe và capture trả HTTP 400. Origin ngoài loopback trả 403. |
+| Full Readable, V3, Hex và Diff | DEVICE_VERIFIED | Chromium kiểm đăng ký và single nhiều PID ở phiên `cb51a05ac963444493e1eb4dd2f85e0e`. Phiên `07903b6c82f3495cad2da5db2c3bd175` có hai PID, hai nhịp, bốn archive V3 và 16 MiB payload. SHA-256, Hex theo offset và Diff cùng PID đã qua. Các snapshot bị giới hạn byte budget. |
+| Split APK và APK thay đổi | TESTED | Python kiểm bộ base/split, digest đổi, UID dùng chung, thiết bị khác, registry lỗi và quyền sau hủy. Chưa đăng ký app split hay thay APK trên K40. |
+| Nhãn, icon và certificate | IMPLEMENTED | Có package name dự phòng, thông tin version từ Package Manager và số APK khi chọn package. Icon và SHA-256 chứng chỉ ký chưa được thu. |
+
+Log `%LOCALAPPDATA%/RAMLabTools/root-registry-chromium.log` và `root-registry-continuous.log`. Evidence ở `evidence-root-registry/v2/<session>`. Registry nằm ngoài repo. Regression WSL Python 107/107, Windows 104 đạt và 3 skip native, Node 194/194, LLDB validator 9/9, CMake ARM64 và native WSL.
