@@ -265,7 +265,7 @@ class Handler(BaseHTTPRequestHandler):
                                      inventory=root_app.inventories.get(candidate["pid"]))
                 self.send_json(dict(package=root_app.package, execution_uid=0, target_uid=root_app.uid,
                                     selinux_context=root_app.context, processes=candidates,
-                                    full_capture=root_app.version == "root-app-reader-v2"))
+                                    full_capture=root_app.version == "root-app-reader-v3"))
                 return
             if self.path == "/api/app-memory/packages":
                 self.send_json(package_catalog(self.server.pilot, request))
