@@ -104,3 +104,13 @@ test("existing replay entry point accepts opt-in schema and preserves legacy loo
     assert.equal((await old.read()).gold,5)
   } finally { fs.rmSync(dir,{recursive:true,force:true}) }
 })
+
+test("media-clock records preserve stale and unsupported as null without reading them as observed", () => {
+  const o = sample()
+  o.timeBasis = "media"
+  o.fields.gold = { status: "stale", value: null }
+  o.fields.hp = { status: "unsupported", value: null }
+  assert.deepEqual(assessObservation(o).missing, ["gold", "hp"])
+  o.fields.hp.value = 0
+  assert.throws(() => validateObservation(o), /unsupported must be null/)
+})

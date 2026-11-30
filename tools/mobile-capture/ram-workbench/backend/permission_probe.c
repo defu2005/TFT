@@ -11,6 +11,10 @@
 #include <time.h>
 #include <unistd.h>
 
+#if defined(TFT_OWNED_TELEMETRY) && defined(__ANDROID__)
+#include <android/log.h>
+#endif
+
 struct region {
     const char *name;
     int protection;
@@ -37,6 +41,27 @@ static long long milliseconds(void)
     return (long long)stamp.tv_sec * 1000 + stamp.tv_nsec / 1000000;
 }
 
+#ifdef TFT_OWNED_TELEMETRY
+static void fixture_telemetry(unsigned char *memory, const char *nonce, unsigned sequence)
+{
+    const unsigned step = sequence - 1;
+    const unsigned char values[] = {
+        'T', 'F', 'T', 1, step % 51, 100 - step / 2, 3 + step / 20,
+        2 + step / 30, 1 + step % 6, step % 8, 8,
+    };
+    memcpy(memory, values, sizeof(values));
+    char message[128];
+    snprintf(message, sizeof(message), "TFTM1 %s %u %u %u %u %u %u %u %u",
+             nonce, sequence, (unsigned)values[4], (unsigned)values[5], (unsigned)values[6],
+             (unsigned)values[7], (unsigned)values[8], (unsigned)values[9], (unsigned)values[10]);
+#ifdef __ANDROID__
+    __android_log_write(ANDROID_LOG_INFO, "TFTCoachFixture", message);
+#else
+    fprintf(stderr, "%s\n", message);
+#endif
+}
+#endif
+
 /* This protocol only describes and reads memory owned by this invocation. */
 static int stream_owned(const char *nonce, unsigned sequence, unsigned budget)
 {
@@ -61,6 +86,10 @@ static int stream_owned(const char *nonce, unsigned sequence, unsigned budget)
     unsigned char *memory = arena + size;
     for (size_t i = 0; i < 3; i++) {
         memset(memory + i * size, (unsigned char)(regions[i].value + sequence - 1), size);
+#ifdef TFT_OWNED_TELEMETRY
+        if (i == 0)
+            fixture_telemetry(memory, nonce, sequence);
+#endif
         if (mprotect(memory + i * size, size, regions[i].protection) == -1)
             return fail("mprotect");
     }
@@ -68,7 +97,11 @@ static int stream_owned(const char *nonce, unsigned sequence, unsigned budget)
     FILE *maps = fopen("/proc/self/maps", "r");
     if (maps == NULL)
         return fail("maps");
-    printf("OWNED %s %ld %zu %llx\n", nonce, (long)getpid(), size,
+    const char *protocol = "OWNED";
+#ifdef TFT_OWNED_TELEMETRY
+    protocol = "OWNED-TELEMETRY";
+#endif
+    printf("%s %s %ld %zu %llx\n", protocol, nonce, (long)getpid(), size,
            (unsigned long long)(uintptr_t)memory);
     char line[8192];
     while (fgets(line, sizeof(line), maps)) {

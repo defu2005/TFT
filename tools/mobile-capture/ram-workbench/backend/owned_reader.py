@@ -10,6 +10,13 @@ from mobile_pilot import Pilot, PilotError
 from process_maps import MAP_ROW
 
 STREAM_LIMIT = 1024 * 1024
+TELEMETRY_MAGIC = b"TFT\x01"
+
+
+def expected_telemetry(sequence):
+    step = sequence - 1
+    return TELEMETRY_MAGIC + bytes((step % 51, 100 - step // 2, 3 + step // 20,
+                                    2 + step // 30, 1 + step % 6, step % 8, 8))
 
 
 def device_catalog(pilot):
@@ -113,13 +120,15 @@ def read_stream(pilot, remote, snapshot_id, sequence, deadline, cancel, progress
 def decode_stream(raw, snapshot_id, sequence, reason):
     # An incomplete line is never interpreted as captured memory.
     lines = [line.removesuffix(b"\r").decode("utf-8", errors="replace") for line in raw.split(b"\n")[:-1]]
-    header = (re.fullmatch(r"OWNED ([0-9a-f]{32}) ([1-9][0-9]{0,9}) (\d{1,5}) ([0-9a-f]{1,16})", lines[0])
+    header = (re.fullmatch(r"(OWNED|OWNED-TELEMETRY) ([0-9a-f]{32}) ([1-9][0-9]{0,9}) (\d{1,5}) ([0-9a-f]{1,16})", lines[0])
               if lines else None)
-    if not header or header[1] != snapshot_id:
+    if not header or header[2] != snapshot_id:
         return {}, b"", [], "", reason if reason in {"cancelled", "timeout"} else "read_failed", False
-    pid, size, base = int(header[2]), int(header[3]), int(header[4], 16)
+    pid, size, base = int(header[3]), int(header[4]), int(header[5], 16)
     if size not in (4096, 16384, 65536):
         raise ValueError("Unsupported fixture page size.")
+    telemetry = header[1] == "OWNED-TELEMETRY"
+    prefix = expected_telemetry(sequence) if telemetry else b""
 
     regions = []
     maps = []
@@ -149,6 +158,9 @@ def decode_stream(raw, snapshot_id, sequence, reason):
                 break
             first = min(len(block), max(0, size - cursor))
             expected = bytes([0x40 + sequence]) * first + bytes([0x41 + sequence]) * (len(block) - first)
+            if cursor < len(prefix):
+                override = prefix[cursor:cursor + len(block)]
+                expected = override + expected[len(override):]
             if block != expected:
                 reason = "read_failed"
                 break
@@ -214,4 +226,7 @@ def decode_stream(raw, snapshot_id, sequence, reason):
 
     identity = dict(pid=pid, name="permission-probe-arm64", invocation=snapshot_id, page_size=size,
                     inventory_complete=complete_inventory)
+    if telemetry:
+        identity["telemetry_version"] = 1
+        identity["telemetry_region"] = format(base, "x")
     return identity, bytes(data), regions, "\n".join(maps) + ("\n" if maps else ""), reason, bool(data)

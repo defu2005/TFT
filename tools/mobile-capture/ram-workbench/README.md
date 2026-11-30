@@ -151,3 +151,30 @@ Không cần build lại ARM64. Chạy suite backend bằng `python -B -m unitte
 App diagnostics chấp nhận ADB đang chạy UID 2000 hoặc UID 0; hiển thị UID, SELinux (nếu truy vấn được) và quyền thực tế. Không tự bật root, không đổi SELinux, không đọc byte bộ nhớ ứng dụng. Chọn tất cả process để kiểm kê metadata từng PID Android báo cáo trong ngân sách khoảng 30 giây; giữ kết quả thành công và đánh dấu process thiếu. Không cộng byte ánh xạ ảo thành RAM vật lý. Cờ r không phải xác nhận đọc byte từ ngoài process.
 
 Native fixture V2 vẫn chỉ chạy UID 2000 và đọc các trang do chính fixture cấp phát. Archive mới bổ sung byte ánh xạ, byte cờ r, byte ngoài phạm vi và tỷ lệ byte thu trên tổng ánh xạ chỉ khi danh sách inventory hoàn tất; không thay đổi format V2, archive cũ vẫn xem được. Độ phủ phần đủ điều kiện được giữ riêng. Chưa kiểm thử thiết bị root hoặc K40 với bản này.
+
+## Thử telemetry RAM và log của fixture trên Android
+
+Phiên bản telemetry ghi vàng, HP, cấp, stage, round và XP tổng hợp vào vùng fixture tự cấp phát. Khi build bằng Android NDK, fixture phát cùng mẫu vào tag `TFTCoachFixture`. Chạy snapshot single/continuous trong Lab với binary dưới đây. Bộ đọc log chỉ lấy tag riêng trên USB đã chọn và chỉ lưu các dòng có mã snapshot thuộc phiên đó. Dữ liệu được gắn nhãn `synthetic`.
+
+Build cho K40 ARM64 từ PowerShell. `ANDROID_NDK_HOME` trỏ đến Android NDK đã cài.
+
+```powershell
+$lab = "tools/mobile-capture/ram-workbench/backend"
+$fixture = Join-Path $env:TEMP "tft-owned-telemetry-arm64"
+$compiler = Join-Path $env:ANDROID_NDK_HOME "toolchains/llvm/prebuilt/windows-x86_64/bin/clang.exe"
+& $compiler --target=aarch64-linux-android24 -fPIE -pie -DTFT_OWNED_TELEMETRY -O2 -Wall -Wextra -Werror "$lab/permission_probe.c" -o $fixture -llog
+python -B "$lab/server.py" --permission-probe $fixture
+```
+
+Sau khi Lab hoàn tất phiên, đặt `$session` thành thư mục `v2/<id>` dưới thư mục output. Thu log khi cùng thiết bị vẫn kết nối USB. Nếu nhiều thiết bị cùng model, dùng `--device-id` với transport hiện tại.
+
+```powershell
+python -B "$lab/owned_telemetry.py" collect-log $session "$session/fixture.log"
+python -B "$lab/owned_telemetry.py" replay $session "$session/fixture.log" --report "$session/telemetry-report.json" |
+  Set-Content -Encoding ascii "$session/observations.jsonl"
+node scripts/audit-observations.js "$session/observations.jsonl"
+```
+
+Hai stream dùng mã snapshot và sequence để ghép mẫu. Mốc UTC do host lấy khi bắt đầu chụp, dùng để đối soát, chưa đo độ trễ của log Android. Replay kiểm SHA-256 của archive, giữ bằng chứng log và RAM độc lập, báo số mẫu ghép được cùng các trường lệch. Nếu log đã rời bộ đệm hoặc vùng RAM chưa thu được, các trường nguồn đó là `unknown`. Shop là `unsupported` trong fixture. Bộ xuất log và báo cáo tạo tệp mới để bảo toàn phiên cũ.
+
+Đợt thử Linux native chạy cùng giao thức snapshot, archive và state giả lập. Build ngoài Android đưa thông điệp fixture ra stderr để thử đối soát offline. Kết quả 120 snapshot và 120 dòng log ghép đủ, 240 observation V1 hợp lệ, không lệch ở sáu trường. Khâu Android NDK/liblog, thu logcat trên thiết bị và số đo USB của fixture telemetry mới đang chờ K40. [Handoff](../../../docs/handoffs/codex-ram.md)
