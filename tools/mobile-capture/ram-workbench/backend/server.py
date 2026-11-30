@@ -12,6 +12,7 @@ from urllib.parse import parse_qs, urlsplit
 import uuid
 from zipfile import BadZipFile
 
+from app_memory import app_profile, package_catalog
 from mobile_pilot import Pilot, PilotError
 from process_maps import inspect, processes
 from owned_archive import inspect_snapshot
@@ -23,7 +24,7 @@ from phone_window import PhoneWindow, default_scrcpy
 
 ROOT = Path(__file__).resolve().parents[4]
 FRONTEND = Path(__file__).resolve().parents[1] / "frontend"
-STATIC = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"), "/processes.js": ("processes.js", "text/javascript"), "/owned.js": ("owned.js", "text/javascript"), "/style.css": ("style.css", "text/css")}
+STATIC = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"), "/processes.js": ("processes.js", "text/javascript"), "/owned.js": ("owned.js", "text/javascript"), "/app-memory.js": ("app-memory.js", "text/javascript"), "/style.css": ("style.css", "text/css")}
 REPORT = re.compile(r"/api/runs/([a-f0-9]{32})(/snapshot)?")
 OWNED = "/api/owned"
 OWNED_JOB = re.compile(OWNED + r"/([a-f0-9]{32})(/cancel|/session)?")
@@ -137,7 +138,8 @@ class Handler(BaseHTTPRequestHandler):
         job_match = OWNED_JOB.fullmatch(self.path)
         cancelling = bool(job_match and job_match[2] == "/cancel")
         owned = self.path == OWNED or cancelling
-        if self.path not in ("/api/runs", "/api/process-maps", "/api/phone/connect") and not owned:
+        if self.path not in ("/api/runs", "/api/process-maps", "/api/phone/connect",
+                             "/api/app-memory/packages", "/api/app-memory/profile") and not owned:
             self.send_json({"error": "Không tìm thấy đường dẫn."}, 404)
             return
         if self.headers.get("Origin") != f"http://{self.server.host}" or self.headers.get_content_type() != "application/json":
@@ -161,6 +163,12 @@ class Handler(BaseHTTPRequestHandler):
                 return
             if owned:
                 self.send_json({"job": self.server.owned.start(request)}, 202)
+                return
+            if self.path == "/api/app-memory/packages":
+                self.send_json(package_catalog(self.server.pilot, request))
+                return
+            if self.path == "/api/app-memory/profile":
+                self.send_json(app_profile(self.server.pilot, request))
                 return
             if self.path == "/api/phone/connect":
                 self.send_json(self.server.phone.connect(self.server.pilot))

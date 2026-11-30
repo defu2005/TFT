@@ -8,6 +8,7 @@
   <script src="/app.js" defer></script>
   <script src="/processes.js" defer></script>
   <script src="/owned.js" defer></script>
+  <script src="/app-memory.js" defer></script>
 </head>
 <body>
   <main>
@@ -18,8 +19,34 @@
         <p id="phone-status" role="status" aria-live="polite"></p>
       </div>
     </header>
+    <section class="panel process-panel" aria-labelledby="app-memory-title">
+      <h2 id="app-memory-title">RAM theo ứng dụng và nhiều process</h2>
+      <p>Đo PSS/RSS do Android báo cáo cho package. Không phải nội dung byte RAM hay snapshot .tftsnap.</p>
+      <form id="app-memory-form">
+        <div class="owned-fields">
+          <label>Thiết bị USB<select id="app-memory-device" required disabled></select></label>
+          <label>Tìm package<input id="app-memory-search" type="search" placeholder="com.example.app" disabled></label>
+          <label>Ứng dụng<select id="app-memory-package" required disabled></select></label>
+        </div>
+        <div class="owned-actions">
+          <button id="app-memory-rescan" type="button">Dò USB và app</button>
+          <button id="app-memory-measure" type="submit" disabled>Đo RAM ứng dụng</button>
+          <button id="app-memory-export" type="button" disabled>Tải báo cáo JSON</button>
+        </div>
+      </form>
+      <p id="app-memory-status" role="status" aria-live="polite"></p>
+      <div id="app-memory-results" hidden>
+        <p id="app-memory-summary"></p>
+        <label>Lọc process đã đo<select id="app-memory-process"></select></label>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Process</th><th>PID</th><th>PSS (KiB)</th><th>RSS (KiB)</th><th>Swap PSS (KiB)</th><th>Kết quả</th></tr></thead>
+          <tbody id="app-memory-rows"></tbody>
+        </table></div>
+      </div>
+      <p>Tổng PSS chỉ tính những process Android trả về và có số đo. Process biệt lập có thể không xuất hiện; RSS giữa các process có thể trùng trang nhớ chia sẻ.</p>
+    </section>
     <section class="panel process-panel owned-panel" aria-labelledby="owned-title">
-      <h2 id="owned-title">Phiên snapshot Android</h2>
+      <h2 id="owned-title">Phiên snapshot Android — tiến trình mẫu</h2>
       <p>Đọc bộ nhớ thật do tiến trình thử nghiệm cấp phát. Nội dung trong vùng là dữ liệu tổng hợp.</p>
       <form id="owned-form">
         <div class="owned-fields">

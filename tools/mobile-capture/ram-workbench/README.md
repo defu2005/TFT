@@ -133,3 +133,20 @@ python -B tools/mobile-capture/ram-workbench/backend/owned_diff.py before.tftsna
 Worker chỉ đọc hai trang do chính nó cấp phát. Nếu kernel không sao chép được một phần của trang, worker gửi frame `E <offset> <permission_denied|read_failed>` rồi chuyển sang trang tiếp theo. Offset thuộc không gian hai trang ban đầu, còn `payload_offset` trong archive thuộc payload đã đóng gói, không chứa byte giả. Phiên chụp lặp không dừng chỉ vì một trang lỗi; snapshot ghi `region_read_errors` và trạng thái incomplete. Lỗi transport hoặc frame không hợp lệ vẫn được xử lý theo luồng cũ.
 
 Test Linux biên dịch riêng với `TFT_OWNED_TEST_REVOKE_FIRST` để thu hồi quyền đọc của trang đầu thuộc chính fixture sau khi gửi inventory. Không bật macro này khi build bản sử dụng thông thường. Test kiểm tra lỗi kernel thật trong fixture, dữ liệu trang thứ hai, offset đóng gói, missing range, archive và tiếp tục phiên. Cần chạy suite và kiểm chứng ARM64/K40 trước khi cập nhật báo cáo nghiệm thu phần cứng.
+
+## RAM theo package và nhiều process
+
+Mục **RAM theo ứng dụng và nhiều process** tách biệt với snapshot tiến trình mẫu. Chọn USB, dò package, tìm ứng dụng rồi đo. Backend dùng `pm list packages` và `dumpsys meminfo -s <package>` qua ADB shell UID 2000, không nâng quyền. Bảng trả từng PID Android báo cáo, PSS, RSS và SwapPss (KiB); chỉ cộng PSS có số đo và ghi rõ số process có số đo. Không cộng RSS vì trang vật lý có thể được chia sẻ. Không giả định mọi process biệt lập hoặc dùng tên tùy chỉnh đều xuất hiện trong báo cáo Android. Đo lại để cập nhật PID và thống kê.
+
+- `POST /api/app-memory/packages`: body `{"device_id":7}`.
+- `POST /api/app-memory/profile`: body `{"device_id":7,"package":"com.example.app"}`.
+- Cả hai endpoint dùng khóa thiết bị hiện có, chỉ phục vụ localhost với JSON và Origin hợp lệ. Báo cáo có thể tải JSON tại browser.
+- Đây là thống kê sử dụng RAM, không phải dump byte RAM của app. Không thay đổi phạm vi raw capture của fixture hay định dạng snapshot V2. Với app tự phát triển, dùng Android Studio Memory Profiler hoặc instrumentation được app cấp phép để thu nội dung heap/bộ đệm.
+
+Kiểm thử parser và transport mô phỏng:
+
+```sh
+python -B -m unittest discover -s tools/mobile-capture/ram-workbench/backend -p test_app_memory.py -v
+```
+
+Không cần build lại ARM64 vì phần app diagnostics chỉ thay đổi Python/HTML/JS. Cần xác minh output meminfo trên K40 và trình duyệt trước khi merge.
