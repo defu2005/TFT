@@ -42,3 +42,7 @@
 ## 2026-12-01 — Danh mục và đăng ký Root App Reader
 
 - Tách danh mục của Package Manager khỏi quyền capture. Giữ nguồn phê duyệt APK độc lập với thao tác đăng ký trong UI. Chọn registry ngoài repo, khóa theo hash của model/USB serial, Android user và package. Dùng atomic replace sau kiểm UID, split và SHA-256. Mỗi lần probe/capture tiếp tục dùng kiểm tra đã có của native reader. [Registry](../tools/mobile-capture/ram-workbench/backend/root_app_registry.py) · [Nghiệm thu](RAM_LAB_REMAINING.md#danh-mục-và-đăng-ký-root-app-reader)
+
+## 2026-12-01 — Đăng ký kiểm thử từ danh mục APK
+
+- Cập nhật quyết định đăng ký Root App Reader phía trên. Dashboard lấy kích thước và SHA-256 base/split trên thiết bị khi người vận hành chọn package. Registry lưu xác nhận và bộ hash theo thiết bị, Android user và package. Chọn giữ bộ phê duyệt backend riêng để quyền chạy probe và raw không phụ thuộc vào thao tác ghi xác nhận. Giữ tương thích với registry cũ. [Registry](../tools/mobile-capture/ram-workbench/backend/root_app_registry.py) · [K40](RAM_LAB_REMAINING.md#review-apk-và-đăng-ký-không-cần-pin-package)

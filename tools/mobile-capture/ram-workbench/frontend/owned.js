@@ -159,8 +159,8 @@ function ownedControls() {
   ownedElement("root-registry").hidden = !rootApp;
   ownedElement("root-registry").disabled = locked || !rootApp;
   const details = ownedRootDetails;
-  const reviewed = details?.package === ownedPackage.value && details?.matches_approval;
-  ownedElement("root-register").disabled = !reviewed || !!details?.reason ||
+  const reviewed = details?.package === ownedPackage.value && details?.review === "REVIEWED" && details?.uid != null;
+  ownedElement("root-register").disabled = !reviewed ||
     details?.verification === "VERIFIED" || !ownedElement("root-registration-consent").checked;
   ownedElement("root-verify").disabled = !ownedPackage.value;
   ownedElement("root-unregister").disabled = !details?.registration || details.package !== ownedPackage.value;
@@ -405,6 +405,7 @@ function ownedFilterPackages() {
   const rows = ownedIsRootApp() ? ownedRootApps.filter(row =>
     (filter === "all" || (filter === "system" && row.system) || (filter === "third-party" && !row.system)
      || (filter === "registered" && row.registration) || (filter === "unregistered" && !row.registration)
+     || (filter === "verified" && row.verification === "VERIFIED") || (filter === "readable" && row.readable)
      || (filter === "unsupported" && row.access === "UNSUPPORTED")) &&
     (row.package.toLowerCase().includes(term) || row.label.toLowerCase().includes(term))) :
     ownedPackages.filter(name => name.toLowerCase().includes(term)).map(name => ({package: name, label: name}));
@@ -482,19 +483,22 @@ async function ownedRootAction(action) {
     if (action === "unregister") await ownedRequest("/api/owned/root-app-unregister", request);
     const row = await ownedRequest(`/api/owned/root-app-${action === "unregister" ? "details" : action}`, request);
     ownedRootDetails = row;
-    ownedRootApps = ownedRootApps.map(app => app.package === row.package ? {...app, ...row} : app);
+    ownedRootApps = ownedRootApps.map(app => app.package === row.package ?
+      {...app, ...row, readable: row.verification === "VERIFIED" && app.readable} : app);
     ownedFilterPackages();
     const reasons = {system_app: "Ứng dụng hệ thống", shared_uid: "UID dùng chung",
-      uid_outside_app_range: "UID ngoài phạm vi hỗ trợ", uid_unavailable: "Chưa xác minh được UID"};
+      uid_outside_app_range: "UID ngoài phạm vi hỗ trợ", uid_unavailable: "Chưa xác minh được UID",
+      reader_approval_missing: "Thiếu quyền riêng cho backend Root App Reader. Có thể dùng Debug Reader hoặc profiling nếu được hỗ trợ."};
     ownedElement("root-details").textContent = [
-      row.package, row.system ? "Hệ thống" : "Bên thứ ba", `UID ${row.uid ?? "—"}`,
+      row.package, row.system ? "Hệ thống" : "Bên thứ ba", `Android user ${row.user ?? "—"} · UID ${row.uid ?? "—"}`,
       `Phiên bản ${row.version_name ?? "—"} (${row.version_code ?? "—"})`, `${row.apk_count} APK`,
-      row.registration ?? "Chưa đăng ký", row.verification, row.access,
-      reasons[row.reason], row.approved ? "" : "Chưa có bộ APK được phê duyệt", "Chứng chỉ ký chưa có dữ liệu"
+      row.discovery, row.review, row.registration ?? "Chưa đăng ký", row.verification, row.access,
+      reasons[row.reason], "Chứng chỉ ký chưa có dữ liệu"
     ].filter(Boolean).join(" · ");
-    for (const [name, hash] of Object.entries(row.apk_hashes ?? {})) {
+    for (const apk of row.apks ?? []) {
       const item = document.createElement("li");
-      item.textContent = `${name} · ${hash}`;
+      const size = apk.size == null ? "—" : ownedNumber.format(apk.size) + " B";
+      item.textContent = `${apk.path} · ${size} · ${apk.sha256 ?? "Không đọc được SHA-256"}`;
       ownedElement("root-hashes").append(item);
     }
   } catch (error) {
@@ -503,7 +507,8 @@ async function ownedRootAction(action) {
     ownedScanning = false;
     ownedControls();
   }
-  if (ownedRootDetails?.verification === "VERIFIED" && ownedReaderAccess?.adb.uid === 0) {
+  if (ownedRootDetails?.verification === "VERIFIED" && ownedRootDetails.access === "NOT_PROBED" &&
+      ownedReaderAccess?.adb.uid === 0) {
     await ownedLoadDebugTargets();
   }
 }
@@ -524,6 +529,10 @@ async function ownedLoadDebugTargets() {
     ownedDebugTarget = await ownedRequest(root ? "/api/owned/root-app-targets" : "/api/owned/debug-targets", {
       device_id: Number(ownedDevice.value), package: ownedPackage.value,
     });
+    if (root) {
+      const readable = ownedDebugTarget.processes.some(row => row.memory_access === "readable");
+      ownedRootApps = ownedRootApps.map(app => app.package === ownedDebugTarget.package ? {...app, readable} : app);
+    }
     ownedDebugPids.replaceChildren(...ownedDebugTarget.processes.map((row) => {
       const status = root ? (row.memory_access === "readable" ? "READABLE" :
         row.memory_access === "unsupported_uid" ? "UNSUPPORTED · UID khác package" :

@@ -226,3 +226,17 @@ Chạy trên Redmi K40 Gaming và Windows từ base `f457446b4ff717cd79fe228694b
 | Nhãn, icon và certificate | IMPLEMENTED | Có package name dự phòng, thông tin version từ Package Manager và số APK khi chọn package. Icon và SHA-256 chứng chỉ ký chưa được thu. |
 
 Log `%LOCALAPPDATA%/RAMLabTools/root-registry-chromium.log` và `root-registry-continuous.log`. Evidence ở `evidence-root-registry/v2/<session>`. Registry nằm ngoài repo. Regression WSL Python 107/107, Windows 104 đạt và 3 skip native, Node 194/194, LLDB validator 9/9, CMake ARM64 và native WSL.
+
+## Review APK và đăng ký không cần pin package
+
+| Gate | Trạng thái | Bằng chứng |
+|---|---|---|
+| Danh mục và metadata | DEVICE_VERIFIED | Chromium 156 trên K40 transport 42 khớp đủ 238 package Android user 0. Kiểm đường dẫn, dung lượng và SHA-256 qua ADB với một APK hệ thống 30.595.587 B và bộ base + hai split của Google Play Services for AR tổng 51.686.208 B. |
+| Xác nhận và lưu registry | DEVICE_VERIFIED | Chromium đăng ký hai package trong một tiến trình server khởi chạy không có pin package hay file approval. Registry ghi hai xác nhận. Restart cùng thư mục output giữ cả hai đăng ký. Hủy một đăng ký qua UI thành công. |
+| Phạm vi backend | DEVICE_VERIFIED | Hai package trên hiển thị `REGISTERED`, `VERIFIED`, `UNSUPPORTED`. Route probe trả HTTP 400 và nút raw bị khóa. App Lab có phê duyệt riêng qua probe ở hai PID. Single tạo hai archive V3 đã kiểm SHA-256, 8 MiB payload, phiên `65a1dddaade743d9aa55dd507a28022c`. Capture liên tục trên hai PID, hai nhịp tạo bốn archive và 16 MiB payload. Kiểm SHA-256, Hex và Diff cùng PID trong phiên `a8bb54121e8f4906bacaec57fc45ae95`. |
+| Probe root ngoài phạm vi backend hiện có | BLOCKED | Cần cơ chế cấp quyền độc lập cho tiến trình đích. Registry chỉ lưu xác nhận kiểm thử và metadata. Kiểm tra quyền capture nằm ở `backend/root_app_registry.py` và `backend/root_app_reader.py`. |
+| APK thay đổi hoặc gỡ trên K40, USB reconnect, kernel từ chối với app đã được duyệt | TESTED | Regression backend kiểm APK đổi, quyền khi thiếu approval, transport và mã lỗi helper. Các ca thay/gỡ APK, reconnect và kernel từ chối với app Lab chưa được chạy lại trên K40 trong lượt này. |
+
+Log nằm ở `%LOCALAPPDATA%/RAMLabTools/root-review-registration.log`, `root-review-approved-single.log` và `root-review-approved-continuous.log`. Snapshot K40 ở `evidence-root-review-v2/v2/<session>`.
+
+Regression của lượt này đạt Python WSL 107/107, Python Windows 104 pass và 3 skip native, Node 194/194, LLDB validator 9/9, CMake ARM64 và native WSL 8.192/8.192 byte. Chromium E2E Root App Reader đạt. Lượt Chromium legacy dừng ở bộ chọn Debug Reader khi K40 đang ở ADB UID 0. Chưa xác nhận lại toàn bộ luồng Debug Reader, LLDB và Perfetto bằng Chromium trong lượt này.

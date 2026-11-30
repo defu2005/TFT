@@ -37,6 +37,8 @@ class Device:
             return "    versionName=1.2"
         if args[1] == "sha256sum":
             return self.base if args[-1].endswith("/base.apk") else SPLIT
+        if args[1] == "stat":
+            return "4096"
         raise AssertionError(args)
 
 
@@ -52,10 +54,27 @@ class RootAppRegistryTests(unittest.TestCase):
             self.assertTrue(catalog["android"]["system"])
             self.assertEqual(catalog["org.example.one"]["reason"], "shared_uid")
             review = registry.action(device, PKG, "details")
+            unapproved = RootAppRegistry(Path(folder) / "unapproved.json", {})
+            metadata = unapproved.action(device, PKG, "details")
+            self.assertEqual(metadata["review"], "REVIEWED")
+            self.assertFalse(metadata["matches_approval"])
+            self.assertEqual([apk["size"] for apk in metadata["apks"]], [4096, 4096])
+            registration = unapproved.action(device, PKG, "register", True, metadata["apk_hashes"])
+            self.assertEqual(registration["registration"], "REGISTERED")
+            self.assertEqual(registration["verification"], "VERIFIED")
+            self.assertTrue(registration["operator_confirmed"])
+            self.assertEqual(registration["access"], "UNSUPPORTED")
+            with patch("root_app_registry.scoped_device", return_value=device):
+                with self.assertRaises(ValueError):
+                    RootAppRegistry(unapproved.path, {}).reader_pins(None, 71, PKG)
+            self.assertEqual(RootAppRegistry(unapproved.path, {}).action(device, PKG, "verify")["verification"],
+                             "VERIFIED")
             hashes = review["apk_hashes"]
             self.assertEqual(hashes, {"base.apk": BASE, "split_en.apk": SPLIT})
             with self.assertRaises(ValueError):
                 registry.action(device, PKG, "register", False, hashes)
+            with self.assertRaises(ValueError):
+                registry.action(device, PKG, "register", True, {"base.apk": BASE})
             with self.assertRaises(ValueError):
                 registry.action(device, "org.example.unknown", "register", True, hashes)
             self.assertFalse(path.exists())
