@@ -130,6 +130,16 @@ class RootAppRegistryTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "Chưa cho phép Lab thử raw access"):
                     registry.reader_pins(None, 71, PKG)
 
+    def test_shared_uid_package_cannot_receive_raw_reader_authorization(self):
+        with TemporaryDirectory() as folder:
+            registry = RootAppRegistry(Path(folder) / "registry.json", {})
+            device = Device()
+            package = "org.example.one"
+            review = registry.action(device, package, "details")
+            registry.action(device, package, "register", True, review["apk_hashes"])
+            with self.assertRaisesRegex(ValueError, "không thuộc phạm vi"):
+                registry.action(device, package, "raw-authorize", True, review["apk_hashes"])
+
     def test_apk_change_revokes_raw_reader_authorization(self):
         with TemporaryDirectory() as folder:
             path = Path(folder) / "registry.json"
