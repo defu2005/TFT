@@ -262,6 +262,8 @@ static int capture(int proc, pid_t pid, const char *package, uint64_t expected, 
                     }
                     return 77;
                 }
+                if (got > 0)
+                    continue;
                 printf("E %zu read_failed\n", index);
                 break;
             }
