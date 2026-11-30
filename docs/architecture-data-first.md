@@ -19,7 +19,7 @@ Nguồn được phép: screen/video | official API | client log | authorized ex
    -> evidence store + source ledger (ngoài Git)
    -> observation v1 / hợp đồng mở rộng có version
    -> validation + quality audit + clock alignment (chưa có fusion)
-   -> GameState / event timeline (chưa triển khai)
+   -> Timeline snapshot kinh tế V1 offline (đã có reducer theo đồng hồ)
       -> offline replay / dataset / fight-v1
       -> decision engine, combat predictor, policy (cùng game content version)
       -> evaluator với nhãn độc lập
@@ -46,7 +46,7 @@ Không thêm dependency mới trong phase nền. Các adapter cũ chạy như tr
 
 A: kinh tế (gold/HP/level/XP/shop price/stage/round/phase/streak). B: board và bench, ID/sao/item/augment, vị trí quan sát được. C: đối thủ đã quan sát, kết quả round và hành động có bằng chứng. D: dữ liệu combat có nguồn cho phép, tối đa phạm vi quan sát. Không giả định dữ liệu máy chủ hoặc thông tin không công khai có thể thu.
 
-Bản ghi: match pseudonym, set/patch, time domain, sequence, producer version, evidence ref, observed/unknown/conflict/estimated. Shop empty khác unread, cost khác price. Nhãn thực và synthetic tách tuyệt đối. Một record V1 có một stream. Fusion đa nguồn, đồng bộ clock, trường provenance riêng và timeline reducer là phase tiếp theo; dữ liệu mâu thuẫn không chọn ngầm. Phân biệt coverage, accuracy và latency.
+Bản ghi có mã trận giả danh, set/patch, trục thời gian, sequence, phiên bản producer, tham chiếu bằng chứng và trạng thái trường. Một record V1 có một stream. Reducer offline giữ provenance cho từng trường, đánh dấu dữ liệu hết hạn và phát hiện các nguồn không khớp trên trục match đã được căn chỉnh. Việc căn chỉnh clock, sinh event/delta và tái dựng board/combat vẫn mở. [Timeline replay](handoffs/codex-observation-timeline.md)
 
 ## Storage / privacy
 

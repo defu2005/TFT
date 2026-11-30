@@ -69,11 +69,15 @@ export function validateObservation(o){
 
 export function assessObservation(o){
   validateObservation(o);
+  return assessEconomyFields(o.fields,o.set,o.patch);
+}
+
+export function assessEconomyFields(fields,set,patch){
   const missing=[];
-  for(const k of ["gold","level","hp","stage","shop"])if(o.fields[k].status!=="observed")missing.push(k);
-  if(o.set===null)missing.push("set");
-  if(o.patch===null)missing.push("patch");
-  const shop=o.fields.shop.status==="observed"?o.fields.shop.value:[];
+  for(const k of ["gold","level","hp","stage","shop"])if(fields[k]?.status!=="observed")missing.push(k);
+  if(set===null)missing.push("set");
+  if(patch===null)missing.push("patch");
+  const shop=fields.shop?.status==="observed"?fields.shop.value:[];
   for(let i=0;i<shop.length;i++){
     const s=shop[i];
     if(s.kind==="unknown"||s.kind==="champion"&&(s.cost===null||s.price===null)||s.kind==="offer"&&s.price===null)missing.push("shop["+i+"]");
