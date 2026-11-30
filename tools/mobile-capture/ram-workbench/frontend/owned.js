@@ -42,6 +42,7 @@ const ownedStates = {
   no_profile_samples: "Không có counter phù hợp với package",
   profile_truncated: "Báo cáo profile bị giới hạn số dòng",
   cancelled_local_remote_deadline: "Đã hủy cục bộ; trace trên máy có thể còn chạy đến hạn",
+  cancelled_remote_stopped: "Đã hủy và xác nhận phiên trace trên Android đã kết thúc",
   perfetto_timeout_remote_deadline: "Hết thời gian nhận trace; trace trên máy có thể còn chạy đến hạn",
   perfetto_trace_size_limit: "Trace vượt giới hạn dung lượng",
   perfetto_failed_or_empty_trace: "Perfetto lỗi hoặc không có trace",
@@ -52,6 +53,7 @@ const ownedStates = {
   controlled_pattern_mismatch: "Byte thực nhận khác mẫu kiểm chứng",
 };
 const ownedNumber = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 1 });
+const ownedCoverage = new Intl.NumberFormat("vi-VN", { style: "percent", maximumFractionDigits: 4 });
 let ownedJob;
 let ownedPending = false;
 let ownedPoll;
@@ -153,6 +155,8 @@ function ownedControls() {
   ownedPackage.disabled = locked || !packageMode || !ownedPackages.length;
   for (const group of ownedForm.querySelectorAll(".owned-app-field")) group.hidden = !packageMode;
   ownedElement("debug-pid-field").hidden = !debug;
+  ownedElement("debug-budget-field").hidden = !debug;
+  ownedElement("debug-budget").disabled = !debug || locked;
   ownedElement("root-count-field").hidden = !rootChild;
   ownedForm.elements.namedItem("child_count").disabled = !rootChild || locked;
   ownedDebugPids.disabled = locked || !debug || !ownedDebugTarget?.processes.length;
@@ -834,7 +838,9 @@ function ownedCounters(element, bytes, speed, live, imported = false, rootChild 
     [live ? "Còn lại (B)" : "Thiếu (B)", bytes.eligible_missing_bytes],
     [live ? "Vùng còn lại" : "Vùng chưa đọc trọn", bytes.eligible_mappings - bytes.captured_mappings],
     [imported ? "Độ phủ byte trong bảng vùng của tệp" : "Độ phủ byte đủ điều kiện",
-      bytes.coverage == null ? "—" : ownedNumber.format(100 * bytes.coverage) + "%"],
+      bytes.coverage == null ? "—" : ownedCoverage.format(bytes.coverage)],
+    ["Độ phủ mapping đọc trọn", bytes.eligible_mappings ?
+      ownedCoverage.format(bytes.captured_mappings / bytes.eligible_mappings) : "—"],
     [rootChild ? "Byte trong buffer đã đăng ký" : "Tổng byte ánh xạ ảo", bytes.mapped_bytes ?? "—"],
     ["Byte có cờ r (không phải quyền đọc ngoài)", bytes.readable_flag_bytes ?? "—"],
     ["Byte ngoài phạm vi capture", rootChild ? "Chưa kiểm kê" : bytes.outside_capture_scope_bytes ?? "—"],
@@ -973,6 +979,7 @@ ownedForm.addEventListener("submit", async (event) => {
     config.target = "debug_process";
     config.package = ownedDebugTarget.package;
     config.pids = Array.from(ownedDebugPids.selectedOptions, (row) => Number(row.value));
+    config.byte_budget = Number(ownedElement("debug-budget").value);
   }
   ownedPending = true;
   clearTimeout(ownedPoll);

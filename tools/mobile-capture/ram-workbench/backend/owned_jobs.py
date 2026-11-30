@@ -12,12 +12,12 @@ from threading import Event, Lock, Thread
 import time
 import uuid
 
-from debug_reader import PACKAGE, decode_debug, prepare_debug, read_debug
+from debug_reader import DEFAULT_BUDGET, PACKAGE, decode_debug, prepare_debug, read_debug
 from mobile_pilot import PilotError
-from owned_archive import encode, snapshot_stats, write_snapshot
+from owned_archive import MAX_DEBUG_PAYLOAD, encode, snapshot_stats, write_snapshot
 from owned_reader import decode_stream, prepare, read_stream
 from root_children import MAX_CHILDREN, prepare_root_children
-from perfetto_profile import ProfileStopped, capture_profile, profile_configuration
+from perfetto_profile import ProfileFailed, ProfileStopped, capture_profile, profile_configuration
 
 MAX_SLOTS = 120
 DISK_RESERVE = 2 * 1024 * 1024
@@ -46,11 +46,17 @@ def configuration(request):
     fields = ({"device_id", "package", "pids"} if target == "debug_process" else
               {"device_id", "child_count"} if target == "root_owned_child" else set())
     required |= fields
-    if not required <= request.keys() <= required | {"device_id", "target"}:
+    optional = {"device_id", "target"}
+    if target == "debug_process":
+        optional.add("byte_budget")
+    if not required <= request.keys() <= required | optional:
         raise ValueError("Thông số capture không hợp lệ.")
     if target not in ("permission_probe", "debug_process", "root_owned_child"):
         raise ValueError("Mục tiêu capture không hợp lệ.")
     if target == "debug_process":
+        budget = request.get("byte_budget", DEFAULT_BUDGET)
+        if type(budget) is not int or not DEFAULT_BUDGET <= budget <= MAX_DEBUG_PAYLOAD:
+            raise ValueError("Ngân sách mỗi PID phải từ 256 KiB đến 4 MiB.")
         package, pids = request["package"], request["pids"]
         if not isinstance(package, str) or not PACKAGE.fullmatch(package):
             raise ValueError("Tên package debug không hợp lệ.")
@@ -96,7 +102,7 @@ class OwnedJobs:
         self.pending_cleanup = {}
         # A killed host may leave a private trace spool behind. A live profile
         # has a much shorter deadline, including both analysis queries.
-        stale_before = time.time() - 3600
+        stale_before = time.time() - 300
         for staging in self.output.glob("*/.perfetto-*"):
             if (re.fullmatch(r"[0-9a-f]{32}", staging.parent.name)
                     and not staging.parent.is_symlink() and not staging.is_symlink()):
@@ -195,6 +201,11 @@ class OwnedJobs:
                     state, reason = self._capture(pilot, remote, folder, config, cancel)
         except ProfileStopped as exc:
             state, reason = "CANCELLED", str(exc)
+            if exc.cleanup is not None:
+                self._update(profile_cleanup=exc.cleanup)
+        except ProfileFailed as exc:
+            state, reason = "FAILED", str(exc)
+            self._update(profile_cleanup=exc.cleanup)
         except (ValueError, OSError, PilotError, subprocess.SubprocessError) as exc:
             if cancel.is_set():
                 state, reason = "CANCELLED", "cancelled"
@@ -280,7 +291,9 @@ class OwnedJobs:
                 if target and current >= deadline:
                     self._record("skipped", dict(sequence=slot + 1, pid=pid, reason="timeout"))
                     continue
-                if target and (shutil.disk_usage(folder).free < DISK_RESERVE or totals + DISK_RESERVE > SESSION_LIMIT):
+                budget = config.get("byte_budget", DEFAULT_BUDGET) if config.get("target") == "debug_process" else 0
+                if target and (shutil.disk_usage(folder).free < DISK_RESERVE + 4 * budget
+                               or totals + DISK_RESERVE + budget > SESSION_LIMIT):
                     self._record("skipped", dict(sequence=slot + 1, pid=pid, reason="storage_limit"))
                     return ("PARTIAL" if last else "FAILED"), "storage_limit"
                 if target:
@@ -290,7 +303,8 @@ class OwnedJobs:
                                               root=(root_session, ticks), archive_budget=SESSION_LIMIT - totals)
                     else:
                         last = self._snapshot(pilot, remote, folder, slot + 1, share, start, end, cancel,
-                                              debug=(config["package"], pid, ticks), archive_budget=SESSION_LIMIT - totals)
+                                              debug=(config["package"], pid, ticks), archive_budget=SESSION_LIMIT - totals,
+                                              byte_budget=budget)
                 else:
                     last = self._snapshot(pilot, remote, folder, slot + 1, deadline, start, end, cancel)
                 totals += last["archive_bytes"]
@@ -321,7 +335,7 @@ class OwnedJobs:
         return "PARTIAL", "session_deadline" if continuous else reports[0]["termination_reason"]
 
     def _snapshot(self, pilot, remote, folder, sequence, deadline, start, end, cancel, *, debug=None,
-                  archive_budget=None, root=None):
+                  archive_budget=None, root=None, byte_budget=DEFAULT_BUDGET):
         snapshot_id = uuid.uuid4().hex
         started_at = timestamp()
         began = time.monotonic()
@@ -336,7 +350,8 @@ class OwnedJobs:
             package, pid, ticks = debug
 
             def decode(raw, reason):
-                return decode_debug(raw, snapshot_id, reason, package=package, pid=pid, ticks=ticks)
+                return decode_debug(raw, snapshot_id, reason, package=package, pid=pid, ticks=ticks,
+                                    budget=byte_budget)
 
         last_progress = began
 
@@ -361,8 +376,11 @@ class OwnedJobs:
             raw, reason = read_stream(pilot, remote, snapshot_id, sequence, deadline, cancel, progress)
         elif ticks is None:
             raw, reason = b"", "target_unverified"
-        else:
+        elif byte_budget == DEFAULT_BUDGET:
             raw, reason = read_debug(pilot, remote, package, pid, ticks, snapshot_id, deadline, cancel, progress)
+        else:
+            raw, reason = read_debug(pilot, remote, package, pid, ticks, snapshot_id, deadline, cancel, None,
+                                     budget=byte_budget)
         if root is None:
             identity, payload, regions, maps, reason, verified = decode(raw, reason)
         self._update(state="FINALIZING", progress=None, active_pid=None)
@@ -375,6 +393,8 @@ class OwnedJobs:
                         status="complete" if reason == "completed" else "incomplete",
                         termination_reason=reason, fixture_verified=verified,
                         bytes_per_second=len(payload) / elapsed if elapsed else None)
+        if debug:
+            manifest["byte_budget"] = byte_budget
         report = write_snapshot(path, manifest, payload, regions, maps,
                                 kind="root_owned_child" if root else "debug_process" if debug else "owned_fixture",
                                 max_archive_bytes=archive_budget)

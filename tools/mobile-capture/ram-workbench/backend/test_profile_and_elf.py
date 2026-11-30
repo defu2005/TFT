@@ -11,7 +11,7 @@ from unittest.mock import Mock, patch
 
 from elf_details import details, SYMBOLS
 from perfetto_profile import (ProfileStopped, capture_profile, profile_configuration,
-                              record_trace, trace_config)
+                              record_trace, remote_state, trace_config)
 
 CONFIG = dict(target="perfetto_profile", mode="continuous", device_id=7,
               package="org.example.app", duration_seconds=2, interval_seconds=0.5,
@@ -45,12 +45,21 @@ class ProfileTests(unittest.TestCase):
                       {"package": "bad'package"}):
             with self.subTest(extra=extra), self.assertRaises(ValueError):
                 profile_configuration(dict(CONFIG, **extra))
-        text = trace_config(CONFIG).decode()
-        self.assertIn("duration_ms: 2000", text)
+        text = trace_config(CONFIG, "ramlab-test").decode()
+        self.assertIn("trigger_timeout_ms: 10000", text)
+        self.assertIn('unique_session_name: "ramlab-test"', text)
         self.assertIn("proc_stats_poll_ms: 500", text)
         self.assertIn("linux.process_stats", text)
         self.assertNotIn(CONFIG["package"], text)
         self.assertNotIn("linux.ftrace", text)
+
+    def test_remote_state_requires_session_table_and_exact_name(self):
+        name = "ramlab-test"
+        header = "TRACING SESSIONS:\n ID"
+        table = "TRACING SESSIONS:\nID UID STATE BUF DUR NAME\n"
+        device = SimpleNamespace(command=Mock(side_effect=[header, table + "1 2000 STARTED 8192 10 ramlab-test-more",
+                                                             table + "2 2000 STARTED 8192 10 ramlab-test"]))
+        self.assertEqual([remote_state(device, name) for _ in range(3)], ["unverified", "absent", "present"])
 
     def test_record_cancel_before_spawn(self):
         cancel = Event()

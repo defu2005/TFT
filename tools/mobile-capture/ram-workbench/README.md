@@ -241,7 +241,9 @@ $session = (Invoke-RestMethod "$base/api/owned" -Method Post -Headers @{Origin=$
 "$base/?session=$session"
 ~~~
 
-Dùng một PID trong **pids** và **mode = single** cho capture đơn, bỏ **duration_seconds** và **interval_seconds**. Mỗi nhịp chụp tối đa tám PID trong một package. Mỗi PID có archive riêng, tối đa **256 KiB byte đọc được** theo thứ tự tăng dần của địa chỉ vùng readable. Archive giữ danh sách mapping, số byte thiếu và lý do dừng. Dùng Hex Inspector và Diff của Lab qua liên kết phiên. Diff cho tiến trình debug yêu cầu cùng phiên, package, PID và thời điểm khởi chạy.
+Dùng một PID trong **pids** và **mode = single** cho capture đơn, bỏ **duration_seconds** và **interval_seconds**. Mỗi nhịp chụp tối đa tám PID trong một package. Chọn **Giới hạn mỗi PID** trong dashboard hoặc truyền `byte_budget` theo byte từ 262.144 đến 4.194.304. Mặc định 256 KiB tương thích helper v1. Dùng helper v2 cho dung lượng lớn hơn và Lab bản này để mở archive lớn. Reader vẫn đi theo địa chỉ tăng dần của vùng có cờ đọc và giữ kiểm tra UID, PID và thời điểm khởi chạy.
+
+Archive V2 lưu byte đã đọc, SHA-256, vùng chưa thử hoặc chỉ đọc một phần, cùng lý do dừng. Khi hết byte budget mà vùng đủ điều kiện còn thiếu byte, snapshot hiển thị chưa đầy đủ. Inspector hiển thị riêng độ phủ byte và tỷ lệ mapping đọc trọn. Diff cho tiến trình debug yêu cầu cùng phiên, package, PID và thời điểm khởi chạy.
 
 Khi tiến trình được khởi động lại, chọn PID mới và tạo phiên mới. Khi mất USB, các archive đã hoàn tất vẫn xem được. Kết nối lại và lấy transport ID mới trước khi tạo phiên khác. Các archive của phiên dùng ngân sách 64 MiB.
 
@@ -302,9 +304,9 @@ Upstream: https://github.com/eliben/pyelftools · https://github.com/llvm/llvm-p
 
 ## Perfetto memory profiling trực tiếp trong Lab
 
-Khởi động `server.py` với `--trace-processor` trỏ tới native Trace Processor. Trên Android 10+ với ADB shell UID 2000, chọn Perfetto, package, thời lượng 1–60 giây và chu kỳ lấy mẫu 0,2–5 giây. Xác nhận việc thu tạm counter toàn thiết bị rồi bấm **Ghi profile Perfetto**. TraceConfig dùng `linux.process_stats`. Lab xóa trace tạm sau khi xử lý và chỉ giữ `profile.json` lọc theo tên process package và hậu tố tiến trình, SHA-256 nguồn và `session.json`. Lần khởi động tiếp theo dọn thư mục trace tạm cũ hơn một giờ nếu lần chạy trước kết thúc đột ngột.
+Khởi động `server.py` với `--trace-processor` trỏ tới native Trace Processor. Trên Android 10+ với ADB shell UID 2000, chọn Perfetto, package, thời lượng 1–60 giây và chu kỳ lấy mẫu 0,2–5 giây. Xác nhận việc thu tạm counter toàn thiết bị rồi bấm **Ghi profile Perfetto**. TraceConfig dùng `linux.process_stats`. Lab xóa trace tạm sau khi xử lý và chỉ giữ `profile.json` lọc theo tên process package và hậu tố tiến trình, SHA-256 nguồn và `session.json`. Khởi động lại Lab dọn staging cũ hơn năm phút sau khi host bị tắt đột ngột.
 
-Mở Phân tích evidence để xem timeline RSS và swap cho từng PID/UPID hoặc tải JSON. RSS bằng tổng anon, file và shmem khi đủ cả ba counter. Bảng giữ từng mẫu cùng timestamp, kể cả counter thiếu. Trace dùng buffer 8 MiB, giới hạn 16 MiB khi giải mã Base64 để bảo toàn byte qua ADB và giới hạn 1 MiB/1.000 dòng cho báo cáo. Lab đánh dấu `PARTIAL` khi thiếu mẫu, cắt báo cáo hoặc phát hiện tín hiệu mất trace/lỗi từ bảng `stats`. Khi hủy, Lab dừng ADB hoặc Trace Processor cục bộ và dọn thư mục tạm. Trace trên điện thoại có deadline riêng và có thể chạy đến khi hết hạn. [Counter bộ nhớ](https://perfetto.dev/docs/data-sources/memory-counters) · [Tín hiệu mất trace](https://perfetto.dev/docs/concepts/buffers)
+Mở Phân tích evidence để xem timeline RSS và swap cho từng PID/UPID hoặc tải JSON. RSS bằng tổng anon, file và shmem khi đủ cả ba counter. Bảng giữ từng mẫu cùng timestamp, kể cả counter thiếu. Trace dùng buffer 8 MiB, giới hạn 16 MiB khi giải mã Base64 để bảo toàn byte qua ADB và giới hạn 1 MiB/1.000 dòng cho báo cáo. Lab đánh dấu `PARTIAL` khi thiếu mẫu, cắt báo cáo hoặc phát hiện tín hiệu mất trace/lỗi từ bảng `stats`. Hủy hoặc hết thời lượng gửi trigger dừng riêng cho phiên đã đặt tên. Lab kiểm `perfetto --query` và ghi kết quả xác minh vào báo cáo hoặc manifest phiên. Khi host hoặc USB mất, deadline Android tự dọn session sau thời lượng yêu cầu cộng tối đa tám giây hoạt động của thiết bị. [Counter bộ nhớ](https://perfetto.dev/docs/data-sources/memory-counters) · [Tín hiệu mất trace](https://perfetto.dev/docs/concepts/buffers) · [Stop trigger](https://perfetto.dev/docs/reference/trace-config-proto#traceconfigtriggerconfig)
 
 ## ELF/DWARF Inspector mở rộng
 

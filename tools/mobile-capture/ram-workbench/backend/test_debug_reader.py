@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from debug_reader import decode_debug, packaged_reader
+from debug_reader import DEFAULT_BUDGET, decode_debug, packaged_reader
 from mobile_pilot import PilotError
 from owned_archive import inspect_snapshot
 from owned_diff import diff_snapshots
@@ -50,6 +50,25 @@ class DebugReaderTests(unittest.TestCase):
         self.assertFalse(decode_debug(raw, NONCE, "completed", **dict(args, ticks=18))[1])
         raw = frames(NONCE, 42, 17, b"abc", b"E 0 read_failed\nDONE\n")
         self.assertEqual(decode_debug(raw, NONCE, "completed", **args)[4], "region_read_errors")
+
+    def test_budget_controls_terminal_marker_and_archive_size(self):
+        budget = 2 * DEFAULT_BUDGET
+        header = (f"EXTERNAL {NONCE} 42 17\n"
+                  "M 1000-a1000 rw-p 0 0:0 0 [heap]\nMAPS_END\nA 0\n").encode()
+        body = (b"D 0 " + b"aa" * 4096 + b"\n") * (budget // 4096)
+        raw = header + body + b"LIMIT\n"
+        args = dict(package=PACKAGE, pid=42, ticks=17)
+        result = decode_debug(raw, NONCE, "completed", **args, budget=budget)
+        self.assertEqual((len(result[1]), result[4]), (budget, "byte_budget"))
+        default = decode_debug(raw, NONCE, "completed", **args)
+        self.assertEqual((len(default[1]), default[4]), (DEFAULT_BUDGET, "read_failed"))
+
+    def test_unattempted_mapping_is_distinct_from_permission_failure(self):
+        rows = (f"EXTERNAL {NONCE} 42 17\n"
+                "M 1000-2000 rw-p 0 0:0 0\nM 2000-3000 rw-p 0 0:0 0\n"
+                "MAPS_END\nA 0\n").encode()
+        result = decode_debug(rows, NONCE, "permission_denied", package=PACKAGE, pid=42, ticks=17)
+        self.assertEqual([row["status"] for row in result[2]], ["permission_denied", "not_attempted"])
 
     def test_requires_explicit_allowlist_and_distinct_pids(self):
         config = dict(mode="single", max_capture_seconds=1, target="debug_process", device_id=8,

@@ -34,6 +34,14 @@
           <label class="owned-app-field" hidden>Tìm ứng dụng<input id="owned-package-search" type="search" placeholder="Tên package" disabled></label>
           <label class="owned-app-field" hidden>Package<select id="owned-package" disabled></select></label>
           <label id="owned-debug-pid-field" hidden>PID đang chạy<select id="owned-debug-pids" multiple size="4" aria-describedby="owned-debug-limit" disabled></select><small id="owned-debug-limit">Chọn tối đa tám PID.</small></label>
+          <label id="owned-debug-budget-field" hidden>Giới hạn mỗi PID
+            <select id="owned-debug-budget" disabled>
+              <option value="262144">256 KiB</option>
+              <option value="1048576">1 MiB</option>
+              <option value="2097152">2 MiB</option>
+              <option value="4194304">4 MiB</option>
+            </select>
+          </label>
           <label id="owned-root-count-field" hidden>Số tiến trình con do Lab tạo<input name="child_count" type="number" min="1" max="4" step="1" value="2" disabled></label>
           <label class="owned-fixture-field">Chế độ<select name="mode"><option value="single">Một snapshot</option><option value="continuous">Chụp lặp</option></select></label>
           <label class="owned-fixture-field">Thời gian tối đa mỗi ảnh (giây)<input name="max_capture_seconds" type="number" min=".01" max="60" step="any" value="5" required></label>

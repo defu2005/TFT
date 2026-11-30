@@ -13,7 +13,8 @@
 #include <sys/uio.h>
 #include <unistd.h>
 
-enum { MAX_REGIONS = 12000, BYTE_LIMIT = 256 * 1024, BLOCK = 4096 };
+enum { MAX_REGIONS = 12000, DEFAULT_BUDGET = 256 * 1024, MAX_BUDGET = 4 * 1024 * 1024,
+       BLOCK = 4096 };
 
 struct region {
     uintptr_t start;
@@ -68,7 +69,8 @@ static bool same_target(int proc, const char *package, uint64_t expected)
     return target_identity(proc, package, &observed) && observed == expected;
 }
 
-static int capture(int proc, pid_t pid, const char *package, uint64_t expected, const char *nonce)
+static int capture(int proc, pid_t pid, const char *package, uint64_t expected, const char *nonce,
+                   size_t budget)
 {
     int fd = openat(proc, "maps", O_RDONLY | O_CLOEXEC);
     if (fd < 0)
@@ -104,11 +106,13 @@ static int capture(int proc, pid_t pid, const char *package, uint64_t expected, 
     long page = sysconf(_SC_PAGESIZE);
     if (page <= 0)
         return 74;
-    size_t remaining = BYTE_LIMIT;
+    size_t remaining = budget;
     for (size_t index = 0; index < count && remaining; ++index) {
         struct region row = regions[index];
         if (!row.readable)
             continue;
+        printf("A %zu\n", index);
+        fflush(stdout);
         for (uintptr_t address = row.start; address < row.end && remaining;) {
             if (!same_target(proc, package, expected))
                 return 75;
@@ -157,8 +161,8 @@ int main(int argc, char **argv)
     if (getuid() < 10000 || getuid() != geteuid())
         return 77;
     if (argc == 2 && !strcmp(argv[1], "--check"))
-        return puts("debug-reader-v1") < 0 ? 74 : 0;
-    if (argc != 4 && argc != 7)
+        return puts("debug-reader-v2") < 0 ? 74 : 0;
+    if (argc != 4 && argc != 7 && argc != 8)
         return 74;
     char *tail;
     long pid = strtol(argv[2], &tail, 10);
@@ -174,19 +178,27 @@ int main(int argc, char **argv)
         return 77;
     if (argc == 4 && !strcmp(argv[1], "--identify"))
         return printf("%" PRIu64 "\n", ticks) < 0 ? 74 : 0;
-    if (argc != 7 || strcmp(argv[1], "--capture") || strlen(argv[5]) != 32 ||
+    if ((argc != 7 && argc != 8) || strcmp(argv[1], "--capture") || strlen(argv[5]) != 32 ||
         strspn(argv[5], "0123456789abcdef") != 32)
         return 74;
     uint64_t expected = strtoull(argv[4], &tail, 10);
     if (*tail || expected != ticks)
         return 75;
-    long ms = strtol(argv[6], &tail, 10);
+    size_t budget = DEFAULT_BUDGET;
+    if (argc == 8) {
+        unsigned long value = strtoul(argv[6], &tail, 10);
+        if (!*argv[6] || *tail || value < DEFAULT_BUDGET || value > MAX_BUDGET)
+            return 74;
+        budget = (size_t)value;
+    }
+    const char *deadline = argv[argc - 1];
+    long ms = strtol(deadline, &tail, 10);
     if (*tail || ms < 1 || ms > 60000)
         return 74;
     struct itimerval timer = {.it_value = {ms / 1000, (ms % 1000) * 1000}};
     if (setitimer(ITIMER_REAL, &timer, NULL))
         return 74;
-    int result = capture(proc, (pid_t)pid, argv[3], expected, argv[5]);
+    int result = capture(proc, (pid_t)pid, argv[3], expected, argv[5], budget);
     close(proc);
     return result;
 }

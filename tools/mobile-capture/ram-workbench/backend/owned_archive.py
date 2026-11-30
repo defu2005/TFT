@@ -9,7 +9,7 @@ from zipfile import BadZipFile, ZIP_STORED, ZipFile
 
 MAX_METADATA = 32 * 1024 * 1024
 MAX_IMPORTED_PAYLOAD = 8 * 1024 * 1024
-MAX_DEBUG_PAYLOAD = 256 * 1024
+MAX_DEBUG_PAYLOAD = 4 * 1024 * 1024
 
 
 def encode(value):
@@ -23,10 +23,13 @@ def snapshot_stats(regions, captured_bytes, *, inventory_complete=False):
             counts[row[field]] += row["size"]
     eligible = sum(row["requested_bytes"] for row in regions)
     mapped = sum(totals["permissions"].values())
+    eligible_mappings = sum(row["eligible"] for row in regions)
+    captured_mappings = sum(row["status"] == "captured" for row in regions)
     return dict(total_mappings=len(regions),
                  readable_mappings=sum(row["permissions"].startswith("r") for row in regions),
-                 eligible_mappings=sum(row["eligible"] for row in regions),
-                 captured_mappings=sum(row["status"] == "captured" for row in regions),
+                 eligible_mappings=eligible_mappings,
+                 captured_mappings=captured_mappings,
+                 eligible_mapping_coverage=captured_mappings / eligible_mappings if eligible_mappings else None,
                  partial_mappings=sum(row["status"] == "partial" for row in regions),
                  missing_mappings=sum(row["eligible"] and not row["captured_bytes"] for row in regions),
                  status_counts=dict(Counter(row["status"] for row in regions)),

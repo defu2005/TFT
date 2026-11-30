@@ -11,8 +11,8 @@ from owned_reader import receive_stream, select_device
 from process_maps import MAP_ROW
 
 PACKAGE = re.compile(r"[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+")
-BYTE_LIMIT = MAX_DEBUG_PAYLOAD
-STREAM_LIMIT = 4 * 1024 * 1024
+DEFAULT_BUDGET = 256 * 1024
+STREAM_METADATA_LIMIT = 4 * 1024 * 1024
 EXIT_REASONS = {74: "read_failed", 75: "process_changed", 77: "permission_denied", 78: "unsupported"}
 PACKAGED_READER = "lib/arm64/libram_lab_reader.so"
 
@@ -78,8 +78,10 @@ def prepare_debug(pilot, binary, token, cancel, config, cleanup):
                 version = scoped.command("shell", "-T", *command, remote, "--check", timeout=5)
             except PilotError as exc:
                 raise PilotError("Android không chạy được reader. Kiểm tra helper đóng gói và quyền run-as.") from exc
-            if version != "debug-reader-v1":
+            if version not in ("debug-reader-v1", "debug-reader-v2"):
                 raise PilotError("Binary reader debug trả sai phiên bản giao thức.")
+            if version == "debug-reader-v1" and config.get("byte_budget", DEFAULT_BUDGET) > DEFAULT_BUDGET:
+                raise PilotError("Ngân sách trên 256 KiB cần debug reader v2.")
         for pid in config["pids"]:
             if cancel.is_set():
                 break
@@ -102,12 +104,14 @@ def prepare_debug(pilot, binary, token, cancel, config, cleanup):
                 pass
 
 
-def read_debug(pilot, remote, package, pid, ticks, identity, deadline, cancel, progress):
+def read_debug(pilot, remote, package, pid, ticks, identity, deadline, cancel, progress, *, budget=DEFAULT_BUDGET):
     args = ["run-as", package, remote, "--capture", str(pid), package, str(ticks), identity]
-    return receive_stream(pilot, args, deadline, cancel, progress, STREAM_LIMIT, EXIT_REASONS)
+    if budget != DEFAULT_BUDGET:
+        args.append(str(budget))
+    return receive_stream(pilot, args, deadline, cancel, progress, STREAM_METADATA_LIMIT + 3 * budget, EXIT_REASONS)
 
 
-def decode_debug(raw, snapshot_id, reason, *, package, pid, ticks):
+def decode_debug(raw, snapshot_id, reason, *, package, pid, ticks, budget=DEFAULT_BUDGET):
     identity = dict(pid=pid, name=package, start_ticks=ticks, inventory_complete=False, reader="process_vm_readv")
     if ticks is None:
         return identity, b"", [], "", "target_unverified", False
@@ -140,7 +144,7 @@ def decode_debug(raw, snapshot_id, reason, *, package, pid, ticks):
     terminal = None
     if inventory:
         for line in frames[1:]:
-            match = re.fullmatch(r"([DE]) ([0-9]{1,5}) ([0-9a-f]{2,8192}|read_failed)", line)
+            match = re.fullmatch(r"(A|D|E) ([0-9]{1,5})(?: ([0-9a-f]{2,8192}|read_failed))?", line)
             if not match:
                 if line in {"DONE", "LIMIT"} and terminal is None:
                     terminal = line
@@ -160,15 +164,21 @@ def decode_debug(raw, snapshot_id, reason, *, package, pid, ticks):
                 reason = "read_failed"
                 break
             row = regions[index]
+            if match[1] == "A":
+                if match[3] is not None or index == last_index:
+                    reason = "read_failed"
+                    break
+                last_index = index
+                continue
             last_index = index
             if match[1] == "E" and match[3] == "read_failed" and row["captured_bytes"] < row["size"]:
                 errors.add(index)
                 continue
-            if match[1] != "D" or len(match[3]) % 2 or match[3] == "read_failed":
+            if match[1] != "D" or not match[3] or len(match[3]) % 2 or match[3] == "read_failed":
                 reason = "read_failed"
                 break
             block = bytes.fromhex(match[3])
-            if row["captured_bytes"] + len(block) > row["size"] or len(payload) + len(block) > BYTE_LIMIT:
+            if row["captured_bytes"] + len(block) > row["size"] or len(payload) + len(block) > budget:
                 reason = "read_failed"
                 break
             if row["payload_offset"] is None:
@@ -178,7 +188,7 @@ def decode_debug(raw, snapshot_id, reason, *, package, pid, ticks):
     if reason == "completed":
         uncaptured = any(row["eligible"] and row["captured_bytes"] < row["size"] and i not in errors
                          for i, row in enumerate(regions))
-        if terminal == "LIMIT" and len(payload) == BYTE_LIMIT:
+        if terminal == "LIMIT" and len(payload) == budget:
             reason = "byte_budget" if uncaptured else "region_read_errors" if errors else "completed"
         elif not inventory or terminal != "DONE" or not payload and not errors or uncaptured:
             reason = "read_failed"
@@ -192,7 +202,9 @@ def decode_debug(raw, snapshot_id, reason, *, package, pid, ticks):
             state, detail = "captured", None
         else:
             detail = "read_failed" if index in errors else reason if inventory else "incomplete_inventory"
-            state = ("partial" if row["captured_bytes"] else
-                     detail if detail in {"permission_denied", "unsupported", "timeout", "read_failed"} else "not_attempted")
+            state = ("partial" if row["captured_bytes"] else detail
+                     if (index in errors or index == last_index) and
+                     detail in {"permission_denied", "unsupported", "timeout", "read_failed", "transport_lost"}
+                     else "not_attempted")
         row.update(requested_bytes=requested, status=state, reason=detail)
     return identity, payload, regions, "\n".join(maps) + ("\n" if maps else ""), reason, False

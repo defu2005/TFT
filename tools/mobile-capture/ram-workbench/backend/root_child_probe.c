@@ -92,7 +92,12 @@ int main(int argc, char **argv) {
         unsigned char ack = 0, data[BUFFER_BYTES];
         if (transfer(children[index].request[1], &sequence, sizeof(sequence), 1) ||
             transfer(children[index].ack[0], &ack, sizeof(ack), 0) || ack != 1) {
-            printf("ERROR %u %u read_failed\n", index, sequence); continue;
+            siginfo_t exited = {0};
+            /* Keep the child unreaped so its numeric PID cannot be recycled during the session. */
+            int observed = waitid(P_PID, (id_t)children[index].pid, &exited, WEXITED | WNOHANG | WNOWAIT);
+            printf("ERROR %u %u %s\n", index, sequence,
+                   !observed && exited.si_pid == children[index].pid ? "process_changed" : "read_failed");
+            continue;
         }
         /* Only the direct, unreaped child and the inherited, explicitly owned buffer. */
         struct iovec local = {data, BUFFER_BYTES}, remote = {buffer, BUFFER_BYTES};
