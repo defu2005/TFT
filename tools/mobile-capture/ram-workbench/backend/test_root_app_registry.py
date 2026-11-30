@@ -95,6 +95,59 @@ class RootAppRegistryTests(unittest.TestCase):
             restarted.action(device, PKG, "unregister")
             self.assertIsNone(restarted.action(device, PKG, "details")["registration"])
 
+    def test_raw_reader_authorization_is_separate_from_registration_and_kernel_probe(self):
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "registry.json"
+            registry = RootAppRegistry(path, {})
+            device = Device()
+
+            review = registry.action(device, PKG, "details")
+            registration = registry.action(device, PKG, "register", True, review["apk_hashes"])
+            self.assertEqual(registration["registration"], "REGISTERED")
+            self.assertEqual(registration["access"], "NOT_AUTHORIZED")
+            self.assertFalse(registration["raw_reader_authorized"])
+
+            with patch("root_app_registry.scoped_device", return_value=device):
+                with self.assertRaisesRegex(ValueError, "Chưa cho phép Lab thử raw access"):
+                    registry.reader_pins(None, 71, PKG)
+
+            with self.assertRaises(ValueError):
+                registry.action(device, PKG, "raw-authorize", False, review["apk_hashes"])
+            authorized = registry.action(device, PKG, "raw-authorize", True, review["apk_hashes"])
+            self.assertTrue(authorized["raw_reader_authorized"])
+            self.assertEqual(authorized["access"], "NOT_PROBED")
+            self.assertEqual(authorized["verification"], "VERIFIED")
+
+            with patch("root_app_registry.scoped_device", return_value=device):
+                pins, uid = registry.reader_pins(None, 71, PKG)
+            self.assertEqual(uid, 10100)
+            self.assertEqual(pins[PKG], f"{BASE},split_en.apk:{SPLIT}")
+
+            revoked = registry.action(device, PKG, "raw-revoke")
+            self.assertFalse(revoked["raw_reader_authorized"])
+            self.assertEqual(revoked["access"], "NOT_AUTHORIZED")
+            with patch("root_app_registry.scoped_device", return_value=device):
+                with self.assertRaisesRegex(ValueError, "Chưa cho phép Lab thử raw access"):
+                    registry.reader_pins(None, 71, PKG)
+
+    def test_apk_change_revokes_raw_reader_authorization(self):
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "registry.json"
+            registry = RootAppRegistry(path, {})
+            device = Device()
+            review = registry.action(device, PKG, "details")
+            registry.action(device, PKG, "register", True, review["apk_hashes"])
+            registry.action(device, PKG, "raw-authorize", True, review["apk_hashes"])
+            device.base = "c" * 64
+
+            with patch("root_app_registry.scoped_device", return_value=device):
+                with self.assertRaisesRegex(ValueError, "APK đã thay đổi"):
+                    registry.reader_pins(None, 71, PKG)
+
+            record = next(iter(registry._load().values()))
+            self.assertEqual(record["verification"], "CHANGED")
+            self.assertFalse(record["raw_reader_authorized"])
+
     def test_invalid_registry_is_preserved(self):
         with TemporaryDirectory() as folder:
             path = Path(folder) / "registry.json"
