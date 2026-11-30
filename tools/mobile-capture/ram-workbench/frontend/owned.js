@@ -508,7 +508,8 @@ async function ownedRootAction(action) {
       `Phiên bản ${row.version_name ?? "—"} (${row.version_code ?? "—"})`, `${row.apk_count} APK`,
       row.discovery, row.review, row.registration ?? "Chưa đăng ký", row.verification, row.access,
       row.raw_reader_authorized ? "Đã cho phép Lab thử kernel access" : "Chưa cho phép Lab thử kernel access",
-      reasons[row.reason], "Chứng chỉ ký chưa có dữ liệu"
+      reasons[row.reason], row.access_reason === "raw_reader_authorization_required" ?
+        "Cần cấp quyền thử riêng trong Lab trước khi probe PID" : "", "Chứng chỉ ký chưa có dữ liệu"
     ].filter(Boolean).join(" · ");
     for (const apk of row.apks ?? []) {
       const item = document.createElement("li");
