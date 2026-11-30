@@ -247,6 +247,8 @@ Archive V2 lưu byte đã đọc, SHA-256, vùng chưa thử hoặc chỉ đọc
 
 Khi tiến trình được khởi động lại, chọn PID mới và tạo phiên mới. Khi mất USB, các archive đã hoàn tất vẫn xem được. Kết nối lại và lấy transport ID mới trước khi tạo phiên khác. Các archive của phiên dùng ngân sách 64 MiB.
 
+Lab so ngân sách với dung lượng ZIP, gồm payload, metadata và SHA-256. Khi hết chỗ, job dừng với `storage_limit` và giữ archive đã công bố. Inspector hiển thị riêng số vùng chưa thử, hết hạn, bị từ chối hoặc dùng cơ chế thiết bị không hỗ trợ. Trạng thái đầy đủ áp dụng cho phạm vi đủ điều kiện đã báo cáo, còn tổng độ phủ toàn tiến trình là một chỉ số riêng.
+
 [Trạng thái kiểm thử và giới hạn](../../../docs/handoffs/codex-ram-debug-reader.md)
 
 ### Xác minh UID root của thiết bị (chẩn đoán)
@@ -266,6 +268,8 @@ Khởi động Lab với tùy chọn --root-child-sha256 <64 ký tự hex thư�
 Xác minh phiên bản bằng `root-child-probe --check` trong ngữ cảnh root đã cấp. Helper chờ ACK tối đa 1 giây cho mỗi child. Child hết hạn được loại khỏi các lần đọc sau, giữ PID đến khi đóng phiên. Archive ghi số byte thực nhận, trạng thái của buffer và kết quả đối chiếu prefix. Khi có, manifest ghi context SELinux và đường thực thi ADB hoặc `su`.
 
 K40 đã qua single, nhiều child và continuous, kiểm Archive V2, Hex, Diff, timeout, short read, child thoát và khôi phục sau reset USB qua ADB. Xem [evidence R02](../../../docs/RAM_LAB_REMAINING.md#r02-trên-k40). Reader root cho ứng dụng tổng quát vẫn chờ quyền đọc raw được cấp cho tiến trình đích. Với app do bạn kiểm soát có bản debug, Debug Reader ở trên hỗ trợ đăng ký nhiều package bằng cách lặp `--debug-package` và xác minh PID trong phạm vi từng package.
+
+Lab lưu danh sách Root Child snapshot đã kiểm SHA-256 trước khi công bố từng snapshot. Sau khi Python backend bị dừng đột ngột, khởi động lại với cùng thư mục evidence để mở các snapshot này qua phiên `PARTIAL/host_interrupted`. Dashboard LLDB dọn ADB forward theo serial và mã phiên sau khi hết hạn watchdog, khi mở lại danh sách phiên. Báo cáo stop đã lưu vẫn tải được. Chi tiết phép đo và các ca còn chờ ở [nghiệm thu cuối](../../../docs/RAM_LAB_REMAINING.md#nghiệm-thu-cuối).
 
 ## Phân tích evidence offline bằng công cụ upstream
 

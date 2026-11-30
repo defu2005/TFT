@@ -77,6 +77,14 @@ class RootChildTests(unittest.TestCase):
                                           mode="continuous", max_capture_seconds=0.7,
                                           interval_seconds=0.8, duration_seconds=1.6))["id"]
                 deadline = time.monotonic() + 5
+                restarted = OwnedJobs(output, SimpleNamespace(model="ares"), None, Lock())
+                while not (checkpoint := restarted.get(session)) and time.monotonic() < deadline:
+                    time.sleep(0.02)
+                self.assertIsNotNone(checkpoint)
+                self.assertEqual((checkpoint["state"], checkpoint["reason"]), ("PARTIAL", "host_interrupted"))
+                self.assertTrue(checkpoint["snapshots"])
+                for row in checkpoint["snapshots"]:
+                    self.assertTrue(inspect_snapshot(output / session / f"{row['id']}.tftsnap")["verified"])
                 while jobs.get(session)["state"] not in ("COMPLETED", "PARTIAL", "FAILED") and time.monotonic() < deadline:
                     time.sleep(0.02)
                 job = jobs.get(session)

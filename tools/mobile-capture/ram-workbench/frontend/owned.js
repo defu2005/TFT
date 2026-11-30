@@ -39,6 +39,7 @@ const ownedStates = {
   process_changed: "Tiến trình đã thoát hoặc đổi danh tính",
   target_unverified: "Chưa xác minh được PID thuộc package debug",
   unsupported: "Thiết bị không hỗ trợ cơ chế đọc",
+  host_interrupted: "Máy chủ bị gián đoạn · hiển thị snapshot đã lưu",
   no_profile_samples: "Không có counter phù hợp với package",
   profile_truncated: "Báo cáo profile bị giới hạn số dòng",
   cancelled_local_remote_deadline: "Đã hủy cục bộ; trace trên máy có thể còn chạy đến hạn",
@@ -219,6 +220,7 @@ const ownedLldbStates = {
   FAILED: "Phiên gặp lỗi",
 };
 const ownedLldbReasons = {
+  host_interrupted: "Máy chủ bị gián đoạn",
   attach_timeout: "Hết thời gian chờ attach",
   session_timeout: "Hết thời gian giữ phiên",
   target_unverified: "PID đã đổi hoặc thiếu quyền debug",
@@ -241,7 +243,7 @@ function ownedLldbRender(sessions) {
     const row = body.insertRow();
     row.insertCell().textContent = `${session.package} · PID ${session.pid} · USB ${session.device_id}`;
     const state = [ownedLldbStates[session.state] || session.state, ownedLldbReasons[session.reason]];
-    if (session.cleanup?.remote === "device_deadline") state.push("Helper có thể còn chạy đến hạn thiết bị");
+    if (session.cleanup?.remote === "device_deadline") state.push("Chưa xác nhận helper đã thoát trên thiết bị");
     if (session.cleanup?.forward === false) state.push("Chưa xác nhận đã gỡ ADB forward");
     if (session.cleanup?.local === false) state.push("Chưa xác nhận đã dọn worker cục bộ");
     row.insertCell().textContent = state.filter(Boolean).join(" · ");
@@ -834,6 +836,9 @@ function ownedCounters(element, bytes, speed, live, imported = false, rootChild 
     ["Không có cờ đọc", bytes.total_mappings - bytes.readable_mappings],
     [imported ? "Vùng có đủ / một phần byte" : "Đọc trọn / một phần", `${bytes.captured_mappings} / ${bytes.partial_mappings}`],
     ["Bị từ chối quyền", bytes.status_counts.permission_denied || 0],
+    ["Hết thời hạn", bytes.status_counts.timeout || 0],
+    ["Cơ chế không được hỗ trợ", bytes.status_counts.unsupported || 0],
+    ["Chưa thử đọc", bytes.status_counts.not_attempted || 0],
     [imported ? "Byte có trong tệp nguồn" : "Dữ liệu đã đọc (B)", bytes.captured_bytes],
     [live ? "Còn lại (B)" : "Thiếu (B)", bytes.eligible_missing_bytes],
     [live ? "Vùng còn lại" : "Vùng chưa đọc trọn", bytes.eligible_mappings - bytes.captured_mappings],

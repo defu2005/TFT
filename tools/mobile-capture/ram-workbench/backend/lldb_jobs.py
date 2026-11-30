@@ -6,7 +6,9 @@ import logging
 import math
 import os
 from pathlib import Path
+import re
 import shlex
+import shutil
 import subprocess
 from tempfile import TemporaryDirectory
 from threading import Event, Lock, Thread
@@ -121,6 +123,7 @@ class LldbJobs:
 
     def list(self):
         with self.lock:
+            self._recover_forwards()
             current = {key: dict(job.record) for key, job in self.active.items()}
         paths = sorted(self.output.glob("*/session.json"), reverse=True)
         history = []
@@ -132,6 +135,36 @@ class LldbJobs:
                     continue
         history.sort(key=lambda row: row.get("created_at", ""), reverse=True)
         return sorted(current.values(), key=lambda row: row["created_at"], reverse=True) + history[:MAX_RECENT]
+
+    def _recover_forwards(self):
+        for path in self.output.glob("*/forward-recovery.json"):
+            folder = path.parent
+            if (folder.name in self.active or not re.fullmatch(r"[0-9a-f]{32}", folder.name)
+                    or folder.is_symlink() or path.is_symlink()):
+                continue
+            try:
+                recovery = worker_state(path)
+                serial, expires = recovery["serial"], recovery["expires"]
+                if (not isinstance(serial, str) or not re.fullmatch(r"[A-Za-z0-9._:-]{1,255}", serial)
+                        or type(expires) not in (float, int) or not math.isfinite(expires)
+                        or time.time() < expires):
+                    continue
+                if not remove_forward(self.owned.pilot, serial, "ramlab-" + folder.name):
+                    continue
+                # The remote watchdog and the host worker lease have both expired.
+                for staging in folder.glob(".lldb-*"):
+                    if staging.is_dir() and not staging.is_symlink():
+                        shutil.rmtree(staging)
+                record = worker_state(folder / "session.json") or recovery["session"]
+                if record.get("reason") in {None, "host_interrupted"}:
+                    record.update(state="FAILED", reason="host_interrupted", finished_at=timestamp(),
+                                  cleanup={"local": True, "forward": True, "remote": "device_deadline"})
+                else:
+                    record["cleanup"]["forward"] = True
+                json_file(folder / "session.json", record)
+                path.unlink()
+            except (OSError, ValueError, KeyError, TypeError):
+                logging.warning("Could not reconcile expired LLDB session %s", folder.name)
 
     def start(self, request):
         if set(request) != {"device_id", "package", "pid", "authorized", "attach_seconds", "session_seconds"}:
@@ -253,6 +286,8 @@ class LldbJobs:
         command = [device.adb, *device.selector, "shell", "-T", "run-as", package, "timeout", "-s", "HUP", "-k", "2",
                    str(limit), server, "gdbserver", f"unix-abstract://{nonce}", "--attach", str(pid)]
         workers = []
+        recovery = folder / "forward-recovery.json"
+        json_file(recovery, dict(serial=serial, expires=time.time() + limit + 5, session=job.record))
         try:
             try:
                 raw_port = device.command("forward", "tcp:0", f"localabstract:{nonce}",
@@ -305,6 +340,8 @@ class LldbJobs:
             if workers and cleanup["remote"] != "exited":
                 cleanup["remote"] = self._cleanup_remote(device, serial, package, pid, server, nonce)
             cleanup["forward"] = remove_forward(device, serial, nonce)
+            if cleanup["forward"]:
+                recovery.unlink(missing_ok=True)
 
     @staticmethod
     def _spawn(command, **options):
@@ -380,6 +417,7 @@ class LldbJobs:
                 details = report["session"]
                 self._change(job, state="STOPPED", report=True, stop_id=seen_stop,
                              threads=details["threads_reported"], modules=details["modules_reported"])
+                json_file(folder / "session.json", dict(job.record, state="FAILED", reason="host_interrupted"))
             if state == "running" and seen_stop and requested is None:
                 self._change(job, state="RUNNING")
             if state == "detached":

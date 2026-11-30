@@ -106,7 +106,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json({"job": job}, 200 if job else 404)
             elif match and match[2] == "/session":
                 manifest = self.server.owned.output / match[1] / "session.json"
-                if not manifest.is_file():
+                job = self.server.owned.get(match[1])
+                if not manifest.is_file() or not job or job["state"] in {"PREPARING", "WAITING", "CAPTURING", "FINALIZING"}:
                     self.send_json({"error": "Phiên chưa có báo cáo."}, 404)
                 else:
                     self.send_bytes(200, manifest.read_bytes(), "application/json", "session.json")

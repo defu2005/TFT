@@ -106,6 +106,17 @@ class ArchiveTests(unittest.TestCase):
             self.assertTrue(result["verified"])
             self.assertEqual(result["missing_ranges"], [{"start": "3400", "end": "4000", "bytes": 3072, "reason": "timeout"}])
             self.assertEqual(result["manifest"]["stats"]["captured_bytes"], 5120)
+            with self.assertRaisesRegex(ValueError, "all requested bytes"):
+                write_snapshot(path, {"status": "complete"}, data, rows, maps)
+            with self.assertRaisesRegex(ValueError, "byte accounting"):
+                write_snapshot(path, {"status": "incomplete"}, data[:-1], rows, maps)
+            original = path.read_bytes()
+            with self.assertRaisesRegex(OSError, "remaining session storage"):
+                write_snapshot(path, {"status": "incomplete", "termination_reason": reason}, data, rows, maps,
+                               max_archive_bytes=len(original) - 1)
+            self.assertEqual(path.read_bytes(), original)
+            self.assertFalse(path.with_suffix(".tmp").exists())
+            self.assertTrue(inspect_snapshot(path)["verified"])
             # Replace bytes without updating the integrity manifest.
             tampered = path.with_name("changed.tftsnap")
             with ZipFile(path) as source, ZipFile(tampered, "w") as target:

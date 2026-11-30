@@ -178,6 +178,22 @@ class OwnedJobs:
         with self.lock:
             self.job[field].append(row)
 
+    def _write_session(self, folder, result):
+        pending = folder / "session.tmp"
+        try:
+            pending.write_bytes(encode(result))
+            for attempt in range(4):
+                try:
+                    pending.replace(folder / "session.json")
+                    break
+                except PermissionError as exc:
+                    # Windows readers can temporarily block replacement of an open manifest.
+                    if getattr(exc, "winerror", None) not in {5, 32} or attempt == 3:
+                        raise
+                    time.sleep(0.02)
+        finally:
+            pending.unlink(missing_ok=True)
+
     def _run(self, job_id, config, cancel):
         folder = self.output / job_id
         state, reason = "FAILED", "read_failed"
@@ -218,9 +234,7 @@ class OwnedJobs:
             self._update(state="FINALIZING")
             result = dict(self.get(job_id), state=state, reason=reason, finished_at=timestamp(), remaining_seconds=0)
             try:
-                pending = folder / "session.tmp"
-                pending.write_bytes(encode(result))
-                pending.replace(folder / "session.json")
+                self._write_session(folder, result)
             except OSError:
                 logging.exception("Could not finalize the owned capture session")
                 result.update(state="FAILED", reason="session_manifest_write_failed")
@@ -292,22 +306,30 @@ class OwnedJobs:
                     self._record("skipped", dict(sequence=slot + 1, pid=pid, reason="timeout"))
                     continue
                 budget = config.get("byte_budget", DEFAULT_BUDGET) if config.get("target") == "debug_process" else 0
-                if target and (shutil.disk_usage(folder).free < DISK_RESERVE + 4 * budget
-                               or totals + DISK_RESERVE + budget > SESSION_LIMIT):
+                archive_budget = min(SESSION_LIMIT - totals, shutil.disk_usage(folder).free - DISK_RESERVE)
+                if archive_budget <= budget:
                     self._record("skipped", dict(sequence=slot + 1, pid=pid, reason="storage_limit"))
                     return ("PARTIAL" if last else "FAILED"), "storage_limit"
                 if target:
                     share = current + (deadline - current) / (len(targets) - index)
                     if root_session is not None:
                         last = self._snapshot(pilot, remote, folder, slot + 1, share, start, end, cancel,
-                                              root=(root_session, ticks), archive_budget=SESSION_LIMIT - totals)
+                                              root=(root_session, ticks), archive_budget=archive_budget)
                     else:
                         last = self._snapshot(pilot, remote, folder, slot + 1, share, start, end, cancel,
-                                              debug=(config["package"], pid, ticks), archive_budget=SESSION_LIMIT - totals,
+                                              debug=(config["package"], pid, ticks), archive_budget=archive_budget,
                                               byte_budget=budget)
                 else:
-                    last = self._snapshot(pilot, remote, folder, slot + 1, deadline, start, end, cancel)
+                    last = self._snapshot(pilot, remote, folder, slot + 1, deadline, start, end, cancel,
+                                          archive_budget=archive_budget)
                 totals += last["archive_bytes"]
+                if root_session is not None:
+                    # Persist the next snapshot before making it visible in the live job.
+                    checkpoint = self.get(folder.name)
+                    checkpoint["snapshots"].append(last)
+                    checkpoint.update(state="PARTIAL", reason="host_interrupted",
+                                      remaining_seconds=0, progress=None, active_pid=None)
+                    self._write_session(folder, checkpoint)
                 self._record("snapshots", last)
                 if root_session is not None and root_session.broken:
                     has_data = any(row["stats"]["captured_bytes"] for row in self.get()["snapshots"])

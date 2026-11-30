@@ -132,3 +132,47 @@ Nghiệm thu 2026-11-30 trên source `1d482cb4e51c24394462b32258c81de6028fb5dd`,
 - CMake NDK r27d ARM64, API 24. SHA-256 Debug Reader v2 `397b6be16a71a1f943e5fef77b3a81f99f372a244f0e25ec0815b0730aff32bb`, root helper `cd26b9f806b4e463c8fbfae6e444582a6bd8305a06ae68587b6fa149cbcc9706`, permission probe `7fa8a8981da3c6491ccf7dd382d8bb642354335924d09e854d235de2633a56d3`.
 - Windows Python 94 đạt và 3 skip native, WSL Python 97/97, Node 194/194, LLDB validator 9/9. Chromium on-device kiểm cả attach/detach LLDB và mở ELF JSON. pyelftools và readelf cùng trả Build ID `a280bdbc1b26836afba2fe59406ff87e0443bc95` cho reader v2. Kiểm tra cuối thấy bảng Perfetto trống, không còn helper reader/debugger và không còn ADB forward của Lab.
 - Evidence và script ở `%LOCALAPPDATA%/RAMLabTools`. Mở `evidence-gates/v2/<session>`, `gates-browser.log`, `native-gates-benchmark.json`, `gates-debug-recovery.log`, `gates-usb-physical.json` và `gates-host-crash.log`. Crash test dùng `evidence-gates-crash/v2`.
+
+## Nghiệm thu cuối
+
+Chạy trên Redmi K40 Gaming và Windows từ base `f457446b4ff717cd79fe228694b3205ce5726c8a`. Evidence thử nghiệm mới lưu dưới `%LOCALAPPDATA%/RAMLabTools/evidence-final-acceptance/v2`; log nằm cùng thư mục công cụ.
+
+| Gate | Trạng thái | Bằng chứng hoặc điều kiện còn thiếu |
+|---|---|---|
+| P0 · R03 | BLOCKED | Chưa có cơ chế quyền đọc raw theo từng tiến trình ngoài Lab. Backend debug có quyền từ sandbox của gói debug. `app_memory.py`, `root_children.py` và `debug_reader.py` duy trì ranh giới này. |
+| P1 · Độ phủ và storage | DEVICE_VERIFIED | Chạy 4 MiB/PID tới giới hạn 64 MiB trên K40, giữ archive và đo counters trên đích. Kiểm thêm dữ liệu thiếu, hạn archive và SHA-256 trong regression. |
+| P2 · Benchmark Root Child | DEVICE_VERIFIED | Chạy 54 giây với bốn tiến trình. Đo CPU, RSS, tốc độ đọc, latency, bytes, tỷ lệ thành công và nhịp bỏ lỡ. Thiếu benchmark R03 cho tới khi R03 có backend được cấp quyền. |
+| P3 · Root Child host crash | DEVICE_VERIFIED | Dừng cưỡng bức host rồi mở lại bốn Snapshot V2 qua API. USB reset, timeout và child thoát có bằng chứng R02. |
+| P3 · LLDB host crash | DEVICE_VERIFIED | Khôi phục phiên, dọn đúng forward hết hạn, xác minh stop report và không còn tracer. |
+| P3 · LLDB timeout và PID thay đổi | DEVICE_VERIFIED | Kiểm hết lease, app thử thoát trong phiên, giữ report và attach/detach sau khi khởi động lại app với PID mới. |
+| P3 · Rút cáp vật lý kéo dài | BLOCKED | Cần người ở cạnh K40 rút cáp khi phiên đang chạy và cắm lại sau khoảng 75 giây. Cần ghi nhận cho từng backend vì Root Child qua ADB root và LLDB qua ADB shell. Sau khi cắm lại, xác minh transport mới, archive/stop report SHA-256, helper, debugger, forward và phiên mới. |
+| Q01 · Regression cuối | DEVICE_VERIFIED | WSL Python 98/98, Windows 95 đạt và 3 skip native, Node 194/194, LLDB validator 9/9, native WSL và Chromium K40. |
+
+### P0 · Quyền của backend và danh tính
+
+- So sánh ba đường hiện có. ADB root xác nhận UID và context của bên đọc. Android vẫn áp dụng SELinux cho tiến trình UID 0. Linux gắn quyền gọi `process_vm_readv` với kiểm tra kiểu ptrace. Android Studio/LLDB dùng bản app có quyền debug và `run-as` thực thi trong UID của package. Quyền profiling chỉ cho truy cập counter theo chính sách của hệ điều hành. [AOSP SELinux](https://source.android.com/docs/security/features/selinux) · [Linux process_vm_readv](https://man7.org/linux/man-pages/man2/process_vm_readv.2.html) · [Android Debug](https://developer.android.com/studio/debug)
+- Để mở R03, cần nguồn đọc raw do nền tảng hoặc tiến trình đích cấp cho backend root trong ROM hiện hành, và người vận hành cung cấp các app độc lập được phép dùng nguồn đó. Kiểm theo thiết bị, package, UID, PID và start ticks, xác minh quyền đọc có thật trước khi ghi evidence. Tiêu chí nghiệm thu gồm đọc byte trực tiếp đối chiếu chuẩn, single, nhiều PID, continuous, từ chối đích ngoài quyền và kiểm phục hồi. Lab hiện chưa thêm đường root chọn đích ngoài Lab trong Device/Package/PID Selector hoặc Job Manager.
+
+### P1 · Ngân sách 4 MiB và ảnh hưởng lên đích
+
+- Phiên `9b51d2dff85942c8a2b1e50786962366` trên app debug PID 21094 công bố 11 archive, thu 46.137.344 B và xác minh 34.603.008 B dữ liệu mẫu. Cả 11 đều là snapshot chưa đầy đủ do byte budget. Giới hạn storage kết thúc job với `PARTIAL/storage_limit`; tổng ZIP đạt 61.821.881 B và SHA-256 từng archive khớp. Kết quả thử 4 MiB hỗ trợ giữ giới hạn hiện tại vì metadata cộng khoảng 1,36 MiB mỗi snapshot cho số mapping của app này.
+- Theo dõi cùng PID và start ticks trong 8,14 giây idle rồi 18,36 giây capture. Trong 25 lần lấy mẫu, RSS của đích giữ ở 45.385 trang 4 KiB, bộ đếm CPU tick và minor/major fault không tăng. Đây là phép đo trên một app idle có vùng dữ liệu đã chạm trang. Chưa đánh giá độ trễ giao diện, workload hoạt động hoặc cold mappings. Log `final-debug-budget.log`.
+- `owned_archive.py` kiểm tổng byte vùng bằng kích thước payload, từ chối trạng thái đầy đủ khi còn byte yêu cầu bị thiếu và kiểm hạn ZIP trước khi công bố. `owned_jobs.py` áp dụng phần ngân sách còn lại của phiên và ổ đĩa. Inspector giữ cả độ phủ byte và mapping đọc trọn, đồng thời tách các trạng thái theo vùng.
+
+### P2 · Benchmark Root Child
+
+- Phiên `34b69b46ebc14228872d0629e0d925b9` dùng ADB root, helper SHA-256 `fd6e87c8f848d7461c08a262b82ceee048f0ea7af6376a1c46fc1518e08bec07` và SELinux Enforcing. 36 nhịp cách nhau 1,5 giây với bốn child. Đối chiếu 144/144 snapshot (100%), 589.824 B thực nhận, 0/36 nhịp bỏ lỡ. Độ phủ 100% trong buffer đã đăng ký.
+- Throughput payload 0,164 MB/s trong các cửa sổ capture và 0,0109 MB/s tính cả chờ giữa các nhịp. Latency p50/p95/p99 là 16,42/85,78/133,60 ms trước khi ghi ZIP. 1.182.939 B archive và 291.179 B manifest phiên. Số liệu này chỉ áp dụng cho Root Child.
+- CPU trung bình của Python server khoảng 4,35% một lõi và idle 0% trong cửa sổ lấy mẫu. RSS host từ 32.215.040 B idle lên đỉnh quan sát 35.307.520 B. Trong 53,43 giây và 56 mẫu, helper dùng 0,85 giây CPU, RSS đỉnh 3.211.264 B. Mỗi child có RSS đỉnh 544.768 B và tăng CPU dưới độ phân giải bộ đếm 10 ms hoặc bằng 0. RSS từng tiến trình có thể gồm trang chia sẻ. Log `final-root-benchmark.log`.
+- Lượt thử nhanh 1 giây với deadline tổng 0,65 giây dừng ở lượt 103 do timeout. Lượt benchmark 1,5 giây dùng deadline tổng 1,4 giây. Hai cấu hình ghi tại `session.json` của các phiên `8b6b0e6141c94c61877c4742bd414820` và `34b69b46ebc14228872d0629e0d925b9`.
+
+### P3 · Gián đoạn máy chủ
+
+- Root Child `c2ef5f38b19347eb88d413cb43d31326` mất máy chủ khi đang chạy. Quan sát helper và bốn child rời bảng tiến trình sau 0,33 giây. Khi chạy lại backend, job trả `PARTIAL/host_interrupted`, bốn archive giữ SHA-256 và lượt mới `70f5455fc49a49b9a608389633c9d027` đọc đúng 8.192 B. Log `final-root-crash.log`.
+- LLDB trước khi sửa giữ ADB forward sau 27,50 giây dù tracer đã về 0. Sau khi sửa, phiên `a545c1d015b54a4c9bc8962f99e059bd` được khôi phục qua danh sách phiên khi hết lease. Sau 36,46 giây đã xác minh không còn forward, helper, staging hay tracer. Stop report giữ SHA-256 `c7e1a2b9d93dcc70d958c7c0c4d490b4e9569c6660ba58036106b2fd6585b03f`. Phiên mới `588d18c3d28e48348a3fd87773514195` attach/detach thành công. Log `final-lldb-crash-recovery.log`.
+- LLDB `10bdab423805440a9c395ff5d8ced79f` hết lease và trả `TIMED_OUT/session_timeout`. Dừng app thử nghiệm khi LLDB đang attach trong `7e52a9bf4c4c41999d841c894bfdba14` trả `FAILED/debugger_exited`. Hai stop report giữ SHA-256. App khởi động lại chuyển PID 21094 → 24362. Phiên `ca9101d84e4c4a7c9e8d69ba8d7fb1f2` attach/detach thành công và qua kiểm cleanup. Log `final-lldb-exit-timeout.log`.
+
+### Regression cuối và build
+
+- Build lại ba executable với CMake, NDK r27d, API 24. `readelf` xác nhận root helper là ELF64 AArch64 PIE. Bản rebuild ở đường dẫn WSL mới có SHA-256 root helper `b28237bbfb0d6a67dfd335535cbb779c0968e658dbafca4c7f264f2b05a95ef5`. Benchmark dùng bản đã xác minh từ R02 cùng source native. Native WSL đối chiếu 8.192 B từ hai child và kiểm child thoát, giữ PID chưa reap và cleanup.
+- Chromium 156.0.8078.4 PASS trong `final-browser.log`. Job debug `4b9dd3176eb64b638d6ff76fba5c4bfc` qua Archive V2, Hex và Diff, có coverage byte 0,2686–0,2687% của mapping mang cờ đọc và coverage mapping trọn khoảng 0,0457%. Perfetto `c829f37226eb487799de237af9159f4d` thu 20 mẫu/2 tiến trình. Hủy phiên `378a913ea6254c6194f8012dcddfc3fd` đã xác minh cleanup. LLDB `2be5e2af1a8343909173c0deea65474d` qua attach/detach. Chromium cũng mở ELF Inspector.

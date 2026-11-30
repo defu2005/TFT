@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
-from lldb_jobs import LldbJobs, remove_forward
+from lldb_jobs import LldbJobs, json_file, remove_forward
 from owned_jobs import CaptureBusy
 
 
@@ -83,6 +83,26 @@ class LldbJobsTests(unittest.TestCase):
         with patch("lldb_jobs.Pilot", side_effect=[host, scoped]):
             self.assertTrue(remove_forward(device, "device-a", "session"))
         scoped.command.assert_called_once_with("forward", "--remove", "tcp:21001", timeout=2)
+
+    def test_recovers_only_expired_crashed_session_and_preserves_stop_report(self):
+        self.jobs.owned.pilot = Mock()
+        expired, leased = "a" * 32, "b" * 32
+        for id, expires in ((expired, 10), (leased, 100)):
+            folder = self.jobs.output / id
+            folder.mkdir()
+            record = dict(id=id, created_at="2026-11-30", reason="host_interrupted", stop_id="1")
+            json_file(folder / "forward-recovery.json", dict(serial="usb-device", expires=expires, session=record))
+            (folder / "stop-1.json").write_bytes(b"persisted-stop")
+            (folder / ".lldb-scratch").mkdir()
+        with patch("lldb_jobs.time.time", return_value=30), patch("lldb_jobs.remove_forward", return_value=True) as remove:
+            records = self.jobs.list()
+        remove.assert_called_once_with(self.jobs.owned.pilot, "usb-device", "ramlab-" + expired)
+        self.assertEqual([(row["id"], row["reason"]) for row in records], [(expired, "host_interrupted")])
+        recovered = self.jobs.output / expired
+        self.assertEqual((recovered / "stop-1.json").read_bytes(), b"persisted-stop")
+        self.assertFalse((recovered / "forward-recovery.json").exists())
+        self.assertFalse((recovered / ".lldb-scratch").exists())
+        self.assertTrue((self.jobs.output / leased / "forward-recovery.json").exists())
 
 
 if __name__ == "__main__":

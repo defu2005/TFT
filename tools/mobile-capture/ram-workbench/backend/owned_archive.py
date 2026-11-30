@@ -52,6 +52,10 @@ def write_snapshot(path, manifest, payload, regions, maps, *, kind="owned_fixtur
         for row in regions if row["requested_bytes"] > row["captured_bytes"]
     ]
     stats = snapshot_stats(regions, len(payload), inventory_complete=manifest.get("process", {}).get("inventory_complete", False))
+    if sum(row["captured_bytes"] for row in regions) != len(payload):
+        raise ValueError("Snapshot byte accounting does not match the payload.")
+    if manifest.get("status") == "complete" and (missing or not payload):
+        raise ValueError("Complete snapshots require all requested bytes.")
     manifest = dict(manifest, format="tft-ram-snapshot", format_version=2, kind=kind,
                     memory_file="memory.bin", stats=stats)
     members = {
@@ -60,12 +64,14 @@ def write_snapshot(path, manifest, payload, regions, maps, *, kind="owned_fixtur
         "capture_stats.json": encode(stats),
     }
     hashes = {name: sha256(data).hexdigest() for name, data in members.items()}
+    members["integrity.json"] = encode(hashes)
+    if max_archive_bytes is not None and sum(map(len, members.values())) > max_archive_bytes:
+        raise OSError(errno.EFBIG, "Snapshot exceeds remaining session storage.")
     pending = path.with_suffix(".tmp")
     try:
         with ZipFile(pending, "x", compression=ZIP_STORED) as archive:
             for name, data in members.items():
                 archive.writestr(name, data)
-            archive.writestr("integrity.json", encode(hashes))
         if max_archive_bytes is not None and pending.stat().st_size > max_archive_bytes:
             raise OSError(errno.EFBIG, "Snapshot exceeds remaining session storage.")
         opened = inspect_snapshot(pending)
