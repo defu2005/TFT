@@ -166,7 +166,7 @@ class RootAppRegistry:
             rows.append(dict(package=name, label=name, system=name in system, uid=uid, version_code=version,
                              discovery="DISCOVERED", registration="REGISTERED" if record else None,
                              verification=verification, raw_reader_authorized=bool(
-                                 record and record.get("raw_reader_authorized")),
+                                 record and record.get("raw_reader_authorized") and verification == "VERIFIED"),
                              access=access, reason=reason,
                              access_reason=None if access in ("UNSUPPORTED", "NOT_PROBED") else
                              "raw_reader_authorization_required", approved=bool(legacy_pin)))
