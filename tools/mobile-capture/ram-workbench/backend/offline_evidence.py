@@ -8,13 +8,16 @@ import os
 from pathlib import Path
 import re
 import subprocess
-import tempfile
+from threading import Event, Thread
+import time
 
 SCHEMA = "tft.lab.offline-analysis.v1"
 MAX_SOURCE = 512 * 1024**2
 MAX_REPORT = 1024**2
 MAX_ROWS = 1000
 MAX_CELL = 512
+TOOL_TIMEOUT = 60
+MAX_TOOL_STDERR = 64 * 1024
 COLUMNS = ("ts_ns", "upid", "pid", "process_name", "anon_rss_bytes",
            "file_rss_bytes", "shmem_rss_bytes", "swap_bytes")
 PACKAGE = re.compile(r"[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+")
@@ -33,16 +36,54 @@ def run_tool(binary, *args):
     if not binary.is_file():
         raise ValueError("Expected a trusted, locally installed tool binary.")
     env = dict(os.environ, DEBUGINFOD_URLS="")
-    with tempfile.TemporaryFile() as output, tempfile.TemporaryFile() as errors:
-        result = subprocess.run([str(binary), *args], stdin=subprocess.DEVNULL,
-                                stdout=output, stderr=errors, env=env, timeout=60, check=False)
-        output.seek(0)
-        text = output.read(MAX_REPORT + 1)
-        if result.returncode or len(text) > MAX_REPORT:
-            errors.seek(0)
-            detail = errors.read(1024).decode("utf-8", "replace").strip()
-            raise ValueError(f"Tool failed or exceeded output limit ({result.returncode}): {detail}")
-        return text.decode("utf-8", "strict")
+    env.pop("LLVM_SYMBOLIZER_OPTS", None)
+    command = [str(binary), *args]
+    overflow = Event()
+    read_error = Event()
+    stdout, stderr = bytearray(), bytearray()
+
+    def drain(pipe, data, limit):
+        try:
+            while not overflow.is_set():
+                block = pipe.read(min(65536, limit + 1 - len(data)))
+                if not block:
+                    return
+                data.extend(block)
+                if len(data) > limit:
+                    overflow.set()
+                    return
+        except OSError:
+            read_error.set()
+
+    with subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                          stderr=subprocess.PIPE, env=env, bufsize=0) as worker:
+        readers = [Thread(target=drain, args=(pipe, data, limit), daemon=True)
+                   for pipe, data, limit in ((worker.stdout, stdout, MAX_REPORT),
+                                              (worker.stderr, stderr, MAX_TOOL_STDERR))]
+        deadline = time.monotonic() + TOOL_TIMEOUT
+        for reader in readers:
+            reader.start()
+        try:
+            while worker.poll() is None or any(reader.is_alive() for reader in readers):
+                if overflow.is_set() or read_error.is_set():
+                    break
+                if time.monotonic() >= deadline:
+                    raise subprocess.TimeoutExpired(command, TOOL_TIMEOUT)
+                overflow.wait(min(0.02, max(0, deadline - time.monotonic())))
+        finally:
+            if worker.poll() is None:
+                worker.kill()
+            worker.wait(timeout=3)
+            for reader in readers:
+                reader.join(timeout=0.2)
+        if overflow.is_set():
+            raise ValueError("Tool exceeded stdout/stderr limit.")
+        if read_error.is_set() or any(reader.is_alive() for reader in readers):
+            raise ValueError("Tool output stream was not completely received.")
+        if worker.returncode:
+            detail = bytes(stderr[:1024]).decode("utf-8", "replace").strip()
+            raise ValueError(f"Tool failed ({worker.returncode}): {detail}")
+        return stdout.decode("utf-8", "strict")
 
 
 def elf_report(path):

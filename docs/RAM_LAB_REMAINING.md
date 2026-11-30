@@ -36,3 +36,13 @@ R03: ngoài phạm vi nhánh này. Không có nghiệm thu raw reader tổng qu�
 6 test LLDB Python mới đạt trong môi trường local với SB API mock. 9 kiểm tra schema JavaScript trực tiếp đạt. Chưa chạy LLDB thật, K40, full suite hoặc browser end-to-end. NDK, pyelftools, Trace Processor và adb không có trong runtime kiểm tra hiện tại. Không đánh dấu R03, L03 hoàn thành. Không merge master.
 
 Handoff liên quan: docs/handoffs/codex-ram-debug-reader.md, codex-root-access-verification.md, codex-root-child-acceptance.md, codex-lab-upstream-analysis.md, codex-lab-perfetto-elf.md.
+
+## Regression update — 2026-11-30
+
+Offline tool runner now drains stdout and stderr concurrently with bounded buffers (1 MiB / 64 KiB). If either limit is exceeded, terminate the local subprocess rather than wait for it to finish writing an unbounded temporary file. A 60-second timeout remains. No new capture mechanism or privilege changes.
+
+Local run on exact updated offline_evidence.py plus existing Perfetto/ELF/LLDB test sources: 25/25 passed (18 existing tests, 7 new real subprocess transport tests). The new tests exercise both output limits, exact cap, timeout, invalid UTF-8, and nonzero exit. This is a subset, not the full backend suite. Real llvm-symbolizer and readelf version calls also passed through the runner; LLDB version call still fails with missing libpython3.11.so.1.0. No real Trace Processor/pyelftools or K40/NDK acceptance. GitHub checkout via local git is blocked by DNS in this environment.
+
+Q01 remains open. R01/R02/R03/D01/L01/L02/L03/P01/P02/E01/B01 remain at their previous device/tool acceptance status. No arbitrary-process root reader added.
+
+From a full checkout, run the backend and UI checks listed in the Lab README and record failures/skips rather than marking a device acceptance gate complete.

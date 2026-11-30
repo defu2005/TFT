@@ -323,3 +323,26 @@ Python tests: python -B -m unittest discover -s tools/mobile-capture/ram-workben
 Node schema regression: node tools/mobile-capture/ram-workbench/frontend/test_live_report.cjs
 
 **Danh sách phần chưa hoàn thành và tiêu chí nghiệm thu:** [RAM_LAB_REMAINING.md](../../../docs/RAM_LAB_REMAINING.md). LLDB API tham khảo https://lldb.llvm.org/python_api/lldb.SBProcess.html và https://lldb.llvm.org/python_api/lldb.SBModule.html .
+
+## Regression checklist
+
+From repository root with Python 3.11+ and Node installed:
+
+~~~powershell
+$lab = 'tools/mobile-capture/ram-workbench'
+python -B -m unittest discover -s "$lab/backend" -v
+node --check "$lab/frontend/owned.js"
+node "$lab/frontend/test_live_report.cjs"
+~~~
+
+On Linux/WSL, to include the existing self-owned native fixture regression:
+
+~~~sh
+lab=tools/mobile-capture/ram-workbench
+scratch=$(mktemp -d)
+trap 'rm -rf "$scratch"' EXIT
+cc -O2 -Wall -Wextra -Werror "$lab/backend/permission_probe.c" -o "$scratch/permission-probe"
+TFT_TEST_PROBE="$scratch/permission-probe" python3 -B -m unittest discover -s "$lab/backend" -v
+~~~
+
+Record the commit SHA and skipped tests. This does not replace the Android NDK build and authorized K40 device acceptance. The offline tool runner limits stdout to 1 MiB, stderr to 64 KiB and execution to 60 seconds; over-limit tool output is an explicit error, not a truncated successful report.
