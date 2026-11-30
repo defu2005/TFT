@@ -497,7 +497,8 @@ async function ownedRootAction(action) {
     const row = await ownedRequest(`/api/owned/root-app-${action === "unregister" ? "details" : action}`, request);
     ownedRootDetails = row;
     ownedRootApps = ownedRootApps.map(app => app.package === row.package ?
-      {...app, ...row, readable: row.verification === "VERIFIED" && app.readable} : app);
+      {...app, ...row, readable: row.raw_reader_authorized === true &&
+        row.verification === "VERIFIED" && app.readable} : app);
     ownedFilterPackages();
     const reasons = {system_app: "Ứng dụng hệ thống", shared_uid: "UID dùng chung",
       uid_outside_app_range: "UID ngoài phạm vi hỗ trợ", uid_unavailable: "Chưa xác minh được UID",
