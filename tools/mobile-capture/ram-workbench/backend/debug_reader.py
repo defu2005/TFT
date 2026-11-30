@@ -1,0 +1,164 @@
+"""Read an allowlisted Android debug package with the platform's run-as permission."""
+
+from contextlib import contextmanager
+import re
+import shlex
+
+from mobile_pilot import PilotError
+from owned_archive import MAX_DEBUG_PAYLOAD
+from owned_reader import receive_stream, select_device
+from process_maps import MAP_ROW
+
+PACKAGE = re.compile(r"[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+")
+BYTE_LIMIT = MAX_DEBUG_PAYLOAD
+STREAM_LIMIT = 4 * 1024 * 1024
+EXIT_REASONS = {74: "read_failed", 75: "process_changed", 77: "permission_denied", 78: "unsupported"}
+
+
+@contextmanager
+def prepare_debug(pilot, binary, token, cancel, config, cleanup):
+    if binary is None or not binary.is_file() or binary.stat().st_size > 8 * 1024**2:
+        raise PilotError("Thiếu binary debug reader ARM64 hợp lệ.")
+    scoped, serial = select_device(pilot, config["device_id"])
+    package = config["package"]
+    command = ["run-as", package]
+    try:
+        uid = int(scoped.command("shell", "-T", *command, "id", "-u", timeout=5))
+    except (ValueError, PilotError) as exc:
+        raise PilotError("Android run-as từ chối hoặc chưa xác nhận được UID của package debug.") from exc
+    if uid < 10000:
+        raise PilotError("Reader cần UID sandbox của package debug.")
+    remote = f"./.tft-debug-reader-{token}"
+    pending = cleanup.setdefault((serial, package), set())
+    for path in sorted(pending):
+        scoped.command("shell", "-T", *command, "rm", "-f", path, timeout=3)
+        pending.remove(path)
+    try:
+        targets = []
+        if not cancel.is_set():
+            pending.add(remote)
+            install = f"umask 077; set -C; cat > {remote} && chmod 700 {remote}"
+            scoped.command("shell", "-T", *command, "sh", "-c", shlex.quote(install),
+                           input_data=binary.read_bytes(), timeout=10)
+            try:
+                version = scoped.command("shell", "-T", *command, remote, "--check", timeout=5)
+            except PilotError as exc:
+                raise PilotError("Android không chạy được reader trong sandbox debug.") from exc
+            if version != "debug-reader-v1":
+                raise PilotError("Binary reader debug trả sai phiên bản giao thức.")
+        for pid in config["pids"]:
+            if cancel.is_set():
+                break
+            try:
+                observed = scoped.command("shell", "-T", *command, remote, "--identify",
+                                          str(pid), package, timeout=4)
+                ticks = int(observed)
+                if ticks < 1:
+                    raise ValueError("Invalid process start time.")
+            except (ValueError, PilotError):
+                ticks = None
+            targets.append((pid, ticks))
+        yield scoped, remote, targets
+    finally:
+        if remote in pending:
+            try:
+                scoped.command("shell", "-T", *command, "rm", "-f", remote, timeout=3)
+                pending.remove(remote)
+            except PilotError:
+                pass
+
+
+def read_debug(pilot, remote, package, pid, ticks, identity, deadline, cancel, progress):
+    args = ["run-as", package, remote, "--capture", str(pid), package, str(ticks), identity]
+    return receive_stream(pilot, args, deadline, cancel, progress, STREAM_LIMIT, EXIT_REASONS)
+
+
+def decode_debug(raw, snapshot_id, reason, *, package, pid, ticks):
+    identity = dict(pid=pid, name=package, start_ticks=ticks, inventory_complete=False, reader="process_vm_readv")
+    if ticks is None:
+        return identity, b"", [], "", "target_unverified", False
+    lines = [line.removesuffix(b"\r").decode("utf-8", errors="replace") for line in raw.split(b"\n")[:-1]]
+    if not lines or lines.pop(0) != f"EXTERNAL {snapshot_id} {pid} {ticks}":
+        return identity, b"", [], "", reason if reason != "completed" else "read_failed", False
+
+    maps, regions = [], []
+    for line in lines:
+        if not line.startswith("M "):
+            break
+        match = MAP_ROW.fullmatch(line[2:])
+        if not match:
+            return identity, b"", [], "", "read_failed", False
+        first, last, permissions, name = match.groups()
+        start, end = int(first, 16), int(last, 16)
+        if end <= start or start < (int(regions[-1]["end"], 16) if regions else 0):
+            return identity, b"", [], "", "read_failed", False
+        maps.append(line[2:])
+        regions.append(dict(start=first, end=last, permissions=permissions, pathname=name, size=end-start,
+                            backing="file" if name.startswith(("/", "memfd:")) else "anonymous",
+                            sharing="private" if permissions[3] == "p" else "shared",
+                            eligible=permissions.startswith("r"), captured_bytes=0, payload_offset=None))
+    frames = lines[len(maps):]
+    inventory = bool(regions and frames and frames[0] == "MAPS_END")
+    identity["inventory_complete"] = inventory
+    errors = set()
+    payload = bytearray()
+    last_index = -1
+    terminal = None
+    if inventory:
+        for line in frames[1:]:
+            match = re.fullmatch(r"([DE]) ([0-9]{1,5}) ([0-9a-f]{2,8192}|read_failed)", line)
+            if not match:
+                if line in {"DONE", "LIMIT"} and terminal is None:
+                    terminal = line
+                    continue
+                reason = "read_failed"
+                break
+            index = int(match[2])
+            if (terminal or index < last_index or index >= len(regions) or index in errors
+                    or not regions[index]["eligible"]):
+                reason = "read_failed"
+                break
+            if any(regions[skipped]["eligible"] for skipped in range(last_index + 1, index)):
+                reason = "read_failed"
+                break
+            if index > last_index >= 0 and (last_index not in errors
+                                               and regions[last_index]["captured_bytes"] != regions[last_index]["size"]):
+                reason = "read_failed"
+                break
+            row = regions[index]
+            last_index = index
+            if match[1] == "E" and match[3] == "read_failed" and row["captured_bytes"] < row["size"]:
+                errors.add(index)
+                continue
+            if match[1] != "D" or len(match[3]) % 2 or match[3] == "read_failed":
+                reason = "read_failed"
+                break
+            block = bytes.fromhex(match[3])
+            if row["captured_bytes"] + len(block) > row["size"] or len(payload) + len(block) > BYTE_LIMIT:
+                reason = "read_failed"
+                break
+            if row["payload_offset"] is None:
+                row["payload_offset"] = len(payload)
+            row["captured_bytes"] += len(block)
+            payload.extend(block)
+    if reason == "completed":
+        uncaptured = any(row["eligible"] and row["captured_bytes"] < row["size"] and i not in errors
+                         for i, row in enumerate(regions))
+        if terminal == "LIMIT" and len(payload) == BYTE_LIMIT:
+            reason = "byte_budget" if uncaptured else "region_read_errors" if errors else "completed"
+        elif not inventory or terminal != "DONE" or not payload and not errors or uncaptured:
+            reason = "read_failed"
+        elif errors:
+            reason = "region_read_errors"
+    for index, row in enumerate(regions):
+        requested = row["size"] if row["eligible"] else 0
+        if not row["eligible"]:
+            state, detail = "not_eligible", "no_read_permission"
+        elif row["captured_bytes"] == requested:
+            state, detail = "captured", None
+        else:
+            detail = "read_failed" if index in errors else reason if inventory else "incomplete_inventory"
+            state = ("partial" if row["captured_bytes"] else
+                     detail if detail in {"permission_denied", "unsupported", "timeout", "read_failed"} else "not_attempted")
+        row.update(requested_bytes=requested, status=state, reason=detail)
+    return identity, payload, regions, "\n".join(maps) + ("\n" if maps else ""), reason, False

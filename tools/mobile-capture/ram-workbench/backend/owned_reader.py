@@ -39,10 +39,7 @@ def device_catalog(pilot):
     return rows
 
 
-@contextmanager
-def prepare(pilot, binary, token, cancel, *, device_id=None, cleanup=None):
-    if not binary.is_file():
-        raise PilotError("Thiếu permission-probe-arm64 V2. Xem hướng dẫn build.")
+def select_device(pilot, device_id):
     if device_id is None:
         serial = pilot.command("get-serialno", timeout=5)
         scoped = Pilot(pilot.adb, pilot.model, ("-s", serial))
@@ -55,6 +52,14 @@ def prepare(pilot, binary, token, cancel, *, device_id=None, cleanup=None):
             or scoped.command("shell", "id", "-u", timeout=5) != "2000"
             or scoped.command("shell", "uname", "-m", timeout=5) != "aarch64"):
         raise PilotError("Cần đúng thiết bị Android ARM64 với ADB shell UID 2000.")
+    return scoped, serial
+
+
+@contextmanager
+def prepare(pilot, binary, token, cancel, *, device_id=None, cleanup=None):
+    if not binary.is_file():
+        raise PilotError("Thiếu permission-probe-arm64 V2. Xem hướng dẫn build.")
+    scoped, serial = select_device(pilot, device_id)
     remote = f"/data/local/tmp/tft-owned-v2-{token}"
     pending = cleanup.setdefault(serial, set()) if cleanup is not None else set()
     for path in sorted(pending):
@@ -79,6 +84,11 @@ def prepare(pilot, binary, token, cancel, *, device_id=None, cleanup=None):
 
 
 def read_stream(pilot, remote, snapshot_id, sequence, deadline, cancel, progress=None):
+    return receive_stream(pilot, ["exec", remote, "--stream-owned", snapshot_id, str(sequence)],
+                          deadline, cancel, progress, STREAM_LIMIT)
+
+
+def receive_stream(pilot, args, deadline, cancel, progress, limit, exit_reasons=None):
     """Return the captured prefix even when the ADB shell is interrupted."""
     remaining = deadline - time.monotonic()
     if cancel.is_set() or remaining <= 0:
@@ -88,31 +98,31 @@ def read_stream(pilot, remote, snapshot_id, sequence, deadline, cancel, progress
         spool = Path(staging) / "stream"
         try:
             with spool.open("wb") as output, spool.open("rb") as received, subprocess.Popen(
-                [pilot.adb, *pilot.selector, "shell", "-T", "exec", remote,
-                 "--stream-owned", snapshot_id, str(sequence), str(budget)],
+                [pilot.adb, *pilot.selector, "shell", "-T", *args, str(budget)],
                 stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.DEVNULL,
             ) as worker:
                 reason = None
                 raw = bytearray()
                 while worker.poll() is None:
-                    chunk = received.read(STREAM_LIMIT + 1 - len(raw))
+                    chunk = received.read(limit + 1 - len(raw))
                     raw.extend(chunk)
-                    if progress and b"\n" in chunk and len(raw) <= STREAM_LIMIT:
+                    if progress and b"\n" in chunk and len(raw) <= limit:
                         progress(raw)
                     remaining = deadline - time.monotonic()
                     if cancel.is_set() or remaining <= 0:
                         reason = "cancelled" if cancel.is_set() else "timeout"
-                    elif len(raw) > STREAM_LIMIT:
+                    elif len(raw) > limit:
                         reason = "read_failed"
                     if reason:
                         worker.kill()
                         break
                     cancel.wait(min(remaining, 0.025))
                 code = worker.wait()
-                raw.extend(received.read(STREAM_LIMIT + 1 - len(raw)))
-            if len(raw) > STREAM_LIMIT:
-                return bytes(raw[:STREAM_LIMIT]), reason or "read_failed"
-            return bytes(raw), reason or {0: "completed", 124: "timeout", 142: "timeout"}.get(code, "read_failed")
+                raw.extend(received.read(limit + 1 - len(raw)))
+            if len(raw) > limit:
+                return bytes(raw[:limit]), reason or "read_failed"
+            reasons = {0: "completed", 124: "timeout", 142: "timeout", **(exit_reasons or {})}
+            return bytes(raw), reason or reasons.get(code, "read_failed")
         except OSError as exc:
             raise PilotError("Không khởi chạy được ADB worker.") from exc
 

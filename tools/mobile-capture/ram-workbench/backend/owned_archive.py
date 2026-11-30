@@ -1,6 +1,7 @@
 """Write V2 fixture archives and inspect V1/V2 archives offline."""
 import argparse
 from collections import Counter
+import errno
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -8,6 +9,7 @@ from zipfile import BadZipFile, ZIP_STORED, ZipFile
 
 MAX_METADATA = 32 * 1024 * 1024
 MAX_IMPORTED_PAYLOAD = 8 * 1024 * 1024
+MAX_DEBUG_PAYLOAD = 256 * 1024
 
 
 def encode(value):
@@ -39,7 +41,7 @@ def snapshot_stats(regions, captured_bytes, *, inventory_complete=False):
                  coverage=captured_bytes / eligible if eligible else None)
 
 
-def write_snapshot(path, manifest, payload, regions, maps, *, kind="owned_fixture"):
+def write_snapshot(path, manifest, payload, regions, maps, *, kind="owned_fixture", max_archive_bytes=None):
     missing = [
         {"start": format(int(row["start"], 16) + row["captured_bytes"], "x"),
          "end": row["end"], "bytes": row["requested_bytes"] - row["captured_bytes"],
@@ -61,6 +63,8 @@ def write_snapshot(path, manifest, payload, regions, maps, *, kind="owned_fixtur
             for name, data in members.items():
                 archive.writestr(name, data)
             archive.writestr("integrity.json", encode(hashes))
+        if max_archive_bytes is not None and pending.stat().st_size > max_archive_bytes:
+            raise OSError(errno.EFBIG, "Snapshot exceeds remaining session storage.")
         opened = inspect_snapshot(pending)
         if not opened["verified"]:
             raise ValueError("Integrity check failed after writing the snapshot.")
@@ -91,7 +95,8 @@ def inspect_snapshot(path, *, preview_limit=32, view=None):
             members = {"manifest.json", "memory.bin", "maps.txt", "regions.json",
                        "missing_ranges.json", "capture_stats.json"}
             hashes = read_json("integrity.json")
-            limit = {"owned_fixture": 2 * 65536, "imported_memory": MAX_IMPORTED_PAYLOAD}.get(manifest.get("kind"))
+            limit = {"owned_fixture": 2 * 65536, "imported_memory": MAX_IMPORTED_PAYLOAD,
+                     "debug_process": MAX_DEBUG_PAYLOAD}.get(manifest.get("kind"))
             if (set(hashes) != members or set(names) != members | {"integrity.json"}
                     or limit is None or memory_size > limit
                     or any(archive.getinfo(name).file_size > MAX_METADATA for name in members - {"memory.bin"})):

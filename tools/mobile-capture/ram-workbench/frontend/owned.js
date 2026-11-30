@@ -34,6 +34,10 @@ const ownedStates = {
   incomplete_input: "Tệp nguồn thiếu byte trong một hoặc nhiều vùng",
   truncated_input: "Tệp nguồn bị cắt",
   omitted_by_source: "Tệp nguồn bỏ qua byte trong vùng",
+  byte_budget: "Đã đạt giới hạn byte mỗi PID",
+  process_changed: "Tiến trình đã thoát hoặc đổi danh tính",
+  target_unverified: "Chưa xác minh được PID thuộc package debug",
+  unsupported: "Thiết bị không hỗ trợ cơ chế đọc",
 };
 const ownedNumber = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 1 });
 let ownedJob;
@@ -386,7 +390,9 @@ function ownedRender(job) {
   const active = ownedActive.has(job.state);
   const reason = job.reason && !["session_deadline", "completed", "cancelled"].includes(job.reason) ?
     ` · ${ownedStates[job.reason] || job.reason}` : "";
-  const status = (job.configuration.mode === "import" ? "Phiên import · " : "") + ownedStates[job.state] + reason;
+  const source = job.configuration.target === "debug_process" ? "Đọc tiến trình debug · " :
+    job.configuration.mode === "import" ? "Phiên import · " : "";
+  const status = source + ownedStates[job.state] + reason;
   if (ownedElement("status").textContent !== status) ownedElement("status").textContent = status;
   const progress = ownedElement("progress");
   progress.hidden = !active || job.remaining_seconds === null;
@@ -396,7 +402,8 @@ function ownedRender(job) {
     progress.value = Math.min(duration, job.elapsed_seconds);
   }
   const last = job.snapshots.at(-1);
-  const clock = `${ownedNumber.format(job.elapsed_seconds)} giây · ${job.snapshots.length} snapshot · ${job.skipped.length} nhịp bỏ qua`;
+  const clock = `${ownedNumber.format(job.elapsed_seconds)} giây · ${job.snapshots.length} snapshot · ${job.skipped.length} nhịp bỏ qua` +
+    (job.active_pid ? ` · PID ${job.active_pid}` : "");
   ownedElement("clock").textContent = active && job.remaining_seconds !== null ?
     `${clock} · còn ${ownedNumber.format(job.remaining_seconds)} giây` : clock;
   const live = ownedElement("live");
@@ -408,7 +415,7 @@ function ownedRender(job) {
   if (select.options.length !== job.snapshots.length || select.options[0]?.value !== job.snapshots[0].id) {
     const previous = select.value;
     select.replaceChildren(...job.snapshots.map((row) =>
-      new Option(`Lần ${row.sequence} · ${row.status === "complete" ? "Đầy đủ" : "Chưa đầy đủ"}`, row.id)));
+      new Option(`${ownedSnapshotLabel(row)} · ${row.status === "complete" ? "Đầy đủ" : "Chưa đầy đủ"}`, row.id)));
     select.value = job.snapshots.some((row) => row.id === previous) ? previous : last.id;
   }
   const session = ownedElement("session");
@@ -425,6 +432,10 @@ function ownedClearDiff() {
   ownedElement("diff-status").textContent = "";
 }
 
+function ownedSnapshotLabel(row) {
+  return `Lần ${row.sequence}${row.kind === "debug_process" ? ` · PID ${row.process.pid}` : ""}`;
+}
+
 function ownedDiffOptions(snapshots) {
   ownedElement("diff").hidden = snapshots.length < 2;
   if (snapshots.length < 2) return;
@@ -432,7 +443,7 @@ function ownedDiffOptions(snapshots) {
     const select = ownedElement(`diff-${side}`);
     if (select.options.length === snapshots.length && select.options[0]?.value === snapshots[0].id) continue;
     const previous = select.value;
-    select.replaceChildren(...snapshots.map((row) => new Option(`Lần ${row.sequence}`, row.id)));
+    select.replaceChildren(...snapshots.map((row) => new Option(ownedSnapshotLabel(row), row.id)));
     select.value = snapshots.some((row) => row.id === previous) ? previous : snapshots[index].id;
   }
 }

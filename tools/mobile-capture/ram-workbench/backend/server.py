@@ -13,6 +13,7 @@ import uuid
 from zipfile import BadZipFile
 
 from app_memory import app_maps, app_profile, package_catalog
+from debug_reader import PACKAGE
 from mobile_pilot import Pilot, PilotError
 from process_maps import inspect, processes
 from owned_archive import inspect_snapshot
@@ -76,7 +77,10 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json({"job": self.server.owned.get()})
             elif route == f"{OWNED}/devices":
                 self.send_json({"devices": device_catalog(self.server.pilot),
-                                "targets": [{"id": "permission_probe", "label": "Mẫu quyền vùng nhớ"}]})
+                                "targets": [{"id": "permission_probe", "label": "Mẫu quyền vùng nhớ"},
+                                            *([{"id": "debug_process", "label": "Package debug đã cấu hình",
+                                                "packages": sorted(self.server.owned.debug_packages)}]
+                                              if self.server.owned.debug_packages else [])]})
             elif (match := OWNED_JOB.fullmatch(route)) and not match[2]:
                 job = self.server.owned.get(match[1])
                 self.send_json({"job": job}, 200 if job else 404)
@@ -112,7 +116,11 @@ class Handler(BaseHTTPRequestHandler):
                 if not left.is_file() or not right.is_file():
                     self.send_json({"error": "Không tìm thấy snapshot để so sánh."}, 404)
                 else:
-                    diff = diff_snapshots(left, right)
+                    try:
+                        diff = diff_snapshots(left, right)
+                    except ValueError as exc:
+                        self.send_json({"error": str(exc)}, 400)
+                        return
                     if match[4]:
                         self.send_bytes(200, json.dumps(diff, indent=2).encode(), "application/json", "snapshot-diff.json")
                     else:
@@ -219,8 +227,12 @@ def main():
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--output", type=Path, default=local / "tft-capture-evidence/ram-workbench")
     parser.add_argument("--permission-probe", type=Path, default=local / "tft-capture-evidence/ram-workbench-tools/permission-probe-arm64")
+    parser.add_argument("--debug-reader", type=Path, help="Trusted local ARM64 debug reader binary.")
+    parser.add_argument("--debug-package", action="append", default=[], help="Authorized debuggable package. Repeat to allow more.")
     parser.add_argument("--scrcpy", default=default_scrcpy(local))
     args = parser.parse_args()
+    if bool(args.debug_reader) != bool(args.debug_package) or any(not PACKAGE.fullmatch(name) for name in args.debug_package):
+        parser.error("--debug-reader requires one or more valid --debug-package names and vice versa")
     output = args.output.resolve()
     if output.is_relative_to(ROOT):
         parser.error("--output must be outside the repository")
@@ -231,7 +243,9 @@ def main():
         server.pilot = Pilot(args.adb, args.model)
         server.permission_probe = args.permission_probe.resolve()
         server.capture_lock = Lock()
-        server.owned = OwnedJobs(output / "v2", server.pilot, server.permission_probe, server.capture_lock)
+        server.owned = OwnedJobs(output / "v2", server.pilot, server.permission_probe, server.capture_lock,
+                                 debug_reader=args.debug_reader.resolve() if args.debug_reader else None,
+                                 debug_packages=args.debug_package)
         server.phone = PhoneWindow(args.scrcpy, output / "scrcpy.log")
         print(f"http://{server.host}", flush=True)
         try:

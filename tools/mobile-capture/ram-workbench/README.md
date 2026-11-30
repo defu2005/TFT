@@ -197,3 +197,46 @@ Mở **http://127.0.0.1:8765/?session=$session** với mã phiên được in �
 - Mỗi tệp có tối đa 8 MiB payload import và 8.192 vùng. Mỗi phiên nhận tối đa tám tệp và 64 MiB archive. SHA-256 liên kết tệp đầu vào và kiểm tra archive sau khi chuẩn hóa. Độ phủ tính theo các vùng xuất hiện trong tệp.
 
 Xem [đánh giá upstream và kiểm thử](../../../docs/handoffs/codex-ram-snapshot-import.md).
+
+## Đọc trực tiếp nhiều PID trong package debug được cấp phép
+
+Chế độ này dùng Android **run-as** và đọc từ tiến trình nằm trong cùng UID của package debug. Danh sách package được cấu hình trên máy chạy Lab. Chỉ chọn package và PID mà bạn được cấp quyền kiểm thử. Worker kiểm UID, tên tiến trình và thời điểm khởi chạy trước khi phát byte.
+
+Build từ gốc repo trên WSL có Android NDK. Chép binary vào thư mục công cụ cục bộ ngoài Git.
+
+~~~sh
+"$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang" \
+  -std=c11 -O2 -Wall -Wextra -Werror \
+  tools/mobile-capture/ram-workbench/backend/debug_reader.c -o /tmp/tft-debug-reader-arm64
+~~~
+
+Khởi động server với binary vừa build và tên package được cấp quyền.
+
+~~~powershell
+$lab = 'tools/mobile-capture/ram-workbench/backend'
+python -B "$lab/server.py" --debug-reader '<binary ARM64 trên Windows>' --debug-package '<package debug>'
+~~~
+
+Lấy transport ID từ **GET /api/owned/devices**. Chọn các PID thuộc package debug đang chạy. Dùng cùng endpoint Lab đã có.
+
+~~~powershell
+$base = 'http://127.0.0.1:8765'
+$request = @{
+  target = 'debug_process'
+  device_id = 6
+  package = 'org.example.authorized'
+  pids = @(1234, 1235)
+  mode = 'continuous'
+  duration_seconds = 10
+  interval_seconds = 2
+  max_capture_seconds = 1.5
+} | ConvertTo-Json -Compress
+$session = (Invoke-RestMethod "$base/api/owned" -Method Post -Headers @{Origin=$base} -ContentType 'application/json' -Body $request).job.id
+"$base/?session=$session"
+~~~
+
+Dùng một PID trong **pids** và **mode = single** cho capture đơn, bỏ **duration_seconds** và **interval_seconds**. Mỗi nhịp chụp tối đa tám PID trong một package. Mỗi PID có archive riêng, tối đa **256 KiB byte đọc được** theo thứ tự tăng dần của địa chỉ vùng readable. Archive giữ danh sách mapping, số byte thiếu và lý do dừng. Dùng Hex Inspector và Diff của Lab qua liên kết phiên. Diff cho tiến trình debug yêu cầu cùng phiên, package, PID và thời điểm khởi chạy.
+
+Khi tiến trình được khởi động lại, chọn PID mới và tạo phiên mới. Khi mất USB, các archive đã hoàn tất vẫn xem được. Kết nối lại và lấy transport ID mới trước khi tạo phiên khác. Các archive của phiên dùng ngân sách 64 MiB.
+
+[Trạng thái kiểm thử và giới hạn](../../../docs/handoffs/codex-ram-debug-reader.md)
