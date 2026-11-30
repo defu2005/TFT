@@ -40,7 +40,7 @@ LLDB = f"{OWNED}/lldb"
 LLDB_DETACH = re.compile(LLDB + r"/([a-f0-9]{32})/detach")
 LLDB_REPORT = re.compile(LLDB + r"/([a-f0-9]{32})/stops/([0-9]{1,10})")
 MAX_BODY = 4096
-ROOT_APP_ACTION = re.compile(OWNED + r"/root-app-(catalog|details|register|unregister|verify)")
+ROOT_APP_ACTION = re.compile(OWNED + r"/root-app-(catalog|details|register|unregister|verify|raw-authorize|raw-revoke)")
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -238,7 +238,7 @@ class Handler(BaseHTTPRequestHandler):
             if root_app_action:
                 action = root_app_action[1]
                 fields = {"device_id"} if action == "catalog" else {"device_id", "package"}
-                if action == "register":
+                if action in ("register", "raw-authorize"):
                     fields.update(("authorized", "apk_hashes"))
                 if set(request) != fields or ("package" in fields and not valid_package(request["package"])):
                     raise ValueError("Yêu cầu danh mục hoặc đăng ký không hợp lệ.")
