@@ -53,6 +53,14 @@ def registered_hashes(record):
     return hashes
 
 
+def pin_from_hashes(hashes):
+    if not isinstance(hashes, dict) or "base.apk" not in hashes:
+        raise ValueError("Registry thiếu base.apk SHA-256.")
+    return ",".join([hashes["base.apk"], *(
+        f"{name}:{digest}" for name, digest in sorted(hashes.items()) if name != "base.apk"
+    )])
+
+
 def device_key(device):
     serial = device.command("get-serialno", timeout=3)
     if not re.fullmatch(r"[A-Za-z0-9._:-]{1,255}", serial):
@@ -84,11 +92,14 @@ class RootAppRegistry:
                     or key != self.key(record["device"], record["package"])
                     or type(record.get("uid")) is not int or not 0 <= record["uid"] < 2**32
                     or record.get("registration") != "REGISTERED"
-                    or record.get("verification") not in ("VERIFIED", "CHANGED")):
+                    or record.get("verification") not in ("VERIFIED", "CHANGED")
+                    or type(record.get("raw_reader_authorized", False)) is not bool):
                 raise ValueError("Bản ghi registry không hợp lệ.")
             registered_hashes(record)
-            for field in ("registered_at", "verified_at"):
+            for field in ("registered_at", "verified_at", "raw_reader_authorized_at", "raw_reader_revoked_at"):
                 date = record.get(field)
+                if date is None and field.startswith("raw_reader_"):
+                    continue
                 if not isinstance(date, str) or datetime.fromisoformat(date).tzinfo is None:
                     raise ValueError("Thời điểm registry không hợp lệ.")
         return store
@@ -142,11 +153,18 @@ class RootAppRegistry:
             verification = record["verification"] if record else None
             if record and (uid != record["uid"] or version != record.get("version_code")):
                 verification = "CHANGED"
+            legacy_pin = self.approvals.get(name)
+            legacy_authorized = bool(record and legacy_pin and
+                                     registered_hashes(record) == apk_pins(legacy_pin))
+            raw_authorized = bool(record and record.get("raw_reader_authorized")) or legacy_authorized
+            access = "UNSUPPORTED" if reason else "NOT_PROBED" if raw_authorized else "NOT_AUTHORIZED"
             rows.append(dict(package=name, label=name, system=name in system, uid=uid, version_code=version,
                              discovery="DISCOVERED", registration="REGISTERED" if record else None,
-                             verification=verification,
-                             access="UNSUPPORTED" if reason or name not in self.approvals else "NOT_PROBED", reason=reason,
-                             approved=name in self.approvals))
+                             verification=verification, raw_reader_authorized=bool(
+                                 record and record.get("raw_reader_authorized")),
+                             access=access, reason=reason or (
+                                 None if raw_authorized else "raw_reader_authorization_required"),
+                             approved=bool(legacy_pin)))
         return dict(apps=rows, execution_uid=device.adb_uid, selinux=selinux_state(device))
 
     def inspect(self, device, package):
@@ -188,8 +206,6 @@ class RootAppRegistry:
                     apk_hashes=hashes, matches_approval=reviewed and hashes == approved)
 
     def action(self, device, package, action, confirmed=False, expected_hashes=None):
-        if action == "details":
-            return self._action(device, package, action, confirmed, expected_hashes)
         with self.mutations:
             return self._action(device, package, action, confirmed, expected_hashes)
 
@@ -211,43 +227,96 @@ class RootAppRegistry:
             raise ValueError("Package chưa được cài cho Android user 0.")
         if action == "register" and (not confirmed or row["uid"] is None):
             raise ValueError("Đăng ký cần xác nhận quyền kiểm thử và UID từ Package Manager.")
+        if action == "raw-authorize" and (not confirmed or not record):
+            raise ValueError("Cần đăng ký ứng dụng và xác nhận riêng quyền cho phép Lab thử kernel access.")
+        if action == "raw-revoke" and not record:
+            raise ValueError("Ứng dụng chưa có đăng ký để thu hồi quyền thử đọc.")
         observed = self.inspect(device, package)
-        if action in ("register", "verify"):
+        if action in ("register", "verify", "raw-authorize"):
             latest = next((item for item in self.catalog(device)["apps"] if item["package"] == package), None)
             if latest is None or any(latest[field] != row[field] for field in ("uid", "version_code", "reason")):
                 raise PilotError("Package, UID hoặc phiên bản đã đổi trong lúc kiểm tra.")
         now = datetime.now(timezone.utc).isoformat()
         hashes = observed["apk_hashes"]
         reviewed = observed["review"] == "REVIEWED"
-        current = (record and reviewed and hashes == registered_hashes(record)
-                   and row["verification"] == "VERIFIED")
+        current = bool(record and reviewed and hashes == registered_hashes(record)
+                       and row["uid"] == record["uid"]
+                       and row["version_code"] == record.get("version_code")
+                       and record["verification"] == "VERIFIED")
         if action == "register":
             if not reviewed or expected_hashes != hashes:
                 raise ValueError("APK đang cài khác bộ APK đã review hoặc chưa đọc được đủ SHA-256.")
             record = dict(device=identity, user=0, package=package, uid=row["uid"], apk_hashes=hashes,
                           version_code=row["version_code"], version_name=observed["version_name"],
                           operator_confirmed=True, signing_certificate_sha256=None,
-                          registered_at=now, verified_at=now, registration="REGISTERED", verification="VERIFIED")
+                          registered_at=now, verified_at=now, registration="REGISTERED", verification="VERIFIED",
+                          raw_reader_authorized=False, raw_reader_authorized_at=None, raw_reader_revoked_at=None)
             records[key] = record
             self._save(records)
         elif action == "verify" and record:
             record.update(verification="VERIFIED" if current else "CHANGED", verified_at=now)
+            if not current:
+                record.update(raw_reader_authorized=False, raw_reader_authorized_at=None,
+                              raw_reader_revoked_at=now)
             self._save(records)
             row["verification"] = record["verification"]
+        elif action == "raw-authorize" and record:
+            if not reviewed or expected_hashes != hashes or not current:
+                raise ValueError("Xác minh lại APK và UID trước khi cho phép Lab thử kernel access.")
+            if row["reason"] or not 10000 <= row["uid"] <= 19999:
+                raise ValueError("Package không thuộc phạm vi Root App Reader được hỗ trợ.")
+            record.update(raw_reader_authorized=True, raw_reader_authorized_at=now,
+                          raw_reader_revoked_at=None)
+            self._save(records)
+        elif action == "raw-revoke" and record:
+            record.update(raw_reader_authorized=False, raw_reader_authorized_at=None,
+                          raw_reader_revoked_at=now)
+            self._save(records)
         elif action == "details" and record and not current:
+            record.update(verification="CHANGED", raw_reader_authorized=False,
+                          raw_reader_authorized_at=None, raw_reader_revoked_at=now)
+            self._save(records)
             row["verification"] = "CHANGED"
+        raw_authorized = bool(record and record.get("raw_reader_authorized"))
+        legacy_pin = self.approvals.get(package)
+        legacy_authorized = bool(record and legacy_pin and
+                                 registered_hashes(record) == apk_pins(legacy_pin))
+        authorized = raw_authorized or legacy_authorized
+        access = "UNSUPPORTED" if row["reason"] else "NOT_PROBED" if authorized else "NOT_AUTHORIZED"
+        reason = row["reason"] or (None if authorized else "raw_reader_authorization_required")
         return {
             **row, **observed, "registration": record["registration"] if record else None,
             "operator_confirmed": bool(record),
-            "access": ("UNSUPPORTED" if row["reason"] or not observed["matches_approval"] else "NOT_PROBED"),
-            "reason": row["reason"] or (None if observed["matches_approval"] else "reader_approval_missing"),
-            "verification": "VERIFIED" if action == "register" else row["verification"]}
+            "raw_reader_authorized": raw_authorized,
+            "access": access, "reason": reason,
+            "verification": "VERIFIED" if action in ("register", "raw-authorize") else row["verification"]}
 
     def reader_pins(self, pilot, device_id, package):
-        device = scoped_device(pilot, device_id)
-        record = self._load().get(self.key(device_key(device), package))
-        approved = self.approvals.get(package)
-        if (not approved or not record or not 10000 <= record["uid"] <= 19999
-                or record["verification"] != "VERIFIED" or registered_hashes(record) != apk_pins(approved)):
-            raise ValueError("Cần đăng ký đã xác minh và quyền riêng cho backend Root App Reader.")
-        return {package: approved}, record["uid"]
+        with self.mutations:
+            device = scoped_device(pilot, device_id)
+            identity = device_key(device)
+            records = self._load()
+            key = self.key(identity, package)
+            record = records.get(key)
+            if not record or record["verification"] != "VERIFIED":
+                raise ValueError("Cần đăng ký và xác minh APK trước khi kiểm tra kernel access.")
+            rows = self.catalog(device)["apps"]
+            row = next((item for item in rows if item["package"] == package), None)
+            if (row is None or row["uid"] != record["uid"] or
+                    row["version_code"] != record.get("version_code") or row["reason"]):
+                record.update(verification="CHANGED", raw_reader_authorized=False,
+                              raw_reader_authorized_at=None, raw_reader_revoked_at=datetime.now(timezone.utc).isoformat())
+                self._save(records)
+                raise ValueError("Package, UID hoặc trạng thái hỗ trợ đã thay đổi; hãy review và đăng ký lại.")
+            observed = self.inspect(device, package)
+            hashes = registered_hashes(record)
+            if observed["review"] != "REVIEWED" or observed["apk_hashes"] != hashes:
+                record.update(verification="CHANGED", raw_reader_authorized=False,
+                              raw_reader_authorized_at=None, raw_reader_revoked_at=datetime.now(timezone.utc).isoformat())
+                self._save(records)
+                raise ValueError("APK đã thay đổi hoặc không thể xác minh đủ SHA-256; cần review và đăng ký lại.")
+            legacy_pin = self.approvals.get(package)
+            legacy_authorized = bool(legacy_pin and hashes == apk_pins(legacy_pin))
+            if not record.get("raw_reader_authorized") and not legacy_authorized:
+                raise ValueError("Chưa cho phép Lab thử raw access cho package này. Hãy dùng nút Cho phép thử đọc RAM.")
+            return {package: pin_from_hashes(hashes)}, record["uid"]
