@@ -150,8 +150,14 @@ class RootAppReader:
                 return int(ticks), "readable"
             return int(ticks), "read_failed"
         if result.returncode in {74, 76, 77, 78}:
-            # A one-byte probe is only a hint. Keep the verified PID selectable and
-            # let the real mapping capture determine which ranges the kernel permits.
+            # A one-byte probe is only a hint. Reconfirm process identity before
+            # allowing capture to make the authoritative per-mapping decision.
+            try:
+                current = self.device.command("shell", "-T", *self._command(pid, "--identify"), timeout=5)
+            except PilotError:
+                return None, "target_unverified"
+            if current != ticks:
+                return None, "process_changed"
             return int(ticks), EXIT_REASONS.get(result.returncode, "read_failed")
         if result.returncode not in EXIT_REASONS:
             try:
