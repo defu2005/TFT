@@ -120,8 +120,8 @@
       </div>
     </section>
     <details class="panel process-panel" id="owned-offline-analysis">
-      <summary>Phân tích offline — Perfetto / ELF / LLDB</summary>
-      <p>Mở báo cáo JSON tạo bằng offline_evidence.py. Không gửi file lên server, không chạy lệnh từ trình duyệt, không cần kết nối USB.</p>
+      <summary>Phân tích evidence — Perfetto / ELF / LLDB</summary>
+      <p>Mở báo cáo JSON từ offline_evidence.py hoặc lệnh lab-export-live trong phiên LLDB được cấp phép. Không gửi file nhập lên server, không chạy lệnh từ trình duyệt. Báo cáo LLDB là metadata tại một điểm dừng, không phải raw snapshot hoặc kết nối debugger trực tiếp.</p>
       <label>Báo cáo phân tích <input id="owned-analysis-file" type="file" accept=".json,application/json"></label>
       <p id="owned-analysis-status" role="status"></p>
       <div class="table-wrap"><table aria-label="Kết quả phân tích offline"><thead id="owned-analysis-head"></thead><tbody id="owned-analysis-rows"></tbody></table></div>

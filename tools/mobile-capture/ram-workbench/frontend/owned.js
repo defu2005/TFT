@@ -901,7 +901,50 @@ void ownedRefresh(ownedInitialSession ?? undefined).finally(() => {
   if (ownedInitialSession === null) void ownedScan();
 });
 
+function ownedValidateLiveAnalysis(report) {
+  const s = report?.session;
+  const bounded = (value) => typeof value === "string" && value.length <= 512;
+  const textOrNull = (value) => value === null || bounded(value);
+  const count = (value) => Number.isInteger(value) && value >= 0 && value < 2 ** 32;
+  const id = (value) => typeof value === "string" && /^[1-9][0-9]{0,19}$/.test(value) &&
+    BigInt(value) < 18446744073709551615n;
+  const invalid = () => { throw new Error("Báo cáo LLDB session không hợp lệ."); };
+  if (!report || report.schema !== "tft.lab.lldb-session.v1" || report.kind !== "lldb_live" ||
+      report.scope !== "debugger_session_metadata" || report.raw_capture !== false ||
+      !bounded(report.tool_version) || typeof report.truncated !== "boolean" || !s ||
+      !Array.isArray(report.columns) || report.columns.join("|") !== "category|id|name|detail" ||
+      !Array.isArray(report.rows) || report.rows.length > 384 || !id(s.pid) || Number(s.pid) > 4194304 ||
+      !id(s.lldb_process_id) || typeof s.stop_id !== "string" || !/^[0-9]{1,10}$/.test(s.stop_id) ||
+      !count(Number(s.stop_id)) || typeof s.package_declared_by_operator !== "string" ||
+      s.package_declared_by_operator.length > 255 ||
+      !/^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$/.test(s.package_declared_by_operator) ||
+      s.package_ownership_verified !== false || s.state !== "stopped" ||
+      !["lldb_live_session_api", "remote_plugin_and_no_core"].includes(s.live_check) ||
+      !bounded(s.platform) || !bounded(s.triple) || !textOrNull(s.plugin) ||
+      (s.platform !== "remote-android" && !s.triple.toLowerCase().split("-").includes("android")) ||
+      !bounded(s.exported_at) || !Number.isFinite(Date.parse(s.exported_at)) ||
+      !count(s.threads_reported) || !count(s.modules_reported) || !count(s.unavailable_entries)) invalid();
+  let threads = 0, modules = 0;
+  const keys = new Set();
+  for (const row of report.rows) {
+    if (!Array.isArray(row) || row.length !== 4 || !textOrNull(row[2]) || !textOrNull(row[3])) invalid();
+    if (row[0] === "thread" && id(row[1]) && typeof row[3] === "string" && /^stop_reason=[0-9]+$/.test(row[3])) threads++;
+    else if (row[0] === "module" && typeof row[1] === "string" && /^(0|[1-9][0-9]{0,2})$/.test(row[1]) &&
+        Number(row[1]) < Math.min(s.modules_reported, 256)) modules++;
+    else invalid();
+    const key = row[0] + ":" + row[1];
+    if (keys.has(key)) invalid();
+    keys.add(key);
+  }
+  const expectedThreads = Math.min(s.threads_reported, 128), expectedModules = Math.min(s.modules_reported, 256);
+  if (threads > expectedThreads || modules > expectedModules ||
+      expectedThreads + expectedModules - report.rows.length !== s.unavailable_entries ||
+      report.truncated !== (s.threads_reported > 128 || s.modules_reported > 256 || s.unavailable_entries > 0)) invalid();
+  return report;
+}
+
 function ownedValidateAnalysis(report) {
+  if (report?.schema === "tft.lab.lldb-session.v1") return ownedValidateLiveAnalysis(report);
   const cell = (value) => value === null || (typeof value === "string" && value.length <= 512) ||
     Number.isSafeInteger(value);
   if (!report || report.schema !== "tft.lab.offline-analysis.v1" || report.scope !== "offline_metadata" ||
@@ -940,8 +983,13 @@ function ownedShowAnalysis(input) {
   status.textContent = report.kind + " · " + report.tool_version + " · " + report.rows.length + " dòng" +
     (report.truncated ? " · Đã giới hạn đầu ra" : "") +
     (report.rows.length ? "" : " · Không có mẫu phù hợp") +
-    " · SHA-256 nguồn trong báo cáo: " + report.source.sha256 +
-    ". Chưa đối chiếu lại file nguồn. Không phải raw capture.";
+    (report.kind === "lldb_live" ?
+      " · Phiên LLDB đã dừng: PID " + report.session.pid + " · stop ID " + report.session.stop_id +
+      " · Package do người vận hành khai báo: " + report.session.package_declared_by_operator +
+      " · " + report.session.exported_at +
+      " · Báo cáo nhập từ debugger; Lab chưa xác minh độc lập phiên hoặc quyền sở hữu package. Không phải raw capture." :
+      " · SHA-256 nguồn trong báo cáo: " + report.source.sha256 +
+      ". Chưa đối chiếu lại file nguồn. Không phải raw capture.");
 }
 
 ownedElement("analysis-file").addEventListener("change", async (event) => {

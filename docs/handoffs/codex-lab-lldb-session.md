@@ -1,0 +1,3 @@
+# Bàn giao LLDB session metadata
+
+Base dec8aca. Branch codex/lab-lldb-session. Hai file Python mới đã được kiểm thử bằng mock SB API (6/6), 9 schema checks JavaScript trực tiếp đạt. SHA file Python và đoạn validator khớp bản kiểm thử. Không có nghiệm thu LLDB/Android thật: host LLDB lỗi libpython3.11.so.1.0, K40/ADB/NDK/Trace Processor/pyelftools không có. Full suite và Chromium chưa chạy. Không triển khai attach tự động, root reader ứng dụng tổng quát hoặc raw capture qua LLDB. Danh sách tập trung và tiêu chí nghiệm thu tại docs/RAM_LAB_REMAINING.md. Cùng viewer Lab hiện tại, không server endpoint mới và không thay đổi native reader.

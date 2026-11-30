@@ -304,3 +304,22 @@ Kết quả xem ngay trong mục Phân tích offline và tải report JSON. Th�
 ## ELF/DWARF Inspector mở rộng
 
 Cùng lệnh offline_evidence.py elf và viewer hiện tại, bổ sung tối đa 128 program headers, 256 section headers, 256 symbol entries và 128 compilation units. Symbol value là giá trị trong file, không tự suy ra địa chỉ runtime. Chỉ đọc DWARF nhúng trong binary đã link, không theo debuglink bên ngoài, bỏ qua debug section nén hoặc tổng dung lượng vượt 32 MiB và ELF relocatable; báo truncated. Không phải debugger live hoặc giải mã tất cả DIE/line table.
+
+## LLDB — xuất metadata phiên native debug đang mở
+
+Dùng Android Studio/LLDB phiên bản có Python API, với bản debug của ứng dụng mà bạn có quyền kiểm thử. Thực hiện phiên native debugging theo tài liệu chính thức Android Studio: https://developer.android.com/studio/debug . Chọn đúng target và PID, dừng tại breakpoint bằng debugger của bạn. Lab không tự attach, không yêu cầu root, không mở cổng debug.
+
+Trong console LLDB của phiên đang dừng, import script tin cậy từ checkout Lab rồi xuất metadata (thay đường dẫn, package và PID ví dụ bằng phiên debug của chính bạn; dùng đường dẫn có dấu slash để tránh lỗi escape trên Windows):
+
+~~~text
+command script import "C:/Projects/tft-coach/tools/mobile-capture/ram-workbench/backend/lldb_session_export.py"
+lab-export-live --authorized --package org.example.app --pid 42 --output "C:/evidence/lldb-session-01.json"
+~~~
+
+Script kiểm tra target Android và trạng thái stopped, live-session API (hoặc gdb-remote + không có core trên bản API cũ), PID và stop ID nhất quán. Export tối đa 128 thread và 256 module, module basename/UUID và stop reason; không đọc raw memory, register, không step/resume hoặc thay đổi target. Không ghi đè file. Mở report trong cùng mục Phân tích evidence của Lab. Báo cáo có schema tft.lab.lldb-session.v1 riêng, không có SHA-256 file nguồn giả, package do operator khai báo, quyền sở hữu chưa được Lab xác minh. Chưa tự động attach/detach hoặc theo dõi nhiều phiên LLDB, chưa nghiệm thu API trên Android Studio thật. Nếu API thiếu hoặc từ chối, dừng và giữ lỗi; không fallback sang root.
+
+Python tests: python -B -m unittest discover -s tools/mobile-capture/ram-workbench/backend -p test_lldb_session_export.py -v
+
+Node schema regression: node tools/mobile-capture/ram-workbench/frontend/test_live_report.cjs
+
+**Danh sách phần chưa hoàn thành và tiêu chí nghiệm thu:** [RAM_LAB_REMAINING.md](../../../docs/RAM_LAB_REMAINING.md). LLDB API tham khảo https://lldb.llvm.org/python_api/lldb.SBProcess.html và https://lldb.llvm.org/python_api/lldb.SBModule.html .

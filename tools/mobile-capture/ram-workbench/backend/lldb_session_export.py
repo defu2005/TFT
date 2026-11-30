@@ -1,0 +1,132 @@
+"""Export metadata from an operator-authorized, already stopped LLDB session.
+
+No attach, launch, resume, memory read, register read, or arbitrary target command.
+"""
+import argparse
+from datetime import datetime, timezone
+import json
+from pathlib import Path
+import re
+import shlex
+
+SCHEMA = "tft.lab.lldb-session.v1"
+MAX_MODULES = 256
+MAX_THREADS = 128
+MAX_REPORT = 1024 * 1024
+PACKAGE = re.compile(r"[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+")
+COLUMNS = ["category", "id", "name", "detail"]
+
+
+class ArgumentParser(argparse.ArgumentParser):
+    def error(self, message):
+        raise ValueError(message)
+
+
+def short(value):
+    return str(value)[:512] if value is not None else None
+
+
+def positive_id(value, label):
+    if type(value) is not int or not 0 < value < 2**64 - 1:
+        raise ValueError(f"Invalid {label}.")
+    return str(value)
+
+
+def collect(debugger, lldb, package, expected_pid):
+    if not isinstance(package, str) or len(package) > 255 or not PACKAGE.fullmatch(package):
+        raise ValueError("Provide the authorized app package name.")
+    if type(expected_pid) is not int or not 1 <= expected_pid <= 4194304:
+        raise ValueError("Provide the PID selected in the authorized debugger.")
+    target = debugger.GetSelectedTarget()
+    if not target.IsValid():
+        raise ValueError("No selected LLDB target.")
+    process = target.GetProcess()
+    if not process.IsValid() or process.GetState() != lldb.eStateStopped:
+        raise ValueError("Select an already stopped debug session; exporter never stops a process.")
+    # Require the native API's live-session check when available. Older versions
+    # may identify a remote native session by plugin and exclude a core file.
+    plugin = process.GetPluginName()
+    live_check = getattr(process, "IsLiveDebugSession", None)
+    if callable(live_check):
+        live = live_check()
+        verification = "lldb_live_session_api"
+    else:
+        core = getattr(process, "GetCoreFile", None)
+        live = (plugin == "gdb-remote" and callable(core) and not core().IsValid())
+        verification = "remote_plugin_and_no_core"
+    if not live:
+        raise ValueError("Selected target is not a verified live debug session; core or unsupported LLDB.")
+    triple = target.GetTriple() or ""
+    platform = target.GetPlatform().GetName() or ""
+    if platform != "remote-android" and "android" not in triple.lower().split("-"):
+        raise ValueError("Select an Android native debug target.")
+    if process.GetProcessID() != expected_pid:
+        raise ValueError("Selected debugger PID does not match the explicitly chosen PID.")
+    stop_id = process.GetStopID()
+    session_id = positive_id(process.GetUniqueID(), "LLDB session ID")
+    thread_count = process.GetNumThreads()
+    module_count = target.GetNumModules()
+    if any(type(n) is not int or not 0 <= n < 2**32 for n in (thread_count, module_count, stop_id)):
+        raise ValueError("Invalid debugger inventory or stop ID.")
+    rows = []
+    missing = 0
+    for index in range(min(thread_count, MAX_THREADS)):
+        thread = process.GetThreadAtIndex(index)
+        if not thread.IsValid():
+            missing += 1
+            continue
+        tid = positive_id(thread.GetThreadID(), "thread ID")
+        rows.append(["thread", tid, short(thread.GetName()), "stop_reason=" + str(thread.GetStopReason())])
+    for index in range(min(module_count, MAX_MODULES)):
+        module = target.GetModuleAtIndex(index)
+        if not module.IsValid():
+            missing += 1
+            continue
+        name = module.GetPlatformFileSpec().GetFilename() or module.GetFileSpec().GetFilename()
+        rows.append(["module", str(index), short(name), short(module.GetUUIDString())])
+    if (process.GetState() != lldb.eStateStopped or process.GetStopID() != stop_id
+            or process.GetProcessID() != expected_pid or str(process.GetUniqueID()) != session_id):
+        raise ValueError("Selected process changed during collection; no report saved.")
+    return dict(schema=SCHEMA, kind="lldb_live", scope="debugger_session_metadata", raw_capture=False,
+                tool_version=short(lldb.SBDebugger.GetVersionString()), columns=COLUMNS, rows=rows,
+                truncated=thread_count > MAX_THREADS or module_count > MAX_MODULES or missing > 0,
+                session=dict(package_declared_by_operator=package, pid=str(expected_pid),
+                             lldb_process_id=session_id, stop_id=str(stop_id), platform=short(platform),
+                             triple=short(triple), plugin=short(plugin), live_check=verification,
+                             exported_at=datetime.now(timezone.utc).isoformat(), state="stopped",
+                             threads_reported=thread_count, modules_reported=module_count,
+                             unavailable_entries=missing, package_ownership_verified=False))
+
+
+def export_live(debugger, command, result, internal_dict):
+    # Imported inside LLDB only. Tests use a fake SB API and never attach.
+    import lldb
+    parser = ArgumentParser(prog="lab-export-live", add_help=False)
+    parser.add_argument("--authorized", action="store_true")
+    parser.add_argument("--package", required=True)
+    parser.add_argument("--pid", required=True, type=int)
+    parser.add_argument("--output", required=True)
+    try:
+        args = parser.parse_args(shlex.split(command))
+        if not args.authorized:
+            raise ValueError("Explicit --authorized confirmation is required for your debug session.")
+        output = Path(args.output).expanduser().resolve()
+        if output.suffix.lower() != ".json" or output.exists():
+            raise ValueError("Choose a new local .json report path.")
+        repo = Path(__file__).resolve().parents[4] if len(Path(__file__).resolve().parents) > 4 else None
+        # When installed in the repository, keep evidence out of Git.
+        if repo is not None and (repo / ".git").exists() and output.is_relative_to(repo):
+            raise ValueError("Choose a report path outside the repository.")
+        report = collect(debugger, lldb, args.package, args.pid)
+        payload = json.dumps(report, ensure_ascii=True, allow_nan=False, indent=2).encode("utf-8")
+        if len(payload) > MAX_REPORT:
+            raise ValueError("Report exceeds 1 MiB.")
+        with output.open("xb") as stream:
+            stream.write(payload)
+        result.AppendMessage(f"Saved debugger metadata: {output}; process remains stopped.")
+    except (ValueError, OSError, RuntimeError, TypeError, AttributeError) as exc:
+        result.SetError(str(exc))
+
+
+def __lldb_init_module(debugger, internal_dict):
+    debugger.HandleCommand(f"command script add -f {__name__}.export_live lab-export-live")
