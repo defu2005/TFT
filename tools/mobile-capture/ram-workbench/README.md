@@ -268,12 +268,12 @@ Xác nhận quyền kiểm thử rồi bấm **Lưu đăng ký kiểm thử**. D
 Build target `root-app-reader-arm64` bằng CMake và NDK. Với cơ chế root đã cấp, người vận hành triển khai vào `/data/local/tft-lab/root-app-reader`. Thư mục cần thuộc UID 0 với quyền 0700. Helper cần thuộc UID 0, quyền 0500 hoặc 0700. Đối chiếu SHA-256 với file build cục bộ và xác minh `--check` trả `root-app-reader-v2` cho Full Readable.
 
 ~~~powershell
-python -B tools/mobile-capture/ram-workbench/backend/server.py --root-app-sha256 '<SHA-256 của helper ARM64>' --root-app-package 'com.example.owned=<SHA-256 của APK đã duyệt>'
+python -B tools/mobile-capture/ram-workbench/backend/server.py --root-app-sha256 '<SHA-256 của helper ARM64>'
 ~~~
 
-Các tùy chọn `--root-app-package` và `--root-app-approvals <file-ngoài-repo>` cấu hình quyền riêng của backend raw hiện có. Mỗi mục dùng dạng `package=hash`. Với split APK, nối `,split_config.arm64_v8a.apk:<SHA-256>` vào pin base. Sau khi APK thay đổi, review và lưu lại đăng ký. Raw Capture yêu cầu bộ APK mới khớp cấu hình backend và probe thành công.
+Các tùy chọn `--root-app-package` và `--root-app-approvals <file-ngoài-repo>` chỉ còn là cơ chế tương thích cho các cấu hình raw-reader cũ. Ứng dụng mới không cần khai báo package trên command line hoặc file approval. Sau khi đăng ký APK trong Dashboard, chọn **Cho phép Lab thử đọc RAM** để lưu một quyền thử riêng theo thiết bị, user và package. Đây là quyền chính sách của RAM Snapshot Lab để backend được phép thực hiện probe; nó **không cấp quyền Android, không thay đổi SELinux và không đảm bảo kernel cho phép đọc**. Có thể thu hồi bằng **Thu hồi quyền thử đọc**.
 
-Dashboard kiểm UID riêng, SELinux context, package, PID và start ticks, rồi thử đọc một byte bằng kernel. Xác nhận quyền chụp trước khi chạy single hoặc continuous, tối đa tám PID mỗi nhịp. Shared UID và isolated UID vẫn ngoài phạm vi đọc. Sau khi process khởi động lại hoặc USB đổi transport, quét lại và chọn PID mới.
+Khi quyền thử trong Lab đã được lưu, Root App Reader xác minh lại UID, APK SHA-256 và process identity, sau đó gọi kernel probe riêng cho từng PID. Chỉ PID có probe thành công mới được chọn capture. Trong lúc capture, native reader vẫn kiểm tra từng mapping và từng lần đọc; mapping bị từ chối hoặc short read được ghi là thiếu/partial, không được coi là đã đọc. Xác nhận quyền chụp riêng trước mỗi job single hoặc continuous, tối đa tám PID mỗi nhịp. Shared UID, isolated UID và package ngoài phạm vi hỗ trợ vẫn bị từ chối. Sau khi process khởi động lại hoặc USB đổi transport, quét lại và chọn PID mới.
 
 **Quick Capture** giữ cap 4 MiB/PID và 64 MiB ZIP/phiên. **Full Readable Capture** lưu Archive V3, mặc định 64 MiB/PID và 256 MiB ZIP/phiên, với trần tương ứng 1 GiB và 2 GiB. Dashboard cho cấu hình thời gian, metadata và dung lượng đĩa dự phòng. Số byte có cờ đọc là inventory tại lúc kiểm, quyền đọc được quyết định trong từng lần đọc.
 
