@@ -162,9 +162,7 @@ class RootAppRegistry:
                              discovery="DISCOVERED", registration="REGISTERED" if record else None,
                              verification=verification, raw_reader_authorized=bool(
                                  record and record.get("raw_reader_authorized")),
-                             access=access, reason=reason or (
-                                 None if raw_authorized else "raw_reader_authorization_required"),
-                             approved=bool(legacy_pin)))
+                             access=access, reason=reason, approved=bool(legacy_pin)))
         return dict(apps=rows, execution_uid=device.adb_uid, selinux=selinux_state(device))
 
     def inspect(self, device, package):
@@ -239,10 +237,10 @@ class RootAppRegistry:
         now = datetime.now(timezone.utc).isoformat()
         hashes = observed["apk_hashes"]
         reviewed = observed["review"] == "REVIEWED"
-        current = bool(record and reviewed and hashes == registered_hashes(record)
-                       and row["uid"] == record["uid"]
-                       and row["version_code"] == record.get("version_code")
-                       and record["verification"] == "VERIFIED")
+        same_identity = bool(record and reviewed and hashes == registered_hashes(record)
+                             and row["uid"] == record["uid"]
+                             and row["version_code"] == record.get("version_code"))
+        current = bool(same_identity and record["verification"] == "VERIFIED")
         if action == "register":
             if not reviewed or expected_hashes != hashes:
                 raise ValueError("APK đang cài khác bộ APK đã review hoặc chưa đọc được đủ SHA-256.")
@@ -254,8 +252,8 @@ class RootAppRegistry:
             records[key] = record
             self._save(records)
         elif action == "verify" and record:
-            record.update(verification="VERIFIED" if current else "CHANGED", verified_at=now)
-            if not current:
+            record.update(verification="VERIFIED" if same_identity else "CHANGED", verified_at=now)
+            if not same_identity:
                 record.update(raw_reader_authorized=False, raw_reader_authorized_at=None,
                               raw_reader_revoked_at=now)
             self._save(records)
