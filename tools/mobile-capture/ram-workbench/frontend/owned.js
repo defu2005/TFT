@@ -205,10 +205,10 @@ function ownedControls() {
     const mapped = inventory.reduce((sum, row) => sum + row.inventory.mapped_bytes, 0);
     const mappings = inventory.reduce((sum, row) => sum + row.inventory.mappings, 0);
     const limit = ownedElement("root-full-budget").valueAsNumber * 1048576;
-    const planned = inventory.reduce((sum, row) => sum + Math.min(limit, row.inventory.readable_bytes), 0);
+    const planned = inventory.reduce((sum, row) => sum + Math.min(limit, row.inventory.mapped_bytes), 0);
     ownedElement("root-inventory").textContent = inventory.length ?
-      `${selection.size} PID · ${mappings} mapping · ${mapped.toLocaleString()} B ánh xạ · ${bytes.toLocaleString()} B có cờ đọc · tối đa ${planned.toLocaleString()} B payload mỗi nhịp, cộng metadata ZIP` :
-      "Chọn PID đã qua kiểm quyền đọc để xem dung lượng.";
+      `${selection.size} PID · ${mappings} mapping · ${mapped.toLocaleString()} B ánh xạ · ${bytes.toLocaleString()} B có cờ r · tối đa ${planned.toLocaleString()} B sẽ thử đọc mỗi nhịp, cộng metadata ZIP` :
+      "Chọn PID đã xác minh. Khi capture sẽ thử cả mapping không có cờ r.";
   } else {
     ownedElement("root-inventory").textContent = "";
   }
@@ -540,7 +540,7 @@ async function ownedLoadDebugTargets() {
   const root = ownedIsRootApp();
   ownedScanning = true;
   ownedElement("error").textContent = "";
-  ownedElement("status").textContent = root ? "Đang kiểm quyền đọc bằng kernel cho từng PID…" :
+  ownedElement("status").textContent = root ? "Đang xác minh danh tính PID; quyền đọc sẽ được xác định khi thử từng mapping…" :
     "Đang kiểm tra run-as và danh sách PID…";
   ownedControls();
   try {
@@ -552,16 +552,18 @@ async function ownedLoadDebugTargets() {
       ownedRootApps = ownedRootApps.map(app => app.package === ownedDebugTarget.package ? {...app, readable} : app);
     }
     ownedDebugPids.replaceChildren(...ownedDebugTarget.processes.map((row) => {
-      const status = root ? (row.memory_access === "readable" ? "READABLE" :
+      const status = root ? (row.memory_access === "readable" ? "PROBE OK · vẫn kiểm từng mapping" :
         row.memory_access === "unsupported_uid" ? "UNSUPPORTED · UID khác package" :
+        row.start_ticks != null ? `${ownedStates[row.memory_access] || row.memory_access} · vẫn thử khi chụp` :
         (ownedStates[row.memory_access] || row.memory_access)) : "";
       const option = new Option(`${row.name} · PID ${row.pid}${status ? " · " + status : ""}`, row.pid);
-      option.disabled = root && row.memory_access !== "readable";
+      option.disabled = root && (row.start_ticks == null || row.memory_access === "unsupported_uid");
       return option;
     }));
     if (ownedDebugPids.options.length === 1 && !ownedDebugPids.options[0].disabled) ownedDebugPids.options[0].selected = true;
     const count = ownedDebugTarget.processes.length;
-    ownedElement("status").textContent = count ? `${count} PID đang chạy · chọn PID để chụp.` :
+    ownedElement("status").textContent = count ?
+      `${count} PID đang chạy · PID đúng UID và danh tính có thể chọn kể cả probe không đọc được. Khi capture sẽ thử từng mapping và dừng PID nếu kernel từ chối.` :
       "Package chưa có process đang chạy.";
   } catch (error) {
     ownedElement("status").textContent = "";
