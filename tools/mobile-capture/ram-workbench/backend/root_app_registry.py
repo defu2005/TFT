@@ -104,6 +104,8 @@ class RootAppRegistry:
                     raise ValueError("Thời điểm registry không hợp lệ.")
             if record.get("raw_reader_authorized", False) != (record.get("raw_reader_authorized_at") is not None):
                 raise ValueError("Trạng thái raw-reader authorization không khớp timestamp.")
+            if record.get("raw_reader_authorized", False) and record.get("raw_reader_revoked_at") is not None:
+                raise ValueError("Registry không thể vừa cấp vừa thu hồi raw-reader authorization.")
         return store
 
     def _save(self, store):
