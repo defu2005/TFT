@@ -171,6 +171,7 @@ Chạy trên Redmi K40 Gaming và Windows từ base `f457446b4ff717cd79fe228694b
 - Root Child `c2ef5f38b19347eb88d413cb43d31326` mất máy chủ khi đang chạy. Quan sát helper và bốn child rời bảng tiến trình sau 0,33 giây. Khi chạy lại backend, job trả `PARTIAL/host_interrupted`, bốn archive giữ SHA-256 và lượt mới `70f5455fc49a49b9a608389633c9d027` đọc đúng 8.192 B. Log `final-root-crash.log`.
 - LLDB trước khi sửa giữ ADB forward sau 27,50 giây dù tracer đã về 0. Sau khi sửa, phiên `a545c1d015b54a4c9bc8962f99e059bd` được khôi phục qua danh sách phiên khi hết lease. Sau 36,46 giây đã xác minh không còn forward, helper, staging hay tracer. Stop report giữ SHA-256 `c7e1a2b9d93dcc70d958c7c0c4d490b4e9569c6660ba58036106b2fd6585b03f`. Phiên mới `588d18c3d28e48348a3fd87773514195` attach/detach thành công. Log `final-lldb-crash-recovery.log`.
 - LLDB `10bdab423805440a9c395ff5d8ced79f` hết lease và trả `TIMED_OUT/session_timeout`. Dừng app thử nghiệm khi LLDB đang attach trong `7e52a9bf4c4c41999d841c894bfdba14` trả `FAILED/debugger_exited`. Hai stop report giữ SHA-256. App khởi động lại chuyển PID 21094 → 24362. Phiên `ca9101d84e4c4a7c9e8d69ba8d7fb1f2` attach/detach thành công và qua kiểm cleanup. Log `final-lldb-exit-timeout.log`.
+- Phiên dành cho ca rút cáp `eefe9b00ed7a48bb88248d02e369415d` đã attach trên transport 24. ADB giữ kết nối trong cửa sổ chờ 40 giây. LLDB đã detach và xác minh dọn forward. Ca vật lý vẫn chờ người vận hành. Log `final-physical-lldb.log`.
 
 ### Regression cuối và build
 
