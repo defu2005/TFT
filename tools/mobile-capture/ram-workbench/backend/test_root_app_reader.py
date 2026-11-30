@@ -44,6 +44,7 @@ class RootAppReaderTests(unittest.TestCase):
                 self.assertEqual(reason, expected)
                 self.assertEqual([row["status"] for row in regions],
                                  ["partial", "permission_denied" if expected == "region_read_errors" else "not_attempted"])
+                self.assertTrue(all(row["eligible"] for row in regions))
 
     def test_v3_hash_and_diff_across_chunk_boundary(self):
         with TemporaryDirectory() as temporary:
@@ -85,6 +86,23 @@ class RootAppReaderTests(unittest.TestCase):
             self.assertFalse(rejected.exists())
             self.assertFalse(rejected.with_suffix(".tmp").exists())
 
+    def test_non_readable_mapping_is_attempted_and_later_mapping_is_still_captured(self):
+        nonce = "e" * 32
+        raw = (f"EXTERNAL {nonce} 42 17\n"
+               "M 1000-1004 rw-p 0 00:00 0 [a]\n"
+               "M 2000-2004 ---p 0 00:00 0 [protected]\n"
+               "M 3000-3004 rw-p 0 00:00 0 [b]\n"
+               "MAPS_END\nA 0\nD 0 61626364\nA 1\nE 1 read_failed\n"
+               "A 2\nD 2 65666768\nDONE\n").encode()
+        identity, payload, regions, _, reason, _ = decode_debug(
+            raw, nonce, "completed", package=PACKAGE, pid=42, ticks=17)
+        self.assertTrue(identity["inventory_complete"])
+        self.assertEqual(payload, b"abcdefgh")
+        self.assertEqual(reason, "region_read_errors")
+        self.assertEqual([row["eligible"] for row in regions], [True, True, True])
+        self.assertEqual([row["readable_flag"] for row in regions], [True, False, True])
+        self.assertEqual([row["status"] for row in regions], ["captured", "read_failed", "captured"])
+
     def test_pins_and_explicit_capture_confirmation(self):
         self.assertEqual(package_pins([f"{PACKAGE}={DIGEST}"]), {PACKAGE: DIGEST})
         for pins in ([f"{PACKAGE}=xyz"], [f"{PACKAGE}={DIGEST}"] * 2):
@@ -106,15 +124,19 @@ class RootAppReaderTests(unittest.TestCase):
         device.selector = ("-t", "11")
         row = f"package:{PACKAGE} uid:10100"
         device.command.side_effect = ["aarch64", "u:r:su:s0", row, row,
-                                      "package:/data/app/example/base.apk", "root-app-reader-v1"]
+                                      "package:/data/app/example/base.apk", "root-app-reader-v3"]
         with patch("root_app_reader.scoped_device", return_value=device):
             reader = RootAppReader(None, 11, PACKAGE, {PACKAGE: DIGEST}, DIGEST)
-        for code, expected in ((77, (None, "permission_denied")), (78, (None, "unsupported")),
-                               (75, (None, "process_changed")), (0, (17, "readable"))):
+        for code, expected, output in (
+                (77, (17, "permission_denied"), b""),
+                (78, (17, "unsupported"), b""),
+                (74, (17, "read_failed"), b""),
+                (75, (None, "process_changed"), b""),
+                (0, (17, "readable"), b"readable 2 8192 4096")):
             device.command.side_effect = None
             device.command.return_value = "17"
             with patch("root_app_reader.subprocess.run",
-                       return_value=SimpleNamespace(returncode=code, stdout=b"readable")):
+                       return_value=SimpleNamespace(returncode=code, stdout=output)):
                 self.assertEqual(reader.probe(42), expected)
         with patch("root_app_reader.subprocess.run") as probe:
             self.assertEqual(reader.probe(42, 19), (None, "process_changed"))
@@ -126,10 +148,13 @@ class RootAppReaderTests(unittest.TestCase):
                 folder = Path(temporary)
                 reader = Mock(device=SimpleNamespace(model="ares"), uid=10100, context="u:r:su:s0",
                               apk_digest=DIGEST, failures={})
-                reader.probe.side_effect = lambda pid, _: (17, "readable") if pid == 42 else (None, "permission_denied")
-                reader.capture.side_effect = lambda pid, ticks, nonce, *_: (
-                    (f"EXTERNAL {nonce} {pid} {ticks}\nM 1000-1004 rw-p 0 0:0 0 [heap]\n"
-                     "MAPS_END\nA 0\nD 0 6869\n").encode(), "timeout")
+                reader.probe.side_effect = lambda pid, _: (17, "readable") if pid == 42 else (17, "permission_denied")
+                def capture(pid, ticks, nonce, *_):
+                    if pid == 43:
+                        return b"", "permission_denied"
+                    return ((f"EXTERNAL {nonce} {pid} {ticks}\nM 1000-1004 rw-p 0 0:0 0 [heap]\n"
+                             "MAPS_END\nA 0\nD 0 6869\n").encode(), "timeout")
+                reader.capture.side_effect = capture
                 jobs = OwnedJobs(folder, reader.device, None, Lock(), root_app_digest=DIGEST,
                                  root_app_pins={PACKAGE: DIGEST})
                 args = dict(REQUEST, pids=pids, start_ticks={str(pid): 17 for pid in pids}, mode=mode)
@@ -141,6 +166,7 @@ class RootAppReaderTests(unittest.TestCase):
                 result = jobs.get(id)
                 self.assertEqual(result["state"], "PARTIAL", result)
                 self.assertEqual(len(result["snapshots"]), len(pids) * (2 if mode == "continuous" else 1))
+                self.assertEqual(reader.capture.call_count, len(result["snapshots"]))
                 for row in result["snapshots"]:
                     archived = inspect_snapshot(folder / id / (row["id"] + ".tftsnap"))
                     self.assertTrue(archived["verified"])
