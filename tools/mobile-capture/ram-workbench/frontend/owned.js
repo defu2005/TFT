@@ -164,6 +164,15 @@ function ownedControls() {
     details?.verification === "VERIFIED" || !ownedElement("root-registration-consent").checked;
   ownedElement("root-verify").disabled = !ownedPackage.value;
   ownedElement("root-unregister").disabled = !details?.registration || details.package !== ownedPackage.value;
+  const samePackage = details?.package === ownedPackage.value;
+  const registeredVerified = samePackage && details?.registration === "REGISTERED" &&
+    details?.verification === "VERIFIED" && details?.review === "REVIEWED";
+  const rawConsent = ownedElement("root-raw-consent");
+  rawConsent.disabled = locked || !rootApp || !registeredVerified || !!details?.reason;
+  ownedElement("root-raw-authorize").disabled = locked || !registeredVerified || !!details?.reason ||
+    details?.raw_reader_authorized === true || !rawConsent.checked;
+  ownedElement("root-raw-revoke").disabled = locked || !rootApp || !samePackage ||
+    details?.raw_reader_authorized !== true;
   ownedElement("root-app-consent-field").hidden = !rootApp;
   rootConsent.disabled = locked || !rootApp;
   rootConsent.required = rootApp;
@@ -473,8 +482,12 @@ async function ownedRootAction(action) {
   if (action === "register") {
     request.authorized = ownedElement("root-registration-consent").checked;
     request.apk_hashes = previousDetails?.apk_hashes;
+  } else if (action === "raw-authorize") {
+    request.authorized = ownedElement("root-raw-consent").checked;
+    request.apk_hashes = previousDetails?.apk_hashes;
   }
   ownedElement("root-registration-consent").checked = false;
+  ownedElement("root-raw-consent").checked = false;
   ownedElement("root-app-consent").checked = false;
   const feedback = ownedElement("error");
   feedback.textContent = "";
@@ -488,11 +501,13 @@ async function ownedRootAction(action) {
     ownedFilterPackages();
     const reasons = {system_app: "Ứng dụng hệ thống", shared_uid: "UID dùng chung",
       uid_outside_app_range: "UID ngoài phạm vi hỗ trợ", uid_unavailable: "Chưa xác minh được UID",
-      reader_approval_missing: "Thiếu quyền riêng cho backend Root App Reader. Có thể dùng Debug Reader hoặc profiling nếu được hỗ trợ."};
+      raw_reader_authorization_required: "Chưa cho phép Lab thử kernel access",
+      reader_approval_missing: "Thiếu cấu hình legacy cho Root App Reader."};
     ownedElement("root-details").textContent = [
       row.package, row.system ? "Hệ thống" : "Bên thứ ba", `Android user ${row.user ?? "—"} · UID ${row.uid ?? "—"}`,
       `Phiên bản ${row.version_name ?? "—"} (${row.version_code ?? "—"})`, `${row.apk_count} APK`,
       row.discovery, row.review, row.registration ?? "Chưa đăng ký", row.verification, row.access,
+      row.raw_reader_authorized ? "Đã cho phép Lab thử kernel access" : "Chưa cho phép Lab thử kernel access",
       reasons[row.reason], "Chứng chỉ ký chưa có dữ liệu"
     ].filter(Boolean).join(" · ");
     for (const apk of row.apks ?? []) {
@@ -1031,6 +1046,7 @@ ownedOperation.addEventListener("change", () => {
   ownedControls();
   ownedElement("profile-consent").checked = false;
   ownedElement("root-app-consent").checked = false;
+  ownedElement("root-raw-consent").checked = false;
   if (ownedIsApp()) {
     ownedElement("status").textContent = ownedAppReport ? "Đã đo RAM ứng dụng." : "Chọn ứng dụng để đo RAM.";
     void ownedLoadPackages();
@@ -1076,7 +1092,8 @@ ownedElement("root-filter").addEventListener("change", () => {
   void ownedRootAction("details");
 });
 ownedElement("root-registration-consent").addEventListener("change", ownedControls);
-for (const action of ["register", "verify", "unregister"]) {
+ownedElement("root-raw-consent").addEventListener("change", ownedControls);
+for (const action of ["register", "verify", "unregister", "raw-authorize", "raw-revoke"]) {
   ownedElement(`root-${action}`).addEventListener("click", () => void ownedRootAction(action));
 }
 ownedDebugPids.addEventListener("change", () => {
