@@ -39,6 +39,12 @@ const ownedStates = {
   process_changed: "Tiến trình đã thoát hoặc đổi danh tính",
   target_unverified: "Chưa xác minh được PID thuộc package debug",
   unsupported: "Thiết bị không hỗ trợ cơ chế đọc",
+  no_profile_samples: "Không có counter phù hợp với package",
+  profile_truncated: "Báo cáo profile bị giới hạn số dòng",
+  cancelled_local_remote_deadline: "Đã hủy cục bộ; trace trên máy có thể còn chạy đến hạn",
+  perfetto_timeout_remote_deadline: "Hết thời gian nhận trace; trace trên máy có thể còn chạy đến hạn",
+  perfetto_trace_size_limit: "Trace vượt giới hạn dung lượng",
+  perfetto_failed_or_empty_trace: "Perfetto lỗi hoặc không có trace",
   transport_lost: "Mất transport của helper",
   partial_read: "Chỉ nhận được một phần buffer",
   controlled_pattern_mismatch: "Byte thực nhận khác mẫu kiểm chứng",
@@ -59,6 +65,8 @@ let ownedAppReport;
 let ownedAppMaps;
 let ownedReaderAccess;
 let ownedRootChildrenEnabled = false;
+let ownedPerfettoEnabled = false;
+let ownedProfileLoaded;
 let ownedDebugPackages = [];
 let ownedDebugTarget;
 let ownedMapPage = 0;
@@ -66,6 +74,7 @@ const OWNED_MAP_PAGE = 100;
 const ownedIsApp = () => ownedOperation.value === "app";
 const ownedIsDebug = () => ownedOperation.value === "debug";
 const ownedIsRootChild = () => ownedOperation.value === "root-owned";
+const ownedIsPerfetto = () => ownedOperation.value === "perfetto";
 const ownedIsDiagnostic = () => ["root", "shell"].includes(ownedOperation.value);
 
 function ownedAccessSummary() {
@@ -73,6 +82,11 @@ function ownedAccessSummary() {
   const {adb, device, modes} = ownedReaderAccess;
   const rootStatus = {confirmed_by_adb: "đã xác minh qua ADB", confirmed_by_su: "đã xác minh qua su"}[device.root] ?? "chưa xác minh";
   const prefix = `ADB ${adb.mode} UID ${adb.uid} · Root thiết bị ${rootStatus} · SELinux ${device.selinux}`;
+  if (ownedIsPerfetto()) {
+    return prefix + (ownedPerfettoEnabled ?
+      " · Perfetto cần ADB shell UID 2000 và Android 10+. Phiên 1–60 giây, chu kỳ 0,2–5 giây. Trace tạm toàn thiết bị; báo cáo lọc theo package. Không đọc raw RAM." :
+      " · Máy chủ chưa cấu hình Trace Processor.");
+  }
   if (ownedIsRootChild()) {
     return prefix + (ownedRootChildrenEnabled ?
       " · Chỉ đọc 4 KiB buffer của mỗi tiến trình con do Lab tạo. Không đọc PID ứng dụng đang chạy. Phiên tối đa 60 giây." :
@@ -112,10 +126,22 @@ function ownedControls() {
   const app = ownedIsApp();
   const debug = ownedIsDebug();
   const rootChild = ownedIsRootChild();
+  const perfetto = ownedIsPerfetto();
   const diagnostic = ownedIsDiagnostic();
-  const packageMode = app || debug;
+  const packageMode = app || debug || perfetto;
   const captures = !app && !diagnostic;
-  const repeating = ownedMode.value === "continuous";
+  const repeating = perfetto || ownedMode.value === "continuous";
+  const consent = ownedElement("profile-consent");
+  ownedElement("profile-consent-field").hidden = !perfetto;
+  consent.disabled = locked || !perfetto;
+  consent.required = perfetto;
+  const durationInput = ownedForm.elements.namedItem("duration_seconds");
+  const intervalInput = ownedForm.elements.namedItem("interval_seconds");
+  durationInput.min = perfetto ? "1" : ".1";
+  durationInput.max = perfetto ? "60" : "3600";
+  intervalInput.min = perfetto ? ".2" : ".1";
+  intervalInput.max = perfetto ? "5" : "3600";
+  ownedElement("profile-output").hidden = !perfetto || !ownedJob?.profile || active;
   ownedDevice.disabled = locked || ownedDevice.options.length === 0;
   ownedOperation.disabled = locked;
   ownedPackageSearch.disabled = locked || !packageMode || !ownedPackages.length;
@@ -126,8 +152,8 @@ function ownedControls() {
   ownedForm.elements.namedItem("child_count").disabled = !rootChild || locked;
   ownedDebugPids.disabled = locked || !debug || !ownedDebugTarget?.processes.length;
   for (const group of ownedForm.querySelectorAll(".owned-fixture-field")) {
-    group.hidden = !captures;
-    group.querySelector("select, input").disabled = !captures || locked;
+    group.hidden = !captures || perfetto;
+    group.querySelector("select, input").disabled = !captures || perfetto || locked;
   }
   for (const group of ownedForm.querySelectorAll(".owned-repeat")) {
     group.hidden = !captures || !repeating;
@@ -138,11 +164,13 @@ function ownedControls() {
   ownedElement("app-results").hidden = !app || !ownedAppReport;
   const pidCount = ownedDebugPids.selectedOptions.length;
   ownedElement("start").hidden = diagnostic;
-  ownedElement("start").disabled = diagnostic || locked || !ownedDevice.value || (app && !ownedPackage.value) ||
+  ownedElement("start").disabled = diagnostic || locked || !ownedDevice.value || ((app || perfetto) && !ownedPackage.value) ||
+    (perfetto && (!ownedPerfettoEnabled || ownedReaderAccess?.adb.uid !== 2000 || !consent.checked)) ||
     (debug && (!ownedDebugTarget || pidCount < 1 || pidCount > 8)) ||
     (rootChild && (!ownedRootChildrenEnabled || ownedReaderAccess?.root_probe?.status !== "verified")) ||
     (!packageMode && !rootChild && ownedReaderAccess?.adb.uid === 0);
-  ownedElement("start").textContent = app ? "Đo RAM ứng dụng" : repeating ? "Bắt đầu phiên" : "Bắt đầu chụp";
+  ownedElement("start").textContent = app ? "Đo RAM ứng dụng" : perfetto ? "Ghi profile Perfetto" :
+    repeating ? "Bắt đầu phiên" : "Bắt đầu chụp";
   ownedElement("stop").disabled = ownedPending || !active;
   ownedElement("stop").hidden = !captures;
   ownedElement("rescan").disabled = locked;
@@ -180,7 +208,7 @@ function ownedFilterPackages() {
 }
 
 async function ownedLoadPackages(force = false) {
-  if (!ownedDevice.value || (!ownedIsApp() && !ownedIsDebug())) return;
+  if (!ownedDevice.value || (!ownedIsApp() && !ownedIsDebug() && !ownedIsPerfetto())) return;
   const key = `${ownedDevice.value}:${ownedOperation.value}`;
   if (!force && ownedCatalogDevice === key) return;
   ownedDebugTarget = undefined;
@@ -247,6 +275,7 @@ async function ownedScan() {
     const { devices, targets } = await ownedRequest("/api/owned/devices");
     ownedDebugPackages = targets.find((target) => target.id === "debug_process")?.packages ?? [];
     ownedRootChildrenEnabled = targets.some((target) => target.id === "root_owned_child");
+    ownedPerfettoEnabled = targets.some((target) => target.id === "perfetto_profile");
     const previous = ownedDevice.value;
     ownedDevice.replaceChildren(...devices.map((row) =>
       new Option(row.label + " (" + row.model + ") · USB " + row.id, row.id)));
@@ -279,7 +308,7 @@ async function ownedScan() {
     ownedScanning = false;
     ownedControls();
   }
-  if (ownedIsApp() || ownedIsDebug()) await ownedLoadPackages(true);
+  if (ownedIsApp() || ownedIsDebug() || ownedIsPerfetto()) await ownedLoadPackages(true);
 }
 
 function ownedRenderApp() {
@@ -478,25 +507,39 @@ async function ownedInspect() {
 }
 
 function ownedRender(job) {
-  if (job?.id !== ownedJob?.id) {
+  const changed = job?.id !== ownedJob?.id;
+  if (changed) {
+    ownedProfileLoaded = undefined;
     ownedPath = undefined;
     ownedArchive = undefined;
     ownedClearDiff();
   }
   ownedJob = job;
-  if (ownedActive.has(job?.state)) {
+  if (ownedActive.has(job?.state) || (changed && job?.configuration.target === "perfetto_profile")) {
     ownedOperation.value = job.configuration.target === "debug_process" ? "debug" :
-      job.configuration.target === "root_owned_child" ? "root-owned" : "fixture";
+      job.configuration.target === "root_owned_child" ? "root-owned" :
+      job.configuration.target === "perfetto_profile" ? "perfetto" : "fixture";
   }
   ownedControls();
-  if (!job || ownedIsApp()) return;
+  if (!job || ownedIsApp() || ownedIsDiagnostic()) return;
+  const profile = job.configuration.target === "perfetto_profile";
+  if (profile !== ownedIsPerfetto()) {
+    ownedElement("progress").hidden = true;
+    ownedElement("live").hidden = true;
+    ownedElement("results").hidden = true;
+    ownedElement("clock").textContent = "";
+    return;
+  }
   const active = ownedActive.has(job.state);
   const reason = job.reason && !["session_deadline", "completed", "cancelled"].includes(job.reason) ?
     ` · ${ownedStates[job.reason] || job.reason}` : "";
   const source = job.configuration.target === "debug_process" ? "Đọc tiến trình debug · " :
     job.configuration.target === "root_owned_child" ? "Kiểm thử root child · " :
     job.configuration.mode === "import" ? "Phiên import · " : "";
-  const status = source + ownedStates[job.state] + reason;
+  const profileStatus = {PREPARING: "Đang chuẩn bị trace", CAPTURING: "Đang ghi counter",
+    FINALIZING: "Đang phân tích / lưu báo cáo", COMPLETED: "Đã lưu profile (coverage chưa xác minh)"};
+  const status = (profile ? "Perfetto · " + (profileStatus[job.state] || ownedStates[job.state]) :
+    source + ownedStates[job.state]) + reason;
   if (ownedElement("status").textContent !== status) ownedElement("status").textContent = status;
   const progress = ownedElement("progress");
   progress.hidden = !active || job.remaining_seconds === null;
@@ -504,6 +547,36 @@ function ownedRender(job) {
     const duration = job.configuration.duration_seconds || job.configuration.max_capture_seconds;
     progress.max = duration;
     progress.value = Math.min(duration, job.elapsed_seconds);
+  }
+  if (profile) {
+    ownedElement("live").hidden = true;
+    ownedElement("results").hidden = true;
+    ownedElement("clock").textContent = ownedNumber.format(job.elapsed_seconds) + " giây" +
+      (active ? "" : " · " + (job.profile?.rows ?? 0) + " dòng báo cáo") +
+      (job.profile ? " · " + job.profile.processes + " UPID · Chưa xác minh độ phủ/trace loss" : "");
+    if (!active && job.profile) {
+      const path = "/api/owned/" + job.id + "/profile";
+      ownedElement("profile-download").href = path;
+      ownedElement("profile-session").href = "/api/owned/" + job.id + "/session";
+      if (ownedProfileLoaded !== job.id) {
+        ownedProfileLoaded = job.id;
+        void ownedRequest(path).then((report) => {
+          if (ownedJob?.id !== job.id || !ownedIsPerfetto()) {
+            if (ownedProfileLoaded === job.id) ownedProfileLoaded = undefined;
+            return;
+          }
+          ownedElement("analysis-file").value = "";
+          ownedShowAnalysis(report);
+          ownedElement("offline-analysis").open = true;
+        }).catch((error) => {
+          if (ownedProfileLoaded === job.id) {
+            ownedProfileLoaded = undefined;
+            ownedElement("analysis-status").textContent = error.message;
+          }
+        });
+      }
+    }
+    return;
   }
   const last = job.snapshots.at(-1);
   const clock = `${ownedNumber.format(job.elapsed_seconds)} giây · ${job.snapshots.length} snapshot · ${job.skipped.length} nhịp bỏ qua` +
@@ -653,9 +726,14 @@ ownedMode.addEventListener("change", ownedControls);
 ownedOperation.addEventListener("change", () => {
   ownedElement("error").textContent = "";
   ownedControls();
+  ownedElement("profile-consent").checked = false;
   if (ownedIsApp()) {
     ownedElement("status").textContent = ownedAppReport ? "Đã đo RAM ứng dụng." : "Chọn ứng dụng để đo RAM.";
     void ownedLoadPackages();
+  } else if (ownedIsPerfetto()) {
+    ownedElement("status").textContent = "";
+    void ownedLoadPackages();
+    ownedRender(ownedJob);
   } else if (ownedIsDebug()) {
     ownedElement("status").textContent = "";
     void ownedLoadPackages();
@@ -670,6 +748,7 @@ ownedOperation.addEventListener("change", () => {
 ownedDevice.addEventListener("change", () => {
   ownedCatalogDevice = "";
   ownedReaderAccess = undefined;
+  ownedElement("profile-consent").checked = false;
   ownedPackages = [];
   ownedPackageSearch.value = "";
   ownedClearApp();
@@ -687,6 +766,7 @@ ownedPackage.addEventListener("change", () => {
   if (ownedIsDebug()) void ownedLoadDebugTargets();
 });
 ownedDebugPids.addEventListener("change", ownedControls);
+ownedElement("profile-consent").addEventListener("change", ownedControls);
 ownedElement("app-process").addEventListener("change", () => { ownedClearMaps(); ownedRenderApp(); });
 ownedElement("app-map-permission").addEventListener("change", () => { ownedMapPage = 0; ownedRenderAppMaps(); });
 ownedElement("app-map-prev").addEventListener("click", () => { ownedMapPage--; ownedRenderAppMaps(); });
@@ -727,13 +807,19 @@ ownedForm.addEventListener("submit", async (event) => {
   if (ownedElement("start").disabled) return;
   const app = ownedIsApp();
   if (app && !ownedPackage.value) return;
-  const config = {device_id: Number(ownedDevice.value), target: "permission_probe", mode: ownedMode.value,
+  let config = {device_id: Number(ownedDevice.value), target: "permission_probe", mode: ownedMode.value,
     max_capture_seconds: ownedForm.elements.namedItem("max_capture_seconds").valueAsNumber};
   if (config.mode === "continuous") {
     config.duration_seconds = ownedForm.elements.namedItem("duration_seconds").valueAsNumber;
     config.interval_seconds = ownedForm.elements.namedItem("interval_seconds").valueAsNumber;
   }
-  if (ownedIsRootChild()) {
+  if (ownedIsPerfetto()) {
+    config = {target: "perfetto_profile", mode: "continuous", device_id: Number(ownedDevice.value),
+      package: ownedPackage.value, duration_seconds: ownedForm.elements.namedItem("duration_seconds").valueAsNumber,
+      interval_seconds: ownedForm.elements.namedItem("interval_seconds").valueAsNumber,
+      consent_system_counters: ownedElement("profile-consent").checked};
+    ownedElement("profile-consent").checked = false;
+  } else if (ownedIsRootChild()) {
     config.target = "root_owned_child";
     config.child_count = ownedForm.elements.namedItem("child_count").valueAsNumber;
   } else if (ownedIsDebug()) {
@@ -833,35 +919,43 @@ function ownedValidateAnalysis(report) {
   return report;
 }
 
-ownedElement("analysis-file").addEventListener("change", async (event) => {
-  const input = event.currentTarget;
-  const file = input.files[0];
+function ownedShowAnalysis(input) {
+  const report = ownedValidateAnalysis(input);
   const status = ownedElement("analysis-status");
   const head = ownedElement("analysis-head");
   const body = ownedElement("analysis-rows");
   head.replaceChildren();
   body.replaceChildren();
+  const row = (values, tag) => {
+    const tr = document.createElement("tr");
+    for (const value of values) {
+      const td = document.createElement(tag);
+      td.textContent = value == null ? "Chưa biết" : String(value);
+      tr.append(td);
+    }
+    return tr;
+  };
+  head.append(row(report.columns, "th"));
+  body.append(...report.rows.map((values) => row(values, "td")));
+  status.textContent = report.kind + " · " + report.tool_version + " · " + report.rows.length + " dòng" +
+    (report.truncated ? " · Đã giới hạn đầu ra" : "") +
+    (report.rows.length ? "" : " · Không có mẫu phù hợp") +
+    " · SHA-256 nguồn trong báo cáo: " + report.source.sha256 +
+    ". Chưa đối chiếu lại file nguồn. Không phải raw capture.";
+}
+
+ownedElement("analysis-file").addEventListener("change", async (event) => {
+  const input = event.currentTarget;
+  const file = input.files[0];
+  const status = ownedElement("analysis-status");
+  ownedElement("analysis-head").replaceChildren();
+  ownedElement("analysis-rows").replaceChildren();
   status.textContent = "";
   if (!file) return;
   try {
     if (file.size > 1024 ** 2) throw new Error("Báo cáo vượt 1 MiB.");
-    const report = ownedValidateAnalysis(JSON.parse(await file.text()));
-    if (input.files[0] !== file) return;
-    const row = (values, tag) => {
-      const tr = document.createElement("tr");
-      for (const value of values) {
-        const td = document.createElement(tag);
-        td.textContent = value == null ? "Chưa biết" : String(value);
-        tr.append(td);
-      }
-      return tr;
-    };
-    head.append(row(report.columns, "th"));
-    body.append(...report.rows.map((values) => row(values, "td")));
-    status.textContent = `${report.kind} · ${report.tool_version} · ${report.rows.length} dòng` +
-      (report.truncated ? " · Đã giới hạn đầu ra" : "") +
-      (report.rows.length ? "" : " · Không có mẫu phù hợp") +
-      ` · SHA-256 nguồn trong báo cáo: ${report.source.sha256}. Chưa đối chiếu lại file nguồn. Không phải raw capture.`;
+    const report = JSON.parse(await file.text());
+    if (input.files[0] === file) ownedShowAnalysis(report);
   } catch (error) {
     if (input.files[0] === file) status.textContent = error.message;
   }

@@ -6,6 +6,7 @@ import json
 import logging
 import math
 import shutil
+import subprocess
 from threading import Event, Lock, Thread
 import time
 import uuid
@@ -15,6 +16,7 @@ from mobile_pilot import PilotError
 from owned_archive import encode, snapshot_stats, write_snapshot
 from owned_reader import decode_stream, prepare, read_stream
 from root_children import MAX_CHILDREN, prepare_root_children
+from perfetto_profile import ProfileStopped, capture_profile, profile_configuration
 
 MAX_SLOTS = 120
 DISK_RESERVE = 2 * 1024 * 1024
@@ -30,6 +32,8 @@ def timestamp():
 
 
 def configuration(request):
+    if request.get("target") == "perfetto_profile":
+        return profile_configuration(request)
     mode = request.get("mode")
     if mode not in ("single", "continuous"):
         raise ValueError("Chọn chế độ chụp một lần hoặc chụp lặp.")
@@ -72,7 +76,7 @@ def configuration(request):
 
 class OwnedJobs:
     def __init__(self, output, pilot, binary, device_lock, *, debug_reader=None, debug_packages=(),
-                 root_child_digest=None):
+                 root_child_digest=None, trace_processor=None):
         self.output = output
         self.output.mkdir(exist_ok=True)
         self.pilot = pilot
@@ -80,6 +84,7 @@ class OwnedJobs:
         self.debug_reader = debug_reader
         self.debug_packages = frozenset(debug_packages)
         self.root_child_digest = root_child_digest
+        self.trace_processor = trace_processor
         self.device_lock = device_lock
         self.lock = Lock()
         self.job = None
@@ -106,6 +111,8 @@ class OwnedJobs:
 
     def start(self, request):
         config = configuration(request)
+        if config.get("target") == "perfetto_profile" and not self.trace_processor:
+            raise ValueError("Máy chủ chưa cấu hình Trace Processor.")
         if config.get("target") == "root_owned_child" and not self.root_child_digest:
             raise ValueError("Máy chủ chưa cấu hình root child helper.")
         if config.get("target") == "debug_process" and (
@@ -158,7 +165,9 @@ class OwnedJobs:
         state, reason = "FAILED", "read_failed"
         try:
             folder.mkdir()
-            if config.get("target") == "root_owned_child":
+            if config.get("target") == "perfetto_profile":
+                state, reason = self._profile(folder, config, cancel)
+            elif config.get("target") == "root_owned_child":
                 with prepare_root_children(self.pilot, self.root_child_digest, job_id, config, cancel) as session:
                     state, reason = self._capture(self.pilot, None, folder, config, cancel,
                                                   session.targets, root_session=session)
@@ -170,7 +179,9 @@ class OwnedJobs:
                 with prepare(self.pilot, self.binary, job_id, cancel, device_id=config.get("device_id"),
                              cleanup=self.pending_cleanup) as (pilot, remote):
                     state, reason = self._capture(pilot, remote, folder, config, cancel)
-        except (ValueError, OSError, PilotError) as exc:
+        except ProfileStopped as exc:
+            state, reason = "CANCELLED", str(exc)
+        except (ValueError, OSError, PilotError, subprocess.SubprocessError) as exc:
             if cancel.is_set():
                 state, reason = "CANCELLED", "cancelled"
             else:
@@ -191,6 +202,24 @@ class OwnedJobs:
             finally:
                 self._update(**result)
                 self.device_lock.release()
+
+    def _profile(self, folder, config, cancel):
+        def phase(state):
+            if state == "CAPTURING":
+                start = time.monotonic()
+                with self.lock:
+                    self.clock = (start, start + config["duration_seconds"])
+            self._update(state=state)
+
+        summary = capture_profile(self.pilot, self.trace_processor, folder, config, cancel, phase)
+        self._update(profile=summary)
+        if cancel.is_set():
+            return "CANCELLED", "cancelled"
+        if not summary["rows"]:
+            return "PARTIAL", "no_profile_samples"
+        if summary["truncated"]:
+            return "PARTIAL", "profile_truncated"
+        return "COMPLETED", "completed"
 
     def _capture(self, pilot, remote, folder, config, cancel, targets=None, *, root_session=None):
         continuous = config["mode"] == "continuous"

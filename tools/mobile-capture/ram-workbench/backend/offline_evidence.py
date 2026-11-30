@@ -49,22 +49,29 @@ def elf_report(path):
     try:
         import elftools
         from elftools.elf.elffile import ELFFile
+        from elftools.common.exceptions import ELFError
+        from elf_details import details
     except ImportError as exc:
         raise ValueError("Install the optional pyelftools dependency first.") from exc
-    with path.open("rb") as stream:
-        elf = ELFFile(stream)
-        rows = [["ELF class", elf.elfclass], ["Machine", elf.header["e_machine"]],
-                ["Type", elf.header["e_type"]], ["Little endian", str(elf.little_endian)],
-                ["Program headers", elf.num_segments()], ["Section headers", elf.num_sections()]]
-        if elf.num_sections() > 8192 or elf.num_segments() > 8192:
-            raise ValueError("ELF header count exceeds inspection limit.")
-        rows.append(["DWARF debug info section present", str(elf.has_dwarf_info(strict=True))])
-        for index in range(min(elf.num_sections(), MAX_ROWS - len(rows))):
-            section = elf.get_section(index)
-            rows.append(["Section " + section.name[:MAX_CELL - 8],
-                         f"{section['sh_type']}; {section['sh_size']} bytes"])
-        truncated = elf.num_sections() > MAX_ROWS - 7
-    return elftools.__version__, ["field", "value"], rows, truncated
+    try:
+        with path.open("rb") as stream:
+            elf = ELFFile(stream)
+            rows = [["ELF class", elf.elfclass], ["Machine", elf.header["e_machine"]],
+                    ["Type", elf.header["e_type"]], ["Little endian", str(elf.little_endian)],
+                    ["Program headers", elf.num_segments()], ["Section headers", elf.num_sections()]]
+            if elf.num_sections() > 8192 or elf.num_segments() > 8192:
+                raise ValueError("ELF header count exceeds inspection limit.")
+            rows.append(["DWARF debug info section present", str(elf.has_dwarf_info(strict=True))])
+            sections = [elf.get_section(index) for index in range(elf.num_sections())]
+            for section in sections[:256]:
+                rows.append(["Section " + section.name[:MAX_CELL - 8],
+                             f"{section['sh_type']}; {section['sh_size']} bytes"])
+            extra, limited = details(elf, sections)
+            rows.extend(extra)
+            truncated = limited or len(sections) > 256 or len(rows) > MAX_ROWS
+        return elftools.__version__, ["field", "value"], rows[:MAX_ROWS], truncated
+    except (ELFError, AssertionError, IndexError, KeyError, TypeError) as exc:
+        raise ValueError("Invalid or unsupported ELF/DWARF metadata.") from exc
 
 
 def lldb_report(path, binary):

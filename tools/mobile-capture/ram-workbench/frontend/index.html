@@ -29,6 +29,7 @@
             <option value="root">Root — kiểm tra quyền</option>
             <option value="root-owned">Root — kiểm thử tiến trình con của Lab</option>
             <option value="app">Ứng dụng — thống kê RAM</option>
+            <option value="perfetto">Perfetto — memory profiling liên tục</option>
           </select></label>
           <label class="owned-app-field" hidden>Tìm ứng dụng<input id="owned-package-search" type="search" placeholder="Tên package" disabled></label>
           <label class="owned-app-field" hidden>Package<select id="owned-package" disabled></select></label>
@@ -37,7 +38,8 @@
           <label class="owned-fixture-field">Chế độ<select name="mode"><option value="single">Một snapshot</option><option value="continuous">Chụp lặp</option></select></label>
           <label class="owned-fixture-field">Thời gian tối đa mỗi ảnh (giây)<input name="max_capture_seconds" type="number" min=".01" max="60" step="any" value="5" required></label>
           <label class="owned-repeat" hidden>Thời lượng phiên (giây)<input name="duration_seconds" type="number" min=".1" max="3600" step="any" value="15" required disabled></label>
-          <label class="owned-repeat" hidden>Khoảng cách giữa lần chụp (giây)<input name="interval_seconds" type="number" min=".1" max="3600" step="any" value="3" required disabled></label>
+          <label class="owned-repeat" hidden>Chu kỳ lấy mẫu (giây)<input name="interval_seconds" type="number" min=".1" max="3600" step="any" value="3" required disabled></label>
+          <label id="owned-profile-consent-field" hidden><input type="checkbox" id="owned-profile-consent" disabled> Cho phép thu tạm thống kê tiến trình toàn thiết bị; chỉ lưu báo cáo ứng dụng đã chọn.</label>
         </div>
         <div class="owned-actions"><button id="owned-start" type="submit" disabled>Bắt đầu chụp</button><button id="owned-stop" type="button" disabled>Dừng</button><button id="owned-root-probe" type="button" hidden disabled>Kiểm tra UID root</button><button id="owned-rescan" type="button">Dò USB / ứng dụng</button></div>
       </form>
@@ -67,6 +69,10 @@
       <div id="owned-fixture-output">
       <progress id="owned-progress" aria-label="Thời gian phiên snapshot" hidden></progress>
       <p id="owned-clock"></p>
+      <div id="owned-profile-output" hidden>
+        <p>Perfetto báo cáo counter, không đọc byte RAM. Kết quả hiển thị ở mục phân tích offline bên dưới.</p>
+        <div class="permission-downloads"><a id="owned-profile-download" download="profile.json">Tải báo cáo Perfetto</a><a id="owned-profile-session" download="session.json">Báo cáo phiên</a></div>
+      </div>
       <div id="owned-live" class="metrics" aria-label="Số liệu của lần chụp đang chạy" hidden></div>
       <div id="owned-results" hidden>
         <div id="owned-metrics" class="metrics"></div>

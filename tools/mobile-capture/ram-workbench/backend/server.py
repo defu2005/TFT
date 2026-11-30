@@ -32,6 +32,7 @@ OWNED = "/api/owned"
 OWNED_JOB = re.compile(OWNED + r"/([a-f0-9]{32})(/cancel|/session)?")
 OWNED_SNAPSHOT = re.compile(OWNED + r"/([a-f0-9]{32})/snapshots/([a-f0-9]{32})(/download)?")
 OWNED_DIFF = re.compile(OWNED + r"/([a-f0-9]{32})/diff/([a-f0-9]{32})/([a-f0-9]{32})(/download)?")
+OWNED_PROFILE = re.compile(OWNED + r"/([a-f0-9]{32})/profile")
 MAX_BODY = 4096
 
 
@@ -83,7 +84,9 @@ class Handler(BaseHTTPRequestHandler):
                                                 "packages": sorted(self.server.owned.debug_packages)}]
                                               if self.server.owned.debug_packages else []),
                                             *([{"id": "root_owned_child", "label": "Root: tiến trình con của Lab"}]
-                                              if self.server.owned.root_child_digest else [])]})
+                                              if self.server.owned.root_child_digest else []),
+                                            *([{"id": "perfetto_profile", "label": "Perfetto system counters"}]
+                                              if self.server.owned.trace_processor else [])]})
             elif (match := OWNED_JOB.fullmatch(route)) and not match[2]:
                 job = self.server.owned.get(match[1])
                 self.send_json({"job": job}, 200 if job else 404)
@@ -93,6 +96,12 @@ class Handler(BaseHTTPRequestHandler):
                     self.send_json({"error": "Phiên chưa có báo cáo."}, 404)
                 else:
                     self.send_bytes(200, manifest.read_bytes(), "application/json", "session.json")
+            elif match := OWNED_PROFILE.fullmatch(route):
+                report = self.server.owned.output / match[1] / "profile.json"
+                if not report.is_file() or report.stat().st_size > 1024**2:
+                    self.send_json({"error": "Không tìm thấy báo cáo Perfetto hợp lệ."}, 404)
+                else:
+                    self.send_bytes(200, report.read_bytes(), "application/json", "profile.json")
             elif match := OWNED_SNAPSHOT.fullmatch(route):
                 archive = self.server.owned.output / match[1] / f"{match[2]}.tftsnap"
                 if not archive.is_file():
@@ -240,12 +249,15 @@ def main():
     parser.add_argument("--debug-reader", type=Path, help="Trusted local ARM64 debug reader binary.")
     parser.add_argument("--debug-package", action="append", default=[], help="Authorized debuggable package. Repeat to allow more.")
     parser.add_argument("--root-child-sha256", help="SHA-256 of the explicitly installed Lab-owned child helper.")
+    parser.add_argument("--trace-processor", type=Path, help="Trusted locally installed native Perfetto Trace Processor.")
     parser.add_argument("--scrcpy", default=default_scrcpy(local))
     args = parser.parse_args()
     if bool(args.debug_reader) != bool(args.debug_package) or any(not PACKAGE.fullmatch(name) for name in args.debug_package):
         parser.error("--debug-reader requires one or more valid --debug-package names and vice versa")
     if args.root_child_sha256 and not re.fullmatch(r"[0-9a-f]{64}", args.root_child_sha256):
         parser.error("--root-child-sha256 must be 64 lowercase hexadecimal characters")
+    if args.trace_processor and not args.trace_processor.is_file():
+        parser.error("--trace-processor must be an existing local binary")
     output = args.output.resolve()
     if output.is_relative_to(ROOT):
         parser.error("--output must be outside the repository")
@@ -258,7 +270,8 @@ def main():
         server.capture_lock = Lock()
         server.owned = OwnedJobs(output / "v2", server.pilot, server.permission_probe, server.capture_lock,
                                  debug_reader=args.debug_reader.resolve() if args.debug_reader else None,
-                                 debug_packages=args.debug_package, root_child_digest=args.root_child_sha256)
+                                 debug_packages=args.debug_package, root_child_digest=args.root_child_sha256,
+                                 trace_processor=args.trace_processor.resolve() if args.trace_processor else None)
         server.phone = PhoneWindow(args.scrcpy, output / "scrcpy.log")
         print(f"http://{server.host}", flush=True)
         try:
