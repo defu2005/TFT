@@ -1,4 +1,4 @@
-"""Write V2 fixture archives and inspect V1/V2 archives offline."""
+"""Write snapshot archives and inspect V1, V2, and V3 offline."""
 import argparse
 from collections import Counter
 import errno
@@ -10,6 +10,8 @@ from zipfile import BadZipFile, ZIP_STORED, ZipFile
 MAX_METADATA = 32 * 1024 * 1024
 MAX_IMPORTED_PAYLOAD = 8 * 1024 * 1024
 MAX_DEBUG_PAYLOAD = 4 * 1024 * 1024
+MAX_FULL_PAYLOAD = 1024**3
+COPY_CHUNK = 1024 * 1024
 
 
 def encode(value):
@@ -44,37 +46,68 @@ def snapshot_stats(regions, captured_bytes, *, inventory_complete=False):
                  coverage=captured_bytes / eligible if eligible else None)
 
 
+def stream_digest(stream):
+    digest = sha256()
+    for block in iter(lambda: stream.read(COPY_CHUNK), b""):
+        digest.update(block)
+    return digest.hexdigest()
+
+
 def write_snapshot(path, manifest, payload, regions, maps, *, kind="owned_fixture", max_archive_bytes=None):
+    streamed = isinstance(payload, Path)
+    length = payload.stat().st_size if streamed else len(payload)
+    if streamed and (kind != "root_app_process" or length > MAX_FULL_PAYLOAD):
+        raise ValueError("Unsupported V3 snapshot payload.")
     missing = [
         {"start": format(int(row["start"], 16) + row["captured_bytes"], "x"),
          "end": row["end"], "bytes": row["requested_bytes"] - row["captured_bytes"],
          "reason": row["reason"]}
         for row in regions if row["requested_bytes"] > row["captured_bytes"]
     ]
-    stats = snapshot_stats(regions, len(payload), inventory_complete=manifest.get("process", {}).get("inventory_complete", False))
-    if sum(row["captured_bytes"] for row in regions) != len(payload):
+    stats = snapshot_stats(regions, length, inventory_complete=manifest.get("process", {}).get("inventory_complete", False))
+    if sum(row["captured_bytes"] for row in regions) != length:
         raise ValueError("Snapshot byte accounting does not match the payload.")
-    if manifest.get("status") == "complete" and (missing or not payload):
+    if manifest.get("status") == "complete" and (missing or not length):
         raise ValueError("Complete snapshots require all requested bytes.")
-    manifest = dict(manifest, format="tft-ram-snapshot", format_version=2, kind=kind,
+    manifest = dict(manifest, format="tft-ram-snapshot", format_version=3 if streamed else 2, kind=kind,
                     memory_file="memory.bin", stats=stats)
     members = {
-        "manifest.json": encode(manifest), "memory.bin": payload, "maps.txt": maps.encode("utf-8"),
+        "manifest.json": encode(manifest), "maps.txt": maps.encode("utf-8"),
         "regions.json": encode(regions), "missing_ranges.json": encode(missing),
         "capture_stats.json": encode(stats),
     }
     hashes = {name: sha256(data).hexdigest() for name, data in members.items()}
-    members["integrity.json"] = encode(hashes)
-    if max_archive_bytes is not None and sum(map(len, members.values())) > max_archive_bytes:
+    if not streamed:
+        hashes["memory.bin"] = sha256(payload).hexdigest()
+    else:
+        hashes["memory.bin"] = "0" * 64
+    if max_archive_bytes is not None and length + sum(map(len, members.values())) + len(encode(hashes)) > max_archive_bytes:
         raise OSError(errno.EFBIG, "Snapshot exceeds remaining session storage.")
     pending = path.with_suffix(".tmp")
     try:
         with ZipFile(pending, "x", compression=ZIP_STORED) as archive:
             for name, data in members.items():
                 archive.writestr(name, data)
+            if not streamed:
+                archive.writestr("memory.bin", payload)
+            else:
+                digest = sha256()
+                written = 0
+                with payload.open("rb") as source, archive.open("memory.bin", "w") as destination:
+                    for block in iter(lambda: source.read(COPY_CHUNK), b""):
+                        written += len(block)
+                        if written > length or (max_archive_bytes is not None and
+                                                archive.fp.tell() + len(block) > max_archive_bytes):
+                            raise OSError(errno.EFBIG, "Snapshot exceeds remaining session storage.")
+                        destination.write(block)
+                        digest.update(block)
+                if written != length:
+                    raise ValueError("Snapshot payload changed while writing the archive.")
+                hashes["memory.bin"] = digest.hexdigest()
+            archive.writestr("integrity.json", encode(hashes))
         if max_archive_bytes is not None and pending.stat().st_size > max_archive_bytes:
             raise OSError(errno.EFBIG, "Snapshot exceeds remaining session storage.")
-        opened = inspect_snapshot(pending)
+        opened = inspect_snapshot(pending, preview_limit=0)
         if not opened["verified"]:
             raise ValueError("Integrity check failed after writing the snapshot.")
         pending.replace(path)
@@ -96,26 +129,48 @@ def inspect_snapshot(path, *, preview_limit=32, view=None):
 
         manifest = read_json("manifest.json")
         version = manifest.get("format_version")
-        if manifest.get("format") != "tft-ram-snapshot" or type(version) is not int or version not in (1, 2):
+        if manifest.get("format") != "tft-ram-snapshot" or type(version) is not int or version not in (1, 2, 3):
             raise ValueError("Unsupported snapshot format.")
 
         memory_size = archive.getinfo("memory.bin").file_size
-        if version == 2:
+        if version in (2, 3):
             members = {"manifest.json", "memory.bin", "maps.txt", "regions.json",
                        "missing_ranges.json", "capture_stats.json"}
             hashes = read_json("integrity.json")
             limit = {"owned_fixture": 2 * 65536, "imported_memory": MAX_IMPORTED_PAYLOAD,
                      "debug_process": MAX_DEBUG_PAYLOAD, "root_app_process": MAX_DEBUG_PAYLOAD,
                      "root_owned_child": 4096}.get(manifest.get("kind"))
+            if version == 3:
+                limit = MAX_FULL_PAYLOAD if (manifest.get("kind") == "root_app_process" and
+                                              archive.getinfo("memory.bin").compress_type == ZIP_STORED) else None
             if (set(hashes) != members or set(names) != members | {"integrity.json"}
                     or limit is None or memory_size > limit
                     or any(archive.getinfo(name).file_size > MAX_METADATA for name in members - {"memory.bin"})):
-                raise ValueError("Unsupported V2 archive layout.")
-            verified = all(sha256(archive.read(name)).hexdigest() == hashes[name] for name in members)
+                raise ValueError("Unsupported snapshot archive layout.")
+            verified = True
+            for name in members:
+                with archive.open(name) as member:
+                    verified &= stream_digest(member) == hashes[name]
             regions = read_json("regions.json")
             missing = read_json("missing_ranges.json")
             preview_ranges = [(row, row["payload_offset"], row["captured_bytes"]) for row in regions
                               if row["captured_bytes"]]
+            if version == 3:
+                cursor = 0
+                uncovered = False
+                for row in regions:
+                    requested, got = row["requested_bytes"], row["captured_bytes"]
+                    if (type(requested) is not int or type(got) is not int or not 0 <= got <= requested <= row["size"]
+                            or (row["status"] == "captured" and (not got or got != requested))):
+                        raise ValueError("Invalid V3 mapping coverage.")
+                    uncovered |= got < requested
+                for _, offset, size in preview_ranges:
+                    if type(size) is not int or size <= 0 or type(offset) is not int or offset != cursor:
+                        raise ValueError("Invalid V3 snapshot payload range.")
+                    cursor += size
+                if (cursor != memory_size or uncovered != bool(missing) or
+                        (manifest.get("status") == "complete" and (uncovered or not cursor))):
+                    raise ValueError("Invalid V3 snapshot byte accounting.")
         else:
             if manifest.get("kind") != "process_full" or memory_size != manifest.get("bytes"):
                 raise ValueError("Unsupported V1 archive layout.")
@@ -143,8 +198,8 @@ def inspect_snapshot(path, *, preview_limit=32, view=None):
         if verified and (preview_limit or view):
             with archive.open("memory.bin") as memory:
                 if view:
-                    if version != 2:
-                        raise ValueError("Region paging requires a V2 archive.")
+                    if version not in (2, 3):
+                        raise ValueError("Region paging requires a V2 or V3 archive.")
                     address, skip = view
                     selection = next(((row, offset, size) for row, offset, size in preview_ranges
                                       if int(row["start"], 16) == address), None)

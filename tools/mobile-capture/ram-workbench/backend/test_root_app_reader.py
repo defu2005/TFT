@@ -1,14 +1,20 @@
 import errno
+from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Lock
 from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
+from zipfile import ZipFile
+from zlib import crc32
+from mobile_pilot import PilotError
 
-from owned_archive import inspect_snapshot
+from debug_reader import decode_debug
+from owned_archive import COPY_CHUNK, inspect_snapshot, write_snapshot
+from owned_diff import diff_snapshots
 from owned_jobs import OwnedJobs, configuration
-from root_app_reader import RootAppReader, package_pins
+from root_app_reader import RootAppReader, apk_pins, installed_apks, package_pins
 
 
 PACKAGE = "org.example.reader"
@@ -18,6 +24,67 @@ REQUEST = dict(target="root_app_process", mode="single", device_id=11, package=P
 
 
 class RootAppReaderTests(unittest.TestCase):
+    def test_full_frames_validate_offset_crc_and_keep_only_complete_prefix(self):
+        nonce = "f" * 32
+        header = (f"EXTERNAL {nonce} 42 17\nM 1000-1004 rw-p 0 00:00 0 [a]\n"
+                  "M 2000-2002 rw-p 0 00:00 0 [b]\nMAPS_END\nA 0\n").encode()
+        first = f"F 0 0 {crc32(b'hi'):08x} 6869\n".encode()
+        for suffix, expected in (
+                (b"F 0 2 00000000 6869\n", "read_failed"),
+                (f"F 0 0 {crc32(b'hi'):08x} 6869\n".encode(), "read_failed"),
+                (b"F 0 2", "timeout"),
+                (b"E 0 read_failed\nA 1\nE 1 permission_denied\nDONE\n", "region_read_errors")):
+            with self.subTest(suffix=suffix):
+                sink = BytesIO()
+                identity, _, regions, _, reason, _ = decode_debug(
+                    BytesIO(header + first + suffix), nonce, "timeout" if expected == "timeout" else "completed",
+                    package=PACKAGE, pid=42, ticks=17, payload_file=sink)
+                self.assertTrue(identity["inventory_complete"])
+                self.assertEqual(sink.getvalue(), b"hi")
+                self.assertEqual(reason, expected)
+                self.assertEqual([row["status"] for row in regions],
+                                 ["partial", "permission_denied" if expected == "region_read_errors" else "not_attempted"])
+
+    def test_v3_hash_and_diff_across_chunk_boundary(self):
+        with TemporaryDirectory() as temporary:
+            folder = Path(temporary)
+            size = COPY_CHUNK + 8
+            region = dict(start="1000", end=f"{4096+size:x}", size=size, pathname="[known]",
+                          permissions="rw-p", backing="anonymous", sharing="private", eligible=True,
+                          captured_bytes=size, requested_bytes=size, payload_offset=0, status="captured", reason=None)
+            manifest = dict(session_id="session", status="complete",
+                            process=dict(name=PACKAGE, pid=42, start_ticks=17, inventory_complete=True))
+            maps = f'1000-{region["end"]} rw-p 0 00:00 0 [known]\n'
+            payload = folder / "payload"
+            payload.write_bytes(b"a" * size)
+            left, right = folder / "left.tftsnap", folder / "right.tftsnap"
+            write_snapshot(left, manifest, payload, [region], maps, kind="root_app_process")
+            with payload.open("r+b") as stream:
+                stream.seek(COPY_CHUNK - 1)
+                stream.write(b"xy")
+            write_snapshot(right, manifest, payload, [region], maps, kind="root_app_process")
+            info = inspect_snapshot(right, view=(4096, COPY_CHUNK - 1))
+            self.assertTrue(info["verified"])
+            self.assertEqual(info["manifest"]["format_version"], 3)
+            self.assertTrue(info["view"]["hex"].startswith("78 79"))
+            report = diff_snapshots(left, right)
+            self.assertEqual(report["totals"]["changed_bytes"], 2)
+            self.assertEqual(report["buffers"][0]["changed_ranges"], [{"offset": COPY_CHUNK - 1, "bytes": 2}])
+            damaged = folder / "damaged.tftsnap"
+            with ZipFile(right) as source, ZipFile(damaged, "w") as target:
+                for name in source.namelist():
+                    data = b"z" * size if name == "memory.bin" else source.read(name)
+                    target.writestr(name, data)
+            self.assertFalse(inspect_snapshot(damaged)["verified"])
+            with self.assertRaisesRegex(ValueError, "verified"):
+                diff_snapshots(left, damaged)
+            rejected = folder / "rejected.tftsnap"
+            with self.assertRaisesRegex(OSError, "remaining session storage"):
+                write_snapshot(rejected, manifest, payload, [region], maps, kind="root_app_process",
+                               max_archive_bytes=size - 1)
+            self.assertFalse(rejected.exists())
+            self.assertFalse(rejected.with_suffix(".tmp").exists())
+
     def test_pins_and_explicit_capture_confirmation(self):
         self.assertEqual(package_pins([f"{PACKAGE}={DIGEST}"]), {PACKAGE: DIGEST})
         for pins in ([f"{PACKAGE}=xyz"], [f"{PACKAGE}={DIGEST}"] * 2):
@@ -26,6 +93,12 @@ class RootAppReaderTests(unittest.TestCase):
         for update in (dict(authorized=1), dict(start_ticks={"99": 17}), dict(start_ticks={"42": "17"})):
             with self.assertRaises(ValueError):
                 configuration(dict(REQUEST, **update))
+        value = DIGEST + ",split_config.arm64.apk:" + "b" * 64
+        paths = installed_apks("package:/data/app/sample/base.apk\npackage:/data/app/sample/split_config.arm64.apk",
+                              apk_pins(package_pins([f"{PACKAGE}={value}"])[PACKAGE]))
+        self.assertEqual([path.name for path in paths], ["base.apk", "split_config.arm64.apk"])
+        with self.assertRaisesRegex(PilotError, "không khớp"):
+            installed_apks("package:/data/app/sample/base.apk", apk_pins(value))
 
     def test_kernel_denial_and_unsupported_are_distinct_from_uid_zero(self):
         device = Mock()

@@ -4,6 +4,7 @@ from contextlib import contextmanager
 import hashlib
 import re
 import shlex
+from zlib import crc32
 
 from mobile_pilot import PilotError
 from owned_archive import MAX_DEBUG_PAYLOAD
@@ -13,7 +14,7 @@ from process_maps import MAP_ROW
 PACKAGE = re.compile(r"[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+")
 DEFAULT_BUDGET = 256 * 1024
 STREAM_METADATA_LIMIT = 4 * 1024 * 1024
-EXIT_REASONS = {74: "read_failed", 75: "process_changed", 77: "permission_denied", 78: "unsupported"}
+EXIT_REASONS = {74: "read_failed", 75: "process_changed", 76: "mapping_changed", 77: "permission_denied", 78: "unsupported"}
 PACKAGED_READER = "lib/arm64/libram_lab_reader.so"
 
 
@@ -111,11 +112,20 @@ def read_debug(pilot, remote, package, pid, ticks, identity, deadline, cancel, p
     return receive_stream(pilot, args, deadline, cancel, progress, STREAM_METADATA_LIMIT + 3 * budget, EXIT_REASONS)
 
 
-def decode_debug(raw, snapshot_id, reason, *, package, pid, ticks, budget=DEFAULT_BUDGET):
+def decode_debug(raw, snapshot_id, reason, *, package, pid, ticks, budget=DEFAULT_BUDGET,
+                 payload_file=None, progress=None, metadata_limit=STREAM_METADATA_LIMIT):
     identity = dict(pid=pid, name=package, start_ticks=ticks, inventory_complete=False, reader="process_vm_readv")
     if ticks is None:
         return identity, b"", [], "", "target_unverified", False
     def complete_lines():
+        if payload_file is not None:
+            while line := raw.readline(16384):
+                if not line.endswith(b"\n"):
+                    if len(line) == 16384:
+                        yield "!invalid frame"
+                    break
+                yield line[:-1].removesuffix(b"\r").decode("utf-8", errors="replace")
+            return
         offset = 0
         while (end := raw.find(b"\n", offset)) >= 0:
             yield raw[offset:end].removesuffix(b"\r").decode("utf-8", errors="replace")
@@ -126,8 +136,12 @@ def decode_debug(raw, snapshot_id, reason, *, package, pid, ticks, budget=DEFAUL
         return identity, b"", [], "", reason if reason != "completed" else "read_failed", False
 
     maps, regions = [], []
+    metadata_size = 0
     line = next(lines, None)
     while line is not None and line.startswith("M "):
+        metadata_size += len(line.encode("utf-8")) + 1
+        if metadata_size > metadata_limit or len(regions) == 12000:
+            return identity, b"", [], "", "read_failed", False
         match = MAP_ROW.fullmatch(line[2:])
         if not match:
             return identity, b"", [], "", "read_failed", False
@@ -143,20 +157,29 @@ def decode_debug(raw, snapshot_id, reason, *, package, pid, ticks, budget=DEFAUL
         line = next(lines, None)
     inventory = bool(regions and line == "MAPS_END")
     identity["inventory_complete"] = inventory
-    errors = set()
+    errors = {}
     payload = bytearray()
+    received_bytes = 0
     last_index = -1
     terminal = None
     if inventory:
         for line in lines:
-            match = re.fullmatch(r"(A|D|E) ([0-9]{1,5})(?: ([0-9a-f]{2,8192}|read_failed))?", line)
-            if not match:
+            frame = re.fullmatch(r"F ([0-9]{1,5}) ([0-9]{1,10}) ([0-9a-f]{8}) ([0-9a-f]{2,8192})", line)
+            if frame and payload_file is not None:
+                operation, index, value = "F", int(frame[1]), frame[4]
+                if len(value) % 2 or int(frame[2]) != received_bytes or crc32(bytes.fromhex(value)) != int(frame[3], 16):
+                    reason = "read_failed"
+                    break
+            elif match := re.fullmatch(r"(A|D|E) ([0-9]{1,5})(?: ([0-9a-f]{2,8192}|read_failed|permission_denied))?", line):
+                operation, index, value = match[1], int(match[2]), match[3]
+            else:
+                operation = None
+            if operation is None:
                 if line in {"DONE", "LIMIT"} and terminal is None:
                     terminal = line
                     continue
                 reason = "read_failed"
                 break
-            index = int(match[2])
             if (terminal or index < last_index or index >= len(regions) or index in errors
                     or not regions[index]["eligible"]):
                 reason = "read_failed"
@@ -169,33 +192,40 @@ def decode_debug(raw, snapshot_id, reason, *, package, pid, ticks, budget=DEFAUL
                 reason = "read_failed"
                 break
             row = regions[index]
-            if match[1] == "A":
-                if match[3] is not None or index == last_index:
+            if operation == "A":
+                if value is not None or index == last_index:
                     reason = "read_failed"
                     break
                 last_index = index
                 continue
             last_index = index
-            if match[1] == "E" and match[3] == "read_failed" and row["captured_bytes"] < row["size"]:
-                errors.add(index)
+            if operation == "E" and value in {"read_failed", "permission_denied"} and row["captured_bytes"] < row["size"]:
+                errors[index] = value
                 continue
-            if match[1] != "D" or not match[3] or len(match[3]) % 2 or match[3] == "read_failed":
+            if (operation != ("F" if payload_file is not None else "D") or not value
+                    or len(value) % 2 or value in {"read_failed", "permission_denied"}):
                 reason = "read_failed"
                 break
-            block = bytes.fromhex(match[3])
-            if row["captured_bytes"] + len(block) > row["size"] or len(payload) + len(block) > budget:
+            block = bytes.fromhex(value)
+            if row["captured_bytes"] + len(block) > row["size"] or received_bytes + len(block) > budget:
                 reason = "read_failed"
                 break
             if row["payload_offset"] is None:
-                row["payload_offset"] = len(payload)
+                row["payload_offset"] = received_bytes
             row["captured_bytes"] += len(block)
-            payload.extend(block)
+            received_bytes += len(block)
+            if payload_file is None:
+                payload.extend(block)
+            else:
+                payload_file.write(block)
+                if progress:
+                    progress(received_bytes, index + 1, len(regions))
     if reason == "completed":
         uncaptured = any(row["eligible"] and row["captured_bytes"] < row["size"] and i not in errors
                          for i, row in enumerate(regions))
-        if terminal == "LIMIT" and len(payload) == budget:
+        if terminal == "LIMIT" and received_bytes == budget:
             reason = "byte_budget" if uncaptured else "region_read_errors" if errors else "completed"
-        elif not inventory or terminal != "DONE" or not payload and not errors or uncaptured:
+        elif not inventory or terminal != "DONE" or not received_bytes and not errors or uncaptured:
             reason = "read_failed"
         elif errors:
             reason = "region_read_errors"
@@ -206,7 +236,7 @@ def decode_debug(raw, snapshot_id, reason, *, package, pid, ticks, budget=DEFAUL
         elif row["captured_bytes"] == requested:
             state, detail = "captured", None
         else:
-            detail = "read_failed" if index in errors else reason if inventory else "incomplete_inventory"
+            detail = errors.get(index, reason) if inventory else "incomplete_inventory"
             state = ("partial" if row["captured_bytes"] else detail
                      if (index in errors or index == last_index) and
                      detail in {"permission_denied", "unsupported", "timeout", "read_failed", "transport_lost"}

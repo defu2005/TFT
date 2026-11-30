@@ -43,6 +43,15 @@
               <option value="4194304">4 MiB</option>
             </select>
           </label>
+          <fieldset id="owned-root-full-fields" hidden>
+            <legend>Phạm vi Root App Reader</legend>
+            <label>Chế độ đọc<select id="owned-root-scope"><option value="quick">Quick Capture</option><option value="full">Full Readable Capture</option></select></label>
+            <label>Giới hạn mỗi PID (MiB)<input id="owned-root-full-budget" type="number" min="1" max="1024" value="64" step="1"></label>
+            <label>Giới hạn ZIP phiên (MiB)<input id="owned-root-session-budget" type="number" min="1" max="2048" value="256" step="1"></label>
+            <label>Giới hạn bảng mapping (KiB)<input id="owned-root-metadata" type="number" min="256" max="4096" value="4096" step="1"></label>
+            <label>Dung lượng đĩa dự phòng (MiB)<input id="owned-root-reserve" type="number" min="2" max="256" value="2" step="1"></label>
+            <output id="owned-root-inventory"></output>
+          </fieldset>
           <label id="owned-root-count-field" hidden>Số tiến trình con do Lab tạo<input name="child_count" type="number" min="1" max="4" step="1" value="2" disabled></label>
           <label class="owned-fixture-field">Chế độ<select name="mode"><option value="single">Một snapshot</option><option value="continuous">Chụp lặp</option></select></label>
           <label class="owned-fixture-field">Thời gian tối đa mỗi ảnh (giây)<input name="max_capture_seconds" type="number" min=".01" max="60" step="any" value="5" required></label>

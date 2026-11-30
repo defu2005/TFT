@@ -7,21 +7,45 @@ from pathlib import Path
 import re
 from zipfile import BadZipFile, ZipFile
 
-from owned_archive import inspect_snapshot
+from owned_archive import COPY_CHUNK, inspect_snapshot
 
 
 def load(path):
-    inspected = inspect_snapshot(path)
+    inspected = inspect_snapshot(path, preview_limit=0)
     manifest = inspected["manifest"]
-    if not inspected["verified"] or manifest["format_version"] != 2:
-        raise ValueError("Diff requires a verified V2 archive.")
+    if not inspected["verified"] or manifest["format_version"] not in (2, 3):
+        raise ValueError("Diff requires a verified V2 or V3 archive.")
     with ZipFile(path) as archive:
-        memory = archive.read("memory.bin")
         offsets = {}
         for line in archive.read("maps.txt").decode().splitlines():
             address, _, offset, *_ = line.split(maxsplit=5)
             offsets[address.split("-")[0]] = offset
-    return manifest, inspected["regions"], memory, offsets
+    return manifest, inspected["regions"], offsets
+
+
+def differing_ranges(first, second, start_a, start_b, count):
+    first.seek(start_a)
+    second.seek(start_b)
+    pending_start = None
+    for base in range(0, count, COPY_CHUNK):
+        size = min(COPY_CHUNK, count - base)
+        left, right = first.read(size), second.read(size)
+        if len(left) != size or len(right) != size:
+            raise ValueError("Incomplete snapshot payload.")
+        if left == right:
+            if pending_start is not None:
+                yield pending_start, base - pending_start
+                pending_start = None
+            continue
+        for changed, group in groupby(enumerate(zip(left, right)), key=lambda row: row[1][0] != row[1][1]):
+            offset = base + next(group)[0]
+            if changed and pending_start is None:
+                pending_start = offset
+            elif not changed and pending_start is not None:
+                yield pending_start, offset - pending_start
+                pending_start = None
+    if pending_start is not None:
+        yield pending_start, count - pending_start
 
 
 def mapping_keys(rows, offsets, same_invocation, use_addresses=False):
@@ -47,8 +71,14 @@ def mapping_keys(rows, offsets, same_invocation, use_addresses=False):
 
 
 def diff_snapshots(left_path, right_path):
-    left, left_rows, old_bytes, old_offsets = load(left_path)
-    right, right_rows, new_bytes, new_offsets = load(right_path)
+    left, left_rows, old_offsets = load(left_path)
+    right, right_rows, new_offsets = load(right_path)
+    with ZipFile(left_path) as left_zip, ZipFile(right_path) as right_zip:
+        with left_zip.open("memory.bin") as old_bytes, right_zip.open("memory.bin") as new_bytes:
+            return compare(left, left_rows, old_offsets, old_bytes, right, right_rows, new_offsets, new_bytes)
+
+
+def compare(left, left_rows, old_offsets, old_bytes, right, right_rows, new_offsets, new_bytes):
     before = left.get("process") or {}
     after = right.get("process") or {}
     imported = left["kind"] == right["kind"] == "imported_memory"
@@ -76,7 +106,9 @@ def diff_snapshots(left_path, right_path):
     buffers = []
     ambiguous = [0, 0]
     range_budget = 4096
-    for key in sorted(old_maps.keys() | new_maps.keys(), key=str):
+    keys = old_maps.keys() | new_maps.keys()
+    ordered = sorted(keys, key=lambda key: (int(key[1], 16), str(key))) if use_addresses else sorted(keys, key=str)
+    for key in ordered:
         old = old_maps.get(key, [])
         new = new_maps.get(key, [])
         if key[0] == "anonymous" or len(old) > 1 or len(new) > 1:
@@ -100,23 +132,17 @@ def diff_snapshots(left_path, right_path):
             continue
         compared = min(first["captured_bytes"], second["captured_bytes"])
         start_a, start_b = first["payload_offset"], second["payload_offset"]
-        if compared:
-            common = zip(old_bytes[start_a:start_a + compared], new_bytes[start_b:start_b + compared], strict=True)
-        else:
-            common = ()
+        changes = differing_ranges(old_bytes, new_bytes, start_a, start_b, compared) if compared else ()
         ranges = []
         changed_bytes = 0
         ranges_omitted = 0
-        for changed, group in groupby(enumerate(common), key=lambda row: row[1][0] != row[1][1]):
-            if changed:
-                start = next(group)[0]
-                length = 1 + sum(1 for _ in group)
-                changed_bytes += length
-                if not use_addresses or range_budget > 0:
-                    ranges.append(dict(offset=start, bytes=length))
-                    range_budget -= 1
-                else:
-                    ranges_omitted += 1
+        for start, length in changes:
+            changed_bytes += length
+            if not use_addresses or range_budget > 0:
+                ranges.append(dict(offset=start, bytes=length))
+                range_budget -= 1
+            else:
+                ranges_omitted += 1
         buffer = dict(buffer=first["permissions"] if use_addresses else key[1],
                       left_start=first["start"], right_start=second["start"], compared_bytes=compared,
                       changed_bytes=changed_bytes, unknown_bytes=max(first["size"], second["size"]) - compared,

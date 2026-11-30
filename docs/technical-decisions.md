@@ -33,3 +33,8 @@
 ## 2026-12-01 — Root App Reader cho APK được cấp phép
 
 - Thay quyết định giữ R03 ở quyền UID chẩn đoán bằng backend root đọc trực tiếp sau khi probe thành công trên K40. Ghim SHA-256 APK theo package và yêu cầu UID riêng, start ticks và quyền kernel. Dùng cùng mã native và format với Debug Reader, build binary root riêng để giữ điểm vào của Debug Reader. Dùng `process_vm_readv`; đã kiểm mở descriptor `/proc/PID/mem` để đánh giá quyền, nhưng không dùng đường đó cho capture. [Backend](../tools/mobile-capture/ram-workbench/backend/root_app_reader.py) · [Evidence](RAM_LAB_REMAINING.md#root-app-reader-r03)
+
+## 2026-12-01 — Full Readable và Archive V3
+
+- Giữ Quick Capture trên Archive V2 và thêm Full Capture trên Archive V3. Ưu tiên frame hex có offset và CRC32 qua ADB, spool đĩa có giới hạn và giải mã từng dòng. Binary framing cần kiểm transport riêng. Archive giữ ZIP_STORED cho payload và hash theo khối để giới hạn bộ nhớ host. [Archive](../tools/mobile-capture/ram-workbench/backend/owned_archive.py) · [Đo K40](RAM_LAB_REMAINING.md#full-readable-và-archive-v3)
+- Ghim SHA-256 từng APK đã cài, gồm cả split, và giữ điều kiện UID riêng. Dùng kiểm tra inventory đầu/cuối để hạn chế gắn nhãn full khi mapping thay đổi. Giữ biên đọc 4 KiB trên K40 cho đến khi có phép đo gom nhiều page. [Native helper](../tools/mobile-capture/ram-workbench/backend/debug_reader.c) · [Ghim APK](../tools/mobile-capture/ram-workbench/backend/root_app_reader.py)

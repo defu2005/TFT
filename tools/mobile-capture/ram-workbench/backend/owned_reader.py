@@ -1,5 +1,5 @@
 """Receive framed bytes from the project-owned Android fixture."""
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 import re
 import subprocess
 from pathlib import Path
@@ -89,14 +89,14 @@ def read_stream(pilot, remote, snapshot_id, sequence, deadline, cancel, progress
                           deadline, cancel, progress, STREAM_LIMIT)
 
 
-def receive_stream(pilot, args, deadline, cancel, progress, limit, exit_reasons=None):
+def receive_stream(pilot, args, deadline, cancel, progress, limit, exit_reasons=None, *, spool_path=None):
     """Return the captured prefix even when the ADB shell is interrupted."""
     remaining = deadline - time.monotonic()
     if cancel.is_set() or remaining <= 0:
         return b"", "cancelled" if cancel.is_set() else "timeout"
     budget = min(60000, max(1, int(remaining * 1000)))
-    with TemporaryDirectory(prefix="tft-owned-stream-") as staging:
-        spool = Path(staging) / "stream"
+    with (TemporaryDirectory(prefix="tft-owned-stream-") if spool_path is None else nullcontext()) as staging:
+        spool = Path(staging) / "stream" if spool_path is None else spool_path
         try:
             with spool.open("wb") as output, spool.open("rb") as received, subprocess.Popen(
                 [pilot.adb, *pilot.selector, "shell", "-T", *args, str(budget)],
@@ -105,21 +105,30 @@ def receive_stream(pilot, args, deadline, cancel, progress, limit, exit_reasons=
                 reason = None
                 raw = bytearray()
                 while worker.poll() is None:
-                    chunk = received.read(limit + 1 - len(raw))
-                    raw.extend(chunk)
-                    if progress and b"\n" in chunk and len(raw) <= limit:
-                        progress(raw)
+                    if spool_path is None:
+                        chunk = received.read(limit + 1 - len(raw))
+                        raw.extend(chunk)
+                        if progress and b"\n" in chunk and len(raw) <= limit:
+                            progress(raw)
+                    size = spool.stat().st_size if spool_path is not None else len(raw)
+                    if spool_path is not None and progress:
+                        progress(size)
                     remaining = deadline - time.monotonic()
                     if cancel.is_set() or remaining <= 0:
                         reason = "cancelled" if cancel.is_set() else "timeout"
-                    elif len(raw) > limit:
+                    elif size > limit:
                         reason = "read_failed"
                     if reason:
                         worker.kill()
                         break
                     cancel.wait(min(remaining, 0.025))
                 code = worker.wait()
-                raw.extend(received.read(limit + 1 - len(raw)))
+                if spool_path is None:
+                    raw.extend(received.read(limit + 1 - len(raw)))
+            if spool_path is not None and spool.stat().st_size > limit:
+                with spool.open("r+b") as stream:
+                    stream.truncate(limit)
+                return b"", reason or "read_failed"
             if len(raw) > limit:
                 return bytes(raw[:limit]), reason or "read_failed"
             reasons = {0: "completed", 124: "timeout", 142: "timeout", **(exit_reasons or {})}

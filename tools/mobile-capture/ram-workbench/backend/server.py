@@ -17,7 +17,7 @@ from debug_reader import PACKAGE
 from lldb_jobs import LldbJobs, MAX_REPORT as MAX_LLDB_REPORT
 from mobile_pilot import Pilot, PilotError
 from process_maps import inspect, processes
-from owned_archive import inspect_snapshot
+from owned_archive import COPY_CHUNK, inspect_snapshot
 from owned_diff import diff_snapshots
 from owned_jobs import CaptureBusy, OwnedJobs
 from owned_reader import device_catalog
@@ -43,16 +43,19 @@ MAX_BODY = 4096
 
 class Handler(BaseHTTPRequestHandler):
     def send_bytes(self, status, body, content_type, download=None):
+        self.send_content_headers(status, len(body), content_type, download)
+        self.wfile.write(body)
+
+    def send_content_headers(self, status, size, content_type, download):
         self.send_response(status)
         self.send_header("Content-Type", content_type)
-        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Content-Length", str(size))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'")
         if download:
             self.send_header("Content-Disposition", f'attachment; filename="{download}"')
         self.end_headers()
-        self.wfile.write(body)
 
     def send_json(self, data, status=200):
         self.send_bytes(status, json.dumps(data, ensure_ascii=False).encode(), "application/json; charset=utf-8")
@@ -126,7 +129,12 @@ class Handler(BaseHTTPRequestHandler):
                 if not archive.is_file():
                     self.send_json({"error": "Không tìm thấy snapshot."}, 404)
                 elif match[3]:
-                    self.send_bytes(200, archive.read_bytes(), "application/zip", archive.name)
+                    with archive.open("rb") as stream:
+                        self.send_content_headers(200, os.fstat(stream.fileno()).st_size, "application/zip", archive.name)
+                        try:
+                            shutil.copyfileobj(stream, self.wfile, COPY_CHUNK)
+                        except (BrokenPipeError, ConnectionResetError):
+                            pass
                 elif url.query:
                     try:
                         query = parse_qs(url.query, strict_parsing=True, max_num_fields=2)
@@ -235,9 +243,11 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError("Root App Reader hỗ trợ tối đa tám PID của một package.")
                 for candidate in candidates:
                     ticks, reason = root_app.probe(candidate["pid"])
-                    candidate.update(start_ticks=ticks, memory_access=reason)
+                    candidate.update(start_ticks=ticks, memory_access=reason,
+                                     inventory=root_app.inventories.get(candidate["pid"]))
                 self.send_json(dict(package=root_app.package, execution_uid=0, target_uid=root_app.uid,
-                                    selinux_context=root_app.context, processes=candidates))
+                                    selinux_context=root_app.context, processes=candidates,
+                                    full_capture=root_app.version == "root-app-reader-v2"))
                 return
             if self.path == "/api/app-memory/packages":
                 self.send_json(package_catalog(self.server.pilot, request))

@@ -259,17 +259,21 @@ API `POST /api/owned/access` giữ request cũ và nhận tùy chọn boolean `p
 
 ### Root App Reader — snapshot ứng dụng được cấp phép
 
-Root App Reader dùng chung bộ chọn thiết bị, bộ lập lịch, Archive V2, Hex và Diff. Server chỉ hiển thị các package đã cài và được người vận hành ghim SHA-256. Bản hiện tại hỗ trợ Android ARM64, ADB UID 0, package user 0 có UID riêng và một APK base duy nhất. APK có thể là bản phát hành nếu người vận hành sở hữu app hoặc có quyền kiểm thử. Quyền đọc thực tế do kernel quyết định.
+Root App Reader dùng chung bộ chọn thiết bị, bộ lập lịch, Archive, Hex và Diff. Server chỉ hiển thị các package đã cài và được người vận hành ghim SHA-256. Tính năng hỗ trợ Android ARM64, ADB UID 0 và package của Android user 0 có UID riêng. APK có thể là bản phát hành nếu người vận hành sở hữu app hoặc có quyền kiểm thử. Quyền đọc thực tế do kernel quyết định.
 
-Build target `root-app-reader-arm64` bằng CMake và NDK. Với cơ chế root đã cấp, người vận hành triển khai vào `/data/local/tft-lab/root-app-reader`. Thư mục cần thuộc UID 0 với quyền 0700. Helper cần thuộc UID 0, quyền 0500 hoặc 0700. Đối chiếu SHA-256 với file build cục bộ và xác minh `--check` trả `root-app-reader-v1`.
+Build target `root-app-reader-arm64` bằng CMake và NDK. Với cơ chế root đã cấp, người vận hành triển khai vào `/data/local/tft-lab/root-app-reader`. Thư mục cần thuộc UID 0 với quyền 0700. Helper cần thuộc UID 0, quyền 0500 hoặc 0700. Đối chiếu SHA-256 với file build cục bộ và xác minh `--check` trả `root-app-reader-v2` cho Full Readable.
 
 ~~~powershell
 python -B tools/mobile-capture/ram-workbench/backend/server.py --root-app-sha256 '<SHA-256 của helper ARM64>' --root-app-package 'com.example.owned=<SHA-256 của APK đã duyệt>'
 ~~~
 
-Lặp `--root-app-package` cho từng APK được cấp phép. Cập nhật pin sau khi người vận hành duyệt bản APK mới. Dashboard kiểm thực UID, SELinux context, package, PID và start ticks, rồi thử đọc một byte bằng kernel. Chỉ PID qua phép thử mới có thể chọn. Xác nhận quyền chụp rồi chọn single hoặc continuous, tối đa tám PID mỗi nhịp. Diff so sánh cùng package, UID, APK, PID và start ticks trong một phiên. Sau khi process khởi động lại hoặc USB đổi transport, quét lại và chọn PID mới.
+Lặp `--root-app-package` cho từng ứng dụng được cấp phép. Với split APK, thêm `,split_config.arm64_v8a.apk:<SHA-256>` vào cùng giá trị pin của base APK, một mục cho mỗi split đã duyệt. Danh sách cài thực tế phải khớp trọn bộ. Cập nhật pin sau khi duyệt bản APK mới. Dashboard kiểm UID riêng, SELinux context, package, PID và start ticks, rồi thử đọc một byte bằng kernel. Xác nhận quyền chụp trước khi chạy single hoặc continuous, tối đa tám PID mỗi nhịp. Shared UID và isolated UID vẫn ngoài phạm vi đọc. Sau khi process khởi động lại hoặc USB đổi transport, quét lại và chọn PID mới.
 
-Root App Reader dùng cùng cap 256 KiB–4 MiB/PID, trần ZIP mỗi phiên 64 MiB và archive riêng từng PID. Helper xuất tối đa 4 KiB mỗi frame. Host giữ stream có giới hạn để bảo toàn prefix khi hết hạn hoặc mất USB, rồi giải mã từng dòng hoàn chỉnh. Mỗi mapping thiếu dữ liệu giữ nguyên trạng thái và số byte đã đọc. Xem [bằng chứng và phạm vi nghiệm thu](../../../docs/RAM_LAB_REMAINING.md#root-app-reader-r03).
+**Quick Capture** giữ cap 4 MiB/PID và 64 MiB ZIP/phiên. **Full Readable Capture** lưu Archive V3, mặc định 64 MiB/PID và 256 MiB ZIP/phiên, với trần tương ứng 1 GiB và 2 GiB. Dashboard cho cấu hình thời gian, metadata và dung lượng đĩa dự phòng. Số byte có cờ đọc là inventory tại lúc kiểm, quyền đọc được quyết định trong từng lần đọc.
+
+Full Readable giữ các frame hex có offset và CRC32 trong spool tạm, rồi giải mã từng dòng hoàn chỉnh sang payload trên đĩa. Ghi ZIP, SHA-256, tải tệp và Diff dùng từng khối. Hex hỗ trợ offset; Lab xác minh archive trước khi hiển thị. Mỗi PID có snapshot riêng. Diff ghép cùng package, UID, bộ APK, PID và start ticks trong một phiên.
+
+`FULL_READABLE` yêu cầu đủ byte trong các mapping có cờ đọc và kiểm danh tính cùng inventory trước/sau thành công. Byte bị từ chối, thiếu do budget hoặc thay đổi mapping giữ trạng thái `PARTIAL` nếu còn payload hợp lệ. `FAILED` áp dụng khi không thu được payload. Capture diễn ra trên một khoảng thời gian trong khi tiến trình vẫn chạy. [Báo cáo Full Readable](../../../docs/RAM_LAB_REMAINING.md#full-readable-và-archive-v3)
 
 ### Root — kiểm thử chéo tiến trình con do Lab tạo
 

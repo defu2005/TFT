@@ -194,3 +194,23 @@ Chạy trên Redmi K40 Gaming và Windows từ base `f457446b4ff717cd79fe228694b
 
 - Build lại ba executable với CMake, NDK r27d, API 24. `readelf` xác nhận root helper là ELF64 AArch64 PIE. Bản rebuild ở đường dẫn WSL mới có SHA-256 root helper `b28237bbfb0d6a67dfd335535cbb779c0968e658dbafca4c7f264f2b05a95ef5`. Benchmark dùng bản đã xác minh từ R02 cùng source native. Native WSL đối chiếu 8.192 B từ hai child và kiểm child thoát, giữ PID chưa reap và cleanup.
 - Chromium 156.0.8078.4 PASS trong `final-browser.log`. Job debug `4b9dd3176eb64b638d6ff76fba5c4bfc` qua Archive V2, Hex và Diff, có coverage byte 0,2686–0,2687% của mapping mang cờ đọc và coverage mapping trọn khoảng 0,0457%. Perfetto `c829f37226eb487799de237af9159f4d` thu 20 mẫu/2 tiến trình. Hủy phiên `378a913ea6254c6194f8012dcddfc3fd` đã xác minh cleanup. LLDB `2be5e2af1a8343909173c0deea65474d` qua attach/detach. Chromium cũng mở ELF Inspector.
+## Full Readable và Archive V3
+
+Đo ngày 2026-12-01 trên Redmi K40 Gaming, Android ARM64, với thay đổi từ base `aba694a1`.
+
+| Gate | Trạng thái | Kết quả |
+|---|---|---|
+| Full Readable và giới hạn capture | DEVICE_VERIFIED | Chạy hai PID trong hai nhịp. 16 MiB/PID/nhịp. Cả bốn lượt ghi `PARTIAL/byte_budget`. |
+| Truyền dữ liệu và Archive V3 | DEVICE_VERIFIED | ADB hex frame có offset và CRC32, giải mã qua file tạm. Cả bốn ZIP giữ đủ payload, metadata và SHA-256. |
+| Native ARM64 | DEVICE_VERIFIED | Helper v2 qua build NDK r27d, so hash khi triển khai và capture trên K40. |
+| Inspector và Diff | DEVICE_VERIFIED | Chromium mở Hex theo offset, so sánh hai snapshot V3 cùng PID. Kiểm tra V1/V2 qua regression. |
+| Danh tính APK split | TESTED | Test parser và đối chiếu đúng tập file. Chưa thử APK split trên thiết bị. Shared UID và isolated UID bị loại. |
+| FULL_READABLE thực tế trên hai app độc lập | BLOCKED | Cần hai codebase Android được phép, ground truth độc lập và ít nhất một bản không debuggable. Ca hiện tại dùng app Lab có dữ liệu đối chứng. |
+| Benchmark mở rộng | TESTED | Có CPU và RSS host, RSS helper, tốc độ và latency trên một app Lab. Chưa có workload hoạt động, so sánh 16/64 KiB hoặc số đo ảnh hưởng lên app đích. |
+
+- Phiên `fde3eefffebc4335b9fa165448a72e94` dùng SHA-256 helper `3f73f94fe33e13a5c5e82121a5bdbf4ad6a893c8e81105a1d85062d69dad6240`. Nhận 67.108.864 B, đối chiếu 12.582.912 B, không bỏ nhịp. Mỗi PID có khoảng 15,02–15,14 GB ánh xạ và 1,56–1,61 GB có cờ đọc. Coverage byte theo cờ đọc khoảng 1,04–1,07% ở budget này. Số byte kernel có thể đọc ngoài phạm vi thử chưa xác minh.
+- 72.886.539 B tổng ZIP. Throughput 7,81 MB/s tính trên thời gian capture và giải mã, trước ghi ZIP. p50/p95/p99 2.158,86/2.193,08/2.194,46 ms (4 mẫu). CPU host 13,42% một lõi tính trên cửa sổ toàn lượt Chromium. RSS host idle 39.632.896 B, đỉnh lấy mẫu 43.274.240 B. RSS native đỉnh 3.344 KiB từ 8 mẫu. Log `%LOCALAPPDATA%/RAMLabTools/full-v3-benchmark.json` ghi SHA-256 từng archive; ZIP nằm trong `evidence-full-v3-final/v2/<session>`.
+- K40 dùng page 4 KiB. Native giới hạn mỗi lần đọc ở cùng page và so fingerprint, độ dài của inventory đầu/cuối. Khi một mapping lỗi hoặc trả short read, helper giữ prefix, ghi phần đuôi thiếu và tiếp tục mapping sau. Còn thiếu thử đọc lại các page sau khoảng trống trong cùng mapping. Fingerprint có thể bỏ qua thay đổi đã tự trở về trạng thái cũ trong khoảng capture. Kế hoạch 16/64 KiB cần benchmark riêng nếu gom nhiều page vào một syscall.
+- Pha nhận ADB spool hex vào đĩa. Pha giải mã duyệt từng dòng hoàn chỉnh sau khi nhận, ghi trực tiếp sang file payload. Chưa đo wire binary hoặc decode đồng thời với nhận dữ liệu. Tải ZIP và Diff làm việc theo khối. Hex xác minh hash archive trước khi đọc offset.
+- Các ca frame sai, archive hỏng, vượt giới hạn, đổi start ticks, cancel và lỗi transport được kiểm ở regression. Còn mở ca mapping đổi thực tế, host crash trong Full mode, USB disconnect Full mode, APK split thực tế và các ca thuộc hai app độc lập.
+- Regression đạt WSL Python 105/105, Windows 102 đạt và 3 skip native, Node 194/194, LLDB validator 9/9 và native WSL. Chromium K40 kiểm lại Debug Reader, Perfetto capture/cancel, LLDB attach/detach và mở ELF sau khi đưa ADB về UID 2000. Log `full-v3-legacy-chromium.log`.

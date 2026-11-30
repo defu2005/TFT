@@ -83,6 +83,7 @@ const OWNED_MAP_PAGE = 100;
 const ownedIsApp = () => ownedOperation.value === "app";
 const ownedIsDebug = () => ownedOperation.value === "debug";
 const ownedIsRootApp = () => ownedOperation.value === "root-app";
+const ownedIsFull = () => ownedIsRootApp() && ownedElement("root-scope").value === "full";
 const ownedIsProcessCapture = () => ownedIsDebug() || ownedIsRootApp();
 const ownedIsRootChild = () => ownedOperation.value === "root-owned";
 const ownedIsPerfetto = () => ownedOperation.value === "perfetto";
@@ -143,6 +144,7 @@ function ownedControls() {
   const app = ownedIsApp();
   const debug = ownedIsProcessCapture();
   const rootApp = ownedIsRootApp();
+  const full = ownedIsFull();
   const rootChild = ownedIsRootChild();
   const perfetto = ownedIsPerfetto();
   const diagnostic = ownedIsDiagnostic();
@@ -170,8 +172,29 @@ function ownedControls() {
   ownedPackage.disabled = locked || !packageMode || !ownedPackages.length;
   for (const group of ownedForm.querySelectorAll(".owned-app-field")) group.hidden = !packageMode;
   ownedElement("debug-pid-field").hidden = !debug;
-  ownedElement("debug-budget-field").hidden = !debug;
-  ownedElement("debug-budget").disabled = !debug || locked;
+  ownedElement("debug-budget-field").hidden = !debug || full;
+  ownedElement("debug-budget").disabled = !debug || full || locked;
+  ownedElement("root-full-fields").hidden = !rootApp;
+  ownedElement("root-full-fields").disabled = !rootApp || locked;
+  for (const key of ["root-full-budget", "root-session-budget", "root-metadata", "root-reserve"]) {
+    ownedElement(key).disabled = !full || locked;
+    ownedElement(key).closest("label").hidden = !full;
+  }
+  ownedElement("root-scope").options[1].disabled = ownedDebugTarget?.full_capture === false;
+  if (full) {
+    const selection = new Set(Array.from(ownedDebugPids.selectedOptions, option => Number(option.value)));
+    const inventory = (ownedDebugTarget?.processes ?? []).filter(row => selection.has(row.pid) && row.inventory);
+    const bytes = inventory.reduce((sum, row) => sum + row.inventory.readable_bytes, 0);
+    const mapped = inventory.reduce((sum, row) => sum + row.inventory.mapped_bytes, 0);
+    const mappings = inventory.reduce((sum, row) => sum + row.inventory.mappings, 0);
+    const limit = ownedElement("root-full-budget").valueAsNumber * 1048576;
+    const planned = inventory.reduce((sum, row) => sum + Math.min(limit, row.inventory.readable_bytes), 0);
+    ownedElement("root-inventory").textContent = inventory.length ?
+      `${selection.size} PID · ${mappings} mapping · ${mapped.toLocaleString()} B ánh xạ · ${bytes.toLocaleString()} B có cờ đọc · tối đa ${planned.toLocaleString()} B payload mỗi nhịp, cộng metadata ZIP` :
+      "Chọn PID đã qua kiểm quyền đọc để xem dung lượng.";
+  } else {
+    ownedElement("root-inventory").textContent = "";
+  }
   ownedElement("root-count-field").hidden = !rootChild;
   ownedForm.elements.namedItem("child_count").disabled = !rootChild || locked;
   ownedDebugPids.disabled = locked || !debug || !ownedDebugTarget?.processes.length;
@@ -192,6 +215,7 @@ function ownedControls() {
     (perfetto && (!ownedPerfettoEnabled || ownedReaderAccess?.adb.uid !== 2000 || !consent.checked)) ||
     (debug && (!ownedDebugTarget || pidCount < 1 || pidCount > 8)) ||
     (rootApp && (!rootConsent.checked || ownedReaderAccess?.adb.uid !== 0)) ||
+    (full && ownedDebugTarget?.full_capture === false) ||
     (rootChild && (!ownedRootChildrenEnabled || ownedReaderAccess?.root_probe?.status !== "verified")) ||
     (!packageMode && !rootChild && ownedReaderAccess?.adb.uid === 0);
   ownedElement("start").textContent = app ? "Đo RAM ứng dụng" : perfetto ? "Ghi profile Perfetto" :
@@ -671,7 +695,8 @@ async function ownedInspect() {
     const source = manifest.kind === "imported_memory" ? `Import ${manifest.source.format} · ` :
       manifest.kind === "root_app_process" ? "Root App Reader · " :
       manifest.kind === "root_owned_child" ? "Kiểm thử root child · Chỉ buffer đã đăng ký, không phải toàn bộ RAM · " : "";
-    ownedElement("integrity").textContent = `${source}${summary} · ${archive.verified ? "SHA-256 archive khớp" : "SHA-256 archive không khớp"}`;
+    const scope = manifest.capture_result ? `${manifest.capture_result} · Capture không nguyên tử · ` : "";
+    ownedElement("integrity").textContent = `${source}${scope}${summary} · ${archive.verified ? "SHA-256 archive khớp" : "SHA-256 archive không khớp"}`;
     ownedElement("download").href = `${path}/download`;
     for (const [id, field] of [["permissions", "permissions"], ["result", "status"]]) {
       ownedOptions(ownedElement(id), [...new Set(archive.regions.map((row) => row[field]))].sort());
@@ -764,8 +789,16 @@ function ownedRender(job) {
   ownedElement("clock").textContent = active && job.remaining_seconds !== null ?
     `${clock} · còn ${ownedNumber.format(job.remaining_seconds)} giây` : clock;
   const live = ownedElement("live");
-  live.hidden = job.state !== "CAPTURING" || !job.progress;
-  if (!live.hidden) ownedCounters(live, job.progress, job.progress.bytes_per_second, true);
+  live.hidden = !["CAPTURING", "FINALIZING"].includes(job.state) || !job.progress;
+  if (!live.hidden) {
+    const progress = job.progress;
+    if (progress.stream_bytes != null) {
+      const phase = progress.decoded ? `Mapping ${progress.mapping}/${progress.mappings} · Đã giải mã` : "Đã nhận qua USB";
+      live.textContent = `PID ${job.active_pid ?? "—"} · ${phase} ${ownedNumber.format(progress.stream_bytes)} B · ${ownedNumber.format(progress.bytes_per_second)} B/s`;
+    } else {
+      ownedCounters(live, progress, progress.bytes_per_second, true);
+    }
+  }
   ownedElement("results").hidden = !last;
   if (!last) return;
   const select = ownedElement("snapshot");
@@ -833,7 +866,7 @@ async function ownedCompare(event) {
     const totals = diff.totals;
     const unpaired = diff.unpaired_mappings;
     const n = (value) => ownedNumber.format(value);
-    status.textContent = `${n(totals.changed_bytes)}/${n(totals.compared_bytes)} byte thay đổi · ${n(totals.unknown_bytes)} byte chưa đối chiếu · ${unpaired.left}/${unpaired.right} ánh xạ chưa ghép`;
+    status.textContent = `${n(totals.changed_bytes)} B thay đổi · ${n(totals.compared_bytes - totals.changed_bytes)} B giữ nguyên · ${n(totals.unknown_bytes)} B chưa đối chiếu · ${unpaired.left}/${unpaired.right} ánh xạ chưa ghép`;
     if (!diff.inventory_complete) status.textContent += " · danh sách vùng chưa đầy đủ";
     ownedDiffRows("diff-buffers", diff.buffers.map((row) =>
       [row.buffer, row.left_start || "—", row.right_start || "—", n(row.changed_bytes), n(row.unknown_bytes)]));
@@ -956,6 +989,8 @@ ownedDebugPids.addEventListener("change", () => {
   ownedControls();
 });
 ownedElement("root-app-consent").addEventListener("change", ownedControls);
+ownedElement("root-scope").addEventListener("change", ownedControls);
+ownedElement("root-full-budget").addEventListener("input", ownedControls);
 ownedElement("profile-consent").addEventListener("change", ownedControls);
 ownedElement("app-process").addEventListener("change", () => { ownedClearMaps(); ownedRenderApp(); });
 ownedElement("app-map-permission").addEventListener("change", () => { ownedMapPage = 0; ownedRenderAppMaps(); });
@@ -1020,6 +1055,13 @@ ownedForm.addEventListener("submit", async (event) => {
     config.byte_budget = Number(ownedElement("debug-budget").value);
     if (root) {
       config.authorized = ownedElement("root-app-consent").checked;
+      if (ownedIsFull()) {
+        config.capture_scope = "full";
+        config.byte_budget = ownedElement("root-full-budget").valueAsNumber * 1048576;
+        config.session_bytes = ownedElement("root-session-budget").valueAsNumber * 1048576;
+        config.metadata_bytes = ownedElement("root-metadata").valueAsNumber * 1024;
+        config.disk_reserve_bytes = ownedElement("root-reserve").valueAsNumber * 1048576;
+      }
       config.start_ticks = Object.fromEntries(ownedDebugTarget.processes
         .filter((row) => config.pids.includes(row.pid)).map((row) => [row.pid, row.start_ticks]));
       ownedElement("root-app-consent").checked = false;

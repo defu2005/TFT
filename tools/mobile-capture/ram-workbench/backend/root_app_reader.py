@@ -1,4 +1,6 @@
 """Root capture for individually pinned, operator-owned Android applications."""
+import hashlib
+from pathlib import PurePosixPath
 import re
 import shlex
 import subprocess
@@ -10,8 +12,9 @@ from owned_reader import receive_stream
 from process_maps import processes
 
 
-PACKAGE_PIN = re.compile(r"([A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+)=([a-f0-9]{64})")
-APK_PATH = re.compile(r"package:(/data/app/[A-Za-z0-9_./=+~-]+/base\.apk)")
+PACKAGE_PIN = re.compile(r"([A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+)=([a-f0-9]{64})(.*)")
+APK_PATH = re.compile(r"package:(/data/app/[A-Za-z0-9_./=+~-]+/(?:base|split_[A-Za-z0-9_.-]+)\.apk)")
+SPLIT_PIN = re.compile(r"(split_[A-Za-z0-9_.-]+\.apk):([a-f0-9]{64})")
 BINARY = "/data/local/tft-lab/root-app-reader"
 
 
@@ -21,8 +24,35 @@ def package_pins(entries):
         match = PACKAGE_PIN.fullmatch(entry)
         if not match or len(match[1]) > 255 or match[1] in pins:
             raise ValueError("Each root package needs one distinct package=SHA256 pin.")
-        pins[match[1]] = match[2]
+        files = apk_pins(match[2] + match[3])
+        pins[match[1]] = match[2] if len(files) == 1 else match[2] + match[3]
     return pins
+
+
+def apk_pins(pin):
+    base, *splits = pin.split(",")
+    if not re.fullmatch(r"[a-f0-9]{64}", base) or len(splits) > 31:
+        raise ValueError("Invalid base APK pin or split count.")
+    files = {"base.apk": base}
+    for entry in splits:
+        match = SPLIT_PIN.fullmatch(entry)
+        if not match or match[1] in files:
+            raise ValueError("Each split needs one distinct split_name.apk:SHA256 pin.")
+        files[match[1]] = match[2]
+    return files
+
+
+def installed_apks(listing, pinned):
+    paths = []
+    for row in listing.splitlines():
+        match = APK_PATH.fullmatch(row)
+        if not match or ".." in PurePosixPath(match[1]).parts:
+            raise PilotError("Package Manager returned an unsupported APK path.")
+        paths.append(PurePosixPath(match[1]))
+    if (len(paths) != len(pinned) or {path.name for path in paths} != pinned.keys()
+            or len({path.parent for path in paths}) != 1):
+        raise PilotError("Tập base và split APK đã cài không khớp danh sách SHA-256 được duyệt.")
+    return paths
 
 
 class RootAppReader:
@@ -32,6 +62,7 @@ class RootAppReader:
         self.device = scoped_device(pilot, device_id)
         self.package = package
         self.failures = {}
+        self.inventories = {}
         if self.device.adb_uid != 0:
             raise PilotError("Root App Reader cần ADB UID 0 đã được người vận hành cấp.")
         if self.device.command("shell", "uname", "-m", timeout=3) != "aarch64":
@@ -51,10 +82,10 @@ class RootAppReader:
         if unique != match[0]:
             raise PilotError("Root App Reader yêu cầu một package duy nhất cho UID đích.")
         listing = self.device.command("shell", "pm", "path", "--user", "0", package, timeout=4)
-        apk = APK_PATH.fullmatch(listing)
-        if not apk:
-            raise PilotError("Root App Reader cần một APK base ghim digest, không có split.")
-        self.apk_digest = pins[package]
+        pinned = apk_pins(pins[package])
+        paths = installed_apks(listing, pinned)
+        self.apk_digest = (pinned["base.apk"] if len(pinned) == 1 else hashlib.sha256(
+            "\n".join(f"{name}:{digest}" for name, digest in sorted(pinned.items())).encode("ascii")).hexdigest())
         prefix = (
             '[ "$(id -u)" = 0 ] && [ "$(id -Z)" = "$1" ] && '
             '[ ! -L /data/local ] && [ ! -L /data/local/tft-lab ] && '
@@ -62,20 +93,24 @@ class RootAppReader:
             '[ "$(stat -c "%u:%a" /data/local/tft-lab)" = 0:700 ] && '
             '[ -f "$2" ] && [ ! -L "$2" ] && '
             'case "$(stat -c "%u:%a" "$2")" in 0:500|0:700) true;; *) false;; esac && '
-            '[ "$(pm path --user 0 "$6")" = "package:$4" ] && '
-            '[ "$(cmd package list packages -U --user 0 --uid "$7")" = "package:$6 uid:$7" ] && '
-            'helper=$(sha256sum "$2") && [ "${helper%% *}" = "$3" ] && '
-            'apk=$(sha256sum "$4") && [ "${apk%% *}" = "$5" ] || exit 77; '
-            'binary=$2; shift 7; exec "$binary" "$@"'
+            '[ "$(pm path --user 0 "$5")" = "$4" ] && '
+            '[ "$(cmd package list packages -U --user 0 --uid "$6")" = "package:$5 uid:$6" ] && '
+            'helper=$(sha256sum "$2") && [ "${helper%% *}" = "$3" ] || exit 77; '
+            'binary=$2; count=$7; shift 7; '
+            'while [ "$count" -gt 0 ]; do '
+            'apk=$(sha256sum "$1") && [ "${apk%% *}" = "$2" ] || exit 77; '
+            'shift 2; count=$((count - 1)); done; exec "$binary" "$@"'
         )
         self.command = ("sh", "-c", shlex.quote(prefix), "sh", self.context, BINARY,
-                        binary_digest, shlex.quote(apk[1]), self.apk_digest, self.package, str(self.uid))
+                        binary_digest, shlex.quote(listing), self.package, str(self.uid), str(len(paths)),
+                        *(value for path in paths for value in (shlex.quote(str(path)), pinned[path.name])))
         try:
             version = self.device.command("shell", "-T", *self.command, "--check", timeout=5)
         except PilotError as exc:
             raise PilotError("Không xác minh được helper root, APK ghim SHA-256 hoặc danh tính thực thi.") from exc
-        if version != "root-app-reader-v1":
+        if version not in {"root-app-reader-v1", "root-app-reader-v2"}:
             raise PilotError("Root App Reader helper/version could not be verified.")
+        self.version = version
 
     def targets(self):
         rows = processes(self.device)
@@ -98,8 +133,16 @@ class RootAppReader:
             return None, "target_unverified"
         except subprocess.TimeoutExpired:
             return None, "timeout"
-        if result.returncode == 0 and result.stdout.strip() == b"readable":
-            return int(ticks), "readable"
+        if result.returncode == 0:
+            metadata = re.fullmatch(rb"readable ([0-9]{1,5}) ([0-9]{1,20}) ([0-9]{1,20})", result.stdout.strip())
+            if metadata:
+                count, mapped, readable = map(int, metadata.groups())
+                if not 0 < count <= 12000 or not 0 < readable <= mapped < 2**64:
+                    return None, "read_failed"
+                self.inventories[pid] = dict(mappings=count, mapped_bytes=mapped, readable_bytes=readable)
+                return int(ticks), "readable"
+            if self.version == "root-app-reader-v1" and result.stdout.strip() == b"readable":
+                return int(ticks), "readable"
         if result.returncode not in EXIT_REASONS:
             try:
                 if self.device.command("get-state", timeout=2) != "device":
@@ -111,3 +154,12 @@ class RootAppReader:
     def capture(self, pid, ticks, snapshot_id, deadline, cancel, progress, budget):
         return receive_stream(self.device, self._command(pid, "--capture", ticks, snapshot_id, budget),
                               deadline, cancel, progress, STREAM_METADATA_LIMIT + 3 * budget, EXIT_REASONS)
+
+    def capture_to(self, pid, ticks, snapshot_id, deadline, cancel, wire, budget, progress):
+        wire.touch()
+        if self.version != "root-app-reader-v2":
+            return "unsupported"
+        _, reason = receive_stream(self.device, self._command(pid, "--capture-full", ticks, snapshot_id, budget),
+                                   deadline, cancel, progress, STREAM_METADATA_LIMIT + 3 * budget,
+                                   EXIT_REASONS, spool_path=wire)
+        return reason

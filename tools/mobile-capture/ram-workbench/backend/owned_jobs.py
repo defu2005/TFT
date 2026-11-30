@@ -5,16 +5,18 @@ import errno
 import json
 import logging
 import math
+from pathlib import Path
 import re
 import shutil
 import subprocess
 from threading import Event, Lock, Thread
+from tempfile import TemporaryDirectory
 import time
 import uuid
 
-from debug_reader import DEFAULT_BUDGET, PACKAGE, decode_debug, prepare_debug, read_debug
+from debug_reader import DEFAULT_BUDGET, PACKAGE, STREAM_METADATA_LIMIT, decode_debug, prepare_debug, read_debug
 from mobile_pilot import PilotError
-from owned_archive import MAX_DEBUG_PAYLOAD, encode, snapshot_stats, write_snapshot
+from owned_archive import MAX_DEBUG_PAYLOAD, MAX_FULL_PAYLOAD, encode, snapshot_stats, write_snapshot
 from owned_reader import decode_stream, prepare, read_stream
 from root_app_reader import RootAppReader
 from root_children import MAX_CHILDREN, prepare_root_children
@@ -23,6 +25,7 @@ from perfetto_profile import ProfileFailed, ProfileStopped, capture_profile, pro
 MAX_SLOTS = 120
 DISK_RESERVE = 2 * 1024 * 1024
 SESSION_LIMIT = 64 * 1024 * 1024
+FULL_SESSION_LIMIT = 2 * MAX_FULL_PAYLOAD
 
 
 class CaptureBusy(Exception):
@@ -52,14 +55,18 @@ def configuration(request):
     optional = {"device_id", "target"}
     if target in {"debug_process", "root_app_process"}:
         optional.add("byte_budget")
+    if target == "root_app_process":
+        optional.update(("capture_scope", "session_bytes", "metadata_bytes", "disk_reserve_bytes"))
     if not required <= request.keys() <= required | optional:
         raise ValueError("Thông số capture không hợp lệ.")
     if target not in ("permission_probe", "debug_process", "root_owned_child", "root_app_process"):
         raise ValueError("Mục tiêu capture không hợp lệ.")
     if target in {"debug_process", "root_app_process"}:
         budget = request.get("byte_budget", DEFAULT_BUDGET)
-        if type(budget) is not int or not DEFAULT_BUDGET <= budget <= MAX_DEBUG_PAYLOAD:
-            raise ValueError("Ngân sách mỗi PID phải từ 256 KiB đến 4 MiB.")
+        scope = request.get("capture_scope", "quick")
+        full = target == "root_app_process" and scope == "full"
+        if type(budget) is not int or not DEFAULT_BUDGET <= budget <= (MAX_FULL_PAYLOAD if full else MAX_DEBUG_PAYLOAD):
+            raise ValueError("Ngân sách mỗi PID nằm ngoài giới hạn của chế độ đọc.")
         package, pids = request["package"], request["pids"]
         if not isinstance(package, str) or not PACKAGE.fullmatch(package):
             raise ValueError("Tên package debug không hợp lệ.")
@@ -68,6 +75,15 @@ def configuration(request):
                 or len(set(pids)) != len(pids)):
             raise ValueError("Chọn từ một đến tám PID khác nhau.")
         if target == "root_app_process":
+            session_bytes = request.get("session_bytes", FULL_SESSION_LIMIT if full else SESSION_LIMIT)
+            if scope not in ("quick", "full") or ("session_bytes" in request and not full) or (
+                    type(session_bytes) is not int or not budget <= session_bytes <= FULL_SESSION_LIMIT):
+                raise ValueError("Chế độ hoặc giới hạn dung lượng phiên không hợp lệ.")
+            for name, minimum, maximum in (("metadata_bytes", DEFAULT_BUDGET, STREAM_METADATA_LIMIT),
+                                           ("disk_reserve_bytes", DISK_RESERVE, 256 * 1024 * 1024)):
+                if name in request and (not full or type(request[name]) is not int
+                                        or not minimum <= request[name] <= maximum):
+                    raise ValueError(f"{name} nằm ngoài giới hạn.")
             ticks = request["start_ticks"]
             if (request["authorized"] is not True or not isinstance(ticks, dict)
                     or ticks.keys() != {str(pid) for pid in pids}
@@ -303,6 +319,9 @@ class OwnedJobs:
             self.clock = (start, end)
         totals = 0
         last = None
+        full = config.get("capture_scope") == "full"
+        session_limit = config.get("session_bytes", FULL_SESSION_LIMIT if full else SESSION_LIMIT)
+        reserve = config.get("disk_reserve_bytes", DISK_RESERVE)
         for slot in range(math.ceil(duration / interval)):
             scheduled = start + slot * interval
             now = time.monotonic()
@@ -319,7 +338,7 @@ class OwnedJobs:
             if now >= end:
                 self._record("skipped", dict(sequence=slot + 1, reason="session_deadline"))
                 break
-            if shutil.disk_usage(folder).free < DISK_RESERVE or totals + DISK_RESERVE > SESSION_LIMIT:
+            if shutil.disk_usage(folder).free < reserve or totals + DISK_RESERVE > session_limit:
                 self._record("skipped", dict(sequence=slot + 1, reason="storage_limit"))
                 return ("PARTIAL" if last else "FAILED"), "storage_limit"
             deadline = min(end, now + maximum)
@@ -333,7 +352,10 @@ class OwnedJobs:
                     continue
                 budget = config.get("byte_budget", DEFAULT_BUDGET) if (
                     root_app or config.get("target") == "debug_process") else 0
-                archive_budget = min(SESSION_LIMIT - totals, shutil.disk_usage(folder).free - DISK_RESERVE)
+                free = shutil.disk_usage(folder).free
+                # Full capture stages the wire and decoded payload before publishing the ZIP.
+                staging = 4 * budget + 4 * 1024 * 1024 if full else 0
+                archive_budget = min(session_limit - totals, free - reserve - staging)
                 if archive_budget <= budget:
                     self._record("skipped", dict(sequence=slot + 1, pid=pid, reason="storage_limit"))
                     return ("PARTIAL" if last else "FAILED"), "storage_limit"
@@ -345,7 +367,8 @@ class OwnedJobs:
                     else:
                         last = self._snapshot(pilot, remote, folder, slot + 1, share, start, end, cancel,
                                               debug=(config["package"], pid, ticks), archive_budget=archive_budget,
-                                              byte_budget=budget, root_app=root_app)
+                                              byte_budget=budget, root_app=root_app,
+                                              full_metadata=config.get("metadata_bytes", STREAM_METADATA_LIMIT) if full else None)
                 else:
                     last = self._snapshot(pilot, remote, folder, slot + 1, deadline, start, end, cancel,
                                           archive_budget=archive_budget)
@@ -384,7 +407,16 @@ class OwnedJobs:
         return "PARTIAL", "session_deadline" if continuous else reports[0]["termination_reason"]
 
     def _snapshot(self, pilot, remote, folder, sequence, deadline, start, end, cancel, *, debug=None,
-                  archive_budget=None, root=None, byte_budget=DEFAULT_BUDGET, root_app=None):
+                  archive_budget=None, root=None, byte_budget=DEFAULT_BUDGET, root_app=None, full_metadata=None):
+        if full_metadata is not None:
+            with TemporaryDirectory(prefix=".full-", dir=folder) as staging:
+                return self._collect_snapshot(pilot, remote, folder, sequence, deadline, start, end, cancel,
+                                              debug, archive_budget, root, byte_budget, root_app, Path(staging), full_metadata)
+        return self._collect_snapshot(pilot, remote, folder, sequence, deadline, start, end, cancel,
+                                      debug, archive_budget, root, byte_budget, root_app, None, None)
+
+    def _collect_snapshot(self, pilot, remote, folder, sequence, deadline, start, end, cancel,
+                          debug, archive_budget, root, byte_budget, root_app, staging, metadata_limit):
         snapshot_id = uuid.uuid4().hex
         started_at = timestamp()
         began = time.monotonic()
@@ -423,9 +455,30 @@ class OwnedJobs:
             identity, payload, regions, maps, reason, verified = root[0].capture(root[1], sequence, deadline, cancel)
         elif debug is None:
             raw, reason = read_stream(pilot, remote, snapshot_id, sequence, deadline, cancel, progress)
-        elif root_app is not None:
+        elif root_app is not None and staging is None:
             raw, reason = (root_app.capture(pid, ticks, snapshot_id, deadline, cancel, progress, byte_budget)
                            if ticks is not None else (b"", root_app.failures[pid]))
+        elif staging is not None:
+            wire = staging / "wire"
+            wire.touch()
+            def streamed_progress(size, mapping=None, mappings=None):
+                nonlocal last_progress
+                now = time.monotonic()
+                if now - last_progress >= .2:
+                    last_progress = now
+                    self._update(progress=dict(stream_bytes=size, decoded=mapping is not None,
+                                               mapping=mapping, mappings=mappings,
+                                               bytes_per_second=size / max(now - began, .001)))
+            reason = (root_app.capture_to(pid, ticks, snapshot_id, deadline, cancel, wire, byte_budget,
+                                          streamed_progress)
+                      if ticks is not None else root_app.failures[pid])
+            self._update(state="FINALIZING")
+            payload = staging / "payload"
+            with wire.open("rb") as source, payload.open("wb") as sink:
+                identity, _, regions, maps, reason, verified = decode_debug(
+                    source, snapshot_id, reason, package=package, pid=pid, ticks=ticks,
+                    budget=byte_budget, payload_file=sink, progress=streamed_progress, metadata_limit=metadata_limit)
+            wire.unlink()
         elif ticks is None:
             raw, reason = b"", "target_unverified"
         elif byte_budget == DEFAULT_BUDGET:
@@ -433,7 +486,7 @@ class OwnedJobs:
         else:
             raw, reason = read_debug(pilot, remote, package, pid, ticks, snapshot_id, deadline, cancel, None,
                                      budget=byte_budget)
-        if root is None:
+        if root is None and staging is None:
             identity, payload, regions, maps, reason, verified = decode(raw, reason)
         if root_app is not None:
             identity.update(execution_uid=0, target_uid=root_app.uid, selinux_context=root_app.context,
@@ -443,13 +496,17 @@ class OwnedJobs:
         self._update(state="FINALIZING", progress=None, active_pid=None)
         path = folder / f"{snapshot_id}.tftsnap"
         elapsed = time.monotonic() - began
+        length = payload.stat().st_size if staging is not None else len(payload)
         with self.lock:
             device = self.job["device"]
         manifest = dict(id=snapshot_id, session_id=folder.name, sequence=sequence, device=device,
                         process=identity, started_at=started_at, finished_at=timestamp(), duration_seconds=elapsed,
                         status="complete" if reason == "completed" else "incomplete",
                         termination_reason=reason, fixture_verified=verified,
-                        bytes_per_second=len(payload) / elapsed if elapsed else None)
+                        bytes_per_second=length / elapsed if elapsed else None)
+        if staging is not None:
+            manifest.update(capture_scope="full", capture_result=("FULL_READABLE" if reason == "completed" else
+                            "PARTIAL" if length else "FAILED"), atomic=False)
         if debug:
             manifest["byte_budget"] = byte_budget
         kind = ("root_owned_child" if root else "root_app_process" if root_app else
