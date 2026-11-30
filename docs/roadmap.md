@@ -93,3 +93,6 @@ Người dùng đã duyệt các mục 3–6 dưới đây. Mục 1, 2 và 2b đ
 
 - 2026-11-23: bản đầu tiên, dựa trên các nhánh hiện có.
 - 2026-11-24: đóng nhánh RAM, chuyển sản phẩm sang sau trận làm mặc định, chốt chủ roster, thứ tự tích hợp (xem mục Quyết định 2026-11-24).
+
+## Đề xuất ưu tiên data-first (2026-11-30)
+Xem [roadmap data-first](roadmap-data-first.md). Giữ lịch sử và quyết định của các phiên trước; cổng mới cần người điều phối duyệt. Nền code chỉ hỗ trợ audit/replay offline, chưa có producer game state thật.
