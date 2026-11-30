@@ -153,7 +153,8 @@ def decode_debug(raw, snapshot_id, reason, *, package, pid, ticks, budget=DEFAUL
         regions.append(dict(start=first, end=last, permissions=permissions, pathname=name, size=end-start,
                             backing="file" if name.startswith(("/", "memfd:")) else "anonymous",
                             sharing="private" if permissions[3] == "p" else "shared",
-                            eligible=permissions.startswith("r"), captured_bytes=0, payload_offset=None))
+                            readable_flag=permissions.startswith("r"), eligible=True,
+                            captured_bytes=0, payload_offset=None))
         line = next(lines, None)
     inventory = bool(regions and line == "MAPS_END")
     identity["inventory_complete"] = inventory
