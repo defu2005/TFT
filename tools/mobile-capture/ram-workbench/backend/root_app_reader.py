@@ -109,8 +109,8 @@ class RootAppReader:
             version = self.device.command("shell", "-T", *self.command, "--check", timeout=5)
         except PilotError as exc:
             raise PilotError("Không xác minh được helper root, APK ghim SHA-256 hoặc danh tính thực thi.") from exc
-        if version not in {"root-app-reader-v1", "root-app-reader-v2"}:
-            raise PilotError("Root App Reader helper/version could not be verified.")
+        if version != "root-app-reader-v3":
+            raise PilotError("Cần build và cài Root App Reader V3 để thử mọi mapping, kể cả mapping không có cờ đọc.")
         self.version = version
 
     def targets(self):
@@ -144,12 +144,15 @@ class RootAppReader:
             metadata = re.fullmatch(rb"readable ([0-9]{1,5}) ([0-9]{1,20}) ([0-9]{1,20})", result.stdout.strip())
             if metadata:
                 count, mapped, readable = map(int, metadata.groups())
-                if not 0 < count <= 12000 or not 0 < readable <= mapped < 2**64:
-                    return None, "read_failed"
+                if not 0 < count <= 12000 or not 0 <= readable <= mapped < 2**64:
+                    return int(ticks), "read_failed"
                 self.inventories[pid] = dict(mappings=count, mapped_bytes=mapped, readable_bytes=readable)
                 return int(ticks), "readable"
-            if self.version == "root-app-reader-v1" and result.stdout.strip() == b"readable":
-                return int(ticks), "readable"
+            return int(ticks), "read_failed"
+        if result.returncode in {74, 76, 77, 78}:
+            # A one-byte probe is only a hint. Keep the verified PID selectable and
+            # let the real mapping capture determine which ranges the kernel permits.
+            return int(ticks), EXIT_REASONS.get(result.returncode, "read_failed")
         if result.returncode not in EXIT_REASONS:
             try:
                 if self.device.command("get-state", timeout=2) != "device":
@@ -164,7 +167,7 @@ class RootAppReader:
 
     def capture_to(self, pid, ticks, snapshot_id, deadline, cancel, wire, budget, progress):
         wire.touch()
-        if self.version != "root-app-reader-v2":
+        if self.version != "root-app-reader-v3":
             return "unsupported"
         _, reason = receive_stream(self.device, self._command(pid, "--capture-full", ticks, snapshot_id, budget),
                                    deadline, cancel, progress, STREAM_METADATA_LIMIT + 3 * budget,
