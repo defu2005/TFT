@@ -113,6 +113,13 @@
       </div>
       </div>
     </section>
+    <details class="panel process-panel" id="owned-offline-analysis">
+      <summary>Phân tích offline — Perfetto / ELF / LLDB</summary>
+      <p>Mở báo cáo JSON tạo bằng offline_evidence.py. Không gửi file lên server, không chạy lệnh từ trình duyệt, không cần kết nối USB.</p>
+      <label>Báo cáo phân tích <input id="owned-analysis-file" type="file" accept=".json,application/json"></label>
+      <p id="owned-analysis-status" role="status"></p>
+      <div class="table-wrap"><table aria-label="Kết quả phân tích offline"><thead id="owned-analysis-head"></thead><tbody id="owned-analysis-rows"></tbody></table></div>
+    </details>
     <details class="panel" id="legacy-fixture-tools"><summary>Công cụ kiểm thử fixture cũ (nâng cao)</summary>
     <section class="panel process-panel" aria-labelledby="permission-title">
       <div class="section-head">

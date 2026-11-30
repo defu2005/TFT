@@ -260,3 +260,37 @@ Build backend/root_child_probe.c bằng Android NDK ARM64 API 24 hoặc mới h�
 Khởi động Lab với tùy chọn --root-child-sha256 <64 ký tự hex thường của SHA-256 bản build tin cậy>. Chọn Root — kiểm thử tiến trình con của Lab, xác minh UID root, chọn số tiến trình con và thời lượng. Phiên chụp lặp tối đa 60 giây và 120 nhịp; helper có giới hạn sống 90 giây. Từng snapshot có PID riêng. Chỉ diff cùng PID và cùng phiên. Nếu helper không chạy, syscall không được hỗ trợ, lỗi quyền, timeout hoặc USB mất kết nối, giữ nguyên lỗi và các archive đã hoàn tất. Không tăng quyền hay thử phương thức đọc khác để vượt lỗi.
 
 Kiểm chứng hiện có: Linux build với -Wall -Wextra -Werror; chạy hai child PID ổn định qua ba nhịp trong môi trường kiểm thử, 6/6 phản hồi unsupported (ENOSYS), 0 byte. Đã kiểm tra các child bị dọn khi đóng phiên. Chưa nghiệm thu Android/K40. Không đánh dấu root external reader tổng quát là hoàn thành.
+
+## Phân tích evidence offline bằng công cụ upstream
+
+Không vendor bốn repository hoặc tự tải/chạy binary. Cài phiên bản công cụ tin cậy cục bộ và ghi phiên bản vào báo cáo. Các adapter chỉ phân tích file đã có quyền sử dụng, không attach hoặc chạy ứng dụng. Perfetto cung cấp thống kê bộ nhớ chứ không phải raw RAM. Kết quả hiển thị ngay trong RAM Snapshot Lab qua mục **Phân tích offline — Perfetto / ELF / LLDB**.
+
+Từ thư mục gốc repo, dùng Python 3.11+:
+
+~~~powershell
+$lab = 'tools/mobile-capture/ram-workbench/backend'
+$out = Join-Path $env:LOCALAPPDATA 'tft-capture-evidence/ram-workbench'
+New-Item -ItemType Directory -Force $out | Out-Null
+# Optional dependency; record the installed version in acceptance report.
+python -m pip install pyelftools
+python -B "$lab/offline_evidence.py" elf C:\evidence\owned-binary.so --output "$out/elf-analysis.json"
+python -B "$lab/offline_evidence.py" lldb C:\evidence\owned-binary.so --tool C:\tools\lldb.exe --output "$out/lldb-analysis.json"
+python -B "$lab/offline_evidence.py" perfetto C:\evidence\authorized-trace.pftrace --tool C:\tools\trace_processor_shell.exe --package org.example.app --output "$out/perfetto-analysis.json"
+~~~
+
+Thay đường dẫn mẫu bằng file local được cấp phép, chọn tên báo cáo mới mỗi lần. Dùng bản native Trace Processor hỗ trợ subcommand query và module linux.memory.process. Báo cáo Perfetto theo PID/UPID và timestamp nanosecond gốc, RSS anon/file/shmem, swap theo byte; giữ null và chuỗi số chính xác. Không gộp PID tái sử dụng, không coi dữ liệu thiếu là 0. Chỉ lấy 1.000 dòng đầu và ghi truncated khi còn mẫu. ELF chỉ kiểm kê header/section và dấu hiệu có DWARF, không giải mã toàn bộ DWARF. LLDB chỉ đọc metadata module của file, không attach. File nguồn tối đa 512 MiB, báo cáo tối đa 1 MiB. SHA-256 kiểm tra file nguồn trước/sau phân tích; UI không tự xác minh lại file nguồn. Báo cáo không phải Snapshot V2 và không thay thế chứng cứ raw capture. Core ELF64 vẫn dùng importer hiện có nếu cần inspect bytes được cấp phép.
+
+### Build NDK tập trung
+
+CMakeLists.txt dùng toolchain Android NDK có sẵn, ARM64 API 24+. Không thêm quyền root hoặc đổi phạm vi các reader hiện có. Ví dụ WSL, đặt NDK và BUILD_DIR thành đường dẫn NDK và thư mục build ngoài repo:
+
+~~~sh
+cmake -S tools/mobile-capture/ram-workbench -B "$BUILD_DIR" \
+  -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
+  -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-24 -DCMAKE_BUILD_TYPE=Release
+cmake --build "$BUILD_DIR" --parallel
+~~~
+
+CMake build các binary hiện hữu permission-probe-arm64, debug-reader-arm64, root-child-probe-arm64. Không deploy tự động. Tùy chọn TFT_OWNED_TELEMETRY=ON giữ chế độ telemetry fixture cũ. Kiểm tra hướng dẫn bàn giao để biết phần chưa nghiệm thu.
+
+Upstream: https://github.com/eliben/pyelftools · https://github.com/llvm/llvm-project/tree/main/lldb · https://github.com/google/perfetto · https://github.com/android/ndk-samples . API/docs: https://perfetto.dev/docs/reference/trace-processor-cli , https://perfetto.dev/docs/analysis/stdlib-docs , https://lldb.llvm.org/man/lldb.html , https://developer.android.com/ndk/guides/cmake . Không sao chép source upstream.

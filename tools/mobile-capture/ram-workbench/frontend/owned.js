@@ -814,3 +814,55 @@ void ownedRefresh(ownedInitialSession ?? undefined).finally(() => {
   ownedControls();
   if (ownedInitialSession === null) void ownedScan();
 });
+
+function ownedValidateAnalysis(report) {
+  const cell = (value) => value === null || (typeof value === "string" && value.length <= 512) ||
+    Number.isSafeInteger(value);
+  if (!report || report.schema !== "tft.lab.offline-analysis.v1" || report.scope !== "offline_metadata" ||
+      report.raw_capture !== false || !["elf", "lldb", "perfetto"].includes(report.kind) ||
+      typeof report.tool_version !== "string" || report.tool_version.length > 512 ||
+      typeof report.truncated !== "boolean" || !/^[a-f0-9]{64}$/.test(report.source?.sha256 ?? "") ||
+      !Number.isSafeInteger(report.source?.size_bytes) || report.source.size_bytes < 1 ||
+      report.source.size_bytes > 512 * 1024 ** 2 || !Array.isArray(report.columns) ||
+      report.columns.length < 1 || report.columns.length > 12 ||
+      !report.columns.every((name) => typeof name === "string" && name.length > 0 && name.length <= 64) ||
+      !Array.isArray(report.rows) || report.rows.length > 1000 ||
+      !report.rows.every((row) => Array.isArray(row) && row.length === report.columns.length && row.every(cell))) {
+    throw new Error("Báo cáo offline không đúng schema hoặc vượt giới hạn.");
+  }
+  return report;
+}
+
+ownedElement("analysis-file").addEventListener("change", async (event) => {
+  const input = event.currentTarget;
+  const file = input.files[0];
+  const status = ownedElement("analysis-status");
+  const head = ownedElement("analysis-head");
+  const body = ownedElement("analysis-rows");
+  head.replaceChildren();
+  body.replaceChildren();
+  status.textContent = "";
+  if (!file) return;
+  try {
+    if (file.size > 1024 ** 2) throw new Error("Báo cáo vượt 1 MiB.");
+    const report = ownedValidateAnalysis(JSON.parse(await file.text()));
+    if (input.files[0] !== file) return;
+    const row = (values, tag) => {
+      const tr = document.createElement("tr");
+      for (const value of values) {
+        const td = document.createElement(tag);
+        td.textContent = value == null ? "Chưa biết" : String(value);
+        tr.append(td);
+      }
+      return tr;
+    };
+    head.append(row(report.columns, "th"));
+    body.append(...report.rows.map((values) => row(values, "td")));
+    status.textContent = `${report.kind} · ${report.tool_version} · ${report.rows.length} dòng` +
+      (report.truncated ? " · Đã giới hạn đầu ra" : "") +
+      (report.rows.length ? "" : " · Không có mẫu phù hợp") +
+      ` · SHA-256 nguồn trong báo cáo: ${report.source.sha256}. Chưa đối chiếu lại file nguồn. Không phải raw capture.`;
+  } catch (error) {
+    if (input.files[0] === file) status.textContent = error.message;
+  }
+});
