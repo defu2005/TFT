@@ -1,3 +1,4 @@
+import { observationReplaySource } from "./observations.js"
 import fs from "node:fs"
 import { readLiveState, toState } from "./liveClient.js"
 import { ramSource } from "./ramSource.js"
@@ -48,6 +49,7 @@ export function captureSource(capturePath) {
 // Loops when it reaches the end.
 export function replaySource(fixturePath) {
   const data = JSON.parse(fs.readFileSync(fixturePath, "utf8"))
+  if (data?.schema === "tft.observation.replay.v1") return observationReplaySource(data)
   const frames = Array.isArray(data) ? data : data.frames
   if (!Array.isArray(frames) || frames.length === 0) {
     throw new Error(`replay fixture has no frames: ${fixturePath}`)
