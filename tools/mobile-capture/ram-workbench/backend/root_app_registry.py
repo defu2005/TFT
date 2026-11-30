@@ -162,7 +162,9 @@ class RootAppRegistry:
                              discovery="DISCOVERED", registration="REGISTERED" if record else None,
                              verification=verification, raw_reader_authorized=bool(
                                  record and record.get("raw_reader_authorized")),
-                             access=access, reason=reason, approved=bool(legacy_pin)))
+                             access=access, reason=reason,
+                             access_reason=None if access in ("UNSUPPORTED", "NOT_PROBED") else
+                             "raw_reader_authorization_required", approved=bool(legacy_pin)))
         return dict(apps=rows, execution_uid=device.adb_uid, selinux=selinux_state(device))
 
     def inspect(self, device, package):
@@ -286,7 +288,8 @@ class RootAppRegistry:
             **row, **observed, "registration": record["registration"] if record else None,
             "operator_confirmed": bool(record),
             "raw_reader_authorized": raw_authorized,
-            "access": access, "reason": reason,
+            "access": access, "reason": row["reason"],
+            "access_reason": None if access in ("UNSUPPORTED", "NOT_PROBED") else "raw_reader_authorization_required",
             "verification": "VERIFIED" if action in ("register", "raw-authorize") else row["verification"]}
 
     def reader_pins(self, pilot, device_id, package):
