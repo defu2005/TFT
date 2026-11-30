@@ -142,6 +142,10 @@ def replay(directory, log_path):
     digest = sha256(raw_logs).hexdigest()
     report = {"samples": len(samples), "sequenceGaps": samples[-1]["sequence"] - len(samples),
               "ramObserved": 0, "logObserved": 0, "paired": 0, "disagreements": []}
+    report["fieldCoverage"] = {
+        key: {"ramObserved": 0, "logObserved": 0, "paired": 0, "disagreements": 0, "supported": key in FIELDS}
+        for key in (*FIELDS, "shop")
+    }
     observations = []
     for sample in samples:
         ram = sample["fields"]
@@ -152,9 +156,20 @@ def replay(directory, log_path):
         report["logObserved"] += log is not None
         if ram is not None and log is not None:
             report["paired"] += 1
-            different = [key for key in FIELDS if ram[key] != log[key]]
-            if different:
-                report["disagreements"].append({"sequence": sample["sequence"], "fields": different})
+        different = []
+        for key in FIELDS:
+            counts = report["fieldCoverage"][key]
+            ram_present = ram is not None and key in ram
+            log_present = log is not None and key in log
+            counts["ramObserved"] += ram_present
+            counts["logObserved"] += log_present
+            if ram_present and log_present:
+                counts["paired"] += 1
+                if ram[key] != log[key]:
+                    counts["disagreements"] += 1
+                    different.append(key)
+        if different:
+            report["disagreements"].append({"sequence": sample["sequence"], "fields": different})
     return observations, report
 
 

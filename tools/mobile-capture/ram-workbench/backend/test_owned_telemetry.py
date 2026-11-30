@@ -55,6 +55,15 @@ class OwnedTelemetryTests(unittest.TestCase):
             rows, report = replay(root, path)
             self.assertEqual(report["disagreements"], [{"sequence": 2, "fields": ["gold"]}])
             self.assertEqual(report["logObserved"], 2)
+            self.assertEqual(report["fieldCoverage"]["gold"], {
+                "ramObserved": 3, "logObserved": 2, "paired": 2, "disagreements": 1, "supported": True,
+            })
+            self.assertEqual(report["fieldCoverage"]["xp"], {
+                "ramObserved": 3, "logObserved": 2, "paired": 2, "disagreements": 0, "supported": True,
+            })
+            self.assertEqual(report["fieldCoverage"]["shop"], {
+                "ramObserved": 0, "logObserved": 0, "paired": 0, "disagreements": 0, "supported": False,
+            })
             self.assertEqual(rows[-1]["fields"]["hp"], {"status": "unknown", "value": None})
             self.assertEqual(rows[-1]["fields"]["shop"], {"status": "unsupported", "value": None})
 
