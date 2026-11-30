@@ -166,7 +166,7 @@ $compiler = Join-Path $env:ANDROID_NDK_HOME "toolchains/llvm/prebuilt/windows-x8
 python -B "$lab/server.py" --permission-probe $fixture
 ```
 
-Sau khi Lab hoàn tất phiên, đặt `$session` thành thư mục `v2/<id>` dưới thư mục output. Thu log khi cùng thiết bị vẫn kết nối USB. Nếu nhiều thiết bị cùng model, dùng `--device-id` với transport hiện tại.
+Sau khi Lab hoàn tất phiên, đặt `$session` thành thư mục `v2/<id>` dưới thư mục output. Thu log khi cùng thiết bị vẫn kết nối USB. Thêm `--adb <đường-dẫn-adb>` vào `collect-log` nếu ADB nằm ngoài PATH. Nếu nhiều thiết bị cùng model, dùng `--device-id` với transport hiện tại.
 
 ```powershell
 python -B "$lab/owned_telemetry.py" collect-log $session "$session/fixture.log"
@@ -177,4 +177,4 @@ node scripts/audit-observations.js "$session/observations.jsonl"
 
 Hai stream dùng mã snapshot và sequence để ghép mẫu. Mốc UTC do host lấy khi bắt đầu chụp, dùng để đối soát. Replay kiểm SHA-256 của archive và báo `fieldCoverage` gồm số lần quan sát qua RAM, số lần quan sát qua logcat, số cặp và số cặp lệch cho từng trường. Với trường được hỗ trợ, lấy `samples` trừ số lần quan sát của mỗi nguồn để tính số mẫu thiếu trong các archive đã lưu. Đối chiếu số nhịp bỏ lỡ bằng `skipped` trong `session.json`. Nếu log đã rời bộ đệm hoặc vùng RAM chưa thu được, các trường nguồn đó là `unknown`. Shop là `unsupported` trong fixture. Bộ xuất log và báo cáo tạo tệp mới để bảo toàn phiên cũ.
 
-Đợt thử Linux native chạy cùng giao thức snapshot, archive và state giả lập. Build ngoài Android đưa thông điệp fixture ra stderr để thử đối soát offline. Kết quả 120 snapshot và 120 dòng log ghép đủ, 240 observation V1 hợp lệ, không lệch ở sáu trường. Khâu Android NDK/liblog, thu logcat trên thiết bị và số đo USB của fixture telemetry mới đang chờ K40. [Handoff](../../../docs/handoffs/codex-ram.md)
+Đợt Linux native ghép đủ 120/120 snapshot với log qua stderr. Đợt K40 qua USB ghép đủ 60/60 snapshot với logcat ở nhịp 500 ms. Nhịp 250 ms ghép đủ 59/59 snapshot đã thu và bỏ một trong 60 nhịp. [Kết quả benchmark trên K40](../../../docs/handoffs/codex-mobile-ram-pilot.md)
