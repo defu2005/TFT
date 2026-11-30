@@ -19,7 +19,6 @@ enum { MAX_REGIONS = 12000, DEFAULT_BUDGET = 256 * 1024, MAX_BUDGET = 4 * 1024 *
 struct region {
     uintptr_t start;
     uintptr_t end;
-    bool readable;
 };
 
 static struct region *regions;
@@ -181,7 +180,6 @@ static int capture(int proc, pid_t pid, const char *package, uint64_t expected, 
             fclose(maps);
             return 74;
         }
-        row.readable = permissions[0] == 'r';
         if (count == region_capacity) {
             size_t capacity = region_capacity ? region_capacity * 2 : 128;
             if (capacity > MAX_REGIONS)
@@ -217,8 +215,7 @@ static int capture(int proc, pid_t pid, const char *package, uint64_t expected, 
     size_t remaining = budget;
     for (size_t index = 0; index < count && remaining; ++index) {
         struct region row = regions[index];
-        if (!row.readable)
-            continue;
+        /* Try every mapping. /proc/PID/maps permissions are hints, not a read result. */
         printf("A %zu\n", index);
         fflush(stdout);
         for (uintptr_t address = row.start; address < row.end && remaining;) {
@@ -259,10 +256,11 @@ static int capture(int proc, pid_t pid, const char *package, uint64_t expected, 
                 if (got < 0 && failure == ENOSYS)
                     return 78;
                 if (got < 0 && (failure == EACCES || failure == EPERM)) {
-                    if (!full)
-                        return 77;
-                    printf("E %zu permission_denied\n", index);
-                    break;
+                    if (full) {
+                        printf("E %zu permission_denied\n", index);
+                        fflush(stdout);
+                    }
+                    return 77;
                 }
                 printf("E %zu read_failed\n", index);
                 break;
@@ -302,7 +300,7 @@ int main(int argc, char **argv)
     if (getuid() != 0 || geteuid() != 0)
         return 77;
     if (argc == 2 && !strcmp(argv[1], "--check"))
-        return puts("root-app-reader-v2") < 0 ? 74 : 0;
+        return puts("root-app-reader-v3") < 0 ? 74 : 0;
     if (argc < 5)
         return 74;
     char *uid_end;
