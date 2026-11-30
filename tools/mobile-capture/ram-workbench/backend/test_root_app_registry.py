@@ -87,6 +87,11 @@ class RootAppRegistryTests(unittest.TestCase):
                     else:
                         with self.assertRaises(ValueError):
                             restarted.reader_pins(None, 71, PKG)
+            restarted.action(device, PKG, "raw-revoke")
+            with patch("root_app_registry.scoped_device", return_value=device):
+                with self.assertRaises(ValueError):
+                    restarted.reader_pins(None, 71, PKG)
+
             device.base = "c" * 64
             self.assertEqual(restarted.action(device, PKG, "verify")["verification"], "CHANGED")
             with patch("root_app_registry.scoped_device", return_value=device):
