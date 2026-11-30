@@ -23,7 +23,9 @@ def frames(nonce, pid, ticks, data=b"hello", terminal=b"DONE\n"):
     return (f"EXTERNAL {nonce} {pid} {ticks}\n".encode()
             + b"M 1000-1005 rw-p 00000000 00:00 0 [heap]\n"
             + b"M 2000-3000 ---p 00000000 00:00 0\nMAPS_END\n"
-            + b"D 0 " + data.hex().encode() + b"\n" + terminal)
+            + b"A 0\nD 0 " + data.hex().encode() + b"\n"
+            + (b"A 1\nE 1 read_failed\n" if terminal == b"DONE\n" else b"")
+            + terminal)
 
 
 class DebugReaderTests(unittest.TestCase):
@@ -46,9 +48,9 @@ class DebugReaderTests(unittest.TestCase):
         self.assertEqual(reason, "timeout")
         self.assertEqual(rows[0]["status"], "partial")
         self.assertEqual(rows[0]["captured_bytes"], 3)
-        self.assertEqual(rows[1]["status"], "not_eligible")
+        self.assertEqual(rows[1]["status"], "not_attempted")
         self.assertFalse(decode_debug(raw, NONCE, "completed", **dict(args, ticks=18))[1])
-        raw = frames(NONCE, 42, 17, b"abc", b"E 0 read_failed\nDONE\n")
+        raw = frames(NONCE, 42, 17, b"abc", b"E 0 read_failed\nA 1\nE 1 read_failed\nDONE\n")
         self.assertEqual(decode_debug(raw, NONCE, "completed", **args)[4], "region_read_errors")
 
     def test_budget_controls_terminal_marker_and_archive_size(self):
