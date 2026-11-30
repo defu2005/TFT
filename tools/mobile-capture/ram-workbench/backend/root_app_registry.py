@@ -102,6 +102,8 @@ class RootAppRegistry:
                     continue
                 if not isinstance(date, str) or datetime.fromisoformat(date).tzinfo is None:
                     raise ValueError("Thời điểm registry không hợp lệ.")
+            if record.get("raw_reader_authorized", False) != (record.get("raw_reader_authorized_at") is not None):
+                raise ValueError("Trạng thái raw-reader authorization không khớp timestamp.")
         return store
 
     def _save(self, store):
@@ -154,9 +156,10 @@ class RootAppRegistry:
             if record and (uid != record["uid"] or version != record.get("version_code")):
                 verification = "CHANGED"
             legacy_pin = self.approvals.get(name)
-            legacy_authorized = bool(record and legacy_pin and
+            legacy_authorized = bool(record and verification == "VERIFIED" and legacy_pin and
                                      registered_hashes(record) == apk_pins(legacy_pin))
-            raw_authorized = bool(record and record.get("raw_reader_authorized")) or legacy_authorized
+            raw_authorized = bool(record and record.get("raw_reader_authorized") and
+                                  verification == "VERIFIED") or legacy_authorized
             access = "UNSUPPORTED" if reason else "NOT_PROBED" if raw_authorized else "NOT_AUTHORIZED"
             rows.append(dict(package=name, label=name, system=name in system, uid=uid, version_code=version,
                              discovery="DISCOVERED", registration="REGISTERED" if record else None,
@@ -219,10 +222,22 @@ class RootAppRegistry:
                 del records[key]
                 self._save(records)
             return {"registration": None}
+        if action == "raw-revoke":
+            if not record:
+                raise ValueError("Ứng dụng chưa có đăng ký để thu hồi quyền thử đọc.")
+            now = datetime.now(timezone.utc).isoformat()
+            record.update(raw_reader_authorized=False, raw_reader_authorized_at=None,
+                          raw_reader_revoked_at=now)
+            self._save(records)
+            return {"package": package, "registration": record["registration"],
+                    "verification": record["verification"], "raw_reader_authorized": False,
+                    "access": "NOT_AUTHORIZED", "access_reason": "raw_reader_authorization_required"}
         row = next((row for row in self.catalog(device)["apps"] if row["package"] == package), None)
         if row is None:
-            if action == "verify" and record:
-                record.update(verification="CHANGED", verified_at=datetime.now(timezone.utc).isoformat())
+            if action in ("verify", "details") and record:
+                now = datetime.now(timezone.utc).isoformat()
+                record.update(verification="CHANGED", verified_at=now, raw_reader_authorized=False,
+                              raw_reader_authorized_at=None, raw_reader_revoked_at=now)
                 self._save(records)
             raise ValueError("Package chưa được cài cho Android user 0.")
         if action == "register" and (not confirmed or row["uid"] is None):
@@ -267,10 +282,6 @@ class RootAppRegistry:
                 raise ValueError("Package không thuộc phạm vi Root App Reader được hỗ trợ.")
             record.update(raw_reader_authorized=True, raw_reader_authorized_at=now,
                           raw_reader_revoked_at=None)
-            self._save(records)
-        elif action == "raw-revoke" and record:
-            record.update(raw_reader_authorized=False, raw_reader_authorized_at=None,
-                          raw_reader_revoked_at=now)
             self._save(records)
         elif action == "details" and record and not current:
             record.update(verification="CHANGED", raw_reader_authorized=False,
