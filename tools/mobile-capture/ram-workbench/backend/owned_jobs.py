@@ -162,9 +162,11 @@ class OwnedJobs:
             raise ValueError("Máy chủ chưa cấu hình Trace Processor.")
         if config.get("target") == "root_owned_child" and not self.root_child_digest:
             raise ValueError("Máy chủ chưa cấu hình root child helper.")
-        if config.get("target") == "root_app_process" and (
-                not self.root_app_digest or config["package"] not in self.root_app_pins):
-            raise ValueError("Máy chủ chưa cấp cấu hình Root App Reader cho package này.")
+        if config.get("target") == "root_app_process" and not self.root_app_digest:
+            raise ValueError("Máy chủ chưa cấu hình và xác minh native Root App Reader helper.")
+        if (config.get("target") == "root_app_process" and self.root_app_registry is None
+                and config["package"] not in self.root_app_pins):
+            raise ValueError("Package chưa được cấu hình cho legacy Root App Reader.")
         if config.get("target") == "debug_process" and (
                 not self.debug_reader or config["package"] not in self.debug_packages):
             raise ValueError("Package chưa được cấu hình cho reader debug trên máy chủ.")
