@@ -218,8 +218,7 @@ class OwnedJobs:
                 return  # Final decoding reports the invalid frame.
             if identity:
                 elapsed = max(time.monotonic() - began, 0.001)
-                self._update(progress=dict(snapshot_stats(regions, len(data)),
-                                           inventory_complete=identity["inventory_complete"],
+                self._update(progress=dict(snapshot_stats(regions, len(data), inventory_complete=identity["inventory_complete"]),
                                            bytes_per_second=len(data) / elapsed))
 
         raw, reason = read_stream(pilot, remote, snapshot_id, sequence, deadline, cancel, progress)

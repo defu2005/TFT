@@ -145,3 +145,9 @@ Một form chính dùng chung USB transport. Chọn **Tiến trình mẫu — sn
 - PSS tổng hợp chỉ từ process có số đo Android báo cáo, RSS không cộng vì có thể trùng trang chia sẻ. Process biệt lập có thể không xuất hiện.
 
 Không cần build lại ARM64. Chạy suite backend bằng `python -B -m unittest discover -s tools/mobile-capture/ram-workbench/backend -v`. Kiểm tra thêm giao diện thực tế và K40 trước khi merge.
+
+### Quyền ADB và phân tích độ phủ
+
+App diagnostics chấp nhận ADB đang chạy UID 2000 hoặc UID 0; hiển thị UID, SELinux (nếu truy vấn được) và quyền thực tế. Không tự bật root, không đổi SELinux, không đọc byte bộ nhớ ứng dụng. Chọn tất cả process để kiểm kê metadata từng PID Android báo cáo trong ngân sách khoảng 30 giây; giữ kết quả thành công và đánh dấu process thiếu. Không cộng byte ánh xạ ảo thành RAM vật lý. Cờ r không phải xác nhận đọc byte từ ngoài process.
+
+Native fixture V2 vẫn chỉ chạy UID 2000 và đọc các trang do chính fixture cấp phát. Archive mới bổ sung byte ánh xạ, byte cờ r, byte ngoài phạm vi và tỷ lệ byte thu trên tổng ánh xạ chỉ khi danh sách inventory hoàn tất; không thay đổi format V2, archive cũ vẫn xem được. Độ phủ phần đủ điều kiện được giữ riêng. Chưa kiểm thử thiết bị root hoặc K40 với bản này.

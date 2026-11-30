@@ -46,6 +46,7 @@ let ownedPackages = [];
 let ownedCatalogDevice = "";
 let ownedAppReport;
 let ownedAppMaps;
+let ownedDeviceAccess;
 let ownedMapPage = 0;
 const OWNED_MAP_PAGE = 100;
 const ownedIsApp = () => ownedOperation.value === "app";
@@ -79,6 +80,7 @@ function ownedControls() {
     group.querySelector("input").disabled = app || !repeating || locked;
   }
   ownedElement("fixture-output").hidden = app;
+  ownedElement("access-note").textContent = app ? (ownedDeviceAccess ? "ADB " + ownedDeviceAccess.access + " (UID " + ownedDeviceAccess.uid + ") · SELinux " + ownedDeviceAccess.selinux : "Dò quyền ADB khi tải package.") : "Snapshot fixture dùng UID shell 2000; không đọc byte của app bên thứ ba."
   ownedElement("app-results").hidden = !app || !ownedAppReport;
   ownedElement("start").disabled = locked || !ownedDevice.value || (app && !ownedPackage.value);
   ownedElement("start").textContent = app ? "Đo RAM ứng dụng" : repeating ? "Bắt đầu phiên" : "Bắt đầu chụp";
@@ -87,8 +89,9 @@ function ownedControls() {
   ownedElement("rescan").disabled = locked;
   ownedElement("stop").textContent = ownedJob?.configuration.mode === "continuous" ? "Dừng phiên" : "Hủy chụp";
   ownedElement("app-process").disabled = locked || !ownedAppReport?.processes.length;
-  ownedElement("app-maps").disabled = locked || !ownedAppReport || !ownedElement("app-process").value;
+  ownedElement("app-maps").disabled = locked || !ownedAppReport?.processes.length;
   ownedElement("app-export").disabled = locked || !ownedAppReport;
+  ownedElement("app-maps").textContent = ownedElement("app-process").value ? "Xem vùng nhớ process" : "Kiểm kê metadata mọi process";
 }
 
 function ownedClearMaps() {
@@ -121,14 +124,16 @@ async function ownedLoadPackages(force = false) {
   ownedScanning = true;
   ownedPackages = [];
   ownedCatalogDevice = "";
+  ownedDeviceAccess = undefined;
   ownedClearApp();
   ownedFilterPackages();
   try {
-    const {packages} = await ownedRequest("/api/app-memory/packages", {device_id: Number(ownedDevice.value)});
+    const {packages, device_access} = await ownedRequest("/api/app-memory/packages", {device_id: Number(ownedDevice.value)});
+    ownedDeviceAccess = device_access;
     ownedPackages = packages;
     ownedCatalogDevice = ownedDevice.value;
     ownedFilterPackages();
-    ownedElement("status").textContent = ownedNumber.format(packages.length) + " package. Chọn app để đo.";
+    ownedElement("status").textContent = ownedNumber.format(packages.length) + " package · ADB " + device_access.access + " (UID " + device_access.uid + ") · SELinux " + device_access.selinux + ". Chọn app để đo.";
   } catch (error) {
     ownedElement("error").textContent = error.message;
   } finally {
@@ -149,6 +154,7 @@ async function ownedScan() {
     if (devices.some((row) => String(row.id) === previous)) ownedDevice.value = previous;
     if (previous !== ownedDevice.value) {
       ownedCatalogDevice = "";
+      ownedDeviceAccess = undefined;
       ownedPackages = [];
       ownedPackageSearch.value = "";
       ownedClearApp();
@@ -158,6 +164,7 @@ async function ownedScan() {
   } catch (error) {
     ownedDevice.replaceChildren();
     ownedCatalogDevice = "";
+    ownedDeviceAccess = undefined;
     ownedPackages = [];
     ownedClearApp();
     ownedFilterPackages();
@@ -200,17 +207,37 @@ async function ownedMeasureApp() {
   ownedElement("app-process").replaceChildren(new Option("Tất cả process đã đo", ""), ...report.processes.map((row) =>
     new Option(row.name + " · PID " + row.pid, row.pid)));
   ownedRenderApp();
-  ownedElement("status").textContent = report.processes.length ? "Đã đo RAM ứng dụng." : "Android không báo process đang chạy.";
+  ownedElement("status").textContent = "ADB " + report.device_access.access + " (UID " + report.device_access.uid + ") · " + (report.processes.length ? "Đã đo RAM ứng dụng." : "Android không báo process đang chạy.");
 }
 
 function ownedRenderAppMaps() {
   if (!ownedAppMaps) return;
   const permission = ownedElement("app-map-permission").value;
-  const rows = ownedAppMaps.regions.filter((row) => !permission || row.permissions === permission);
+  const reports = ownedAppMaps.processes || [ownedAppMaps];
+  const allRows = reports.flatMap((p) => (p.regions || []).map((row) => ({...row, pid: p.pid, process: p.name})));
+  const rows = allRows.filter((row) => !permission || row.permissions === permission);
   const pages = Math.max(1, Math.ceil(rows.length / OWNED_MAP_PAGE));
   ownedMapPage = Math.max(0, Math.min(pages - 1, ownedMapPage));
-  ownedElement("app-map-summary").textContent = ownedAppMaps.name + " · PID " + ownedAppMaps.pid +
-    " · " + rows.length + "/" + ownedAppMaps.regions.length + " vùng · metadata ADB shell";
+  const observed = reports.filter((p) => p.summary);
+  const mapped = observed.reduce((sum, p) => sum + p.summary.mapped_bytes, 0);
+  const readable = observed.reduce((sum, p) => sum + p.summary.readable_flag_bytes, 0);
+  const complete = observed.filter((p) => p.summary.inventory_complete).length;
+  const access = ownedAppMaps.device_access?.access || ownedAppMaps.access;
+  ownedElement("app-map-summary").textContent =
+    "ADB " + access + " · " + observed.length + "/" + reports.length + " process có metadata (" + complete +
+    " báo cáo parse đầy đủ) · " + rows.length + "/" + allRows.length + " vùng · " +
+    ownedNumber.format(mapped) + " B ánh xạ ảo · " + ownedNumber.format(readable) + " B có cờ r · byte RAM đọc: chưa đo.";
+  const statusRows = ownedElement("app-map-process-status");
+  statusRows.replaceChildren();
+  for (const p of reports) {
+    const tr = statusRows.insertRow();
+    const status = p.summary ? (p.summary.inventory_complete ? "Đã kiểm kê metadata" : "Metadata một phần") :
+      p.status === "not_attempted" ? "Chưa đo (hết ngân sách thời gian)" :
+      p.reason === "process_changed" ? "Process đã thay đổi" : "Metadata không truy cập được";
+    for (const value of [p.name, p.pid, p.summary?.observed_mappings ?? "—", status]) {
+      tr.insertCell().textContent = String(value);
+    }
+  }
   ownedElement("app-map-page").textContent = "Trang " + (ownedMapPage + 1) + "/" + pages;
   ownedElement("app-map-prev").disabled = ownedMapPage === 0;
   ownedElement("app-map-next").disabled = ownedMapPage + 1 >= pages;
@@ -218,7 +245,7 @@ function ownedRenderAppMaps() {
   body.replaceChildren();
   for (const row of rows.slice(ownedMapPage * OWNED_MAP_PAGE, (ownedMapPage + 1) * OWNED_MAP_PAGE)) {
     const tr = body.insertRow();
-    for (const value of [row.index, row.permissions, ownedNumber.format(row.bytes), row.kind]) {
+    for (const value of [row.pid, row.index, row.permissions, ownedNumber.format(row.bytes), row.kind]) {
       tr.insertCell().textContent = String(value);
     }
   }
@@ -464,7 +491,14 @@ function ownedCounters(element, bytes, speed, live) {
     ["Dữ liệu đã đọc (B)", bytes.captured_bytes],
     [live ? "Còn lại (B)" : "Thiếu (B)", bytes.eligible_missing_bytes],
     [live ? "Vùng còn lại" : "Vùng chưa đọc trọn", bytes.eligible_mappings - bytes.captured_mappings],
-    ["Độ phủ vùng được phép", bytes.coverage === null ? "—" : `${ownedNumber.format(100 * bytes.coverage)}%`],
+    ["Độ phủ byte đủ điều kiện", bytes.coverage == null ? "—" : ownedNumber.format(100 * bytes.coverage) + "%"],
+    ["Tổng byte ánh xạ ảo", bytes.mapped_bytes ?? "—"],
+    ["Byte có cờ r (không phải quyền đọc ngoài)", bytes.readable_flag_bytes ?? "—"],
+    ["Byte ngoài phạm vi capture", bytes.outside_capture_scope_bytes ?? "—"],
+    ["Độ phủ trên tổng byte ánh xạ", bytes.total_mapped_byte_coverage == null ? "—" :
+      ownedNumber.format(100 * bytes.total_mapped_byte_coverage) + "%"],
+    ["Kiểm kê mapping", bytes.inventory_complete == null ? "Chưa biết" :
+      bytes.inventory_complete ? "Hoàn tất danh sách báo cáo" : "Chưa đầy đủ"],
     ["Tốc độ (B/s)", speed ?? "—"],
   ];
   element.replaceChildren(...values.map(([label, value]) => {
@@ -505,6 +539,7 @@ ownedOperation.addEventListener("change", () => {
 });
 ownedDevice.addEventListener("change", () => {
   ownedCatalogDevice = "";
+  ownedDeviceAccess = undefined;
   ownedPackages = [];
   ownedPackageSearch.value = "";
   ownedClearApp();
@@ -519,16 +554,17 @@ ownedElement("app-map-prev").addEventListener("click", () => { ownedMapPage--; o
 ownedElement("app-map-next").addEventListener("click", () => { ownedMapPage++; ownedRenderAppMaps(); });
 ownedElement("app-maps").addEventListener("click", async () => {
   const row = ownedAppReport?.processes.find((p) => String(p.pid) === ownedElement("app-process").value);
-  if (!row || ownedPending || ownedScanning || ownedActive.has(ownedJob?.state)) return;
+  if (!ownedAppReport?.processes.length || ownedPending || ownedScanning || ownedActive.has(ownedJob?.state)) return;
   ownedPending = true;
   ownedClearMaps();
   ownedControls();
   ownedElement("error").textContent = "";
   try {
     ownedAppMaps = await ownedRequest("/api/app-memory/maps", {
-      device_id: Number(ownedDevice.value), package: ownedPackage.value, pid: row.pid, name: row.name,
+      device_id: Number(ownedDevice.value), package: ownedPackage.value, ...(row ? {pid: row.pid, name: row.name} : {}),
     });
-    ownedOptions(ownedElement("app-map-permission"), [...new Set(ownedAppMaps.regions.map((m) => m.permissions))].sort());
+    const reports = ownedAppMaps.processes || [ownedAppMaps];
+    ownedOptions(ownedElement("app-map-permission"), [...new Set(reports.flatMap((p) => (p.regions || []).map((m) => m.permissions)))].sort());
     ownedRenderAppMaps();
   } catch (error) {
     ownedElement("error").textContent = error.message;

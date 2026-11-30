@@ -13,12 +13,13 @@ def encode(value):
     return json.dumps(value, ensure_ascii=False, indent=2).encode("utf-8")
 
 
-def snapshot_stats(regions, captured_bytes):
+def snapshot_stats(regions, captured_bytes, *, inventory_complete=False):
     totals = {field: Counter() for field in ("permissions", "backing", "sharing", "status")}
     for row in regions:
         for field, counts in totals.items():
             counts[row[field]] += row["size"]
     eligible = sum(row["requested_bytes"] for row in regions)
+    mapped = sum(totals["permissions"].values())
     return dict(total_mappings=len(regions),
                  readable_mappings=sum(row["permissions"].startswith("r") for row in regions),
                  eligible_mappings=sum(row["eligible"] for row in regions),
@@ -26,7 +27,11 @@ def snapshot_stats(regions, captured_bytes):
                  partial_mappings=sum(row["status"] == "partial" for row in regions),
                  missing_mappings=sum(row["eligible"] and not row["captured_bytes"] for row in regions),
                  status_counts=dict(Counter(row["status"] for row in regions)),
-                 mapped_bytes=sum(totals["permissions"].values()),
+                 mapped_bytes=mapped,
+                 readable_flag_bytes=sum(row["size"] for row in regions if row["permissions"].startswith("r")),
+                 outside_capture_scope_bytes=mapped - eligible,
+                 inventory_complete=bool(inventory_complete),
+                 total_mapped_byte_coverage=captured_bytes / mapped if inventory_complete and mapped else None,
                  **{f"bytes_by_{field}": dict(counts) for field, counts in totals.items()},
                  eligible_bytes=eligible, captured_bytes=captured_bytes,
                  eligible_missing_bytes=eligible - captured_bytes,
@@ -40,7 +45,7 @@ def write_snapshot(path, manifest, payload, regions, maps):
          "reason": row["reason"]}
         for row in regions if row["requested_bytes"] > row["captured_bytes"]
     ]
-    stats = snapshot_stats(regions, len(payload))
+    stats = snapshot_stats(regions, len(payload), inventory_complete=manifest.get("process", {}).get("inventory_complete", False))
     manifest = dict(manifest, format="tft-ram-snapshot", format_version=2, kind="owned_fixture",
                     memory_file="memory.bin", stats=stats)
     members = {

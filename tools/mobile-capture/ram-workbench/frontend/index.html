@@ -34,6 +34,7 @@
         </div>
         <div class="owned-actions"><button id="owned-start" type="submit" disabled>Bắt đầu chụp</button><button id="owned-stop" type="button" disabled>Dừng</button><button id="owned-rescan" type="button">Dò USB / ứng dụng</button></div>
       </form>
+      <p id="owned-access-note" role="status"></p>
       <p id="owned-status" role="status" aria-live="polite"></p>
       <p id="owned-error" class="error" role="alert"></p>
       <div id="owned-app-results" hidden>
@@ -50,8 +51,9 @@
         <div id="owned-app-map-results" hidden>
           <h3>Kiểm kê vùng nhớ process</h3>
           <p id="owned-app-map-summary"></p>
+          <div class="table-wrap"><table><thead><tr><th>Process</th><th>PID</th><th>Vùng quan sát</th><th>Kết quả</th></tr></thead><tbody id="owned-app-map-process-status"></tbody></table></div>
           <div class="owned-fields"><label>Quyền<select id="owned-app-map-permission"><option value="">Tất cả</option></select></label></div>
-          <div class="table-wrap"><table><thead><tr><th>Vùng</th><th>Quyền</th><th>Kích thước (B)</th><th>Loại</th></tr></thead><tbody id="owned-app-map-rows"></tbody></table></div>
+          <div class="table-wrap"><table><thead><tr><th>PID</th><th>Vùng</th><th>Quyền</th><th>Kích thước (B)</th><th>Loại</th></tr></thead><tbody id="owned-app-map-rows"></tbody></table></div>
           <div class="owned-actions"><button id="owned-app-map-prev" type="button">Trang trước</button><span id="owned-app-map-page"></span><button id="owned-app-map-next" type="button">Trang sau</button></div>
         </div>
       </div>

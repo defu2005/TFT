@@ -72,6 +72,17 @@ class ArchiveTests(unittest.TestCase):
         for group in ("permissions", "backing", "sharing", "status"):
             self.assertEqual(sum(stats[f"bytes_by_{group}"].values()), stats["mapped_bytes"])
 
+    def test_total_coverage_requires_complete_inventory(self):
+        identity, data, rows, _, _, _ = decode_stream(frames(), NONCE, 1, "completed")
+        stats = snapshot_stats(rows, len(data), inventory_complete=identity["inventory_complete"])
+        self.assertEqual(stats["coverage"], 1)
+        self.assertEqual(stats["total_mapped_byte_coverage"], len(data) / stats["mapped_bytes"])
+        self.assertLess(stats["total_mapped_byte_coverage"], stats["coverage"])
+        self.assertEqual(stats["outside_capture_scope_bytes"], stats["mapped_bytes"] - stats["eligible_bytes"])
+        partial = snapshot_stats(rows, len(data), inventory_complete=False)
+        self.assertIsNone(partial["total_mapped_byte_coverage"])
+        self.assertFalse(partial["inventory_complete"])
+
     def test_complete_inventory_excludes_guard_and_nonfixture(self):
         identity, data, rows, maps, reason, verified = decode_stream(frames(), NONCE, 1, "completed")
         self.assertTrue(identity["inventory_complete"])
