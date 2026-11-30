@@ -229,11 +229,12 @@ class RootAppRegistry:
             record.update(raw_reader_authorized=False, raw_reader_authorized_at=None,
                           raw_reader_revoked_at=now)
             self._save(records)
-            return {"package": package, "registration": record["registration"],
-                    "verification": record["verification"], "raw_reader_authorized": False,
-                    "access": "NOT_AUTHORIZED", "access_reason": "raw_reader_authorization_required"}
         row = next((row for row in self.catalog(device)["apps"] if row["package"] == package), None)
         if row is None:
+            if action == "raw-revoke" and record:
+                return {"package": package, "registration": record["registration"],
+                        "verification": record["verification"], "raw_reader_authorized": False,
+                        "access": "NOT_AUTHORIZED", "access_reason": "raw_reader_authorization_required"}
             if action in ("verify", "details") and record:
                 now = datetime.now(timezone.utc).isoformat()
                 record.update(verification="CHANGED", verified_at=now, raw_reader_authorized=False,
