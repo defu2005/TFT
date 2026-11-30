@@ -3,7 +3,7 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from app_memory import app_profile, installed_packages, package_catalog, parse_meminfo, scoped_device
+from app_memory import app_maps, app_profile, installed_packages, package_catalog, parse_meminfo, scoped_device
 from mobile_pilot import PilotError
 
 SAMPLE = """Applications Memory Usage (in Kilobytes):
@@ -69,6 +69,43 @@ class AppMemoryTests(unittest.TestCase):
             self.assertEqual(report["reported_pss_sum_kb"], 2000)
             self.assertFalse(report["raw_memory_bytes"])
             device.return_value.command.assert_called_with("shell", "dumpsys", "meminfo", "-s", "com.example.app", timeout=15)
+
+    def test_maps_only_for_reported_process_with_shell_rights(self):
+        request = {"device_id": 7, "package": "com.example.app", "pid": 123, "name": "com.example.app"}
+        with patch("app_memory.scoped_device") as device:
+            device.return_value.command.side_effect = [
+                "package:com.example.app", SAMPLE,
+                "1000-2000 rw-p 00000000 00:00 0 [heap]\n",
+                "PID NAME\n123 com.example.app\n",
+            ]
+            result = app_maps(None, request)
+            self.assertEqual(result["counts"], {"rw-p": 1})
+            self.assertEqual(result["regions"][0]["bytes"], 4096)
+            self.assertFalse(result["raw_memory_bytes"])
+            self.assertEqual(result["access"], "shell")
+            self.assertEqual(device.return_value.command.call_count, 4)
+
+    def test_maps_refuses_unreported_or_denied_process(self):
+        request = {"device_id": 7, "package": "com.example.app", "pid": 999, "name": "other"}
+        with patch("app_memory.scoped_device") as device:
+            device.return_value.command.side_effect = ["package:com.example.app", SAMPLE]
+            with self.assertRaises(ValueError):
+                app_maps(None, request)
+            self.assertEqual(device.return_value.command.call_count, 2)
+        request.update(pid=123, name="com.example.app")
+        with patch("app_memory.scoped_device") as device:
+            device.return_value.command.side_effect = ["package:com.example.app", SAMPLE, PilotError("denied")]
+            with self.assertRaisesRegex(PilotError, "ADB shell"):
+                app_maps(None, request)
+            self.assertEqual(device.return_value.command.call_count, 3)
+
+    def test_maps_discards_exited_process(self):
+        request = {"device_id": 7, "package": "com.example.app", "pid": 123, "name": "com.example.app"}
+        with patch("app_memory.scoped_device") as device:
+            device.return_value.command.side_effect = [
+                "package:com.example.app", SAMPLE, "1000-2000 rw-p 00000000 00:00 0", "PID NAME\n123 other"]
+            with self.assertRaises(ValueError):
+                app_maps(None, request)
 
     def test_device_scope_and_shell_required(self):
         pilot = SimpleNamespace(adb="adb", model="ares")

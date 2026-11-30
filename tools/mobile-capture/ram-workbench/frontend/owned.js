@@ -4,7 +4,9 @@ const ownedElement = (id) => document.getElementById(`owned-${id}`);
 const ownedForm = ownedElement("form");
 const ownedMode = ownedForm.elements.namedItem("mode");
 const ownedDevice = ownedForm.elements.namedItem("device_id");
-const ownedTarget = ownedForm.elements.namedItem("target");
+const ownedOperation = ownedElement("operation");
+const ownedPackage = ownedElement("package");
+const ownedPackageSearch = ownedElement("package-search");
 const ownedActive = new Set(["PREPARING", "CAPTURING", "WAITING", "FINALIZING"]);
 const ownedStates = {
   PREPARING: "Đang chuẩn bị qua USB",
@@ -40,6 +42,13 @@ let ownedHex;
 let ownedMetricsId;
 let ownedDiffPath;
 let ownedScanning = false;
+let ownedPackages = [];
+let ownedCatalogDevice = "";
+let ownedAppReport;
+let ownedAppMaps;
+let ownedMapPage = 0;
+const OWNED_MAP_PAGE = 100;
+const ownedIsApp = () => ownedOperation.value === "app";
 
 async function ownedRequest(path, payload) {
   const options = payload === undefined ? undefined : {
@@ -53,12 +62,79 @@ async function ownedRequest(path, payload) {
 
 function ownedControls() {
   const active = ownedActive.has(ownedJob?.state);
-  ownedDevice.disabled = active || ownedScanning || ownedDevice.options.length === 0;
-  ownedTarget.disabled = active || ownedScanning || ownedTarget.options.length === 0;
-  ownedElement("start").disabled = ownedPending || active || ownedDevice.disabled || ownedTarget.disabled;
+  const locked = active || ownedScanning || ownedPending;
+  const app = ownedIsApp();
+  const repeating = ownedMode.value === "continuous";
+  ownedDevice.disabled = locked || ownedDevice.options.length === 0;
+  ownedOperation.disabled = locked;
+  ownedPackageSearch.disabled = locked || !app || !ownedPackages.length;
+  ownedPackage.disabled = locked || !app || !ownedPackages.length;
+  for (const group of ownedForm.querySelectorAll(".owned-app-field")) group.hidden = !app;
+  for (const group of ownedForm.querySelectorAll(".owned-fixture-field")) {
+    group.hidden = app;
+    group.querySelector("select, input").disabled = app || locked;
+  }
+  for (const group of ownedForm.querySelectorAll(".owned-repeat")) {
+    group.hidden = app || !repeating;
+    group.querySelector("input").disabled = app || !repeating || locked;
+  }
+  ownedElement("fixture-output").hidden = app;
+  ownedElement("app-results").hidden = !app || !ownedAppReport;
+  ownedElement("start").disabled = locked || !ownedDevice.value || (app && !ownedPackage.value);
+  ownedElement("start").textContent = app ? "Đo RAM ứng dụng" : repeating ? "Bắt đầu phiên" : "Bắt đầu chụp";
   ownedElement("stop").disabled = ownedPending || !active;
-  ownedElement("rescan").disabled = ownedScanning;
+  ownedElement("stop").hidden = app;
+  ownedElement("rescan").disabled = locked;
   ownedElement("stop").textContent = ownedJob?.configuration.mode === "continuous" ? "Dừng phiên" : "Hủy chụp";
+  ownedElement("app-process").disabled = locked || !ownedAppReport?.processes.length;
+  ownedElement("app-maps").disabled = locked || !ownedAppReport || !ownedElement("app-process").value;
+  ownedElement("app-export").disabled = locked || !ownedAppReport;
+}
+
+function ownedClearMaps() {
+  ownedAppMaps = undefined;
+  ownedMapPage = 0;
+  ownedElement("app-map-results").hidden = true;
+  ownedElement("app-map-rows").replaceChildren();
+}
+
+function ownedClearApp() {
+  ownedAppReport = undefined;
+  ownedElement("app-rows").replaceChildren();
+  ownedElement("app-process").replaceChildren();
+  ownedClearMaps();
+  ownedControls();
+}
+
+function ownedFilterPackages() {
+  const old = ownedPackage.value;
+  const term = ownedPackageSearch.value.trim().toLowerCase();
+  const visible = ownedPackages.filter((name) => name.toLowerCase().includes(term));
+  ownedPackage.replaceChildren(new Option("Chọn ứng dụng", ""), ...visible.map((name) => new Option(name, name)));
+  if (visible.includes(old)) ownedPackage.value = old;
+  ownedControls();
+}
+
+async function ownedLoadPackages(force = false) {
+  if (!ownedDevice.value || !ownedIsApp()) return;
+  if (!force && ownedCatalogDevice === ownedDevice.value) return;
+  ownedScanning = true;
+  ownedPackages = [];
+  ownedCatalogDevice = "";
+  ownedClearApp();
+  ownedFilterPackages();
+  try {
+    const {packages} = await ownedRequest("/api/app-memory/packages", {device_id: Number(ownedDevice.value)});
+    ownedPackages = packages;
+    ownedCatalogDevice = ownedDevice.value;
+    ownedFilterPackages();
+    ownedElement("status").textContent = ownedNumber.format(packages.length) + " package. Chọn app để đo.";
+  } catch (error) {
+    ownedElement("error").textContent = error.message;
+  } finally {
+    ownedScanning = false;
+    ownedControls();
+  }
 }
 
 async function ownedScan() {
@@ -66,20 +142,87 @@ async function ownedScan() {
   ownedControls();
   const feedback = ownedElement("error");
   try {
-    const { devices, targets } = await ownedRequest("/api/owned/devices");
+    const { devices } = await ownedRequest("/api/owned/devices");
     const previous = ownedDevice.value;
     ownedDevice.replaceChildren(...devices.map((row) =>
-      new Option(`${row.label} (${row.model}) · USB ${row.id}`, row.id)));
+      new Option(row.label + " (" + row.model + ") · USB " + row.id, row.id)));
     if (devices.some((row) => String(row.id) === previous)) ownedDevice.value = previous;
-    ownedTarget.replaceChildren(...targets.map((row) => new Option(row.label, row.id)));
+    if (previous !== ownedDevice.value) {
+      ownedCatalogDevice = "";
+      ownedPackages = [];
+      ownedPackageSearch.value = "";
+      ownedClearApp();
+      ownedFilterPackages();
+    }
     feedback.textContent = devices.length ? "" : "Chưa thấy thiết bị Android phù hợp qua USB.";
   } catch (error) {
     ownedDevice.replaceChildren();
+    ownedCatalogDevice = "";
+    ownedPackages = [];
+    ownedClearApp();
+    ownedFilterPackages();
     feedback.textContent = error.message;
   } finally {
     ownedScanning = false;
     ownedControls();
   }
+  if (ownedIsApp()) await ownedLoadPackages(true);
+}
+
+function ownedRenderApp() {
+  if (!ownedAppReport) return;
+  const rows = ownedElement("app-rows");
+  rows.replaceChildren();
+  const chosen = ownedElement("app-process").value;
+  for (const row of ownedAppReport.processes) {
+    if (chosen && chosen !== String(row.pid)) continue;
+    const tr = rows.insertRow();
+    const metric = (value) => value === null ? "—" : ownedNumber.format(value);
+    for (const value of [row.name, row.pid, metric(row.pss_kb), metric(row.rss_kb),
+      metric(row.swap_pss_kb), row.status === "measured" ? "Đã đo" : "Thiếu số liệu"]) {
+      tr.insertCell().textContent = String(value);
+    }
+  }
+  ownedControls();
+}
+
+async function ownedMeasureApp() {
+  ownedClearApp();
+  ownedElement("status").textContent = "Đang đo PSS/RSS qua Android…";
+  ownedAppReport = await ownedRequest("/api/app-memory/profile", {
+    device_id: Number(ownedDevice.value), package: ownedPackage.value,
+  });
+  const report = ownedAppReport;
+  const sum = report.reported_pss_sum_kb === null ? "chưa có số đo" : ownedNumber.format(report.reported_pss_sum_kb) + " KiB";
+  ownedElement("app-summary").textContent = report.package + " · " + report.reported_process_count +
+    " process Android báo cáo · PSS " + sum + " (" + report.measured_pss_count +
+    "/" + report.reported_process_count + " process có số đo)";
+  ownedElement("app-process").replaceChildren(new Option("Tất cả process đã đo", ""), ...report.processes.map((row) =>
+    new Option(row.name + " · PID " + row.pid, row.pid)));
+  ownedRenderApp();
+  ownedElement("status").textContent = report.processes.length ? "Đã đo RAM ứng dụng." : "Android không báo process đang chạy.";
+}
+
+function ownedRenderAppMaps() {
+  if (!ownedAppMaps) return;
+  const permission = ownedElement("app-map-permission").value;
+  const rows = ownedAppMaps.regions.filter((row) => !permission || row.permissions === permission);
+  const pages = Math.max(1, Math.ceil(rows.length / OWNED_MAP_PAGE));
+  ownedMapPage = Math.max(0, Math.min(pages - 1, ownedMapPage));
+  ownedElement("app-map-summary").textContent = ownedAppMaps.name + " · PID " + ownedAppMaps.pid +
+    " · " + rows.length + "/" + ownedAppMaps.regions.length + " vùng · metadata ADB shell";
+  ownedElement("app-map-page").textContent = "Trang " + (ownedMapPage + 1) + "/" + pages;
+  ownedElement("app-map-prev").disabled = ownedMapPage === 0;
+  ownedElement("app-map-next").disabled = ownedMapPage + 1 >= pages;
+  const body = ownedElement("app-map-rows");
+  body.replaceChildren();
+  for (const row of rows.slice(ownedMapPage * OWNED_MAP_PAGE, (ownedMapPage + 1) * OWNED_MAP_PAGE)) {
+    const tr = body.insertRow();
+    for (const value of [row.index, row.permissions, ownedNumber.format(row.bytes), row.kind]) {
+      tr.insertCell().textContent = String(value);
+    }
+  }
+  ownedElement("app-map-results").hidden = false;
 }
 
 function ownedOptions(select, values) {
@@ -206,8 +349,9 @@ function ownedRender(job) {
     ownedClearDiff();
   }
   ownedJob = job;
+  if (ownedActive.has(job?.state)) ownedOperation.value = "fixture";
   ownedControls();
-  if (!job) return;
+  if (!job || ownedIsApp()) return;
   const active = ownedActive.has(job.state);
   const reason = job.reason && !["session_deadline", "completed", "cancelled"].includes(job.reason) ?
     ` · ${ownedStates[job.reason] || job.reason}` : "";
@@ -339,7 +483,7 @@ async function ownedRefresh() {
   try {
     const { job } = await ownedRequest("/api/owned");
     ownedRender(job);
-    if (ownedDevice.options.length) ownedElement("error").textContent = "";
+    if (ownedDevice.options.length && !ownedIsApp()) ownedElement("error").textContent = "";
   } catch (error) {
     ownedElement("error").textContent = error.message;
   } finally {
@@ -347,29 +491,87 @@ async function ownedRefresh() {
   }
 }
 
-ownedMode.addEventListener("change", () => {
-  const repeating = ownedMode.value === "continuous";
-  for (const group of ownedForm.querySelectorAll(".owned-repeat")) {
-    group.hidden = !repeating;
-    group.querySelector("input").disabled = !repeating;
+ownedMode.addEventListener("change", ownedControls);
+ownedOperation.addEventListener("change", () => {
+  ownedElement("error").textContent = "";
+  ownedControls();
+  if (ownedIsApp()) {
+    ownedElement("status").textContent = ownedAppReport ? "Đã đo RAM ứng dụng." : "Chọn ứng dụng để đo RAM.";
+    void ownedLoadPackages();
+  } else {
+    ownedElement("status").textContent = "";
+    ownedRender(ownedJob);
   }
-  ownedElement("start").textContent = repeating ? "Bắt đầu phiên" : "Bắt đầu chụp";
+});
+ownedDevice.addEventListener("change", () => {
+  ownedCatalogDevice = "";
+  ownedPackages = [];
+  ownedPackageSearch.value = "";
+  ownedClearApp();
+  ownedFilterPackages();
+  void ownedLoadPackages();
+});
+ownedPackageSearch.addEventListener("input", () => { ownedClearApp(); ownedFilterPackages(); });
+ownedPackage.addEventListener("change", ownedClearApp);
+ownedElement("app-process").addEventListener("change", () => { ownedClearMaps(); ownedRenderApp(); });
+ownedElement("app-map-permission").addEventListener("change", () => { ownedMapPage = 0; ownedRenderAppMaps(); });
+ownedElement("app-map-prev").addEventListener("click", () => { ownedMapPage--; ownedRenderAppMaps(); });
+ownedElement("app-map-next").addEventListener("click", () => { ownedMapPage++; ownedRenderAppMaps(); });
+ownedElement("app-maps").addEventListener("click", async () => {
+  const row = ownedAppReport?.processes.find((p) => String(p.pid) === ownedElement("app-process").value);
+  if (!row || ownedPending || ownedScanning || ownedActive.has(ownedJob?.state)) return;
+  ownedPending = true;
+  ownedClearMaps();
+  ownedControls();
+  ownedElement("error").textContent = "";
+  try {
+    ownedAppMaps = await ownedRequest("/api/app-memory/maps", {
+      device_id: Number(ownedDevice.value), package: ownedPackage.value, pid: row.pid, name: row.name,
+    });
+    ownedOptions(ownedElement("app-map-permission"), [...new Set(ownedAppMaps.regions.map((m) => m.permissions))].sort());
+    ownedRenderAppMaps();
+  } catch (error) {
+    ownedElement("error").textContent = error.message;
+  } finally {
+    ownedPending = false;
+    ownedControls();
+  }
+});
+ownedElement("app-export").addEventListener("click", () => {
+  if (!ownedAppReport) return;
+  const report = { ...ownedAppReport, mapping_metadata: ownedAppMaps || null };
+  const url = URL.createObjectURL(new Blob([JSON.stringify(report, null, 2)], {type: "application/json"}));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "app-memory-" + report.package + ".json";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 });
 ownedForm.addEventListener("submit", async (event) => {
   event.preventDefault();
-  const config = Object.fromEntries(new FormData(ownedForm));
+  if (ownedPending || ownedScanning || ownedActive.has(ownedJob?.state) || !ownedDevice.value) return;
+  const app = ownedIsApp();
+  if (app && !ownedPackage.value) return;
+  const config = {device_id: Number(ownedDevice.value), target: "permission_probe", mode: ownedMode.value,
+    max_capture_seconds: ownedForm.elements.namedItem("max_capture_seconds").valueAsNumber};
+  if (config.mode === "continuous") {
+    config.duration_seconds = ownedForm.elements.namedItem("duration_seconds").valueAsNumber;
+    config.interval_seconds = ownedForm.elements.namedItem("interval_seconds").valueAsNumber;
+  }
   ownedPending = true;
   clearTimeout(ownedPoll);
   ownedControls();
   ownedElement("error").textContent = "";
-  ownedElement("status").textContent = "Đang gửi yêu cầu chụp";
   try {
-    for (const key of Object.keys(config)) if (!["mode", "target"].includes(key)) config[key] = Number(config[key]);
-    ownedRender((await ownedRequest("/api/owned", config)).job);
-    void ownedRefresh();
+    if (app) await ownedMeasureApp();
+    else {
+      ownedElement("status").textContent = "Đang gửi yêu cầu chụp";
+      ownedRender((await ownedRequest("/api/owned", config)).job);
+      void ownedRefresh();
+    }
   } catch (error) {
     ownedElement("error").textContent = error.message;
-    ownedElement("status").textContent = ownedJob ? ownedStates[ownedJob.state] : "";
+    ownedElement("status").textContent = !app && ownedJob ? ownedStates[ownedJob.state] : "";
   } finally {
     ownedPending = false;
     ownedControls();
@@ -397,5 +599,4 @@ ownedElement("diff-right").addEventListener("change", ownedClearDiff);
 ownedElement("hex-prev").addEventListener("click", () => void ownedHexPage(ownedHex.address, ownedHex.offset - 256));
 ownedElement("hex-next").addEventListener("click", () => void ownedHexPage(ownedHex.address, ownedHex.offset + 256));
 for (const id of ["search", "permissions", "result", "range"]) ownedElement(id).addEventListener("input", ownedFilter);
-void ownedRefresh().finally(ownedControls);
-void ownedScan();
+void ownedRefresh().finally(() => { ownedControls(); void ownedScan(); });

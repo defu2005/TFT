@@ -1,9 +1,11 @@
 """Read Android's package memory statistics; never dump process memory bytes."""
+from collections import Counter
 from datetime import datetime, timezone
 import re
 
 from mobile_pilot import Pilot, PilotError
 from owned_reader import device_catalog
+from process_maps import mapping_rows
 
 PACKAGE = re.compile(r"[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)*")
 HEADER = re.compile(r"^\s*\*\* MEMINFO in pid ([1-9][0-9]*) \[([^\]\r\n]+)\] \*\*\s*$", re.MULTILINE)
@@ -76,8 +78,10 @@ def parse_meminfo(text):
 def app_profile(pilot, request):
     if set(request) != {"device_id", "package"} or not valid_package(request.get("package")):
         raise ValueError("Hãy chọn package hợp lệ từ danh sách.")
-    package = request["package"]
-    scoped = scoped_device(pilot, request["device_id"])
+    return read_profile(scoped_device(pilot, request["device_id"]), request["package"], request["device_id"])
+
+
+def read_profile(scoped, package, device_id):
     if package not in installed_packages(scoped):
         raise ValueError("Package không còn trong danh sách app. Hãy làm mới.")
     started = datetime.now(timezone.utc).isoformat()
@@ -85,10 +89,40 @@ def app_profile(pilot, request):
     rows = parse_meminfo(text)
     known = [row["pss_kb"] for row in rows if row["pss_kb"] is not None]
     return {
-        "kind": "app_memory_statistics", "package": package, "device_id": request["device_id"],
+        "kind": "app_memory_statistics", "package": package, "device_id": device_id,
         "source": "android_dumpsys_meminfo", "scope": "android_reported_processes",
         "started_at": started, "finished_at": datetime.now(timezone.utc).isoformat(),
         "processes": rows, "reported_process_count": len(rows), "measured_pss_count": len(known),
         "reported_pss_sum_kb": sum(known) if known else None,
         "raw_memory_bytes": False,
     }
+
+
+def app_maps(pilot, request):
+    """Metadata only, scoped to one Android-reported process and existing shell rights."""
+    if (set(request) != {"device_id", "package", "pid", "name"}
+            or not valid_package(request.get("package"))
+            or type(request.get("pid")) is not int or not 1 <= request["pid"] <= 4194304
+            or not isinstance(request.get("name"), str) or not request["name"] or len(request["name"]) > 512):
+        raise ValueError("Hãy chọn process trong báo cáo ứng dụng.")
+    scoped = scoped_device(pilot, request["device_id"])
+    report = read_profile(scoped, request["package"], request["device_id"])
+    target = next((row for row in report["processes"] if
+                   row["pid"] == request["pid"] and row["name"] == request["name"]), None)
+    if target is None:
+        raise ValueError("Process đã đổi hoặc thoát. Hãy đo lại ứng dụng.")
+    try:
+        text = scoped.command("shell", "cat", f"/proc/{target['pid']}/maps", timeout=5)
+    except PilotError as exc:
+        raise PilotError("Không xem được metadata vùng nhớ với quyền ADB shell hiện tại.") from exc
+    after = scoped.command("shell", "ps", "-A", "-o", "PID,NAME", timeout=5)
+    if not any(line.strip().split(maxsplit=1) == [str(target["pid"]), target["name"]]
+               for line in after.splitlines()):
+        raise ValueError("Process đã đổi hoặc thoát khi đọc metadata. Hãy đo lại.")
+    rows = mapping_rows(text)
+    if not rows:
+        raise PilotError("Không nhận được metadata vùng nhớ.")
+    return {"kind": "mapping_metadata", "pid": target["pid"], "name": target["name"],
+            "access": "shell", "regions": rows,
+            "counts": dict(Counter(row["permissions"] for row in rows)),
+            "raw_memory_bytes": False}

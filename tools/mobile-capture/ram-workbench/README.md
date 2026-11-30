@@ -134,19 +134,14 @@ Worker chỉ đọc hai trang do chính nó cấp phát. Nếu kernel không sao
 
 Test Linux biên dịch riêng với `TFT_OWNED_TEST_REVOKE_FIRST` để thu hồi quyền đọc của trang đầu thuộc chính fixture sau khi gửi inventory. Không bật macro này khi build bản sử dụng thông thường. Test kiểm tra lỗi kernel thật trong fixture, dữ liệu trang thứ hai, offset đóng gói, missing range, archive và tiếp tục phiên. Cần chạy suite và kiểm chứng ARM64/K40 trước khi cập nhật báo cáo nghiệm thu phần cứng.
 
-## RAM theo package và nhiều process
+## RAM Snapshot Lab — giao diện hợp nhất
 
-Mục **RAM theo ứng dụng và nhiều process** tách biệt với snapshot tiến trình mẫu. Chọn USB, dò package, tìm ứng dụng rồi đo. Backend dùng `pm list packages` và `dumpsys meminfo -s <package>` qua ADB shell UID 2000, không nâng quyền. Bảng trả từng PID Android báo cáo, PSS, RSS và SwapPss (KiB); chỉ cộng PSS có số đo và ghi rõ số process có số đo. Không cộng RSS vì trang vật lý có thể được chia sẻ. Không giả định mọi process biệt lập hoặc dùng tên tùy chỉnh đều xuất hiện trong báo cáo Android. Đo lại để cập nhật PID và thống kê.
+Một form chính dùng chung USB transport. Chọn **Tiến trình mẫu — snapshot byte** để dùng single/continuous capture, deadline, cancel, Inspector, SHA-256, Diff và archive V2 như cũ. Chọn **Ứng dụng — thống kê RAM** để chọn package, đo các process do Android báo cáo và lọc theo PID. Chọn một PID rồi bấm **Xem vùng nhớ process** để xem metadata nếu ADB shell có quyền; không đổi UID hoặc nâng quyền. Báo cáo JSON gồm thống kê và metadata đã xem. Không phải snapshot byte của app. Công cụ pilot và permission probe cũ được thu gọn dưới mục kiểm thử nâng cao; API cũ giữ tương thích.
 
-- `POST /api/app-memory/packages`: body `{"device_id":7}`.
-- `POST /api/app-memory/profile`: body `{"device_id":7,"package":"com.example.app"}`.
-- Cả hai endpoint dùng khóa thiết bị hiện có, chỉ phục vụ localhost với JSON và Origin hợp lệ. Báo cáo có thể tải JSON tại browser.
-- Đây là thống kê sử dụng RAM, không phải dump byte RAM của app. Không thay đổi phạm vi raw capture của fixture hay định dạng snapshot V2. Với app tự phát triển, dùng Android Studio Memory Profiler hoặc instrumentation được app cấp phép để thu nội dung heap/bộ đệm.
+- POST /api/app-memory/packages: device_id.
+- POST /api/app-memory/profile: device_id, package.
+- POST /api/app-memory/maps: device_id, package, pid, name (process từ báo cáo mới).
+- API dùng khóa thiết bị hiện có, JSON và Origin localhost; metadata kiểm tra PID/tên vẫn tồn tại, không bypass quyền.
+- PSS tổng hợp chỉ từ process có số đo Android báo cáo, RSS không cộng vì có thể trùng trang chia sẻ. Process biệt lập có thể không xuất hiện.
 
-Kiểm thử parser và transport mô phỏng:
-
-```sh
-python -B -m unittest discover -s tools/mobile-capture/ram-workbench/backend -p test_app_memory.py -v
-```
-
-Không cần build lại ARM64 vì phần app diagnostics chỉ thay đổi Python/HTML/JS. Cần xác minh output meminfo trên K40 và trình duyệt trước khi merge.
+Không cần build lại ARM64. Chạy suite backend bằng `python -B -m unittest discover -s tools/mobile-capture/ram-workbench/backend -v`. Kiểm tra thêm giao diện thực tế và K40 trước khi merge.

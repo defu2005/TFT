@@ -6,63 +6,58 @@
   <title>RAM Snapshot Lab</title>
   <link rel="stylesheet" href="/style.css">
   <script src="/app.js" defer></script>
-  <script src="/processes.js" defer></script>
   <script src="/owned.js" defer></script>
-  <script src="/app-memory.js" defer></script>
 </head>
 <body>
   <main>
     <header>
-      <div><h1>RAM Snapshot Lab</h1><p>Đo và xác minh snapshot bộ đệm tổng hợp trên Android qua USB.</p></div>
+      <div><h1>RAM Snapshot Lab</h1><p>Thống kê bộ nhớ ứng dụng và xác minh snapshot bộ đệm thử nghiệm qua USB.</p></div>
       <div class="phone-controls">
         <div class="connection"><span id="device" role="status">Đang dò USB…</span><button id="refresh" type="button">Dò lại</button><button id="connect-phone" type="button">Kết nối điện thoại</button></div>
         <p id="phone-status" role="status" aria-live="polite"></p>
       </div>
     </header>
-    <section class="panel process-panel" aria-labelledby="app-memory-title">
-      <h2 id="app-memory-title">RAM theo ứng dụng và nhiều process</h2>
-      <p>Đo PSS/RSS do Android báo cáo cho package. Không phải nội dung byte RAM hay snapshot .tftsnap.</p>
-      <form id="app-memory-form">
-        <div class="owned-fields">
-          <label>Thiết bị USB<select id="app-memory-device" required disabled></select></label>
-          <label>Tìm package<input id="app-memory-search" type="search" placeholder="com.example.app" disabled></label>
-          <label>Ứng dụng<select id="app-memory-package" required disabled></select></label>
-        </div>
-        <div class="owned-actions">
-          <button id="app-memory-rescan" type="button">Dò USB và app</button>
-          <button id="app-memory-measure" type="submit" disabled>Đo RAM ứng dụng</button>
-          <button id="app-memory-export" type="button" disabled>Tải báo cáo JSON</button>
-        </div>
-      </form>
-      <p id="app-memory-status" role="status" aria-live="polite"></p>
-      <div id="app-memory-results" hidden>
-        <p id="app-memory-summary"></p>
-        <label>Lọc process đã đo<select id="app-memory-process"></select></label>
-        <div class="table-wrap"><table>
-          <thead><tr><th>Process</th><th>PID</th><th>PSS (KiB)</th><th>RSS (KiB)</th><th>Swap PSS (KiB)</th><th>Kết quả</th></tr></thead>
-          <tbody id="app-memory-rows"></tbody>
-        </table></div>
-      </div>
-      <p>Tổng PSS chỉ tính những process Android trả về và có số đo. Process biệt lập có thể không xuất hiện; RSS giữa các process có thể trùng trang nhớ chia sẻ.</p>
-    </section>
     <section class="panel process-panel owned-panel" aria-labelledby="owned-title">
-      <h2 id="owned-title">Phiên snapshot Android — tiến trình mẫu</h2>
-      <p>Đọc bộ nhớ thật do tiến trình thử nghiệm cấp phát. Nội dung trong vùng là dữ liệu tổng hợp.</p>
+      <h2 id="owned-title">RAM Snapshot Lab — Android</h2>
+      <p>Chọn thiết bị và mục tiêu. Ứng dụng: thống kê RAM và metadata nếu Android cho phép. Tiến trình mẫu: snapshot byte thật của bộ đệm thử nghiệm.</p>
       <form id="owned-form">
         <div class="owned-fields">
           <label>Thiết bị USB<select name="device_id" required disabled></select></label>
-          <label>Tiến trình<select name="target" required disabled></select></label>
-          <label>Chế độ<select name="mode"><option value="single">Một snapshot</option><option value="continuous">Chụp lặp</option></select></label>
-          <label>Thời gian tối đa mỗi ảnh (giây)<input name="max_capture_seconds" type="number" min=".01" max="60" step="any" value="5" required></label>
+          <label>Mục tiêu<select id="owned-operation"><option value="fixture">Tiến trình mẫu — snapshot byte</option><option value="app">Ứng dụng — thống kê RAM</option></select></label>
+          <label class="owned-app-field" hidden>Tìm ứng dụng<input id="owned-package-search" type="search" placeholder="Tên package" disabled></label>
+          <label class="owned-app-field" hidden>Package<select id="owned-package" disabled></select></label>
+          <input type="hidden" name="target" value="permission_probe">
+          <label class="owned-fixture-field">Chế độ<select name="mode"><option value="single">Một snapshot</option><option value="continuous">Chụp lặp</option></select></label>
+          <label class="owned-fixture-field">Thời gian tối đa mỗi ảnh (giây)<input name="max_capture_seconds" type="number" min=".01" max="60" step="any" value="5" required></label>
           <label class="owned-repeat" hidden>Thời lượng phiên (giây)<input name="duration_seconds" type="number" min=".1" max="3600" step="any" value="15" required disabled></label>
           <label class="owned-repeat" hidden>Khoảng cách giữa lần chụp (giây)<input name="interval_seconds" type="number" min=".1" max="3600" step="any" value="3" required disabled></label>
         </div>
-        <div class="owned-actions"><button id="owned-start" type="submit" disabled>Bắt đầu chụp</button><button id="owned-stop" type="button" disabled>Dừng</button><button id="owned-rescan" type="button">Dò thiết bị USB</button></div>
+        <div class="owned-actions"><button id="owned-start" type="submit" disabled>Bắt đầu chụp</button><button id="owned-stop" type="button" disabled>Dừng</button><button id="owned-rescan" type="button">Dò USB / ứng dụng</button></div>
       </form>
       <p id="owned-status" role="status" aria-live="polite"></p>
+      <p id="owned-error" class="error" role="alert"></p>
+      <div id="owned-app-results" hidden>
+        <p id="owned-app-summary"></p>
+        <div class="owned-fields">
+          <label>Process<select id="owned-app-process"></select></label>
+          <div class="owned-actions"><button id="owned-app-maps" type="button" disabled>Xem vùng nhớ process</button><button id="owned-app-export" type="button">Tải báo cáo JSON</button></div>
+        </div>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Process</th><th>PID</th><th>PSS (KiB)</th><th>RSS (KiB)</th><th>Swap PSS (KiB)</th><th>Kết quả</th></tr></thead>
+          <tbody id="owned-app-rows"></tbody>
+        </table></div>
+        <p>Tổng PSS chỉ tính process Android báo cáo có số đo; RSS có thể trùng trang chia sẻ. Không thu byte RAM ứng dụng.</p>
+        <div id="owned-app-map-results" hidden>
+          <h3>Kiểm kê vùng nhớ process</h3>
+          <p id="owned-app-map-summary"></p>
+          <div class="owned-fields"><label>Quyền<select id="owned-app-map-permission"><option value="">Tất cả</option></select></label></div>
+          <div class="table-wrap"><table><thead><tr><th>Vùng</th><th>Quyền</th><th>Kích thước (B)</th><th>Loại</th></tr></thead><tbody id="owned-app-map-rows"></tbody></table></div>
+          <div class="owned-actions"><button id="owned-app-map-prev" type="button">Trang trước</button><span id="owned-app-map-page"></span><button id="owned-app-map-next" type="button">Trang sau</button></div>
+        </div>
+      </div>
+      <div id="owned-fixture-output">
       <progress id="owned-progress" aria-label="Thời gian phiên snapshot" hidden></progress>
       <p id="owned-clock"></p>
-      <p id="owned-error" class="error" role="alert"></p>
       <div id="owned-live" class="metrics" aria-label="Số liệu của lần chụp đang chạy" hidden></div>
       <div id="owned-results" hidden>
         <div id="owned-metrics" class="metrics"></div>
@@ -107,7 +102,9 @@
           </div>
         </details>
       </div>
+      </div>
     </section>
+    <details class="panel" id="legacy-fixture-tools"><summary>Công cụ kiểm thử fixture cũ (nâng cao)</summary>
     <section class="panel process-panel" aria-labelledby="permission-title">
       <div class="section-head">
         <h2 id="permission-title">Snapshot theo quyền vùng nhớ</h2>
@@ -122,35 +119,6 @@
           <tbody id="permission-rows"></tbody>
         </table></div>
         <div class="permission-downloads"><a id="permission-json" download="permission-report.json">Báo cáo JSON</a><a id="permission-binary">Snapshot</a></div>
-      </div>
-    </section>
-    <section class="panel process-panel" aria-labelledby="process-title">
-      <div class="section-head">
-        <h2 id="process-title">Vùng nhớ theo process</h2>
-        <button id="refresh-processes" type="button">Làm mới process</button>
-      </div>
-      <p>Xem loại ánh xạ, kích thước và quyền truy cập. Đọc byte trong phần snapshot dùng bộ đệm riêng của pilot.</p>
-      <form id="inspect-process" class="process-form">
-        <label>Tìm theo tên hoặc PID<input id="process-search" type="search" placeholder="TFT, surfaceflinger…"></label>
-        <label>Process đang chạy<select id="process-choice" required></select></label>
-        <button id="load-maps" type="submit" disabled>Xem vùng nhớ</button>
-      </form>
-      <p id="process-status" role="status" aria-live="polite"></p>
-      <div id="mapping-results" hidden>
-        <div class="mapping-filters">
-          <label><input id="map-read" type="checkbox"> Có quyền đọc (r)</label>
-          <label><input id="map-write" type="checkbox"> Có quyền ghi (w)</label>
-          <label><input id="map-exec" type="checkbox"> Có quyền thực thi (x)</label>
-          <span id="mapping-count"></span>
-        </div>
-        <div class="table-wrap">
-          <table>
-            <thead><tr><th>Vùng</th><th>Quyền</th><th>Kích thước</th><th>Loại ánh xạ</th></tr></thead>
-            <tbody id="mapping-list"></tbody>
-          </table>
-        </div>
-        <div class="mapping-pages"><button id="map-prev" type="button">Trang trước</button><span id="map-page"></span><button id="map-next" type="button">Trang sau</button></div>
-        <div class="mapping-detail" id="mapping-detail" aria-live="polite">Chọn một vùng trong bảng để xem chi tiết.</div>
       </div>
     </section>
     <div class="workspace">
@@ -180,7 +148,8 @@
         </div>
       </section>
     </div>
-    <section class="panel history"><h2>Lịch sử</h2><ul id="history"></ul></section>
+    <section class="panel history"><h2>Lịch sử pilot cũ</h2><ul id="history"></ul></section>
+    </details>
   </main>
 </body>
 </html>
