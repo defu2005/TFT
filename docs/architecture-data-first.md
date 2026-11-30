@@ -21,7 +21,8 @@ Nguồn được phép: screen/video | official API | client log | authorized ex
    -> validation + quality audit + clock alignment (chưa có fusion)
    -> Timeline snapshot kinh tế V1 offline (đã có reducer theo đồng hồ)
       -> offline replay / dataset / fight-v1
-      -> decision engine, combat predictor, policy (cùng game content version)
+      -> cổng replay Decision Engine offline theo patch và ngữ cảnh có bằng chứng
+      -> combat predictor và policy (cùng game content version)
       -> evaluator với nhãn độc lập
       -> product; live chỉ khi được phép và đã đạt cổng
 ```

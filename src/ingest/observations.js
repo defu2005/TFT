@@ -56,17 +56,21 @@ function validateRecord(o,delta){
   keys(o.source,["kind","streamId","version","evidenceId"],[],"source");
   if(!["screen","api","client-log","manual","authorized-export","fixture"].includes(o.source.kind)||!["streamId","version","evidenceId"].every(k=>token(o.source[k])))fail("invalid source provenance");
   if(o.source.kind==="fixture"&&o.label!=="synthetic")fail("fixture cannot be real");
+  validateObservationFields(o.fields,delta);
+  return o;
+}
+
+export function validateObservationFields(fields,delta=false){
   const required=["gold","level","hp","stage","shop"], optional=["xp","round","phase"];
-  keys(o.fields,delta?[]:required,delta?[...required,...optional]:optional,"fields");
-  if(delta&&!Object.keys(o.fields).length)fail("empty delta");
-  for(const [name,field] of Object.entries(o.fields)){
+  keys(fields,delta?[]:required,delta?[...required,...optional]:optional,"fields");
+  if(delta&&!Object.keys(fields).length)fail("empty delta");
+  for(const [name,field] of Object.entries(fields)){
     keys(field,["status","value"],[],name);
     if(!["observed","unknown","conflict","estimated","stale","unsupported"].includes(field.status))fail(name+" invalid status");
     if(["unknown","conflict","stale","unsupported"].includes(field.status)){
       if(field.value!==null)fail(name+" "+field.status+" must be null");
     }else if(!validValue(name,field.value))fail(name+" invalid value");
   }
-  return o;
 }
 
 export function validateObservation(o){
