@@ -1070,6 +1070,9 @@ ownedDevice.addEventListener("change", () => {
   ownedCatalogDevice = "";
   ownedReaderAccess = undefined;
   ownedElement("profile-consent").checked = false;
+  ownedElement("root-registration-consent").checked = false;
+  ownedElement("root-raw-consent").checked = false;
+  ownedElement("root-app-consent").checked = false;
   ownedPackages = [];
   ownedPackageSearch.value = "";
   ownedClearApp();
