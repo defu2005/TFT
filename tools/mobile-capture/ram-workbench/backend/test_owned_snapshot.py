@@ -222,15 +222,16 @@ class ArchiveTests(unittest.TestCase):
                 cancel = Event()
 
                 def cancel_after_frame():
-                    until = time.monotonic() + 1
+                    until = time.monotonic() + 3
                     while not signal.exists() and time.monotonic() < until:
                         time.sleep(.01)
-                    if mode == "cancelled":
+                    if mode == "cancelled" and signal.exists():
                         cancel.set()
 
                 thread = Thread(target=cancel_after_frame)
                 thread.start()
-                result, reason = read_stream(device, "/fixture", NONCE, 1, time.monotonic() + 1, cancel)
+                budget = 1 if mode == "timeout" else 3
+                result, reason = read_stream(device, "/fixture", NONCE, 1, time.monotonic() + budget, cancel)
                 thread.join()
                 self.assertEqual((result, reason), (raw, mode))
 
@@ -282,6 +283,22 @@ def simulated_read(pilot, remote, nonce, sequence, deadline, cancel, progress=No
     return frames(nonce, sequence), "completed"
 
 
+@contextmanager
+def scheduler_clock():
+    now = 0.0
+    cancel = Event()
+
+    def advance(seconds):
+        nonlocal now
+        now += seconds
+        return cancel.is_set()
+
+    clock = SimpleNamespace(monotonic=lambda: now, time=time.time)
+    with patch("owned_jobs.time", clock), patch("owned_jobs.Event", return_value=cancel), \
+            patch.object(cancel, "wait", side_effect=advance):
+        yield advance
+
+
 class JobTests(unittest.TestCase):
     def setUp(self):
         temp = TemporaryDirectory()
@@ -307,10 +324,22 @@ class JobTests(unittest.TestCase):
 
     def test_session_and_persistence(self):
         config = dict(mode="continuous", max_capture_seconds=.1, duration_seconds=.35, interval_seconds=.1)
-        job = self.jobs.start(config)
-        with self.assertRaises(CaptureBusy):
+        release = Event()
+
+        def held_read(*args):
+            if not release.wait(2):
+                raise ValueError("Test did not release the capture worker")
+            return simulated_read(*args)
+
+        self.read.side_effect = held_read
+        with scheduler_clock():
             self.jobs.start(config)
-        job = self.wait(lambda row: row["state"] not in ACTIVE)
+            try:
+                with self.assertRaises(CaptureBusy):
+                    self.jobs.start(config)
+            finally:
+                release.set()
+            job = self.wait(lambda row: row["state"] not in ACTIVE)
         self.assertEqual(job["state"], "COMPLETED")
         self.assertEqual([row["sequence"] for row in job["snapshots"]], [1, 2, 3, 4])
         recovered = OwnedJobs(self.jobs.output, self.jobs.pilot, None, Lock()).get(job["id"])
@@ -322,8 +351,9 @@ class JobTests(unittest.TestCase):
             start = lines.index(b"MAPS_END") + 1
             return b"\n".join(lines[:start] + [b"E 0 read_failed"] + lines[start + 4:]) + b"\n", "completed"
         self.read.side_effect = partial
-        self.jobs.start(dict(mode="continuous", max_capture_seconds=.1, duration_seconds=.35, interval_seconds=.1))
-        job = self.wait(lambda row: row["state"] not in ACTIVE)
+        with scheduler_clock():
+            self.jobs.start(dict(mode="continuous", max_capture_seconds=.1, duration_seconds=.35, interval_seconds=.1))
+            job = self.wait(lambda row: row["state"] not in ACTIVE)
         self.assertEqual(job["state"], "PARTIAL")
         self.assertEqual([row["sequence"] for row in job["snapshots"]], [1, 2, 3, 4])
         for row in job["snapshots"]:
@@ -373,11 +403,12 @@ class JobTests(unittest.TestCase):
     def test_slow_snapshot_skips_and_never_overlaps(self):
         def slow(*args):
             if args[3] == 1:
-                time.sleep(.22)
+                advance(.22)
             return simulated_read(*args)
         self.read.side_effect = slow
-        self.jobs.start(dict(mode="continuous", max_capture_seconds=.4, duration_seconds=.45, interval_seconds=.18))
-        result = self.wait(lambda row: row["state"] not in ACTIVE)
+        with scheduler_clock() as advance:
+            self.jobs.start(dict(mode="continuous", max_capture_seconds=.4, duration_seconds=.45, interval_seconds=.18))
+            result = self.wait(lambda row: row["state"] not in ACTIVE)
         self.assertEqual(result["skipped"], [{"sequence": 2, "reason": "previous_capture_overran"}])
         self.assertEqual([r["sequence"] for r in result["snapshots"]], [1, 3])
         self.assertEqual(result["state"], "PARTIAL")

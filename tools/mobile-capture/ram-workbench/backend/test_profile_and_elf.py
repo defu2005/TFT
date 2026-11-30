@@ -3,7 +3,9 @@ from tempfile import TemporaryDirectory
 from threading import Event
 from types import SimpleNamespace, ModuleType
 import json
+import os
 import sys
+import time
 import unittest
 from unittest.mock import Mock, patch
 
@@ -17,6 +19,24 @@ CONFIG = dict(target="perfetto_profile", mode="continuous", device_id=7,
 
 
 class ProfileTests(unittest.TestCase):
+    def test_startup_removes_only_stale_perfetto_staging(self):
+        from owned_jobs import OwnedJobs
+        from threading import Lock
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            stale = root / ("a" * 32) / ".perfetto-old"
+            fresh = stale.with_name(".perfetto-current")
+            unrelated = root / "other" / ".perfetto-old"
+            for path in (stale, fresh, unrelated):
+                path.mkdir(parents=True)
+            previous = time.time() - 7200
+            for path in (stale, unrelated):
+                os.utime(path, (previous, previous))
+            OwnedJobs(root, None, None, Lock())
+            self.assertFalse(stale.exists())
+            self.assertTrue(fresh.exists())
+            self.assertTrue(unrelated.exists())
+
     def test_consent_and_bounds(self):
         self.assertEqual(profile_configuration(CONFIG), CONFIG)
         for extra in ({"consent_system_counters": False}, {"duration_seconds": 61},
@@ -92,12 +112,14 @@ class ElfTests(unittest.TestCase):
         cu = Header("cu", version=5)
         cu.cu_offset = 16
         cu.get_top_DIE = lambda: SimpleNamespace(attributes={"DW_AT_name": SimpleNamespace(value=b"C:\\private\\demo.c")})
+        cu.iter_DIEs = lambda: iter(())
         elf = Mock()
         elf.num_segments.return_value = 1
         elf.get_segment.return_value = dict(p_type="PT_LOAD", p_offset=0, p_filesz=4, p_memsz=8, p_flags=5)
         elf.header = {"e_type": "ET_DYN"}
         elf.has_dwarf_info.return_value = True
         elf.get_dwarf_info.return_value.iter_CUs.return_value = iter([cu])
+        elf.get_dwarf_info.return_value.line_program_for_CU.return_value = None
         rows, truncated = details(elf, [table])
         self.assertFalse(truncated)
         self.assertEqual(len(rows), 3)

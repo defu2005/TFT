@@ -124,6 +124,12 @@
       <p>Mở báo cáo JSON từ offline_evidence.py hoặc lệnh lab-export-live trong phiên LLDB được cấp phép. Không gửi file nhập lên server, không chạy lệnh từ trình duyệt. Báo cáo LLDB là metadata tại một điểm dừng, không phải raw snapshot hoặc kết nối debugger trực tiếp.</p>
       <label>Báo cáo phân tích <input id="owned-analysis-file" type="file" accept=".json,application/json"></label>
       <p id="owned-analysis-status" role="status"></p>
+      <div id="owned-profile-timeline" hidden>
+        <label>Tiến trình trong trace <select id="owned-profile-upid"></select></label>
+        <p id="owned-profile-statistics" aria-live="polite"></p>
+        <canvas id="owned-profile-chart" width="800" height="225"
+          role="img" aria-label="Biểu đồ RSS và swap theo thời gian. Bảng bên dưới chứa các mẫu."></canvas>
+      </div>
       <div class="table-wrap"><table aria-label="Kết quả phân tích offline"><thead id="owned-analysis-head"></thead><tbody id="owned-analysis-rows"></tbody></table></div>
     </details>
     <details class="panel" id="legacy-fixture-tools"><summary>Công cụ kiểm thử fixture cũ (nâng cao)</summary>

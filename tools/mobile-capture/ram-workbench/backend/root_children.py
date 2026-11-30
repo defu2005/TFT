@@ -204,6 +204,7 @@ def prepare_root_children(pilot, digest, token, config, cancel):
     except OSError as exc:
         raise PilotError("Cannot start the installed root child helper.") from exc
     session = RootChildren(worker, token)
+    session.model = device.model
     try:
         session.initialize(count, time.monotonic() + 10, cancel)
         yield session

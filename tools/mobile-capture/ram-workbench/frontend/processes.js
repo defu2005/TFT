@@ -1,4 +1,3 @@
-const TFT_PROCESS = "com.riotgames.league.teamfighttacticsvn";
 const MAP_PAGE_SIZE = 100;
 let runningProcesses = [];
 let currentMaps;
@@ -16,15 +15,12 @@ function populateProcesses() {
   const query = get("process-search").value.trim().toLowerCase();
   const matches = runningProcesses.filter(({ pid, name }) =>
     String(pid).includes(query) || name.toLowerCase().includes(query)
-    || (name === TFT_PROCESS && "tft đấu trường chân lý".includes(query))
   );
   picker.replaceChildren();
   for (const process of matches) {
-    const label = process.name === TFT_PROCESS ? "TFT Mobile VN" : process.name;
-    element("option", `${label} · PID ${process.pid}`, picker).value = process.pid;
+    element("option", `${process.name} · PID ${process.pid}`, picker).value = process.pid;
   }
-  const target = matches.find(row => String(row.pid) === previous)
-    || matches.find(row => row.name === TFT_PROCESS);
+  const target = matches.find(row => String(row.pid) === previous);
   if (target) picker.value = target.pid;
   get("load-maps").disabled = !matches.length || inspecting;
 }
@@ -97,7 +93,7 @@ get("inspect-process").addEventListener("submit", async event => {
   get("load-maps").disabled = true;
   get("refresh-processes").disabled = true;
   get("mapping-results").hidden = true;
-  mapStatus("Đang lấy danh sách vùng. Nếu cần ADB root, scrcpy có thể ngắt kết nối.");
+  mapStatus("Đang lấy danh sách vùng với quyền ADB hiện tại.");
   try {
     currentMaps = await api("/api/process-maps", {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(target),

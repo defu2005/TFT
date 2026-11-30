@@ -1,6 +1,7 @@
 """Read an allowlisted Android debug package with the platform's run-as permission."""
 
 from contextlib import contextmanager
+import hashlib
 import re
 import shlex
 
@@ -13,6 +14,7 @@ PACKAGE = re.compile(r"[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+")
 BYTE_LIMIT = MAX_DEBUG_PAYLOAD
 STREAM_LIMIT = 4 * 1024 * 1024
 EXIT_REASONS = {74: "read_failed", 75: "process_changed", 77: "permission_denied", 78: "unsupported"}
+PACKAGED_READER = "lib/arm64/libram_lab_reader.so"
 
 
 def debug_uid(scoped, package):
@@ -25,6 +27,23 @@ def debug_uid(scoped, package):
     return uid
 
 
+def packaged_reader(scoped, package, digest):
+    """Use the installed, OS-executable helper when the APK includes it."""
+    listing = scoped.command("shell", "-T", "pm", "path", package, timeout=5)
+    for line in listing.splitlines():
+        if not re.fullmatch(r"package:/data/app/[A-Za-z0-9_./=+~-]+/base\.apk", line):
+            continue
+        remote = line.removeprefix("package:").rsplit("/", 1)[0] + "/" + PACKAGED_READER
+        try:
+            result = scoped.command("shell", "-T", "run-as", package, "sha256sum", remote, timeout=5)
+        except PilotError:
+            return None
+        if result.split(maxsplit=1)[0:1] != [digest]:
+            raise PilotError("SHA-256 của reader đóng gói không khớp binary đã cấu hình.")
+        return remote
+    return None
+
+
 @contextmanager
 def prepare_debug(pilot, binary, token, cancel, config, cleanup):
     if binary is None or not binary.is_file() or binary.stat().st_size > 8 * 1024**2:
@@ -33,6 +52,8 @@ def prepare_debug(pilot, binary, token, cancel, config, cleanup):
     package = config["package"]
     command = ["run-as", package]
     debug_uid(scoped, package)
+    local_bytes = binary.read_bytes()
+    digest = hashlib.sha256(local_bytes).hexdigest()
     remote = f"./.tft-debug-reader-{token}"
     pending = cleanup.setdefault((serial, package), set())
     for path in sorted(pending):
@@ -41,14 +62,21 @@ def prepare_debug(pilot, binary, token, cancel, config, cleanup):
     try:
         targets = []
         if not cancel.is_set():
-            pending.add(remote)
-            install = f"umask 077; set -C; cat > {remote} && chmod 700 {remote}"
-            scoped.command("shell", "-T", *command, "sh", "-c", shlex.quote(install),
-                           input_data=binary.read_bytes(), timeout=10)
+            installed = packaged_reader(scoped, package, digest)
+            if installed is not None:
+                remote = installed
+            else:
+                pending.add(remote)
+                install = f"umask 077; set -C; cat > {remote} && chmod 700 {remote}"
+                scoped.command("shell", "-T", *command, "sh", "-c", shlex.quote(install),
+                               input_data=local_bytes, timeout=10)
+                actual = scoped.command("shell", "-T", *command, "sha256sum", remote, timeout=5)
+                if actual.split(maxsplit=1)[0:1] != [digest]:
+                    raise PilotError("SHA-256 của reader triển khai tạm không khớp.")
             try:
                 version = scoped.command("shell", "-T", *command, remote, "--check", timeout=5)
             except PilotError as exc:
-                raise PilotError("Android không chạy được reader trong sandbox debug.") from exc
+                raise PilotError("Android không chạy được reader. Kiểm tra helper đóng gói và quyền run-as.") from exc
             if version != "debug-reader-v1":
                 raise PilotError("Binary reader debug trả sai phiên bản giao thức.")
         for pid in config["pids"]:

@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
-from lldb_session_export import collect, export_live, MAX_MODULES, MAX_THREADS
+from lldb_session_export import collect, detach_live, export_live, MAX_MODULES, MAX_THREADS
 
 
 class ExportTests(unittest.TestCase):
@@ -70,11 +70,14 @@ class ExportTests(unittest.TestCase):
                 getattr(obj, method).return_value = good
         self.process.GetThreadAtIndex.assert_not_called()
 
-    def test_old_api_fails_closed_without_core_check(self):
+    def test_old_api_requires_remote_android_stopped_plugin_without_core_check(self):
         self.process.IsLiveDebugSession = None
         self.process.GetCoreFile = None
+        self.process.GetPluginName.return_value = "elf-core"
         with self.assertRaisesRegex(ValueError, "not a verified live"):
             self.report()
+        self.process.GetPluginName.return_value = "gdb-remote"
+        self.assertEqual(self.report()["session"]["live_check"], "android_remote_plugin_and_stop")
         self.process.GetCoreFile = Mock()
         self.process.GetCoreFile.return_value.IsValid.return_value = False
         self.assertEqual(self.report()["session"]["live_check"], "remote_plugin_and_no_core")
@@ -93,6 +96,18 @@ class ExportTests(unittest.TestCase):
         self.process.GetStopID.side_effect = [2, 3]
         with self.assertRaisesRegex(ValueError, "changed"):
             self.report()
+
+    def test_detach_requires_the_current_session_id(self):
+        result = Mock()
+        args = "--authorized --package org.example.app --pid 42 --session "
+        with patch.dict(sys.modules, {"lldb": self.lldb}):
+            detach_live(self.debugger, args + "8", result, {})
+            self.process.Detach.assert_not_called()
+            self.process.Detach.return_value.Success.return_value = True
+            detach_live(self.debugger, args + "7", result, {})
+        self.process.Detach.assert_called_once_with()
+        result.SetError.assert_called_once()
+        result.AppendMessage.assert_called_once()
 
     def test_export_confirmation_and_no_overwrite(self):
         with TemporaryDirectory() as directory, patch.dict(sys.modules, {"lldb": self.lldb}):

@@ -3,6 +3,7 @@ from pathlib import Path
 import subprocess
 import sys
 import time
+from threading import Event, Timer
 import unittest
 from unittest.mock import patch
 
@@ -35,6 +36,18 @@ class ToolTransportTests(unittest.TestCase):
         start = time.monotonic()
         with patch("offline_evidence.TOOL_TIMEOUT", 0.2), self.assertRaises(subprocess.TimeoutExpired):
             self.run_python("import time; time.sleep(10)")
+        self.assertLess(time.monotonic() - start, 5)
+
+    def test_cancel_stops_tool(self):
+        cancel = Event()
+        timer = Timer(.2, cancel.set)
+        timer.start()
+        start = time.monotonic()
+        try:
+            with self.assertRaises(InterruptedError):
+                run_tool(Path(sys.executable), "-c", "import time; time.sleep(10)", cancel=cancel)
+        finally:
+            timer.cancel()
         self.assertLess(time.monotonic() - start, 5)
 
     def test_nonzero_exit_and_stderr(self):

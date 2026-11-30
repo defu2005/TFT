@@ -5,6 +5,7 @@ import errno
 import json
 import logging
 import math
+import re
 import shutil
 import subprocess
 from threading import Event, Lock, Thread
@@ -93,6 +94,17 @@ class OwnedJobs:
         self.closing = False
         self.clock = None
         self.pending_cleanup = {}
+        # A killed host may leave a private trace spool behind. A live profile
+        # has a much shorter deadline, including both analysis queries.
+        stale_before = time.time() - 3600
+        for staging in self.output.glob("*/.perfetto-*"):
+            if (re.fullmatch(r"[0-9a-f]{32}", staging.parent.name)
+                    and not staging.parent.is_symlink() and not staging.is_symlink()):
+                try:
+                    if staging.is_dir() and staging.stat().st_mtime < stale_before:
+                        shutil.rmtree(staging)
+                except OSError:
+                    logging.warning("Could not remove stale Perfetto staging directory")
 
     def get(self, job_id=None):
         with self.lock:
@@ -169,6 +181,8 @@ class OwnedJobs:
                 state, reason = self._profile(folder, config, cancel)
             elif config.get("target") == "root_owned_child":
                 with prepare_root_children(self.pilot, self.root_child_digest, job_id, config, cancel) as session:
+                    if getattr(session, "model", None):
+                        self._update(device=session.model)
                     state, reason = self._capture(self.pilot, None, folder, config, cancel,
                                                   session.targets, root_session=session)
             elif config.get("target") == "debug_process":
@@ -213,12 +227,16 @@ class OwnedJobs:
 
         summary = capture_profile(self.pilot, self.trace_processor, folder, config, cancel, phase)
         self._update(profile=summary)
+        if summary["capture"].get("device_model"):
+            self._update(device=summary["capture"]["device_model"])
         if cancel.is_set():
             return "CANCELLED", "cancelled"
         if not summary["rows"]:
             return "PARTIAL", "no_profile_samples"
         if summary["truncated"]:
             return "PARTIAL", "profile_truncated"
+        if (summary["trace_health"] or {}).get("status") == "loss_or_error":
+            return "PARTIAL", "profile_trace_loss"
         return "COMPLETED", "completed"
 
     def _capture(self, pilot, remote, folder, config, cancel, targets=None, *, root_session=None):
@@ -228,6 +246,8 @@ class OwnedJobs:
         interval = config.get("interval_seconds", duration)
         start = time.monotonic()
         end = start + duration
+        if pilot is not None and pilot.model is not None:
+            self._update(device=pilot.model)
         with self.lock:
             self.clock = (start, end)
         totals = 0
@@ -280,7 +300,8 @@ class OwnedJobs:
                     if cancel.is_set():
                         return "CANCELLED", "cancelled"
                     return ("PARTIAL" if has_data else "FAILED"), last["termination_reason"]
-                if target is None and last["termination_reason"] in {"read_failed", "mapping_changed"}:
+                if last["termination_reason"] == "transport_lost" or (
+                        target is None and last["termination_reason"] in {"read_failed", "mapping_changed"}):
                     has_data = any(row["stats"]["captured_bytes"] for row in self.get()["snapshots"])
                     return ("PARTIAL" if has_data else "FAILED"), last["termination_reason"]
         if continuous and time.monotonic() < end and not cancel.is_set():
@@ -347,7 +368,9 @@ class OwnedJobs:
         self._update(state="FINALIZING", progress=None, active_pid=None)
         path = folder / f"{snapshot_id}.tftsnap"
         elapsed = time.monotonic() - began
-        manifest = dict(id=snapshot_id, session_id=folder.name, sequence=sequence, device=self.pilot.model,
+        with self.lock:
+            device = self.job["device"]
+        manifest = dict(id=snapshot_id, session_id=folder.name, sequence=sequence, device=device,
                         process=identity, started_at=started_at, finished_at=timestamp(), duration_seconds=elapsed,
                         status="complete" if reason == "completed" else "incomplete",
                         termination_reason=reason, fixture_verified=verified,

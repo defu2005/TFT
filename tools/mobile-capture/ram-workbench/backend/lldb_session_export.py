@@ -1,6 +1,6 @@
 """Export metadata from an operator-authorized, already stopped LLDB session.
 
-No attach, launch, resume, memory read, register read, or arbitrary target command.
+The debugger owns attach. The explicit detach command checks session identity first.
 """
 import argparse
 from datetime import datetime, timezone
@@ -43,19 +43,6 @@ def collect(debugger, lldb, package, expected_pid):
     process = target.GetProcess()
     if not process.IsValid() or process.GetState() != lldb.eStateStopped:
         raise ValueError("Select an already stopped debug session; exporter never stops a process.")
-    # Require the native API's live-session check when available. Older versions
-    # may identify a remote native session by plugin and exclude a core file.
-    plugin = process.GetPluginName()
-    live_check = getattr(process, "IsLiveDebugSession", None)
-    if callable(live_check):
-        live = live_check()
-        verification = "lldb_live_session_api"
-    else:
-        core = getattr(process, "GetCoreFile", None)
-        live = (plugin == "gdb-remote" and callable(core) and not core().IsValid())
-        verification = "remote_plugin_and_no_core"
-    if not live:
-        raise ValueError("Selected target is not a verified live debug session; core or unsupported LLDB.")
     triple = target.GetTriple() or ""
     platform = target.GetPlatform().GetName() or ""
     if platform != "remote-android" and "android" not in triple.lower().split("-"):
@@ -63,6 +50,26 @@ def collect(debugger, lldb, package, expected_pid):
     if process.GetProcessID() != expected_pid:
         raise ValueError("Selected debugger PID does not match the explicitly chosen PID.")
     stop_id = process.GetStopID()
+    # LLDB 18 lacks the dedicated live/core APIs. Its gdb-remote plugin
+    # represents a remote connection; core files use separate process plugins.
+    short_plugin = getattr(process, "GetShortPluginName", None)
+    plugin = short_plugin() if callable(short_plugin) else None
+    if not isinstance(plugin, str):
+        plugin = process.GetPluginName()
+    live_check = getattr(process, "IsLiveDebugSession", None)
+    if callable(live_check):
+        live = live_check()
+        verification = "lldb_live_session_api"
+    else:
+        core = getattr(process, "GetCoreFile", None)
+        if callable(core):
+            live = plugin == "gdb-remote" and not core().IsValid()
+            verification = "remote_plugin_and_no_core"
+        else:
+            live = plugin == "gdb-remote" and platform == "remote-android" and type(stop_id) is int and stop_id > 0
+            verification = "android_remote_plugin_and_stop"
+    if not live:
+        raise ValueError("Selected target is not a verified live debug session; core or unsupported LLDB.")
     session_id = positive_id(process.GetUniqueID(), "LLDB session ID")
     thread_count = process.GetNumThreads()
     module_count = target.GetNumModules()
@@ -76,7 +83,11 @@ def collect(debugger, lldb, package, expected_pid):
             missing += 1
             continue
         tid = positive_id(thread.GetThreadID(), "thread ID")
-        rows.append(["thread", tid, short(thread.GetName()), "stop_reason=" + str(thread.GetStopReason())])
+        detail = "stop_reason=" + str(thread.GetStopReason())
+        frame = thread.GetFrameAtIndex(0)
+        if frame.IsValid() and isinstance(symbol := frame.GetFunctionName(), str) and symbol:
+            detail += " · " + symbol
+        rows.append(["thread", tid, short(thread.GetName()), short(detail)])
     for index in range(min(module_count, MAX_MODULES)):
         module = target.GetModuleAtIndex(index)
         if not module.IsValid():
@@ -84,7 +95,9 @@ def collect(debugger, lldb, package, expected_pid):
             continue
         name = module.GetPlatformFileSpec().GetFilename() or module.GetFileSpec().GetFilename()
         rows.append(["module", str(index), short(name), short(module.GetUUIDString())])
-    if (process.GetState() != lldb.eStateStopped or process.GetStopID() != stop_id
+    selected = debugger.GetSelectedTarget().GetProcess()
+    if (not selected.IsValid() or str(selected.GetUniqueID()) != session_id
+            or process.GetState() != lldb.eStateStopped or process.GetStopID() != stop_id
             or process.GetProcessID() != expected_pid or str(process.GetUniqueID()) != session_id):
         raise ValueError("Selected process changed during collection; no report saved.")
     return dict(schema=SCHEMA, kind="lldb_live", scope="debugger_session_metadata", raw_capture=False,
@@ -130,3 +143,30 @@ def export_live(debugger, command, result, internal_dict):
 
 def __lldb_init_module(debugger, internal_dict):
     debugger.HandleCommand(f"command script add -f {__name__}.export_live lab-export-live")
+    debugger.HandleCommand(f"command script add -f {__name__}.detach_live lab-detach-live")
+
+
+def detach_live(debugger, command, result, internal_dict):
+    import lldb
+    parser = ArgumentParser(prog="lab-detach-live", add_help=False)
+    parser.add_argument("--authorized", action="store_true")
+    parser.add_argument("--package", required=True)
+    parser.add_argument("--pid", required=True, type=int)
+    parser.add_argument("--session", required=True, type=int)
+    try:
+        args = parser.parse_args(shlex.split(command))
+        if not args.authorized:
+            raise ValueError("Explicit --authorized confirmation is required to detach.")
+        report = collect(debugger, lldb, args.package, args.pid)
+        process = debugger.GetSelectedTarget().GetProcess()
+        if (not process.IsValid() or process.GetProcessID() != args.pid
+                or process.GetState() != lldb.eStateStopped or process.GetUniqueID() != args.session
+                or str(args.session) != report["session"]["lldb_process_id"]
+                or str(process.GetStopID()) != report["session"]["stop_id"]):
+            raise ValueError("Selected process or stop changed; no detach attempted.")
+        error = process.Detach()
+        if not error.Success():
+            raise ValueError(error.GetCString() or "Debugger could not detach.")
+        result.AppendMessage(f"Detached from PID {args.pid}, LLDB session {args.session}.")
+    except (ValueError, OSError, RuntimeError, TypeError, AttributeError) as exc:
+        result.SetError(str(exc))

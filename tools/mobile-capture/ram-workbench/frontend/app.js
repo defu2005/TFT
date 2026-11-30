@@ -51,7 +51,7 @@ function updateForm() {
 async function refreshDevice() {
   try {
     const { device, regions } = await api("/api/device");
-    get("device").textContent = device === "ares" ? "K40 Gaming · USB sẵn sàng" : `${device} · USB sẵn sàng`;
+    get("device").textContent = `${device} · USB sẵn sàng`;
     get("device").classList.remove("error");
     const previous = selection()?.region;
     catalog = regions;
@@ -169,7 +169,7 @@ function showPermissionReport(report) {
 get("run-permission-probe").addEventListener("click", async () => {
   const button = get("run-permission-probe");
   button.disabled = true;
-  permissionStatus("Đang chạy tiến trình mẫu trên K40…");
+  permissionStatus("Đang chạy tiến trình mẫu trên Android…");
   try {
     const report = await api("/api/runs", {
       method: "POST", headers: { "Content-Type": "application/json" },

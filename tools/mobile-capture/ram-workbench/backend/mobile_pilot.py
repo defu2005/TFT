@@ -31,8 +31,10 @@ class Pilot:
             raise PilotError("ADB không thực hiện được lệnh. Kiểm tra USB và quyền gỡ lỗi.") from exc
 
     def check_device(self):
-        if self.command("shell", "getprop", "ro.product.device") != self.model:
-            raise PilotError(f"Cần duy nhất một thiết bị USB có mã {self.model}.")
+        observed = self.command("shell", "getprop", "ro.product.device")
+        if not observed or (self.model is not None and observed != self.model):
+            raise PilotError("Cần một thiết bị Android USB khớp model đã chọn.")
+        return observed
 
     def regions(self):
         self.check_device()

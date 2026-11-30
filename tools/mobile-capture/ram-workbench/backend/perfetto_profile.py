@@ -1,4 +1,6 @@
 """Bounded Android system-counter tracing; no raw process memory access."""
+import base64
+import binascii
 import json
 import math
 from pathlib import Path
@@ -9,6 +11,8 @@ import time
 from offline_evidence import MAX_REPORT, analyze, perfetto_sql
 
 MAX_TRACE = 16 * 1024**2
+# Account for base64 expansion and line endings from the ADB shell.
+MAX_ENCODED_TRACE = MAX_TRACE * 3 // 2
 FIELDS = {"target", "mode", "device_id", "package", "duration_seconds", "interval_seconds",
           "consent_system_counters"}
 
@@ -41,7 +45,7 @@ def trace_config(request):
     # No ftrace, heap dumps, call stacks or application memory bytes.
     return (f"duration_ms: {duration}\n"
             "buffers { size_kb: 8192 fill_policy: DISCARD }\n"
-            "data_sources { config { name: 'linux.process_stats' "
+            'data_sources { config { name: "linux.process_stats" '
             "process_stats_config { scan_all_processes_on_start: true "
             f"proc_stats_poll_ms: {interval} }} }} }}\n").encode("ascii")
 
@@ -50,9 +54,12 @@ def record_trace(device, destination, config, cancel):
     if cancel.is_set():
         raise ProfileStopped("cancelled")
     deadline = time.monotonic() + config["duration_seconds"] + 10
-    # Stdout carries the trace; no on-device path or elevated command.
-    command = [device.adb, *device.selector, "shell", "-T", "perfetto", "--txt", "-c", "-", "-o", "-"]
-    with destination.open("xb") as output, subprocess.Popen(
+    # Some Android shell transports rewrite LF to CRLF even with -T.
+    # Transport ASCII so protobuf bytes survive, without a remote trace file.
+    command = [device.adb, *device.selector, "shell", "-T",
+               "set -o pipefail; perfetto --txt -c - -o - | base64"]
+    encoded = destination.with_suffix(".b64")
+    with encoded.open("xb") as output, subprocess.Popen(
             command, stdin=subprocess.PIPE, stdout=output, stderr=subprocess.DEVNULL) as worker:
         try:
             worker.stdin.write(trace_config(config))
@@ -62,17 +69,27 @@ def record_trace(device, destination, config, cancel):
                     raise ProfileStopped("cancelled_local_remote_deadline")
                 if time.monotonic() >= deadline:
                     raise ValueError("perfetto_timeout_remote_deadline")
-                if destination.stat().st_size > MAX_TRACE:
+                if encoded.stat().st_size > MAX_ENCODED_TRACE:
                     raise ValueError("perfetto_trace_size_limit")
                 cancel.wait(0.05)
             if cancel.is_set():
                 raise ProfileStopped("cancelled")
-            if worker.returncode or not 0 < destination.stat().st_size <= MAX_TRACE:
+            if encoded.stat().st_size > MAX_ENCODED_TRACE:
+                raise ValueError("perfetto_trace_size_limit")
+            if worker.returncode or not encoded.stat().st_size:
                 raise ValueError("perfetto_failed_or_empty_trace")
         finally:
             if worker.poll() is None:
                 worker.kill()
                 worker.wait(timeout=3)
+    try:
+        payload = base64.b64decode(b"".join(encoded.read_bytes().split()), validate=True)
+    except binascii.Error as exc:
+        raise ValueError("perfetto_invalid_trace_transport") from exc
+    if not 0 < len(payload) <= MAX_TRACE:
+        raise ValueError("perfetto_trace_size_limit")
+    destination.write_bytes(payload)
+    encoded.unlink()
 
 
 def capture_profile(pilot, binary, folder, request, cancel, phase):
@@ -102,15 +119,19 @@ def capture_profile(pilot, binary, folder, request, cancel, phase):
         began = time.monotonic()
         if cancel.is_set():
             raise ProfileStopped("cancelled")
-        report = analyze("perfetto", trace, binary, config["package"])
+        try:
+            report = analyze("perfetto", trace, binary, config["package"], cancel=cancel)
+        except InterruptedError as exc:
+            raise ProfileStopped("cancelled") from exc
         if cancel.is_set():
             raise ProfileStopped("cancelled")
         report["capture"] = dict(requested_duration_ms=round(config["duration_seconds"] * 1000),
                                  requested_poll_ms=round(config["interval_seconds"] * 1000),
                                  capture_ms=capture_ms,
                                  analysis_ms=round((time.monotonic() - began) * 1000),
-                                 trace_retained=False, scope="device_counters_filtered_by_process_name",
-                                 coverage=None, trace_loss_verified=False)
+                                 trace_retained=False, device_model=getattr(device, "model", None),
+                                 scope="device_counters_filtered_by_process_name",
+                                 coverage=None)
         payload = json.dumps(report, ensure_ascii=True, allow_nan=False).encode("utf-8")
         if len(payload) > MAX_REPORT:
             raise ValueError("Profile report exceeds size limit.")
@@ -118,4 +139,5 @@ def capture_profile(pilot, binary, folder, request, cancel, phase):
         pending.write_bytes(payload)
         pending.replace(folder / "profile.json")
     return dict(rows=len(report["rows"]), processes=len({row[1] for row in report["rows"]}),
-                truncated=report["truncated"], source=report["source"], capture=report["capture"])
+                truncated=report["truncated"], source=report["source"], capture=report["capture"],
+                trace_health=report.get("trace_health"))

@@ -31,7 +31,9 @@ def fingerprint(path):
                 "size_bytes": os.fstat(stream.fileno()).st_size}
 
 
-def run_tool(binary, *args):
+def run_tool(binary, *args, cancel=None):
+    if cancel is not None and cancel.is_set():
+        raise InterruptedError("Tool cancelled.")
     binary = Path(binary).resolve(strict=True)
     if not binary.is_file():
         raise ValueError("Expected a trusted, locally installed tool binary.")
@@ -65,6 +67,8 @@ def run_tool(binary, *args):
             reader.start()
         try:
             while worker.poll() is None or any(reader.is_alive() for reader in readers):
+                if cancel is not None and cancel.is_set():
+                    raise InterruptedError("Tool cancelled.")
                 if overflow.is_set() or read_error.is_set():
                     break
                 if time.monotonic() >= deadline:
@@ -83,17 +87,21 @@ def run_tool(binary, *args):
         if worker.returncode:
             detail = bytes(stderr[:1024]).decode("utf-8", "replace").strip()
             raise ValueError(f"Tool failed ({worker.returncode}): {detail}")
-        return stdout.decode("utf-8", "strict")
+        return stdout.decode("utf-8", "strict").replace("\r\n", "\n")
 
 
-def elf_report(path):
+def elf_report(path, addresses=()):
     try:
         import elftools
         from elftools.elf.elffile import ELFFile
-        from elftools.common.exceptions import ELFError
+        from elftools.common.exceptions import DWARFError, ELFError
         from elf_details import details
     except ImportError as exc:
-        raise ValueError("Install the optional pyelftools dependency first.") from exc
+        raise ValueError("Install pyelftools 0.33 to inspect ELF files.") from exc
+    version = elftools.__version__
+    match = re.match(r"^(\d+)\.(\d+)", version)
+    if match is None or tuple(map(int, match.groups())) < (0, 33):
+        raise ValueError(f"pyelftools {version} is too old. Install pyelftools 0.33 or newer.")
     try:
         with path.open("rb") as stream:
             elf = ELFFile(stream)
@@ -107,11 +115,11 @@ def elf_report(path):
             for section in sections[:256]:
                 rows.append(["Section " + section.name[:MAX_CELL - 8],
                              f"{section['sh_type']}; {section['sh_size']} bytes"])
-            extra, limited = details(elf, sections)
+            extra, limited = details(elf, sections, addresses)
             rows.extend(extra)
             truncated = limited or len(sections) > 256 or len(rows) > MAX_ROWS
-        return elftools.__version__, ["field", "value"], rows[:MAX_ROWS], truncated
-    except (ELFError, AssertionError, IndexError, KeyError, TypeError) as exc:
+        return version, ["field", "value"], rows[:MAX_ROWS], truncated
+    except (ELFError, DWARFError, AssertionError, IndexError, KeyError, TypeError, OverflowError) as exc:
         raise ValueError("Invalid or unsupported ELF/DWARF metadata.") from exc
 
 
@@ -123,7 +131,7 @@ def lldb_report(path, binary):
     output = run_tool(binary, "--no-lldbinit", "--batch", "-O",
                       "settings set target.load-script-from-symbol-file false", "-O",
                       "settings set symbols.enable-external-lookup false", "--file", str(path),
-                      "-o", "target modules list -v")
+                      "-o", "target modules list -u -A -b")
     lines = output.splitlines()
     if not lines:
         raise ValueError("LLDB produced no module information.")
@@ -166,27 +174,56 @@ def parse_perfetto(output, package):
     return rows[:MAX_ROWS], len(rows) > MAX_ROWS
 
 
-def analyze(kind, path, binary=None, package=None):
+def perfetto_trace_health(records):
+    if not records or records[0] != ["health", "observed"]:
+        raise ValueError("Unexpected Perfetto trace-health schema.")
+    if len(records) != 2 or len(records[1]) != 2 or any(
+            not re.fullmatch(r"[0-9]{1,20}", value) for value in records[1]):
+        raise ValueError("Invalid Perfetto trace health.")
+    loss, observed = map(int, records[1])
+    return {"signaled_loss_or_error_stats": loss, "buffer_loss_stats_available": observed > 0,
+            "status": "loss_or_error" if loss else "no_loss_reported" if observed else "unknown"}
+
+
+TRACE_HEALTH_SQL = (
+    "SELECT count(CASE WHEN value != 0 THEN 1 END) AS health, "
+    "count(CASE WHEN name = 'traced_buf_chunks_discarded' THEN 1 END) AS observed "
+    "FROM stats WHERE severity IN ('data_loss', 'error') OR "
+    "name IN ('traced_buf_chunks_overwritten', 'traced_buf_chunks_discarded');"
+)
+
+
+def analyze(kind, path, binary=None, package=None, *, cancel=None, addresses=()):
     path = Path(path).resolve(strict=True)
     source = fingerprint(path)
     if kind == "elf":
-        version, columns, rows, truncated = elf_report(path)
+        if len(addresses) > 32 or any(type(value) is not int or not 0 <= value < 2**64 for value in addresses):
+            raise ValueError("Provide up to 32 ELF virtual addresses.")
+        version, columns, rows, truncated = elf_report(path, addresses)
     elif kind == "lldb":
         version, columns, rows, truncated = lldb_report(path, binary)
     elif kind == "perfetto":
         sql = perfetto_sql(package)
         if binary is None:
             raise ValueError("Specify --tool with the installed native Trace Processor binary.")
-        version = run_tool(binary, "--version").strip()[:MAX_CELL]
-        rows, truncated = parse_perfetto(run_tool(binary, "query", "--format", "csv", str(path), sql), package)
+        options = {"cancel": cancel} if cancel is not None else {}
+        version = run_tool(binary, "--version", **options).strip()[:MAX_CELL]
+        output = run_tool(binary, "query", "--format", "csv", str(path), sql, **options)
+        rows, truncated = parse_perfetto(output, package)
         columns = list(COLUMNS)
     else:
         raise ValueError("Unsupported analysis kind.")
     if fingerprint(path) != source:
         raise ValueError("Evidence changed during analysis.")
-    return dict(schema=SCHEMA, kind=kind, tool_version=str(version)[:MAX_CELL], source=source,
+    report = dict(schema=SCHEMA, kind=kind, tool_version=str(version)[:MAX_CELL], source=source,
                 columns=columns, rows=rows, truncated=truncated, package=package if kind == "perfetto" else None,
                 scope="offline_metadata", raw_capture=False)
+    if kind == "perfetto":
+        output = run_tool(binary, "query", "--format", "csv", str(path), TRACE_HEALTH_SQL, **options)
+        report["trace_health"] = perfetto_trace_health([row for row in csv.reader(io.StringIO(output)) if row])
+        if fingerprint(path) != source:
+            raise ValueError("Evidence changed during analysis.")
+    return report
 
 
 def main():
@@ -196,13 +233,17 @@ def main():
     parser.add_argument("--tool", type=Path)
     parser.add_argument("--package")
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--address", action="append", type=lambda value: int(value, 16), default=[],
+                        help="ELF virtual address in hex, without the runtime load bias. Repeat up to 32 times.")
     args = parser.parse_args()
     try:
         destination = args.output.resolve()
         repo = Path(__file__).resolve().parents[4]
         if destination.is_relative_to(repo) or destination == args.source.resolve() or destination.exists():
             raise ValueError("Choose a new report path outside the repository and source file.")
-        report = analyze(args.kind, args.source, args.tool, args.package)
+        if args.address and args.kind != "elf":
+            raise ValueError("--address requires ELF analysis.")
+        report = analyze(args.kind, args.source, args.tool, args.package, addresses=args.address)
         payload = json.dumps(report, ensure_ascii=True, allow_nan=False, indent=2).encode("utf-8")
         if len(payload) > MAX_REPORT:
             raise ValueError("Report exceeds 1 MiB.")

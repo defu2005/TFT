@@ -34,7 +34,7 @@ def device_catalog(pilot):
         details = dict(field.split(":", 1) for field in fields[2:] if ":" in field)
         transport = details.get("transport_id", "")
         model = details.get("device")
-        if model == pilot.model and transport.isascii() and transport.isdecimal() and len(transport) <= 10:
+        if model and (pilot.model is None or model == pilot.model) and transport.isascii() and transport.isdecimal() and len(transport) <= 10:
             rows.append(dict(id=int(transport), model=model, label=details.get("model", model).replace("_", " ")))
     return rows
 
@@ -48,8 +48,8 @@ def select_device(pilot, device_id):
             raise PilotError("Thiết bị USB đã đổi hoặc ngắt. Hãy dò lại thiết bị.")
         scoped = Pilot(pilot.adb, pilot.model, ("-t", str(device_id)))
         serial = scoped.command("get-serialno", timeout=5)
-    if (scoped.command("shell", "getprop", "ro.product.device", timeout=5) != pilot.model
-            or scoped.command("shell", "id", "-u", timeout=5) != "2000"
+    scoped.model = scoped.check_device()
+    if (scoped.command("shell", "id", "-u", timeout=5) != "2000"
             or scoped.command("shell", "uname", "-m", timeout=5) != "aarch64"):
         raise PilotError("Cần đúng thiết bị Android ARM64 với ADB shell UID 2000.")
     return scoped, serial
@@ -122,6 +122,12 @@ def receive_stream(pilot, args, deadline, cancel, progress, limit, exit_reasons=
             if len(raw) > limit:
                 return bytes(raw[:limit]), reason or "read_failed"
             reasons = {0: "completed", 124: "timeout", 142: "timeout", **(exit_reasons or {})}
+            if reason is None and code not in reasons and isinstance(pilot, Pilot):
+                try:
+                    if pilot.command("get-state", timeout=2) != "device":
+                        reason = "transport_lost"
+                except PilotError:
+                    reason = "transport_lost"
             return bytes(raw), reason or reasons.get(code, "read_failed")
         except OSError as exc:
             raise PilotError("Không khởi chạy được ADB worker.") from exc
@@ -133,7 +139,7 @@ def decode_stream(raw, snapshot_id, sequence, reason):
     header = (re.fullmatch(r"(OWNED|OWNED-TELEMETRY) ([0-9a-f]{32}) ([1-9][0-9]{0,9}) (\d{1,5}) ([0-9a-f]{1,16})", lines[0])
               if lines else None)
     if not header or header[2] != snapshot_id:
-        return {}, b"", [], "", reason if reason in {"cancelled", "timeout"} else "read_failed", False
+        return {}, b"", [], "", reason if reason in {"cancelled", "timeout", "transport_lost"} else "read_failed", False
     pid, size, base = int(header[3]), int(header[4]), int(header[5], 16)
     if size not in (4096, 16384, 65536):
         raise ValueError("Unsupported fixture page size.")

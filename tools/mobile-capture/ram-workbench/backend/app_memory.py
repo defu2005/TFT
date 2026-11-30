@@ -22,8 +22,10 @@ def scoped_device(pilot, device_id):
     if not any(row["id"] == device_id for row in device_catalog(pilot)):
         raise PilotError("Thiết bị USB đã đổi hoặc ngắt. Hãy dò lại.")
     scoped = Pilot(pilot.adb, pilot.model, ("-t", str(device_id)))
-    if scoped.command("shell", "getprop", "ro.product.device", timeout=5) != pilot.model:
+    observed = scoped.command("shell", "getprop", "ro.product.device", timeout=5)
+    if not observed or (pilot.model is not None and observed != pilot.model):
         raise PilotError("Thiết bị không khớp model.")
+    scoped.model = observed
     uid = scoped.command("shell", "id", "-u", timeout=5)
     if uid not in {"0", "2000"}:
         raise PilotError("ADB phải đang chạy với UID shell hoặc root.")

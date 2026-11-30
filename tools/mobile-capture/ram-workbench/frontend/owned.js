@@ -45,6 +45,8 @@ const ownedStates = {
   perfetto_timeout_remote_deadline: "Hết thời gian nhận trace; trace trên máy có thể còn chạy đến hạn",
   perfetto_trace_size_limit: "Trace vượt giới hạn dung lượng",
   perfetto_failed_or_empty_trace: "Perfetto lỗi hoặc không có trace",
+  perfetto_invalid_trace_transport: "Dữ liệu trace nhận từ ADB không hợp lệ",
+  profile_trace_loss: "Trace Processor ghi nhận mất dữ liệu hoặc lỗi trace",
   transport_lost: "Mất transport của helper",
   partial_read: "Chỉ nhận được một phần buffer",
   controlled_pattern_mismatch: "Byte thực nhận khác mẫu kiểm chứng",
@@ -919,7 +921,7 @@ function ownedValidateLiveAnalysis(report) {
       s.package_declared_by_operator.length > 255 ||
       !/^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$/.test(s.package_declared_by_operator) ||
       s.package_ownership_verified !== false || s.state !== "stopped" ||
-      !["lldb_live_session_api", "remote_plugin_and_no_core"].includes(s.live_check) ||
+      !["lldb_live_session_api", "remote_plugin_and_no_core", "android_remote_plugin_and_stop"].includes(s.live_check) ||
       !bounded(s.platform) || !bounded(s.triple) || !textOrNull(s.plugin) ||
       (s.platform !== "remote-android" && !s.triple.toLowerCase().split("-").includes("android")) ||
       !bounded(s.exported_at) || !Number.isFinite(Date.parse(s.exported_at)) ||
@@ -928,7 +930,8 @@ function ownedValidateLiveAnalysis(report) {
   const keys = new Set();
   for (const row of report.rows) {
     if (!Array.isArray(row) || row.length !== 4 || !textOrNull(row[2]) || !textOrNull(row[3])) invalid();
-    if (row[0] === "thread" && id(row[1]) && typeof row[3] === "string" && /^stop_reason=[0-9]+$/.test(row[3])) threads++;
+    if (row[0] === "thread" && id(row[1]) && typeof row[3] === "string" &&
+        /^stop_reason=[0-9]+(?: · [\s\S]+)?$/.test(row[3])) threads++;
     else if (row[0] === "module" && typeof row[1] === "string" && /^(0|[1-9][0-9]{0,2})$/.test(row[1]) &&
         Number(row[1]) < Math.min(s.modules_reported, 256)) modules++;
     else invalid();
@@ -959,7 +962,105 @@ function ownedValidateAnalysis(report) {
       !report.rows.every((row) => Array.isArray(row) && row.length === report.columns.length && row.every(cell))) {
     throw new Error("Báo cáo offline không đúng schema hoặc vượt giới hạn.");
   }
+  if (report.kind === "perfetto") {
+    const integer = (value) => typeof value === "string" && /^[0-9]{1,20}$/.test(value);
+    if (report.columns.join("|") !==
+        "ts_ns|upid|pid|process_name|anon_rss_bytes|file_rss_bytes|shmem_rss_bytes|swap_bytes" ||
+        !report.rows.every(([ts, upid, pid, name, ...counters]) =>
+          [ts, upid, pid].every(integer) && typeof name === "string" &&
+          counters.every((value) => value === null || integer(value)))) {
+      throw new Error("Các counter Perfetto không đúng schema.");
+    }
+  }
   return report;
+}
+
+function ownedShowProfileTimeline(report) {
+  const panel = ownedElement("profile-timeline");
+  const select = ownedElement("profile-upid");
+  panel.hidden = report?.kind !== "perfetto" || !report.rows.length;
+  select.onchange = null;
+  select.replaceChildren();
+  if (panel.hidden) return;
+
+  const processes = new Map();
+  for (const [ts, upid, pid, name, anon, file, shared, swap] of report.rows) {
+    if (!processes.has(upid)) {
+      processes.set(upid, []);
+      select.add(new Option(name + " · PID " + pid + " · UPID " + upid, upid));
+    }
+    const rssParts = [anon, file, shared];
+    const rss = rssParts.some((value) => value === null) ? null :
+      rssParts.reduce((total, value) => total + Number(value), 0);
+    processes.get(upid).push({ts: BigInt(ts), rss, swap: swap === null ? null : Number(swap)});
+  }
+
+  const canvas = ownedElement("profile-chart");
+  const ctx = canvas.getContext("2d");
+  const mib = (value) => ownedNumber.format(Math.round(value / 1048576 * 10) / 10);
+  const render = () => {
+    const samples = processes.get(select.value).sort((left, right) => left.ts < right.ts ? -1 : Number(left.ts > right.ts));
+    const elapsed = Number(samples.at(-1).ts - samples[0].ts) / 1e9;
+    const series = [
+      {name: "RSS", key: "rss", color: "#72e2bf", dash: []},
+      {name: "Swap", key: "swap", color: "#ffbd70", dash: [7, 4]},
+    ];
+    const peaks = series.map(({key}) => {
+      const values = samples.map((sample) => sample[key]).filter((value) => value !== null);
+      return values.length ? Math.max(...values) : null;
+    });
+    const ceiling = Math.max(1, ...peaks);
+    const stats = series.map(({name}, index) => name + " tối đa " +
+      (peaks[index] === null ? "chưa biết" : mib(peaks[index]) + " MiB"));
+    ownedElement("profile-statistics").textContent =
+      [samples.length + " mẫu", ...stats].join(" · ");
+    if (!ctx) return;
+    const left = 100, right = 780, top = 40, bottom = 180;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = "#d9e3f5";
+    ctx.strokeStyle = "#60708a";
+    ctx.font = "15px system-ui";
+    ctx.beginPath();
+    ctx.moveTo(left, top);
+    ctx.lineTo(left, bottom);
+    ctx.lineTo(right, bottom);
+    ctx.stroke();
+    ctx.fillText(mib(ceiling) + " MiB", 4, top + 5);
+    ctx.fillText("0", 78, bottom + 5);
+    ctx.fillText("0 s", left, 204);
+    ctx.textAlign = "right";
+    ctx.fillText(elapsed.toFixed(2) + " s", right, 204);
+    ctx.textAlign = "left";
+    for (const [index, {name, key, color, dash}] of series.entries()) {
+      ctx.fillStyle = ctx.strokeStyle = color;
+      const legend = left + index * 100;
+      ctx.setLineDash(dash);
+      ctx.beginPath();
+      ctx.moveTo(legend, 18);
+      ctx.lineTo(legend + 22, 18);
+      ctx.stroke();
+      ctx.fillText(name, legend + 27, 23);
+      ctx.beginPath();
+      let connected = false;
+      for (const sample of samples) {
+        if (sample[key] === null) {
+          connected = false;
+          continue;
+        }
+        const seconds = Number(sample.ts - samples[0].ts) / 1e9;
+        const x = left + seconds / (elapsed || 1) * (right - left);
+        const y = bottom - sample[key] / ceiling * (bottom - top);
+        if (connected) ctx.lineTo(x, y);
+        ctx.fillRect(x - 1, y - 1, 3, 3);
+        ctx.moveTo(x, y);
+        connected = true;
+      }
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+  };
+  select.onchange = render;
+  render();
 }
 
 function ownedShowAnalysis(input) {
@@ -980,9 +1081,17 @@ function ownedShowAnalysis(input) {
   };
   head.append(row(report.columns, "th"));
   body.append(...report.rows.map((values) => row(values, "td")));
+  ownedShowProfileTimeline(report);
+  const traceHealth = {
+    no_loss_reported: "Không có tín hiệu mất trace trong các counter hiện diện",
+    loss_or_error: "Có tín hiệu mất dữ liệu hoặc lỗi trace",
+    unknown: "Chưa xác định mất trace",
+  };
   status.textContent = report.kind + " · " + report.tool_version + " · " + report.rows.length + " dòng" +
     (report.truncated ? " · Đã giới hạn đầu ra" : "") +
     (report.rows.length ? "" : " · Không có mẫu phù hợp") +
+    (report.kind === "perfetto" ? " · " +
+      (traceHealth[report.trace_health?.status] ?? traceHealth.unknown) : "") +
     (report.kind === "lldb_live" ?
       " · Phiên LLDB đã dừng: PID " + report.session.pid + " · stop ID " + report.session.stop_id +
       " · Package do người vận hành khai báo: " + report.session.package_declared_by_operator +
@@ -998,6 +1107,7 @@ ownedElement("analysis-file").addEventListener("change", async (event) => {
   const status = ownedElement("analysis-status");
   ownedElement("analysis-head").replaceChildren();
   ownedElement("analysis-rows").replaceChildren();
+  ownedShowProfileTimeline(null);
   status.textContent = "";
   if (!file) return;
   try {

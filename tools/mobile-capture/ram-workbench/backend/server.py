@@ -68,7 +68,8 @@ class Handler(BaseHTTPRequestHandler):
                 name, content_type = STATIC[route]
                 self.send_bytes(200, (FRONTEND / name).read_bytes(), content_type + "; charset=utf-8")
             elif route == "/api/device":
-                self.send_json({"device": self.server.pilot.model, "regions": self.server.pilot.regions()})
+                pilot = self.server.pilot
+                self.send_json({"device": pilot.check_device(), "regions": pilot.regions()})
             elif route == "/api/processes":
                 self.send_json({"processes": processes(self.server.pilot)})
             elif route == "/api/runs":
@@ -217,7 +218,8 @@ class Handler(BaseHTTPRequestHandler):
                         staging, request.get("region"), request.get("offset"),
                         request.get("length"), request.get("count"),
                     )
-                report.update(id=run_id, time=datetime.now().astimezone().isoformat(), device=self.server.pilot.model)
+                report.update(id=run_id, time=datetime.now().astimezone().isoformat(),
+                              device=self.server.pilot.check_device())
                 (staging / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
                 staging.rename(self.server.output / run_id)
             finally:
@@ -242,7 +244,7 @@ def main():
     portable_adb = local / "Programs/tft-mobile-capture/platform-tools/adb.exe"
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--adb", default=str(portable_adb) if portable_adb.is_file() else "adb")
-    parser.add_argument("--model", default="ares", help="expected ro.product.device")
+    parser.add_argument("--model", help="Optionally restrict devices by ro.product.device")
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--output", type=Path, default=local / "tft-capture-evidence/ram-workbench")
     parser.add_argument("--permission-probe", type=Path, default=local / "tft-capture-evidence/ram-workbench-tools/permission-probe-arm64")

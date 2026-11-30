@@ -6,7 +6,7 @@ import subprocess
 
 from mobile_pilot import PilotError
 
-TITLE = "K40-Home"
+TITLE = "RAM Snapshot Lab — Android"
 
 
 def default_scrcpy(local: Path):
@@ -25,7 +25,7 @@ class PhoneWindow:
         if self.process is not None and self.process.poll() is None:
             return {"title": TITLE, "already_open": True}
 
-        pilot.check_device()
+        model = pilot.check_device()
         serial = pilot.command("get-serialno")
         executable = shutil.which(self.executable)
         adb = shutil.which(pilot.adb)
@@ -37,7 +37,7 @@ class PhoneWindow:
             "--video-encoder=c2.android.avc.encoder", "--max-size=1280", "--max-fps=30",
             "--window-title", TITLE,
         ]
-        if pilot.model == "ares":
+        if model == "ares":
             command.append("--turn-screen-off")
 
         try:

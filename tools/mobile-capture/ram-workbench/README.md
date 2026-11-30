@@ -1,6 +1,6 @@
 # RAM Snapshot Lab
 
-Công cụ cục bộ cho bộ đệm tổng hợp do pilot tự cấp phát trên Android. Backend chạy `awk` qua USB ADB, lấy danh sách vùng do pilot công bố và đối chiếu snapshot trên laptop.
+Công cụ cục bộ để kiểm kê tiến trình Android, chụp RAM của ứng dụng debug được cấp phép, ghi counter Perfetto và phân tích evidence ELF/DWARF hoặc LLDB. Dashboard dùng cùng bộ chọn USB, bộ lập lịch, Inspector, Hex Viewer, Diff và Archive V2.
 
 ## Chạy
 
@@ -10,7 +10,7 @@ Từ thư mục gốc của repo, dùng Python 3.11 trở lên.
 python -B tools/mobile-capture/ram-workbench/backend/server.py
 ```
 
-Mở <http://127.0.0.1:8765/>. Kết nối một K40 Gaming (`ares`) qua USB đã cấp quyền gỡ lỗi. Dùng `--adb` nếu ADB ở vị trí khác, `--model` để đặt mã thiết bị Android, hoặc `--port` nếu cổng mặc định đang dùng. Snapshot và báo cáo mặc định nằm trong `%LOCALAPPDATA%/tft-capture-evidence/ram-workbench`. Có thể truyền `--output` tới một thư mục ngoài repo.
+Mở <http://127.0.0.1:8765/> và chọn thiết bị Android USB đã cấp quyền gỡ lỗi. Dùng `--adb` để chỉ đường dẫn ADB, `--model` để giới hạn theo mã thiết bị hoặc `--port` nếu cổng mặc định đang dùng. Snapshot và báo cáo mặc định nằm trong `%LOCALAPPDATA%/tft-capture-evidence/ram-workbench`. Có thể truyền `--output` tới một thư mục ngoài repo. Xem [ma trận nghiệm thu và số đo](../../../docs/RAM_LAB_REMAINING.md).
 
 ## Chọn và kiểm tra vùng
 
@@ -25,9 +25,9 @@ Mở <http://127.0.0.1:8765/>. Kết nối một K40 Gaming (`ares`) qua USB đ�
 
 ## Vùng nhớ theo process
 
-Chọn TFT hoặc tìm process theo tên/PID, rồi bấm **Xem vùng nhớ**. Có thể kết hợp các bộ lọc đọc, ghi và thực thi. Chọn số thứ tự trong bảng để xem kích thước, loại ánh xạ và cờ truy cập của vùng đó. Các cờ mô tả quyền của process trên vùng nhớ.
+Tìm process theo tên hoặc PID rồi bấm **Xem vùng nhớ**. Có thể kết hợp các bộ lọc đọc, ghi và thực thi. Chọn số thứ tự trong bảng để xem kích thước, loại ánh xạ và cờ truy cập của vùng đó. Các cờ mô tả quyền của process trên vùng nhớ.
 
-Endpoint trả metadata được rút gọn từ `/proc/<pid>/maps`. Khi quyền shell bị từ chối, backend dùng Rooted debugging đã bật sẵn để đọc bản đồ rồi trả ADB về UID ban đầu. Chuyển quyền ADB có thể làm scrcpy ngắt. Snapshot nhị phân nằm ở phần pilot tổng hợp.
+Endpoint đọc metadata từ `/proc/<pid>/maps` với UID ADB hiện tại. Khi Android từ chối, Lab hiển thị lỗi quyền.
 
 ## Snapshot theo quyền vùng nhớ
 
@@ -50,7 +50,7 @@ So sánh shell và root dựa trên UID trong khối kết quả hoặc lịch s
 
 ## Điều khiển K40 từ laptop
 
-Bấm **Kết nối điện thoại** để mở cửa sổ scrcpy **K40-Home** trên màn hình Windows. Bấm chuột trái để chạm, kéo để vuốt và gõ trong ô nhập bằng bàn phím laptop. Nút tái sử dụng cửa sổ do phiên server hiện tại đã mở. Với K40 tháo màn, Lab dùng cấu hình đã kiểm chứng gồm tắt đầu ra panel, hiển thị phần mềm và giới hạn luồng ở 1.280 pixel theo cạnh dài.
+Bấm **Kết nối điện thoại** để mở cửa sổ scrcpy **RAM Snapshot Lab — Android** trên màn hình Windows. Nút tái sử dụng cửa sổ do phiên server hiện tại đã mở. Với K40 tháo màn, Lab tắt đầu ra panel, dùng hiển thị phần mềm và giới hạn luồng ở 1.280 pixel theo cạnh dài.
 
 Lab tìm scrcpy trong bộ portable đã cài hoặc trong PATH. Có thể chỉ định executable bằng `--scrcpy`. Nhật ký scrcpy nằm cạnh các báo cáo trong thư mục dữ liệu cục bộ.
 
@@ -60,7 +60,7 @@ Lab tìm scrcpy trong bộ portable đã cài hoặc trong PATH. Có thể chỉ
 | --- | --- |
 | Toàn bộ bộ đệm pilot và vùng tùy chỉnh | Hai lượt 60/60 mẫu khớp, SHA-256 đúng |
 | Ba vùng do tiến trình mẫu tự cấp phát, quyền shell và root | Cả hai lượt đọc 8.192/12.288 byte. Vùng PROT_NONE thiếu 4.096 byte với EFAULT. Hai file có cùng SHA-256 |
-| Metadata vùng nhớ | Đã trả ánh xạ TFT, surfaceflinger và init. ADB tự về UID 2000 sau lượt cần root |
+| Metadata vùng nhớ | Kết quả lịch sử có trước khi Lab chuyển sang chỉ dùng UID ADB hiện tại |
 | Kết nối điện thoại | Endpoint mở cửa sổ scrcpy có hình. Yêu cầu lặp dùng lại tiến trình. Yêu cầu không có Origin cục bộ bị từ chối |
 # Snapshot V2 cho tiến trình mẫu
 
@@ -221,6 +221,8 @@ $lab = 'tools/mobile-capture/ram-workbench/backend'
 python -B "$lab/server.py" --debug-reader '<binary ARM64 trên Windows>' --debug-package '<package debug>'
 ~~~
 
+Trên Android hạn chế thực thi từ thư mục dữ liệu của app, đóng gói chính binary này vào **bản debug do bạn kiểm soát** tại `lib/arm64-v8a/libram_lab_reader.so` và bật trích xuất thư viện native trong bản build debug. Sau khi cài APK, Lab dùng `run-as` để kiểm SHA-256 và phiên bản helper do package manager cài. Chỉ dùng đường triển khai tạm vào sandbox khi helper đóng gói vắng mặt. Helper cài trong APK được quản lý qua cài đặt/gỡ APK. Helper tạm được dọn cuối phiên hoặc khi cùng thiết bị/package kết nối lại trong cùng tiến trình Lab.
+
 Lấy transport ID từ **GET /api/owned/devices**. Chọn các PID thuộc package debug đang chạy. Dùng cùng endpoint Lab đã có.
 
 ~~~powershell
@@ -259,7 +261,7 @@ Build backend/root_child_probe.c bằng Android NDK ARM64 API 24 hoặc mới h�
 
 Khởi động Lab với tùy chọn --root-child-sha256 <64 ký tự hex thường của SHA-256 bản build tin cậy>. Chọn Root — kiểm thử tiến trình con của Lab, xác minh UID root, chọn số tiến trình con và thời lượng. Phiên chụp lặp tối đa 60 giây và 120 nhịp; helper có giới hạn sống 90 giây. Từng snapshot có PID riêng. Chỉ diff cùng PID và cùng phiên. Nếu helper không chạy, syscall không được hỗ trợ, lỗi quyền, timeout hoặc USB mất kết nối, giữ nguyên lỗi và các archive đã hoàn tất. Không tăng quyền hay thử phương thức đọc khác để vượt lỗi.
 
-Kiểm chứng hiện có: Linux build với -Wall -Wextra -Werror; chạy hai child PID ổn định qua ba nhịp trong môi trường kiểm thử, 6/6 phản hồi unsupported (ENOSYS), 0 byte. Đã kiểm tra các child bị dọn khi đóng phiên. Chưa nghiệm thu Android/K40. Không đánh dấu root external reader tổng quát là hoàn thành.
+Nghiệm thu trên WSL đã xác minh hai buffer chéo tiến trình, mỗi buffer 4.096 byte. K40 hiện cấp ADB shell UID 2000. Kiểm tra root trên K40 cần môi trường UID 0 đã được người vận hành cấp.
 
 ## Phân tích evidence offline bằng công cụ upstream
 
@@ -272,13 +274,13 @@ $lab = 'tools/mobile-capture/ram-workbench/backend'
 $out = Join-Path $env:LOCALAPPDATA 'tft-capture-evidence/ram-workbench'
 New-Item -ItemType Directory -Force $out | Out-Null
 # Optional dependency; record the installed version in acceptance report.
-python -m pip install pyelftools
-python -B "$lab/offline_evidence.py" elf C:\evidence\owned-binary.so --output "$out/elf-analysis.json"
+python -m pip install pyelftools==0.33
+python -B "$lab/offline_evidence.py" elf C:\evidence\owned-binary.so --address 0x1020 --output "$out/elf-analysis.json"
 python -B "$lab/offline_evidence.py" lldb C:\evidence\owned-binary.so --tool C:\tools\lldb.exe --output "$out/lldb-analysis.json"
 python -B "$lab/offline_evidence.py" perfetto C:\evidence\authorized-trace.pftrace --tool C:\tools\trace_processor_shell.exe --package org.example.app --output "$out/perfetto-analysis.json"
 ~~~
 
-Thay đường dẫn mẫu bằng file local được cấp phép, chọn tên báo cáo mới mỗi lần. Dùng bản native Trace Processor hỗ trợ subcommand query và module linux.memory.process. Báo cáo Perfetto theo PID/UPID và timestamp nanosecond gốc, RSS anon/file/shmem, swap theo byte; giữ null và chuỗi số chính xác. Không gộp PID tái sử dụng, không coi dữ liệu thiếu là 0. Chỉ lấy 1.000 dòng đầu và ghi truncated khi còn mẫu. ELF chỉ kiểm kê header/section và dấu hiệu có DWARF, không giải mã toàn bộ DWARF. LLDB chỉ đọc metadata module của file, không attach. File nguồn tối đa 512 MiB, báo cáo tối đa 1 MiB. SHA-256 kiểm tra file nguồn trước/sau phân tích; UI không tự xác minh lại file nguồn. Báo cáo không phải Snapshot V2 và không thay thế chứng cứ raw capture. Core ELF64 vẫn dùng importer hiện có nếu cần inspect bytes được cấp phép.
+Thay đường dẫn mẫu bằng file local được cấp phép và chọn tên báo cáo mới mỗi lần. Trace Processor cần hỗ trợ subcommand `query` và module `linux.memory.process`. Báo cáo Perfetto giữ timestamp nano giây dưới dạng chuỗi số chính xác, tách các vòng đời theo UPID, ghi RSS anon/file/shmem và swap theo byte, giữ null khi thiếu mẫu. Báo cáo giới hạn 1.000 dòng và đánh dấu `truncated` nếu còn dữ liệu. File nguồn tối đa 512 MiB, báo cáo tối đa 1 MiB. SHA-256 kiểm tra file trước và sau phân tích. Dùng importer Core ELF64 hiện có khi cần xem byte trong core đã được cấp phép.
 
 ### Build NDK tập trung
 
@@ -289,21 +291,24 @@ cmake -S tools/mobile-capture/ram-workbench -B "$BUILD_DIR" \
   -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
   -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-24 -DCMAKE_BUILD_TYPE=Release
 cmake --build "$BUILD_DIR" --parallel
+file "$BUILD_DIR"/*-arm64
+readelf -n "$BUILD_DIR"/debug-reader-arm64
+sha256sum "$BUILD_DIR"/*-arm64
 ~~~
 
-CMake build các binary hiện hữu permission-probe-arm64, debug-reader-arm64, root-child-probe-arm64. Không deploy tự động. Tùy chọn TFT_OWNED_TELEMETRY=ON giữ chế độ telemetry fixture cũ. Kiểm tra hướng dẫn bàn giao để biết phần chưa nghiệm thu.
+CMake build `permission-probe-arm64`, `debug-reader-arm64` và `root-child-probe-arm64`. Bản nghiệm thu dùng NDK r27d (27.3.13750724), Clang 18.0.4 và API 24. Tùy chọn `TFT_OWNED_TELEMETRY=ON` giữ tương thích telemetry fixture cũ. Lab tự dọn file tạm do phiên tạo. Gỡ helper đã cài qua package bằng quy trình triển khai của ứng dụng. Hash của ba binary nghiệm thu nằm trong [báo cáo](../../../docs/RAM_LAB_REMAINING.md).
 
 Upstream: https://github.com/eliben/pyelftools · https://github.com/llvm/llvm-project/tree/main/lldb · https://github.com/google/perfetto · https://github.com/android/ndk-samples . API/docs: https://perfetto.dev/docs/reference/trace-processor-cli , https://perfetto.dev/docs/analysis/stdlib-docs , https://lldb.llvm.org/man/lldb.html , https://developer.android.com/ndk/guides/cmake . Không sao chép source upstream.
 
 ## Perfetto memory profiling trực tiếp trong Lab
 
-Khởi động server.py với tùy chọn --trace-processor trỏ tới native Trace Processor đã cài cục bộ (bản hỗ trợ query subcommand và linux.memory.process). Trên Android 10+ với ADB shell UID 2000, chọn Perfetto — memory profiling liên tục, chọn package, thời lượng 1–60 giây và chu kỳ lấy mẫu 0,2–5 giây. Xác nhận việc thu tạm counter của toàn thiết bị rồi bấm Ghi profile Perfetto. Dùng chung USB selector, Package Selector, OwnedJobs, progress/cancel và viewer phân tích offline. Không cần root hoặc thay đổi bảo vệ thiết bị. TraceConfig chỉ dùng linux.process_stats; không heap dump hoặc raw process bytes. File trace tạm được xóa sau xử lý thông thường; chỉ giữ profile.json lọc theo tên process package và hậu tố :worker, cùng SHA-256 nguồn và session.json. Nếu tiến trình server bị kill đột ngột có thể sót thư mục .perfetto-; xóa thủ công dữ liệu tạm trong thư mục evidence. Không coi dữ liệu từ tên process là chứng minh toàn bộ process thuộc package.
+Khởi động `server.py` với `--trace-processor` trỏ tới native Trace Processor. Trên Android 10+ với ADB shell UID 2000, chọn Perfetto, package, thời lượng 1–60 giây và chu kỳ lấy mẫu 0,2–5 giây. Xác nhận việc thu tạm counter toàn thiết bị rồi bấm **Ghi profile Perfetto**. TraceConfig dùng `linux.process_stats`. Lab xóa trace tạm sau khi xử lý và chỉ giữ `profile.json` lọc theo tên process package và hậu tố tiến trình, SHA-256 nguồn và `session.json`. Lần khởi động tiếp theo dọn thư mục trace tạm cũ hơn một giờ nếu lần chạy trước kết thúc đột ngột.
 
-Kết quả xem ngay trong mục Phân tích offline và tải report JSON. Thời lượng trace có hạn, buffer 8 MiB, trace tối đa 16 MiB kiểm tra khi thu, report tối đa 1 MiB/1000 dòng. Các counter là thống kê bộ nhớ, không phải nội dung RAM. UPID phân biệt các vòng đời process trong một trace; sampling interval là giá trị yêu cầu, không phải độ trễ đã đo. Trace loss và độ phủ chưa được xác minh; không có mẫu hoặc report bị cắt là PARTIAL. Dừng phiên hủy ADB worker cục bộ, không đảm bảo remote session dừng ngay; remote có deadline cố định. Nếu đang phân tích, yêu cầu dừng được kiểm tra khi Trace Processor trả kết quả (mỗi lệnh tối đa 60 giây). Không tự kill tiến trình ứng dụng. Tham khảo https://perfetto.dev/docs/reference/perfetto-cli và https://perfetto.dev/docs/data-sources/memory-counters .
+Mở Phân tích evidence để xem timeline RSS và swap cho từng PID/UPID hoặc tải JSON. RSS bằng tổng anon, file và shmem khi đủ cả ba counter. Bảng giữ từng mẫu cùng timestamp, kể cả counter thiếu. Trace dùng buffer 8 MiB, giới hạn 16 MiB khi giải mã Base64 để bảo toàn byte qua ADB và giới hạn 1 MiB/1.000 dòng cho báo cáo. Lab đánh dấu `PARTIAL` khi thiếu mẫu, cắt báo cáo hoặc phát hiện tín hiệu mất trace/lỗi từ bảng `stats`. Khi hủy, Lab dừng ADB hoặc Trace Processor cục bộ và dọn thư mục tạm. Trace trên điện thoại có deadline riêng và có thể chạy đến khi hết hạn. [Counter bộ nhớ](https://perfetto.dev/docs/data-sources/memory-counters) · [Tín hiệu mất trace](https://perfetto.dev/docs/concepts/buffers)
 
 ## ELF/DWARF Inspector mở rộng
 
-Cùng lệnh offline_evidence.py elf và viewer hiện tại, bổ sung tối đa 128 program headers, 256 section headers, 256 symbol entries và 128 compilation units. Symbol value là giá trị trong file, không tự suy ra địa chỉ runtime. Chỉ đọc DWARF nhúng trong binary đã link, không theo debuglink bên ngoài, bỏ qua debug section nén hoặc tổng dung lượng vượt 32 MiB và ELF relocatable; báo truncated. Không phải debugger live hoặc giải mã tất cả DIE/line table.
+Cùng lệnh `offline_evidence.py elf` và Inspector hiện tại, xem header, tối đa 128 segment, 256 section, 256 symbol, GNU Build ID, 128 compilation unit, 128 DIE và 160 dòng. Lặp `--address` tối đa 32 lần với địa chỉ ảo ELF đã trừ load bias để tìm symbol và file:dòng trong metadata đã quét. Inspector báo thiếu debug info khi phân tích binary stripped, trả metadata header/segment cho core và báo lỗi rõ khi ELF hỏng. DWARF nhúng được phân tích trong binary đã link. DWARF ngoài file, DWARF nén, relocatable và dữ liệu quá giới hạn được bỏ qua.
 
 ## LLDB — xuất metadata phiên native debug đang mở
 
@@ -316,7 +321,7 @@ command script import "C:/Projects/tft-coach/tools/mobile-capture/ram-workbench/
 lab-export-live --authorized --package org.example.app --pid 42 --output "C:/evidence/lldb-session-01.json"
 ~~~
 
-Script kiểm tra target Android và trạng thái stopped, live-session API (hoặc gdb-remote + không có core trên bản API cũ), PID và stop ID nhất quán. Export tối đa 128 thread và 256 module, module basename/UUID và stop reason; không đọc raw memory, register, không step/resume hoặc thay đổi target. Không ghi đè file. Mở report trong cùng mục Phân tích evidence của Lab. Báo cáo có schema tft.lab.lldb-session.v1 riêng, không có SHA-256 file nguồn giả, package do operator khai báo, quyền sở hữu chưa được Lab xác minh. Chưa tự động attach/detach hoặc theo dõi nhiều phiên LLDB, chưa nghiệm thu API trên Android Studio thật. Nếu API thiếu hoặc từ chối, dừng và giữ lỗi; không fallback sang root.
+Script xuất metadata của phiên stopped và kiểm tra PID, LLDB session ID và stop ID giữ nguyên trong lúc đọc. Báo cáo gồm tối đa 128 thread, 256 module, UUID, stop reason và symbol frame đầu khi LLDB có thể phân giải. Mở JSON trong Inspector. Mỗi stop xuất một file mới. Phiên attach do LLDB/Android Studio điều khiển. Để detach từ console Lab sau khi xác minh phiên, dùng `lab-detach-live --authorized --package org.example.app --pid 42 --session 1`. Lấy `--session` từ `lldb_process_id` trong báo cáo. Đã thử với LLDB 18.1.3 trên WSL và lldb-server 18.0.4 trên K40.
 
 Python tests: python -B -m unittest discover -s tools/mobile-capture/ram-workbench/backend -p test_lldb_session_export.py -v
 

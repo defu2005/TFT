@@ -21,6 +21,12 @@ def csv_output(rows):
 
 
 class OfflineEvidenceTests(unittest.TestCase):
+    def test_perfetto_trace_health_distinguishes_missing_counters_and_loss(self):
+        from offline_evidence import perfetto_trace_health
+        header = ["health", "observed"]
+        for counters, expected in ((["0", "0"], "unknown"), (["0", "1"], "no_loss_reported"),
+                                   (["3", "1"], "loss_or_error")):
+            self.assertEqual(perfetto_trace_health([header, counters])["status"], expected)
     def test_sql_filters_exact_package_and_child_names(self):
         with closing(sqlite3.connect(":memory:")) as db:
             db.execute("CREATE TABLE memory_rss_and_swap_per_process (ts, upid, pid, process_name, anon_rss, file_rss, shmem_rss, swap)")
@@ -58,7 +64,7 @@ class OfflineEvidenceTests(unittest.TestCase):
             self.assertEqual(len(report["source"]["sha256"]), 64)
             args = tool.call_args.args
             self.assertIn("--no-lldbinit", args)
-            self.assertIn("target modules list -v", args)
+            self.assertIn("target modules list -u -A -b", args)
             self.assertNotIn("--attach-pid", args)
 
     def test_rejects_changed_evidence(self):

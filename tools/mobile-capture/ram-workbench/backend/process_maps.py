@@ -1,7 +1,6 @@
 """Inspect mapping metadata on the connected test device."""
 from collections import Counter
 import re
-import time
 
 from mobile_pilot import Pilot, PilotError
 
@@ -14,18 +13,6 @@ def processes(pilot):
     pilot.check_device()
     rows = pilot.command("shell", "ps", "-A", "-o", "PID,NAME").splitlines()
     return [{"pid": int(match[1]), "name": match[2]} for row in rows if (match := PROC_ROW.fullmatch(row))]
-
-
-def wait_for_uid(pilot, expected):
-    for _ in range(14):
-        try:
-            if pilot.command("shell", "id", "-u") == expected:
-                pilot.check_device()
-                return
-        except PilotError:
-            pass
-        time.sleep(0.5)
-    raise PilotError("ADB chưa kết nối lại với quyền dự kiến trên K40.")
 
 
 def mapping_rows(text):
@@ -58,38 +45,15 @@ def inspect(pilot, pid, name):
     scoped = Pilot(pilot.adb, pilot.model, ("-s", serial))
     scoped.check_device()
 
-    def read_maps():
-        if target not in processes(scoped):
-            raise ValueError("Process đã đổi hoặc đã thoát. Hãy làm mới danh sách.")
-        return scoped.command("shell", "cat", f"/proc/{pid}/maps")
-
     uid = scoped.command("shell", "id", "-u")
+    if uid not in {"0", "2000"}:
+        raise PilotError("ADB phải đang chạy với UID shell hoặc root.")
     access = "root" if uid == "0" else "shell"
-    try:
-        text = read_maps()
-    except PilotError as original:
-        if uid != "2000":
-            raise
-        restore_shell = True
-        try:
-            root_reply = scoped.command("root")
-            if "disabled" in root_reply.lower() or "cannot" in root_reply.lower():
-                restore_shell = False
-                raise PilotError(
-                    "Android chặn danh sách vùng cho ADB shell. Hãy bật Rooted debugging trên K40 để xem metadata."
-                ) from original
-            wait_for_uid(scoped, "0")
-            text = read_maps()
-            access = "root"
-        finally:
-            if restore_shell:
-                try:
-                    scoped.command("wait-for-device")
-                    scoped.check_device()
-                    scoped.command("unroot")
-                    wait_for_uid(scoped, "2000")
-                except PilotError as exc:
-                    raise PilotError("Chưa xác nhận ADB đã về quyền shell. Hãy kiểm tra kết nối USB trên K40.") from exc
+    if target not in processes(scoped):
+        raise ValueError("Process đã đổi hoặc đã thoát. Hãy làm mới danh sách.")
+    text = scoped.command("shell", "cat", f"/proc/{pid}/maps")
+    if target not in processes(scoped):
+        raise ValueError("Process đã đổi hoặc đã thoát. Hãy làm mới danh sách.")
     rows = mapping_rows(text)
     return {
         **target, "access": access, "regions": rows,

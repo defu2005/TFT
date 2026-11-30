@@ -8,7 +8,8 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from debug_reader import decode_debug
+from debug_reader import decode_debug, packaged_reader
+from mobile_pilot import PilotError
 from owned_archive import inspect_snapshot
 from owned_diff import diff_snapshots
 from owned_jobs import OwnedJobs, configuration
@@ -26,6 +27,16 @@ def frames(nonce, pid, ticks, data=b"hello", terminal=b"DONE\n"):
 
 
 class DebugReaderTests(unittest.TestCase):
+    def test_packaged_reader_must_match_trusted_local_binary(self):
+        path = "/data/app/~~random==/org.example.authorized-abCD=="
+        with patch("debug_reader.PACKAGED_READER", "lib/arm64/helper.so"):
+            from unittest.mock import Mock
+            device = SimpleNamespace(command=Mock(side_effect=[f"package:{path}/base.apk", "a" * 64 + "  path"]))
+            self.assertEqual(packaged_reader(device, PACKAGE, "a" * 64), path + "/lib/arm64/helper.so")
+            device.command.side_effect = [f"package:{path}/base.apk", "b" * 64 + "  path"]
+            with self.assertRaisesRegex(PilotError, "SHA-256"):
+                packaged_reader(device, PACKAGE, "a" * 64)
+
     def test_partial_read_preserves_complete_frames_and_identity(self):
         raw = frames(NONCE, 42, 17, b"abc", b"D 0 64")
         args = dict(package=PACKAGE, pid=42, ticks=17)

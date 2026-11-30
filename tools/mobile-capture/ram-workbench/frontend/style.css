@@ -88,3 +88,11 @@ li + li { margin-top: 6px; }
 #owned-diff { margin-top: 16px; border-top: 1px solid var(--border); padding-top: 10px; }
 #owned-diff summary { cursor: pointer; font-weight: 600; }
 #owned-diff-download { color: var(--accent); align-self: center; }
+#owned-profile-chart {
+  display: block;
+  width: min(100%, 800px);
+  height: auto;
+  background: #182334;
+  border-radius: 6px;
+  margin-bottom: 1rem;
+}
