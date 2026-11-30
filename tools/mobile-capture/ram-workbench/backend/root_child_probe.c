@@ -1,6 +1,7 @@
 /* Controlled external-memory acceptance probe; never accepts a PID or address. */
 #define _GNU_SOURCE
 #include <errno.h>
+#include <poll.h>
 #include <signal.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -15,8 +16,9 @@
 
 #define MAX_CHILDREN 4
 #define BUFFER_BYTES 4096
+#define ACK_DEADLINE_MS 1000
 
-struct child { pid_t pid; int request[2], ack[2]; unsigned last; };
+struct child { pid_t pid; int request[2], ack[2]; unsigned last; int retired; };
 
 static int transfer(int fd, void *data, size_t size, int writing) {
     unsigned char *cursor = data;
@@ -50,6 +52,8 @@ static void child_loop(struct child *children, unsigned count, unsigned index,
 
 int main(int argc, char **argv) {
     if (getuid() != 0 || geteuid() != 0) return 77;
+    if (argc == 2 && !strcmp(argv[1], "--check"))
+        return puts("root-child-probe-v2") < 0 ? 74 : 0;
     if (argc != 4 || strcmp(argv[1], "--session") || strlen(argv[2]) != 32 ||
         strspn(argv[2], "0123456789abcdef") != 32 || strlen(argv[3]) != 1 ||
         argv[3][0] < '1' || argv[3][0] > '4') return 64;
@@ -89,9 +93,24 @@ int main(int argc, char **argv) {
             strcmp(line + end, "\n") || index >= count || sequence < 1 || sequence > 120 ||
             sequence <= children[index].last) { status = 64; break; }
         children[index].last = sequence;
+        if (children[index].retired) {
+            printf("ERROR %u %u process_changed\n", index, sequence);
+            continue;
+        }
         unsigned char ack = 0, data[BUFFER_BYTES];
-        if (transfer(children[index].request[1], &sequence, sizeof(sequence), 1) ||
-            transfer(children[index].ack[0], &ack, sizeof(ack), 0) || ack != 1) {
+        int ready = -1;
+        if (!transfer(children[index].request[1], &sequence, sizeof(sequence), 1)) {
+            struct pollfd poll_ack = {children[index].ack[0], POLLIN, 0};
+            ready = poll(&poll_ack, 1, ACK_DEADLINE_MS);
+            if (!ready) {
+                // An overdue ACK must never be consumed as a later sequence.
+                children[index].retired = 1;
+                kill(children[index].pid, SIGKILL);
+                printf("ERROR %u %u timeout\n", index, sequence);
+                continue;
+            }
+        }
+        if (ready < 0 || transfer(children[index].ack[0], &ack, sizeof(ack), 0) || ack != 1) {
             siginfo_t exited = {0};
             /* Keep the child unreaped so its numeric PID cannot be recycled during the session. */
             int observed = waitid(P_PID, (id_t)children[index].pid, &exited, WEXITED | WNOHANG | WNOWAIT);
@@ -102,7 +121,7 @@ int main(int argc, char **argv) {
         /* Only the direct, unreaped child and the inherited, explicitly owned buffer. */
         struct iovec local = {data, BUFFER_BYTES}, remote = {buffer, BUFFER_BYTES};
         ssize_t got = process_vm_readv(children[index].pid, &local, 1, &remote, 1, 0);
-        if (got <= 0) {
+        if (got <= 0 || (size_t)got > BUFFER_BYTES) {
             const char *reason = got < 0 && (errno == EPERM || errno == EACCES) ? "permission_denied" :
                                  got < 0 && errno == ENOSYS ? "unsupported" :
                                  got < 0 && errno == ESRCH ? "process_changed" : "read_failed";

@@ -47,7 +47,8 @@ def decode_root_frame(child, token, sequence, line=None, failure=None):
     identity = dict(pid=child.pid, name="lab-owned-child", invocation=token,
                     child_index=child.index, execution_uid=0, inventory_complete=False,
                     inventory_kind="registered_buffer_only", reader="controlled_child",
-                    controlled_data_verified=reason == "completed")
+                    controlled_data_verified=reason == "completed",
+                    controlled_prefix_verified=reason in {"completed", "partial_read"})
     start, end = f"{child.address:x}", f"{child.address + BUFFER_BYTES:x}"
     region = dict(start=start, end=end, size=BUFFER_BYTES, permissions="rw-p",
                   pathname="[lab-owned-child-buffer]", backing="anonymous", sharing="private",
@@ -65,6 +66,8 @@ class RootChildren:
     def __init__(self, worker, token):
         self.worker, self.token = worker, token
         self.children = []
+        self.execution_method = None
+        self.selinux_context = None
         self.broken = False
         self.lines = Queue(maxsize=16)
         self.closed = Event()
@@ -108,6 +111,12 @@ class RootChildren:
 
     def initialize(self, count, deadline, cancel):
         line, failure = self._receive(deadline, cancel)
+        if not failure and line.startswith(b"ROOT_CONTEXT "):
+            context = line.removeprefix(b"ROOT_CONTEXT ")
+            if context and not re.fullmatch(rb"[A-Za-z0-9_:,.-]{1,160}", context):
+                raise PilotError("Root child helper returned an invalid SELinux context.")
+            self.selinux_context = context.decode("ascii") or None
+            line, failure = self._receive(deadline, cancel)
         if failure or line != f"HELLO {self.token} {count}".encode():
             raise PilotError("Root child helper did not authenticate its session.")
         for index in range(count):
@@ -140,6 +149,8 @@ class RootChildren:
             if failure:
                 self.broken = True  # Do not consume a late response as the next capture.
         result = decode_root_frame(child, self.token, sequence, line, failure)
+        if self.execution_method:
+            result[0].update(execution_method=self.execution_method, selinux_context=self.selinux_context)
         if not failure and result[4] == "read_failed":
             if line != f"ERROR {index} {sequence} read_failed".encode():
                 self.broken = True
@@ -193,6 +204,7 @@ def prepare_root_children(pilot, digest, token, config, cancel):
         "case \"$(stat -c '%u:%a' " + ROOT_BINARY + ")\" in 0:500|0:700) ;; *) exit 77;; esac; "
         "actual=$(sha256sum " + ROOT_BINARY + "); "
         "[ \"${actual%% *}\" = " + digest + " ]; "
+        "printf 'ROOT_CONTEXT %s\\n' \"$(id -Z 2>/dev/null || true)\"; "
         "exec " + ROOT_BINARY + " --session " + token + " " + str(count)
     )
     shell = "sh" if device.adb_uid == 0 else "su"
@@ -204,6 +216,7 @@ def prepare_root_children(pilot, digest, token, config, cancel):
     except OSError as exc:
         raise PilotError("Cannot start the installed root child helper.") from exc
     session = RootChildren(worker, token)
+    session.execution_method = "adb" if device.adb_uid == 0 else "su"
     session.model = device.model
     try:
         session.initialize(count, time.monotonic() + 10, cancel)

@@ -37,11 +37,17 @@ class RootChildTests(unittest.TestCase):
                 child, TOKEN, 1, f"ERROR 0 1 {reason}".encode())
             self.assertEqual((payload, state, verified), (b"", reason, False))
             self.assertFalse(identity["inventory_complete"])
+            self.assertFalse(identity["controlled_prefix_verified"])
             self.assertEqual(rows[0]["captured_bytes"], 0)
         partial = decode_root_frame(child, TOKEN, 1, b"DATA 0 1 1212")
         self.assertEqual(partial[1], b"\x12\x12")
         self.assertEqual(partial[4], "partial_read")
         self.assertEqual(partial[2][0]["status"], "partial")
+        self.assertTrue(partial[0]["controlled_prefix_verified"])
+        self.assertFalse(partial[0]["controlled_data_verified"])
+        wrong_prefix = decode_root_frame(child, TOKEN, 1, b"DATA 0 1 1200")
+        self.assertEqual(wrong_prefix[4], "controlled_pattern_mismatch")
+        self.assertFalse(wrong_prefix[0]["controlled_prefix_verified"])
         full = decode_root_frame(child, TOKEN, 1, b"DATA 0 1 " + b"12" * 4096)
         self.assertEqual(len(full[1]), 4096)
         self.assertTrue(full[0]["controlled_data_verified"])
@@ -80,6 +86,7 @@ class RootChildTests(unittest.TestCase):
             self.assertEqual([(row["sequence"], row["process"]["pid"]) for row in reports],
                              [(1, 11), (1, 12), (2, 11), (2, 12)])
             self.assertTrue(all(row["kind"] == "root_owned_child" and row["stats"]["captured_bytes"] == 4096
+                                and row["process"]["controlled_prefix_verified"]
                                 and row["stats"]["total_mapped_byte_coverage"] is None for row in reports))
             archives = [output / session / f"{row['id']}.tftsnap" for row in reports]
             self.assertTrue(inspect_snapshot(archives[0])["verified"])

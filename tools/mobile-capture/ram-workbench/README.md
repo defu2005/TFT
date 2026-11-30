@@ -202,7 +202,7 @@ Xem [đánh giá upstream và kiểm thử](../../../docs/handoffs/codex-ram-sna
 
 Trong dashboard, chọn **Debug Reader — snapshot**, sau đó chọn package và các PID. Lab kiểm tra **run-as** khi chọn package, hiển thị UID của reader và gửi cùng job single/continuous hiện có. Hai mục **Shell Reader — kiểm tra quyền** và **Root Reader — kiểm tra quyền** hiển thị quyền đã quan sát được trên USB. Chức năng thống kê PSS/RSS và mapping vẫn nằm ở mục **Ứng dụng — thống kê RAM**.
 
-Cột tình trạng root được xác nhận khi ADB trả UID 0. Với ADB UID 2000, tình trạng là chưa xác minh. **ro.debuggable** trong JSON là thuộc tính bản Android. Khả năng đọc byte của package debug chỉ được xác nhận sau khi capture nhận byte. Shell và Root Reader hiện có bảng kiểm tra quyền, còn đường capture byte ở hai chế độ này chưa được triển khai.
+Cột tình trạng root ghi nhận UID mà ADB trả về. ADB UID 2000 là quyền shell. UID 0 xác nhận danh tính thực thi. **ro.debuggable** mô tả bản Android. Đường chụp root hiện chỉ dùng tiến trình con do Lab tạo. Quyền đọc byte của app debug được kiểm riêng theo package, PID và kết quả capture.
 
 Chế độ này dùng Android **run-as** và đọc từ tiến trình nằm trong cùng UID của package debug. Danh sách package được cấu hình trên máy chạy Lab. Chỉ chọn package và PID mà bạn được cấp quyền kiểm thử. Worker kiểm UID, tên tiến trình và thời điểm khởi chạy trước khi phát byte.
 
@@ -253,7 +253,7 @@ Khi tiến trình được khởi động lại, chọn PID mới và tạo phi�
 
 ADB shell UID 2000 không loại trừ việc điện thoại có trình quản lý root. Chọn chế độ Root rồi bấm **Kiểm tra UID root**. Đây là thao tác chủ động, chỉ yêu cầu lệnh kiểm tra UID cố định qua su trong tối đa 8 giây; nếu thiết bị hỏi cấp quyền, kiểm tra trực tiếp trên điện thoại. Không tự yêu cầu su khi dò USB. ADB UID 0 được xác minh mà không gọi su. Kết quả tách riêng UID ADB, nguồn xác minh UID 0, SELinux và khả năng đọc byte. Không xác minh được không có nghĩa thiết bị chưa root.
 
-API POST /api/owned/access giữ request cũ và nhận tùy chọn boolean probe_root. Root và Shell vẫn là chế độ chẩn đoán, không đọc byte RAM. Không bật adbd root, không thay đổi SELinux, không truy cập bộ nhớ ứng dụng. Kết quả không cấp quyền capture TFT hoặc thay thế nghiệm thu Debug Reader.
+API `POST /api/owned/access` giữ request cũ và nhận tùy chọn boolean `probe_root`. API này chỉ chẩn đoán quyền đang có. Người vận hành có thể dùng `adb root` trên ROM hỗ trợ sau khi chọn đúng thiết bị, rồi dùng `adb unroot` khi xong. Lab chụp root qua chế độ tiến trình con bên dưới.
 
 ### Root — kiểm thử chéo tiến trình con do Lab tạo
 
@@ -263,7 +263,9 @@ Build backend/root_child_probe.c bằng Android NDK ARM64 API 24 hoặc mới h�
 
 Khởi động Lab với tùy chọn --root-child-sha256 <64 ký tự hex thường của SHA-256 bản build tin cậy>. Chọn Root — kiểm thử tiến trình con của Lab, xác minh UID root, chọn số tiến trình con và thời lượng. Phiên chụp lặp tối đa 60 giây và 120 nhịp; helper có giới hạn sống 90 giây. Từng snapshot có PID riêng. Chỉ diff cùng PID và cùng phiên. Nếu helper không chạy, syscall không được hỗ trợ, lỗi quyền, timeout hoặc USB mất kết nối, giữ nguyên lỗi và các archive đã hoàn tất. Không tăng quyền hay thử phương thức đọc khác để vượt lỗi.
 
-Nghiệm thu trên WSL đã xác minh hai buffer chéo tiến trình, mỗi buffer 4.096 byte. K40 hiện cấp ADB shell UID 2000. Kiểm tra root trên K40 cần môi trường UID 0 đã được người vận hành cấp.
+Xác minh phiên bản bằng `root-child-probe --check` trong ngữ cảnh root đã cấp. Helper chờ ACK tối đa 1 giây cho mỗi child. Child hết hạn được loại khỏi các lần đọc sau, giữ PID đến khi đóng phiên. Archive ghi số byte thực nhận, trạng thái của buffer và kết quả đối chiếu prefix. Khi có, manifest ghi context SELinux và đường thực thi ADB hoặc `su`.
+
+K40 đã qua single, nhiều child và continuous, kiểm Archive V2, Hex, Diff, timeout, short read, child thoát và khôi phục sau reset USB qua ADB. Xem [evidence R02](../../../docs/RAM_LAB_REMAINING.md#r02-trên-k40). Reader root cho ứng dụng tổng quát vẫn chờ quyền đọc raw được cấp cho tiến trình đích. Với app do bạn kiểm soát có bản debug, Debug Reader ở trên hỗ trợ đăng ký nhiều package bằng cách lặp `--debug-package` và xác minh PID trong phạm vi từng package.
 
 ## Phân tích evidence offline bằng công cụ upstream
 
