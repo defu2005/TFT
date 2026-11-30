@@ -1,5 +1,7 @@
 # Ma trận độ phủ TFT Coach
 
+Adapter hậu trận Riot đã có đường lấy hoặc nhập JSON để giữ build báo cáo, thứ hạng, cấp cuối, ordinal vòng cuối và đội hình có sẵn. Chưa có phản hồi API thật được cấp quyền trong môi trường kiểm thử. [Cách chạy và phạm vi](handoffs/codex-riot-postmatch-evidence.md)
+
 Audit shop trên 23 archive Set 18 ghi nhận **380.821 ô tướng** khớp ID và bậc giữa collector và hai catalog hiện tại. Trong **379.633 ô có giá**, **2.163** ô có giá khác bậc. **31.787/174.492 khung** đủ năm ô theo phép đối chiếu ứng viên. [Phương pháp và giới hạn](handoffs/codex-hud-shop-knowledge.md)
 
 Replay trận file01 đã ghép 42 mốc HP có hàng người chơi đối chiếu được từ chú thích lưu trữ. Ở cửa sổ 250 ms có 56 snapshot cùng có HP và vàng, nhưng chỉ hai snapshot có thêm stage. [Nguồn và kết quả](handoffs/codex-archived-hp-telemetry.md)
