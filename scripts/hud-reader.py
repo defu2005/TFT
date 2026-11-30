@@ -16,7 +16,7 @@ import time
 
 from PIL import Image, ImageGrab
 
-from hud_ocr import HudReader
+from hud_ocr import HudReader, NumericHudReader
 
 
 def find_tft_hwnd(win32gui):
@@ -258,6 +258,8 @@ def main():
     media.add_argument("--image", type=Path)
     media.add_argument("--video")
     parser.add_argument("--profile", type=Path)
+    parser.add_argument("--numeric-profile", type=Path,
+                        help="read numeric telemetry only from an offline video with a calibrated layout")
     parser.add_argument("--language", default="eng", help="installed Tesseract language")
     parser.add_argument("--tesseract", default="tesseract", help="path to the Tesseract executable")
     parser.add_argument("--capture", choices=("window", "screen"), default="window",
@@ -274,9 +276,14 @@ def main():
         parser.error("--video requires ffmpeg and ffprobe")
     if (args.video or args.image) and args.capture != "window":
         parser.error("--capture screen is only for a live window")
+    if args.numeric_profile and (not args.video or args.profile or args.output or args.interval < 0.001):
+        parser.error("--numeric-profile requires --video, intervals of at least 1 ms and JSONL on stdout")
     reader = None
     try:
-        reader = HudReader(args.profile, args.language, args.tesseract)
+        if args.numeric_profile:
+            reader = NumericHudReader(args.numeric_profile, args.language, args.tesseract)
+        else:
+            reader = HudReader(args.profile, args.language, args.tesseract)
         if args.image:
             with Image.open(args.image) as image:
                 records = [sample(reader.read, image.copy, "image", 0, time.perf_counter(), args.interval, 0)]
@@ -288,6 +295,12 @@ def main():
 
         try:
             for record in records:
+                if args.numeric_profile:
+                    for key in ("hudSchema", "set", "hudDetected", "gold", "level", "shop", "shopSlots"):
+                        record.pop(key, None)
+                    record["numericHudSchema"] = 1
+                    record["mediaTimeMs"] = round(record["mediaTimeMs"])
+                    record.setdefault("numericFields", dict.fromkeys(("stage", "round", "xp", "hp", "gold", "level")))
                 if args.output:
                     started = time.perf_counter()
                     publish(args.output, record)

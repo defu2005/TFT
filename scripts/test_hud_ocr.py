@@ -14,7 +14,41 @@ import zipfile
 
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 
-from hud_ocr import DESKTOP_PROFILE, HudReader, price_tiles
+from hud_ocr import DESKTOP_PROFILE, HudReader, NumericHudReader, price_tiles
+
+
+class NumericHudTests(unittest.TestCase):
+    def test_needs_a_unique_player_ring_and_explicit_xp_separator(self):
+        path = Path(__file__).resolve().parent / "hud-campaign/profile-802x450-zh-vod.json"
+        with patch("hud_ocr.native_reader", return_value=None):
+            reader = NumericHudReader(path, "eng", "tesseract")
+        self.addCleanup(reader.close)
+        with self.assertRaisesRegex(ValueError, "802x450"):
+            reader.video_crops((1280, 720))
+
+        image = Image.new("RGB", reader.size)
+        first, second = reader.hp_rows[:2]
+
+        def mark_player(row):
+            for key in ("ringTop", "ringBottom"):
+                image.paste((100, 80, 40), row[key])
+            image.paste("white", row["value"])
+            image.putpixel(tuple(row["value"][:2]), (0, 0, 0))
+
+        mark_player(first)
+        xp = reader.boxes["xp"]
+        image.paste("white", xp)
+        image.putpixel(tuple(xp[:2]), (0, 0, 0))
+        with patch("hud_ocr.recognize_text_rows", return_value=[("26", 96)] * 4 + [("84", 96)] * 4):
+            fields = reader.read_crops(image, None)["numericFields"]
+            self.assertEqual(fields["hp"], 84)
+            self.assertIsNone(fields["xp"])
+
+        mark_player(second)
+        with patch("hud_ocr.recognize_text_rows", return_value=[("2/6", 96)] * 4):
+            fields = reader.read_crops(image, None)["numericFields"]
+            self.assertIsNone(fields["hp"])
+            self.assertEqual(fields["xp"], {"current": 2, "needed": 6})
 
 
 class HudParsingTests(unittest.TestCase):

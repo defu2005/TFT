@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
+import { mkdtempSync, readFileSync, rmSync, symlinkSync, truncateSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import test from "node:test"
@@ -105,4 +105,50 @@ test("rejects ambiguous observations, wrong timestamps and evidence redirects", 
     writeFileSync(example.input, JSON.stringify(source))
     assert.throws(() => sealHudEvidence(example.input), /local filename|regular file/)
   }
+})
+
+test("replays numeric video without guessing a set, shop, or missing readings", t => {
+  const numeric = {
+    numericHudSchema: 1, source: "video", frame: 0, mediaTimeMs: 0,
+    numericFields: { gold: 0, level: null, stage: 2, round: 1, hp: 100, xp: { current: 2, needed: 6 } },
+  }
+  const example = bundle(t, [numeric], [
+    { timeMs: 1000, values: { gold: 0, hp: 100, stage: 2, round: 1, xp: { current: 2, needed: 6 } }, hidden: ["level"] },
+  ], {
+    reader: "numeric-hud-v1", set: null,
+    artifacts: { ocr: "ocr.jsonl.gz", media: "video.mp4", profile: "profile.json" },
+  })
+  assert.throws(example.seal, /ENOENT/)
+  const media = join(example.directory, "video.mp4")
+  writeFileSync(media, "MP4 placeholder")
+  writeFileSync(join(example.directory, "profile.json"), "{}")
+  example.seal()
+  const replay = replayHudEvidence(example.manifest)
+  assert.equal(replay.frames[0].set, null)
+  assert.deepEqual(replay.frames[0].fields.level, { status: "unknown", value: null })
+  assert.deepEqual(replay.frames[0].fields.shop, { status: "unsupported", value: null })
+  assert.equal(replay.report.shop.slots, 0)
+  assert.equal(replay.report.decision.abstained, 1)
+  assert.equal(replay.report.labels.fields.xp.correct, 1)
+  numeric.numericFields.round = null
+  writeFileSync(example.ocr, gzipSync(JSON.stringify(numeric)))
+  example.seal()
+  assert.throws(() => replayHudEvidence(example.manifest), /stage and round/)
+  writeFileSync(example.ocr, gzipSync(JSON.stringify(row(0))))
+  example.seal()
+  assert.throws(() => replayHudEvidence(example.manifest), /invalid numeric HUD/)
+})
+
+test("seals large recording media and detects same-size modification", t => {
+  const example = bundle(t, [row(0)], null, { artifacts: { ocr: "ocr.jsonl.gz", media: "video.mp4" } })
+  const media = join(example.directory, "video.mp4")
+  const size = 64 * 1024 * 1024 + 1
+  writeFileSync(media, "original")
+  truncateSync(media, size)
+  example.seal()
+  assert.equal(JSON.parse(readFileSync(example.manifest)).artifacts.media.bytes, size)
+  assert.ok(replayHudEvidence(example.manifest).report.storageBytes > size)
+  writeFileSync(media, "modified")
+  truncateSync(media, size)
+  assert.throws(() => replayHudEvidence(example.manifest), /checksum mismatch for media/)
 })

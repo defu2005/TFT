@@ -68,6 +68,105 @@ def pixel_box(box, size):
     return tuple(round(coord * dimension) for coord, dimension in zip(box, size * 2))
 
 
+class NumericHudReader:
+    """Opt-in OCR for a calibrated offline recording layout, independent of its set."""
+
+    patterns = {
+        "stageRound": r"([1-9])-([1-9])",
+        "gold": r"(0|[1-9][0-9]{0,2})",
+        "level": r"([1-9]|1[0-9])",
+        "xp": r"(0|[1-9][0-9]?)/([1-9][0-9]?)",
+        "hp": r"(0|[1-9][0-9]{0,2})",
+    }
+
+    def __init__(self, profile, language, tesseract):
+        config = json.loads(Path(profile).read_text(encoding="utf-8"))
+        if not isinstance(config, dict) or not isinstance(config.get("size"), list):
+            raise ValueError("invalid numeric HUD profile")
+        self.size = tuple(config["size"])
+        if len(self.size) != 2 or any(type(n) is not int or n < 1 for n in self.size):
+            raise ValueError("numeric HUD profile requires a fixed pixel resolution")
+        width, height = self.size
+        self.boxes = config.get("boxes")
+        self.hp_rows = config.get("hpRows")
+        if (not isinstance(self.boxes, dict) or set(self.boxes) != {"stageRound", "gold", "level", "xp"}
+                or not isinstance(self.hp_rows, list) or not self.hp_rows):
+            raise ValueError("numeric HUD profile requires all fields and player rail rows")
+        for row in self.hp_rows:
+            if not isinstance(row, dict) or set(row) != {"value", "ringTop", "ringBottom"}:
+                raise ValueError("numeric HUD player rail row requires value and two ring crops")
+        for box in [*self.boxes.values(), *(box for row in self.hp_rows for box in row.values())]:
+            if (not isinstance(box, list) or len(box) != 4 or any(type(n) is not int for n in box)
+                    or not (0 <= box[0] < box[2] <= width and 0 <= box[1] < box[3] <= height)):
+                raise ValueError("numeric HUD crops must lie within the calibrated resolution")
+        self.language = language
+        self.tesseract = tesseract
+        self.native = native_reader(language, tesseract)
+
+    def prepare_for_video(self):
+        if self.native is not None:
+            try:
+                self.native.get_session()
+            except OSError:
+                pass
+
+    def close(self):
+        if self.native is not None:
+            self.native.close()
+
+    def video_crops(self, size):
+        if size != self.size:
+            raise ValueError(f"numeric HUD profile requires {self.size[0]}x{self.size[1]} input")
+        return (0, 0, *size), None
+
+    @staticmethod
+    def gold_ring(region):
+        pixels = region.convert("RGB").tobytes()
+        count = sum(r >= 62 and r >= g + 9 and g >= b + 22
+                    for r, g, b in zip(pixels[::3], pixels[1::3], pixels[2::3]))
+        return count >= region.width * region.height / 5
+
+    def read_crops(self, image, _boxes):
+        candidates = [row["value"] for row in self.hp_rows
+                      if self.gold_ring(image.crop(row["ringTop"])) and self.gold_ring(image.crop(row["ringBottom"]))]
+        boxes = dict(self.boxes)
+        if len(candidates) == 1:
+            boxes["hp"] = candidates[0]
+        values = dict.fromkeys(self.patterns)
+        tiles, owners = [], []
+        for name, box in boxes.items():
+            region = ImageOps.grayscale(image.crop(box))
+            low, high = region.getextrema()
+            if high < 55 or high - low < 30:
+                continue
+            for scale, cutoff in ((4, 140), (6, 140), (4, 164), (6, 164)):
+                scaled = region.resize((region.width * scale, region.height * scale), Image.Resampling.BICUBIC)
+                mask = ImageOps.autocontrast(scaled).point(lambda shade: 0 if shade >= cutoff else 255)
+                if mask.getextrema()[0] == 0:
+                    tiles.append(ImageOps.expand(mask, border=12, fill=255))
+                    owners.append(name)
+        if tiles:
+            # Reuse the existing Tesseract session and CLI fallback. Preserve the separators
+            # in stage/round and XP so that dropped punctuation cannot invent a split.
+            reads = recognize_text_rows(self.native, self.language, self.tesseract, tiles, len(tiles), single_line=True)
+            for name in boxes:
+                accepted = Counter(text for owner, (text, confidence) in zip(owners, reads)
+                                   if owner == name and confidence >= 80 and re.fullmatch(self.patterns[name], text))
+                if len(accepted) == 1 and next(iter(accepted.values())) >= 2:
+                    parts = tuple(map(int, re.fullmatch(self.patterns[name], next(iter(accepted))).groups()))
+                    values[name] = parts
+        stage, round_number = values["stageRound"] or (None, None)
+        xp = values["xp"]
+        hp = values["hp"]
+        return {"numericFields": {
+            "stage": stage, "round": round_number,
+            "xp": {"current": xp[0], "needed": xp[1]} if xp and xp[0] <= xp[1] else None,
+            "hp": hp[0] if hp else None,
+            "gold": values["gold"][0] if values["gold"] else None,
+            "level": values["level"][0] if values["level"] else None,
+        }}
+
+
 def crop(im, box):
     return im.crop(pixel_box(box, im.size))
 
@@ -130,6 +229,18 @@ def recognize_rows(words, rows, multiple, single_line):
             lines[index].append((left, text, confidence))
     return [(" ".join(t for _, t, _ in sorted(row)), min((c for _, _, c in row), default=0))
             for row in lines]
+
+
+def recognize_text_rows(native, language, tesseract, sheet, rows, single_line=False, digits=False):
+    multiple = isinstance(sheet, list)
+    if native is not None:
+        try:
+            return recognize_rows(native.words(sheet, single_line, digits), rows, multiple, single_line)
+        except OSError:
+            # New installations can have different CLI and library data paths.
+            pass
+    words = recognize_cli(sheet, language, tesseract, single_line, digits)
+    return recognize_rows(words, rows, multiple, single_line)
 
 
 def combine_rows(regions):
@@ -271,15 +382,7 @@ class HudReader:
             self.native.close()
 
     def recognize(self, sheet, rows, single_line=False, digits=False):
-        multiple = isinstance(sheet, list)
-        if self.native is not None:
-            try:
-                return recognize_rows(self.native.words(sheet, single_line, digits), rows, multiple, single_line)
-            except OSError:
-                # New installations can have different CLI and library data paths.
-                pass
-        words = recognize_cli(sheet, self.language, self.tesseract, single_line, digits)
-        return recognize_rows(words, rows, multiple, single_line)
+        return recognize_text_rows(self.native, self.language, self.tesseract, sheet, rows, single_line, digits)
 
     def read(self, im):
         viewport = crop(im, self.profile["viewport"])

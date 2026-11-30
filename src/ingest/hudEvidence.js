@@ -6,8 +6,10 @@ import { performance } from "node:perf_hooks"
 import { assessObservation, auditObservations } from "./observations.js"
 
 const MAX_ARTIFACT_BYTES = 64 * 1024 * 1024
+const MAX_MEDIA_BYTES = 8 * 1024 * 1024 * 1024
 const fields = ["gold", "level", "hp", "stage", "round", "xp", "shop"]
-const artifactNames = ["ocr", "media", "labels"]
+const artifactNames = ["ocr", "media", "labels", "profile"]
+const numericFields = ["gold", "level", "hp", "stage", "round", "xp"]
 
 function requireEvidence(condition, message) {
   if (!condition) throw new Error("HUD evidence: " + message)
@@ -33,29 +35,56 @@ function sha256(bytes) {
   return createHash("sha256").update(bytes).digest("hex")
 }
 
-function readArtifact(directory, name) {
+function withArtifact(directory, name, maxBytes, read) {
   requireEvidence(typeof name === "string" && /^[A-Za-z0-9][A-Za-z0-9._-]{0,254}$/.test(name),
     "artifact must be a local filename")
   const path = join(directory, name)
   const entry = lstatSync(path)
-  requireEvidence(entry.isFile() && entry.size <= MAX_ARTIFACT_BYTES, name + " is not a bounded regular file")
+  requireEvidence(entry.isFile() && entry.size <= maxBytes, name + " is not a bounded regular file")
   const fd = openSync(path, "r")
   try {
     const file = fstatSync(fd)
-    requireEvidence(file.dev === entry.dev && file.ino === entry.ino, name + " changed while opening")
+    requireEvidence(file.dev === entry.dev && file.ino === entry.ino && file.size === entry.size,
+      name + " changed while opening")
+    const result = read(fd, file.size)
+    const end = fstatSync(fd)
+    requireEvidence(end.size === file.size && end.mtimeMs === file.mtimeMs && end.ctimeMs === file.ctimeMs,
+      name + " changed while reading")
+    return result
+  } finally {
+    closeSync(fd)
+  }
+}
+
+function readArtifact(directory, name) {
+  return withArtifact(directory, name, MAX_ARTIFACT_BYTES, (fd, size) => {
     // Read exactly the indexed size, plus at most one byte to detect growth.
-    const bytes = Buffer.alloc(entry.size + 1)
+    const bytes = Buffer.alloc(size + 1)
     let offset = 0
     while (offset < bytes.length) {
       const count = readSync(fd, bytes, offset, bytes.length - offset, null)
       if (count === 0) break
       offset += count
     }
-    requireEvidence(offset === entry.size, name + " changed size while reading")
+    requireEvidence(offset === size, name + " changed size while reading")
     return bytes.subarray(0, offset)
-  } finally {
-    closeSync(fd)
-  }
+  })
+}
+
+function fingerprintMedia(directory, name) {
+  return withArtifact(directory, name, MAX_MEDIA_BYTES, (fd, size) => {
+    const buffer = Buffer.alloc(Math.min(size + 1, 1024 * 1024))
+    const hash = createHash("sha256")
+    let offset = 0
+    while (offset <= size) {
+      const count = readSync(fd, buffer, 0, Math.min(size + 1 - offset, buffer.length), null)
+      if (count === 0) break
+      hash.update(buffer.subarray(0, count))
+      offset += count
+    }
+    requireEvidence(offset === size, name + " changed size while reading")
+    return { bytes: size, sha256: hash.digest("hex") }
+  })
 }
 
 function readIndex(indexPath, sealed) {
@@ -63,13 +92,18 @@ function readIndex(indexPath, sealed) {
   const index = JSON.parse(readArtifact(directory, basename(indexPath)).toString("utf8"))
   requireEvidence(record(index) && index.schema === (sealed ? "tft.hud-evidence.v1" : "tft.hud-evidence.input.v1"),
     "invalid evidence index")
+  const numeric = index.reader === "numeric-hud-v1"
   requireEvidence(token(index.matchId) && token(index.streamId) && token(index.collectorVersion) &&
-    ["real", "synthetic"].includes(index.label) && ["video", "images"].includes(index.captureMode) && index.set === "18" &&
+    ["real", "synthetic"].includes(index.label) &&
+    (numeric ? index.captureMode === "video" && (index.set === null || token(index.set)) :
+      index.reader === undefined && ["video", "images"].includes(index.captureMode) && index.set === "18") &&
     (index.patch === null || token(index.patch)) && integer(index.mediaOriginMs), "invalid source metadata")
   requireEvidence(record(index.provenance) && text(index.provenance.reference) && text(index.provenance.rights),
     "source reference and rights are required")
   requireEvidence(record(index.artifacts) && Object.hasOwn(index.artifacts, "ocr") &&
     Object.keys(index.artifacts).every(name => artifactNames.includes(name)), "invalid artifact list")
+  requireEvidence(!numeric || (Object.hasOwn(index.artifacts, "profile") && Object.hasOwn(index.artifacts, "media")),
+    "numeric HUD replay requires its media and calibrated profile")
   return { directory, index }
 }
 
@@ -77,6 +111,10 @@ export function sealHudEvidence(inputPath) {
   const { directory, index } = readIndex(inputPath, false)
   const artifacts = {}
   for (const [kind, file] of Object.entries(index.artifacts)) {
+    if (kind === "media") {
+      artifacts[kind] = { file, ...fingerprintMedia(directory, file) }
+      continue
+    }
     const bytes = readArtifact(directory, file)
     artifacts[kind] = { file, bytes: bytes.length, sha256: sha256(bytes) }
   }
@@ -106,10 +144,30 @@ function slotPrice(slot) {
 }
 
 function decodeHud(row, index, artifactHash, decoderVersion) {
-  requireEvidence(record(row) && row.hudSchema === 2 && row.set === 18 && row.source === (index.captureMode === "video" ? "video" : "image") &&
-    integer(row.frame) && integer(row.mediaTimeMs) && integer(index.mediaOriginMs + row.mediaTimeMs) &&
-    typeof row.hudDetected === "boolean" && Array.isArray(row.shopSlots) && row.shopSlots.length === 5,
-    "expected a Set 18 HUD v2 row for the declared capture mode")
+  requireEvidence(record(row) && row.source === (index.captureMode === "video" ? "video" : "image") &&
+    integer(row.frame) && integer(row.mediaTimeMs) && integer(index.mediaOriginMs + row.mediaTimeMs),
+    "invalid HUD row source, sequence or clock")
+  const observation = {
+    schema: "tft.observation.v1", matchId: index.matchId, label: index.label, set: index.set, patch: index.patch,
+    timeBasis: "media", timeMs: index.mediaOriginMs + row.mediaTimeMs, sequence: row.frame,
+    source: {
+      kind: index.label === "synthetic" ? "fixture" : "screen", streamId: index.streamId,
+      version: decoderVersion, evidenceId: "sha256:" + artifactHash + ":" + row.frame,
+    },
+  }
+  if (index.reader === "numeric-hud-v1") {
+    requireEvidence(row.numericHudSchema === 1 && !Object.hasOwn(row, "hudSchema") &&
+      record(row.numericFields) && Object.keys(row.numericFields).length === numericFields.length &&
+      numericFields.every(name => Object.hasOwn(row.numericFields, name)), "invalid numeric HUD v1 row")
+    requireEvidence((row.numericFields.stage === null) === (row.numericFields.round === null),
+      "stage and round must come from the same reading")
+    return { ...observation, fields: {
+      ...Object.fromEntries(numericFields.map(name => [name, field(row.numericFields[name])])),
+      shop: field(null, "unsupported"),
+    } }
+  }
+  requireEvidence(row.hudSchema === 2 && row.set === 18 && typeof row.hudDetected === "boolean" &&
+    Array.isArray(row.shopSlots) && row.shopSlots.length === 5, "expected a Set 18 HUD v2 row")
   const options = row.shopOptions ?? {}
   requireEvidence(record(options) && Object.keys(options).every(key => /^[1-5]$/.test(key)), "invalid offer slots")
   const slots = row.shopSlots.map((slot, i) => {
@@ -126,12 +184,7 @@ function decodeHud(row, index, artifactHash, decoderVersion) {
   })
 
   return {
-    schema: "tft.observation.v1", matchId: index.matchId, label: index.label, set: index.set, patch: index.patch,
-    timeBasis: "media", timeMs: index.mediaOriginMs + row.mediaTimeMs, sequence: row.frame,
-    source: {
-      kind: index.label === "synthetic" ? "fixture" : "screen", streamId: index.streamId,
-      version: decoderVersion, evidenceId: "sha256:" + artifactHash + ":" + row.frame,
-    },
+    ...observation,
     fields: {
       gold: field(row.hudDetected ? row.gold : null), level: field(row.hudDetected ? row.level : null),
       hp: field(null, "unsupported"), stage: field(null, "unsupported"),
@@ -246,6 +299,12 @@ export function replayHudEvidence(indexPath) {
       typeof artifact.sha256 === "string" && /^[a-f0-9]{64}$/.test(artifact.sha256) &&
       !names.has(artifact.file), "invalid artifact record")
     names.add(artifact.file)
+    if (kind === "media") {
+      const actual = fingerprintMedia(directory, artifact.file)
+      requireEvidence(actual.bytes === artifact.bytes && actual.sha256 === artifact.sha256, "checksum mismatch for media")
+      storageBytes += actual.bytes
+      continue
+    }
     const bytes = readArtifact(directory, artifact.file)
     requireEvidence(bytes.length === artifact.bytes && sha256(bytes) === artifact.sha256, "checksum mismatch for " + kind)
     storageBytes += bytes.length
@@ -253,7 +312,7 @@ export function replayHudEvidence(indexPath) {
     if (kind === "labels") labels = JSON.parse(bytes.toString("utf8"))
   }
   const decodeMs = []
-  const decoderVersion = "hud-evidence-v1"
+  const decoderVersion = index.reader === "numeric-hud-v1" ? "numeric-hud-evidence-v1" : "hud-evidence-v1"
   const frames = ocr.map(row => {
     const start = performance.now()
     const frame = decodeHud(row, index, index.artifacts.ocr.sha256, decoderVersion)
@@ -268,13 +327,12 @@ export function replayHudEvidence(indexPath) {
     for (const name of fields) {
       if (frame.fields[name].status === "observed") observed[name]++
     }
-    shop.slots += 5
+    if (frame.fields.shop.status !== "unsupported") shop.slots += 5
     for (const slot of frame.fields.shop.value ?? []) {
       if (slot.kind !== "unknown") shop.known++
       if (slot.price != null) shop.priced++
     }
-    // The production HUD adapter cannot supply HP or stage. Do not enter the legacy engine,
-    // which coerces absent values and uses an unverified default profile for Set 18.
+    // Both readers produce partial state, so the legacy engine would fill gaps with defaults.
     decision.abstained++
     const readiness = assessObservation(frame)
     const reasons = readiness.missing.length ? readiness.missing : ["specialOfferUnsupported"]
@@ -284,10 +342,12 @@ export function replayHudEvidence(indexPath) {
   return {
     schema: "tft.hud-evidence.replay.v1",
     matchId: index.matchId, streamId: index.streamId, label: index.label, collectorVersion: index.collectorVersion,
-    decoderVersion, captureMode: index.captureMode, mediaEvidencePresent: Object.hasOwn(index.artifacts, "media"), frames,
+    decoderVersion, captureMode: index.captureMode, provenance: index.provenance,
+    mediaEvidencePresent: Object.hasOwn(index.artifacts, "media"), frames,
     report: {
       audit, observed, shop, decision, storageBytes,
       ocrErrors: ocr.filter(row => row.error || row.priceOcrError || row.shopOptionOcrError).length,
+      deadlineMisses: ocr.filter(row => row.deadlineMissed === true).length,
       missingSequenceNumbers: frames.at(-1).sequence - frames[0].sequence + 1 - frames.length,
       latencyMs: {
         capture: latency("captureLatencyMs"), recognition: latency("recognitionLatencyMs"),
