@@ -52,7 +52,7 @@ def diff_snapshots(left_path, right_path):
     before = left.get("process") or {}
     after = right.get("process") or {}
     imported = left["kind"] == right["kind"] == "imported_memory"
-    debug = left["kind"] == right["kind"] == "debug_process"
+    debug = left["kind"] == right["kind"] and left["kind"] in {"debug_process", "root_app_process"}
     root_child = left["kind"] == right["kind"] == "root_owned_child"
     if root_child and (not left.get("session_id") or left["session_id"] != right.get("session_id")
                        or not before.get("invocation") or any(before.get(key) != after.get(key)
@@ -60,8 +60,9 @@ def diff_snapshots(left_path, right_path):
         raise ValueError("Compare captures from the same Lab-owned child in one session.")
     if debug and (not left.get("session_id") or left["session_id"] != right.get("session_id")
                   or not before.get("start_ticks") or any(before.get(key) != after.get(key)
-                                                         for key in ("name", "pid", "start_ticks"))):
-        raise ValueError("Compare captures from the same debug process in one capture session.")
+                                                         for key in ("name", "pid", "start_ticks", "target_uid", "apk_sha256"))):
+        label = "debug" if left["kind"] == "debug_process" else "root application"
+        raise ValueError(f"Compare captures from the same {label} process in one capture session.")
     if left["kind"] != right["kind"] or (imported and (
             not left.get("session_id") or left["session_id"] != right.get("session_id")
             or left.get("source", {}).get("format") != right.get("source", {}).get("format"))):

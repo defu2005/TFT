@@ -16,6 +16,7 @@ from debug_reader import DEFAULT_BUDGET, PACKAGE, decode_debug, prepare_debug, r
 from mobile_pilot import PilotError
 from owned_archive import MAX_DEBUG_PAYLOAD, encode, snapshot_stats, write_snapshot
 from owned_reader import decode_stream, prepare, read_stream
+from root_app_reader import RootAppReader
 from root_children import MAX_CHILDREN, prepare_root_children
 from perfetto_profile import ProfileFailed, ProfileStopped, capture_profile, profile_configuration
 
@@ -43,17 +44,19 @@ def configuration(request):
         limits.update(duration_seconds=(0.1, 3600), interval_seconds=(0.1, 3600))
     required = set(limits) | {"mode"}
     target = request.get("target", "permission_probe")
-    fields = ({"device_id", "package", "pids"} if target == "debug_process" else
+    fields = ({"device_id", "package", "pids"} if target in {"debug_process", "root_app_process"} else
               {"device_id", "child_count"} if target == "root_owned_child" else set())
+    if target == "root_app_process":
+        fields |= {"authorized", "start_ticks"}
     required |= fields
     optional = {"device_id", "target"}
-    if target == "debug_process":
+    if target in {"debug_process", "root_app_process"}:
         optional.add("byte_budget")
     if not required <= request.keys() <= required | optional:
         raise ValueError("Thông số capture không hợp lệ.")
-    if target not in ("permission_probe", "debug_process", "root_owned_child"):
+    if target not in ("permission_probe", "debug_process", "root_owned_child", "root_app_process"):
         raise ValueError("Mục tiêu capture không hợp lệ.")
-    if target == "debug_process":
+    if target in {"debug_process", "root_app_process"}:
         budget = request.get("byte_budget", DEFAULT_BUDGET)
         if type(budget) is not int or not DEFAULT_BUDGET <= budget <= MAX_DEBUG_PAYLOAD:
             raise ValueError("Ngân sách mỗi PID phải từ 256 KiB đến 4 MiB.")
@@ -64,6 +67,12 @@ def configuration(request):
                 or any(type(pid) is not int or not 1 <= pid <= 4194304 for pid in pids)
                 or len(set(pids)) != len(pids)):
             raise ValueError("Chọn từ một đến tám PID khác nhau.")
+        if target == "root_app_process":
+            ticks = request["start_ticks"]
+            if (request["authorized"] is not True or not isinstance(ticks, dict)
+                    or ticks.keys() != {str(pid) for pid in pids}
+                    or any(type(value) is not int or not 0 < value < 2**53 for value in ticks.values())):
+                raise ValueError("Xác nhận quyền kiểm thử và kiểm PID trước khi đọc bằng root.")
     if target == "root_owned_child":
         count = request["child_count"]
         if type(count) is not int or not 1 <= count <= MAX_CHILDREN:
@@ -83,7 +92,7 @@ def configuration(request):
 
 class OwnedJobs:
     def __init__(self, output, pilot, binary, device_lock, *, debug_reader=None, debug_packages=(),
-                 root_child_digest=None, trace_processor=None):
+                 root_child_digest=None, trace_processor=None, root_app_digest=None, root_app_pins=None):
         self.output = output
         self.output.mkdir(exist_ok=True)
         self.pilot = pilot
@@ -91,6 +100,8 @@ class OwnedJobs:
         self.debug_reader = debug_reader
         self.debug_packages = frozenset(debug_packages)
         self.root_child_digest = root_child_digest
+        self.root_app_digest = root_app_digest
+        self.root_app_pins = dict(root_app_pins or {})
         self.trace_processor = trace_processor
         self.device_lock = device_lock
         self.lock = Lock()
@@ -133,6 +144,9 @@ class OwnedJobs:
             raise ValueError("Máy chủ chưa cấu hình Trace Processor.")
         if config.get("target") == "root_owned_child" and not self.root_child_digest:
             raise ValueError("Máy chủ chưa cấu hình root child helper.")
+        if config.get("target") == "root_app_process" and (
+                not self.root_app_digest or config["package"] not in self.root_app_pins):
+            raise ValueError("Máy chủ chưa cấp cấu hình Root App Reader cho package này.")
         if config.get("target") == "debug_process" and (
                 not self.debug_reader or config["package"] not in self.debug_packages):
             raise ValueError("Package chưa được cấu hình cho reader debug trên máy chủ.")
@@ -211,6 +225,18 @@ class OwnedJobs:
                 with prepare_debug(self.pilot, self.debug_reader, job_id, cancel, config,
                                    self.pending_cleanup) as (pilot, remote, targets):
                     state, reason = self._capture(pilot, remote, folder, config, cancel, targets)
+            elif config.get("target") == "root_app_process":
+                reader = RootAppReader(self.pilot, config["device_id"], config["package"],
+                                       self.root_app_pins, self.root_app_digest)
+                targets = []
+                for pid in config["pids"]:
+                    if cancel.is_set():
+                        break
+                    ticks, status = reader.probe(pid, config["start_ticks"][str(pid)])
+                    if ticks is None:
+                        reader.failures[pid] = status
+                    targets.append((pid, ticks))
+                state, reason = self._capture(reader.device, None, folder, config, cancel, targets, root_app=reader)
             else:
                 with prepare(self.pilot, self.binary, job_id, cancel, device_id=config.get("device_id"),
                              cleanup=self.pending_cleanup) as (pilot, remote):
@@ -264,7 +290,7 @@ class OwnedJobs:
             return "PARTIAL", "profile_trace_loss"
         return "COMPLETED", "completed"
 
-    def _capture(self, pilot, remote, folder, config, cancel, targets=None, *, root_session=None):
+    def _capture(self, pilot, remote, folder, config, cancel, targets=None, *, root_session=None, root_app=None):
         continuous = config["mode"] == "continuous"
         maximum = config["max_capture_seconds"]
         duration = config.get("duration_seconds", maximum)
@@ -305,7 +331,8 @@ class OwnedJobs:
                 if target and current >= deadline:
                     self._record("skipped", dict(sequence=slot + 1, pid=pid, reason="timeout"))
                     continue
-                budget = config.get("byte_budget", DEFAULT_BUDGET) if config.get("target") == "debug_process" else 0
+                budget = config.get("byte_budget", DEFAULT_BUDGET) if (
+                    root_app or config.get("target") == "debug_process") else 0
                 archive_budget = min(SESSION_LIMIT - totals, shutil.disk_usage(folder).free - DISK_RESERVE)
                 if archive_budget <= budget:
                     self._record("skipped", dict(sequence=slot + 1, pid=pid, reason="storage_limit"))
@@ -318,12 +345,12 @@ class OwnedJobs:
                     else:
                         last = self._snapshot(pilot, remote, folder, slot + 1, share, start, end, cancel,
                                               debug=(config["package"], pid, ticks), archive_budget=archive_budget,
-                                              byte_budget=budget)
+                                              byte_budget=budget, root_app=root_app)
                 else:
                     last = self._snapshot(pilot, remote, folder, slot + 1, deadline, start, end, cancel,
                                           archive_budget=archive_budget)
                 totals += last["archive_bytes"]
-                if root_session is not None:
+                if root_session is not None or root_app is not None:
                     # Persist the next snapshot before making it visible in the live job.
                     checkpoint = self.get(folder.name)
                     checkpoint["snapshots"].append(last)
@@ -357,7 +384,7 @@ class OwnedJobs:
         return "PARTIAL", "session_deadline" if continuous else reports[0]["termination_reason"]
 
     def _snapshot(self, pilot, remote, folder, sequence, deadline, start, end, cancel, *, debug=None,
-                  archive_budget=None, root=None, byte_budget=DEFAULT_BUDGET):
+                  archive_budget=None, root=None, byte_budget=DEFAULT_BUDGET, root_app=None):
         snapshot_id = uuid.uuid4().hex
         started_at = timestamp()
         began = time.monotonic()
@@ -396,6 +423,9 @@ class OwnedJobs:
             identity, payload, regions, maps, reason, verified = root[0].capture(root[1], sequence, deadline, cancel)
         elif debug is None:
             raw, reason = read_stream(pilot, remote, snapshot_id, sequence, deadline, cancel, progress)
+        elif root_app is not None:
+            raw, reason = (root_app.capture(pid, ticks, snapshot_id, deadline, cancel, progress, byte_budget)
+                           if ticks is not None else (b"", root_app.failures[pid]))
         elif ticks is None:
             raw, reason = b"", "target_unverified"
         elif byte_budget == DEFAULT_BUDGET:
@@ -405,6 +435,11 @@ class OwnedJobs:
                                      budget=byte_budget)
         if root is None:
             identity, payload, regions, maps, reason, verified = decode(raw, reason)
+        if root_app is not None:
+            identity.update(execution_uid=0, target_uid=root_app.uid, selinux_context=root_app.context,
+                            apk_sha256=root_app.apk_digest)
+            if ticks is None:
+                reason = root_app.failures[pid]
         self._update(state="FINALIZING", progress=None, active_pid=None)
         path = folder / f"{snapshot_id}.tftsnap"
         elapsed = time.monotonic() - began
@@ -417,8 +452,8 @@ class OwnedJobs:
                         bytes_per_second=len(payload) / elapsed if elapsed else None)
         if debug:
             manifest["byte_budget"] = byte_budget
-        report = write_snapshot(path, manifest, payload, regions, maps,
-                                kind="root_owned_child" if root else "debug_process" if debug else "owned_fixture",
-                                max_archive_bytes=archive_budget)
+        kind = ("root_owned_child" if root else "root_app_process" if root_app else
+                "debug_process" if debug else "owned_fixture")
+        report = write_snapshot(path, manifest, payload, regions, maps, kind=kind, max_archive_bytes=archive_budget)
         report["archive_bytes"] = path.stat().st_size
         return report

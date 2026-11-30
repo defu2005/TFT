@@ -115,14 +115,19 @@ def decode_debug(raw, snapshot_id, reason, *, package, pid, ticks, budget=DEFAUL
     identity = dict(pid=pid, name=package, start_ticks=ticks, inventory_complete=False, reader="process_vm_readv")
     if ticks is None:
         return identity, b"", [], "", "target_unverified", False
-    lines = [line.removesuffix(b"\r").decode("utf-8", errors="replace") for line in raw.split(b"\n")[:-1]]
-    if not lines or lines.pop(0) != f"EXTERNAL {snapshot_id} {pid} {ticks}":
+    def complete_lines():
+        offset = 0
+        while (end := raw.find(b"\n", offset)) >= 0:
+            yield raw[offset:end].removesuffix(b"\r").decode("utf-8", errors="replace")
+            offset = end + 1
+
+    lines = complete_lines()
+    if next(lines, None) != f"EXTERNAL {snapshot_id} {pid} {ticks}":
         return identity, b"", [], "", reason if reason != "completed" else "read_failed", False
 
     maps, regions = [], []
-    for line in lines:
-        if not line.startswith("M "):
-            break
+    line = next(lines, None)
+    while line is not None and line.startswith("M "):
         match = MAP_ROW.fullmatch(line[2:])
         if not match:
             return identity, b"", [], "", "read_failed", False
@@ -135,15 +140,15 @@ def decode_debug(raw, snapshot_id, reason, *, package, pid, ticks, budget=DEFAUL
                             backing="file" if name.startswith(("/", "memfd:")) else "anonymous",
                             sharing="private" if permissions[3] == "p" else "shared",
                             eligible=permissions.startswith("r"), captured_bytes=0, payload_offset=None))
-    frames = lines[len(maps):]
-    inventory = bool(regions and frames and frames[0] == "MAPS_END")
+        line = next(lines, None)
+    inventory = bool(regions and line == "MAPS_END")
     identity["inventory_complete"] = inventory
     errors = set()
     payload = bytearray()
     last_index = -1
     terminal = None
     if inventory:
-        for line in frames[1:]:
+        for line in lines:
             match = re.fullmatch(r"(A|D|E) ([0-9]{1,5})(?: ([0-9a-f]{2,8192}|read_failed))?", line)
             if not match:
                 if line in {"DONE", "LIMIT"} and terminal is None:

@@ -73,6 +73,7 @@ let ownedRootChildrenEnabled = false;
 let ownedPerfettoEnabled = false;
 let ownedProfileLoaded;
 let ownedDebugPackages = [];
+let ownedRootAppPackages = [];
 let ownedDebugTarget;
 let ownedLldbEnabled = false;
 let ownedLldbBusy = false;
@@ -81,6 +82,8 @@ let ownedMapPage = 0;
 const OWNED_MAP_PAGE = 100;
 const ownedIsApp = () => ownedOperation.value === "app";
 const ownedIsDebug = () => ownedOperation.value === "debug";
+const ownedIsRootApp = () => ownedOperation.value === "root-app";
+const ownedIsProcessCapture = () => ownedIsDebug() || ownedIsRootApp();
 const ownedIsRootChild = () => ownedOperation.value === "root-owned";
 const ownedIsPerfetto = () => ownedOperation.value === "perfetto";
 const ownedIsDiagnostic = () => ["root", "shell"].includes(ownedOperation.value);
@@ -108,6 +111,12 @@ function ownedAccessSummary() {
       probe?.status === "not_requested" ? " · Bấm Kiểm tra UID root nếu muốn yêu cầu quyền su trên điện thoại." : "";
     return `${prefix} · UID chế độ: ${mode.execution_uid ?? "chưa xác minh"} · Chưa có luồng đọc byte cho chế độ này.${detail}`;
   }
+  if (ownedIsRootApp()) {
+    const result = ownedDebugTarget;
+    return prefix + (result ? ` · Reader UID 0 · App UID ${result.target_uid} · ${result.selinux_context}` :
+      ownedRootAppPackages.length ? " · Cần ADB UID 0. Chọn package đã ghim để kiểm quyền đọc từng PID." :
+        " · Máy chủ chưa cấu hình APK cho Root App Reader.");
+  }
   if (ownedIsDebug()) {
     const message = ownedDebugTarget ?
       `UID chạy reader ${ownedDebugTarget.execution_uid}. Kết quả đọc byte sẽ hiện trong snapshot.` :
@@ -132,7 +141,8 @@ function ownedControls() {
   const active = ownedActive.has(ownedJob?.state);
   const locked = active || ownedScanning || ownedPending;
   const app = ownedIsApp();
-  const debug = ownedIsDebug();
+  const debug = ownedIsProcessCapture();
+  const rootApp = ownedIsRootApp();
   const rootChild = ownedIsRootChild();
   const perfetto = ownedIsPerfetto();
   const diagnostic = ownedIsDiagnostic();
@@ -143,6 +153,10 @@ function ownedControls() {
   ownedElement("profile-consent-field").hidden = !perfetto;
   consent.disabled = locked || !perfetto;
   consent.required = perfetto;
+  const rootConsent = ownedElement("root-app-consent");
+  ownedElement("root-app-consent-field").hidden = !rootApp;
+  rootConsent.disabled = locked || !rootApp;
+  rootConsent.required = rootApp;
   const durationInput = ownedForm.elements.namedItem("duration_seconds");
   const intervalInput = ownedForm.elements.namedItem("interval_seconds");
   durationInput.min = perfetto ? "1" : ".1";
@@ -177,6 +191,7 @@ function ownedControls() {
   ownedElement("start").disabled = diagnostic || locked || !ownedDevice.value || ((app || perfetto) && !ownedPackage.value) ||
     (perfetto && (!ownedPerfettoEnabled || ownedReaderAccess?.adb.uid !== 2000 || !consent.checked)) ||
     (debug && (!ownedDebugTarget || pidCount < 1 || pidCount > 8)) ||
+    (rootApp && (!rootConsent.checked || ownedReaderAccess?.adb.uid !== 0)) ||
     (rootChild && (!ownedRootChildrenEnabled || ownedReaderAccess?.root_probe?.status !== "verified")) ||
     (!packageMode && !rootChild && ownedReaderAccess?.adb.uid === 0);
   ownedElement("start").textContent = app ? "Đo RAM ứng dụng" : perfetto ? "Ghi profile Perfetto" :
@@ -361,13 +376,13 @@ function ownedFilterPackages() {
 }
 
 async function ownedLoadPackages(force = false) {
-  if (!ownedDevice.value || (!ownedIsApp() && !ownedIsDebug() && !ownedIsPerfetto())) return;
+  if (!ownedDevice.value || (!ownedIsApp() && !ownedIsProcessCapture() && !ownedIsPerfetto())) return;
   const key = `${ownedDevice.value}:${ownedOperation.value}`;
   if (!force && ownedCatalogDevice === key) return;
   ownedDebugTarget = undefined;
   ownedDebugPids.replaceChildren();
-  if (ownedIsDebug()) {
-    ownedPackages = ownedReaderAccess?.modes.debug.memory_access === "requires_target_probe" ?
+  if (ownedIsDebug() || (ownedIsRootApp() && ownedReaderAccess?.adb.uid !== 0)) {
+    ownedPackages = ownedIsDebug() && ownedReaderAccess?.modes.debug.memory_access === "requires_target_probe" ?
       ownedDebugPackages : [];
     ownedCatalogDevice = key;
     ownedFilterPackages();
@@ -380,10 +395,11 @@ async function ownedLoadPackages(force = false) {
   ownedFilterPackages();
   try {
     const {packages, device_access} = await ownedRequest("/api/app-memory/packages", {device_id: Number(ownedDevice.value)});
-    ownedPackages = packages;
+    ownedPackages = ownedIsRootApp() ? packages.filter((name) => ownedRootAppPackages.includes(name)) : packages;
     ownedCatalogDevice = key;
     ownedFilterPackages();
-    ownedElement("status").textContent = ownedNumber.format(packages.length) + " package · ADB " + device_access.access + " (UID " + device_access.uid + ") · SELinux " + device_access.selinux + ". Chọn app để đo.";
+    ownedElement("status").textContent = ownedIsRootApp() ? `${ownedPackages.length} package đã cài và được cấu hình.` :
+      ownedNumber.format(packages.length) + " package · ADB " + device_access.access + " (UID " + device_access.uid + ") · SELinux " + device_access.selinux + ". Chọn app để đo.";
   } catch (error) {
     ownedElement("error").textContent = error.message;
   } finally {
@@ -394,20 +410,28 @@ async function ownedLoadPackages(force = false) {
 
 async function ownedLoadDebugTargets() {
   ownedDebugTarget = undefined;
+  ownedElement("root-app-consent").checked = false;
   ownedDebugPids.replaceChildren();
   ownedControls();
-  if (!ownedIsDebug() || !ownedDevice.value || !ownedPackage.value) return;
+  if (!ownedIsProcessCapture() || !ownedDevice.value || !ownedPackage.value) return;
+  const root = ownedIsRootApp();
   ownedScanning = true;
   ownedElement("error").textContent = "";
-  ownedElement("status").textContent = "Đang kiểm tra run-as và danh sách PID…";
+  ownedElement("status").textContent = root ? "Đang kiểm quyền đọc bằng kernel cho từng PID…" :
+    "Đang kiểm tra run-as và danh sách PID…";
   ownedControls();
   try {
-    ownedDebugTarget = await ownedRequest("/api/owned/debug-targets", {
+    ownedDebugTarget = await ownedRequest(root ? "/api/owned/root-app-targets" : "/api/owned/debug-targets", {
       device_id: Number(ownedDevice.value), package: ownedPackage.value,
     });
-    ownedDebugPids.replaceChildren(...ownedDebugTarget.processes.map((row) =>
-      new Option(`${row.name} · PID ${row.pid}`, row.pid)));
-    if (ownedDebugPids.options.length === 1) ownedDebugPids.options[0].selected = true;
+    ownedDebugPids.replaceChildren(...ownedDebugTarget.processes.map((row) => {
+      const status = root ? (row.memory_access === "readable" ? "Đọc được" :
+        (ownedStates[row.memory_access] || row.memory_access)) : "";
+      const option = new Option(`${row.name} · PID ${row.pid}${status ? " · " + status : ""}`, row.pid);
+      option.disabled = root && row.memory_access !== "readable";
+      return option;
+    }));
+    if (ownedDebugPids.options.length === 1 && !ownedDebugPids.options[0].disabled) ownedDebugPids.options[0].selected = true;
     const count = ownedDebugTarget.processes.length;
     ownedElement("status").textContent = count ? `${count} PID đang chạy · chọn PID để chụp.` :
       "Package chưa có process đang chạy.";
@@ -427,6 +451,7 @@ async function ownedScan() {
   try {
     const { devices, targets } = await ownedRequest("/api/owned/devices");
     ownedDebugPackages = targets.find((target) => target.id === "debug_process")?.packages ?? [];
+    ownedRootAppPackages = targets.find((target) => target.id === "root_app_process")?.packages ?? [];
     ownedRootChildrenEnabled = targets.some((target) => target.id === "root_owned_child");
     ownedPerfettoEnabled = targets.some((target) => target.id === "perfetto_profile");
     const previous = ownedDevice.value;
@@ -461,7 +486,7 @@ async function ownedScan() {
     ownedScanning = false;
     ownedControls();
   }
-  if (ownedIsApp() || ownedIsDebug() || ownedIsPerfetto()) await ownedLoadPackages(true);
+  if (ownedIsApp() || ownedIsProcessCapture() || ownedIsPerfetto()) await ownedLoadPackages(true);
 }
 
 function ownedRenderApp() {
@@ -644,6 +669,7 @@ async function ownedInspect() {
     const summary = manifest.status === "complete" ? "Đầy đủ phần đủ điều kiện" :
       `Chưa đầy đủ · ${ownedStates[manifest.termination_reason] || manifest.termination_reason}`;
     const source = manifest.kind === "imported_memory" ? `Import ${manifest.source.format} · ` :
+      manifest.kind === "root_app_process" ? "Root App Reader · " :
       manifest.kind === "root_owned_child" ? "Kiểm thử root child · Chỉ buffer đã đăng ký, không phải toàn bộ RAM · " : "";
     ownedElement("integrity").textContent = `${source}${summary} · ${archive.verified ? "SHA-256 archive khớp" : "SHA-256 archive không khớp"}`;
     ownedElement("download").href = `${path}/download`;
@@ -671,6 +697,7 @@ function ownedRender(job) {
   if (ownedActive.has(job?.state) || (changed && job?.configuration.target === "perfetto_profile")) {
     ownedOperation.value = job.configuration.target === "debug_process" ? "debug" :
       job.configuration.target === "root_owned_child" ? "root-owned" :
+      job.configuration.target === "root_app_process" ? "root-app" :
       job.configuration.target === "perfetto_profile" ? "perfetto" : "fixture";
   }
   ownedControls();
@@ -885,6 +912,7 @@ ownedOperation.addEventListener("change", () => {
   ownedElement("error").textContent = "";
   ownedControls();
   ownedElement("profile-consent").checked = false;
+  ownedElement("root-app-consent").checked = false;
   if (ownedIsApp()) {
     ownedElement("status").textContent = ownedAppReport ? "Đã đo RAM ứng dụng." : "Chọn ứng dụng để đo RAM.";
     void ownedLoadPackages();
@@ -892,7 +920,7 @@ ownedOperation.addEventListener("change", () => {
     ownedElement("status").textContent = "";
     void ownedLoadPackages();
     ownedRender(ownedJob);
-  } else if (ownedIsDebug()) {
+  } else if (ownedIsProcessCapture()) {
     ownedElement("status").textContent = "";
     void ownedLoadPackages();
     ownedRender(ownedJob);
@@ -917,13 +945,17 @@ ownedPackageSearch.addEventListener("input", () => {
   const previous = ownedPackage.value;
   ownedClearApp();
   ownedFilterPackages();
-  if (ownedIsDebug() && previous !== ownedPackage.value) void ownedLoadDebugTargets();
+  if (ownedIsProcessCapture() && previous !== ownedPackage.value) void ownedLoadDebugTargets();
 });
 ownedPackage.addEventListener("change", () => {
   ownedClearApp();
-  if (ownedIsDebug()) void ownedLoadDebugTargets();
+  if (ownedIsProcessCapture()) void ownedLoadDebugTargets();
 });
-ownedDebugPids.addEventListener("change", ownedControls);
+ownedDebugPids.addEventListener("change", () => {
+  ownedElement("root-app-consent").checked = false;
+  ownedControls();
+});
+ownedElement("root-app-consent").addEventListener("change", ownedControls);
 ownedElement("profile-consent").addEventListener("change", ownedControls);
 ownedElement("app-process").addEventListener("change", () => { ownedClearMaps(); ownedRenderApp(); });
 ownedElement("app-map-permission").addEventListener("change", () => { ownedMapPage = 0; ownedRenderAppMaps(); });
@@ -980,11 +1012,18 @@ ownedForm.addEventListener("submit", async (event) => {
   } else if (ownedIsRootChild()) {
     config.target = "root_owned_child";
     config.child_count = ownedForm.elements.namedItem("child_count").valueAsNumber;
-  } else if (ownedIsDebug()) {
-    config.target = "debug_process";
+  } else if (ownedIsProcessCapture()) {
+    const root = ownedIsRootApp();
+    config.target = root ? "root_app_process" : "debug_process";
     config.package = ownedDebugTarget.package;
     config.pids = Array.from(ownedDebugPids.selectedOptions, (row) => Number(row.value));
     config.byte_budget = Number(ownedElement("debug-budget").value);
+    if (root) {
+      config.authorized = ownedElement("root-app-consent").checked;
+      config.start_ticks = Object.fromEntries(ownedDebugTarget.processes
+        .filter((row) => config.pids.includes(row.pid)).map((row) => [row.pid, row.start_ticks]));
+      ownedElement("root-app-consent").checked = false;
+    }
   }
   ownedPending = true;
   clearTimeout(ownedPoll);

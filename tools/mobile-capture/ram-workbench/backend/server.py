@@ -24,6 +24,7 @@ from owned_reader import device_catalog
 from permission_probe import capture_permissions
 from phone_window import PhoneWindow, default_scrcpy
 from reader_access import debug_targets, reader_access
+from root_app_reader import RootAppReader, package_pins
 
 ROOT = Path(__file__).resolve().parents[4]
 FRONTEND = Path(__file__).resolve().parents[1] / "frontend"
@@ -99,6 +100,9 @@ class Handler(BaseHTTPRequestHandler):
                                               if self.server.owned.debug_packages else []),
                                             *([{"id": "root_owned_child", "label": "Root: tiến trình con của Lab"}]
                                               if self.server.owned.root_child_digest else []),
+                                            *([{"id": "root_app_process", "label": "Root App Reader",
+                                                "packages": sorted(self.server.owned.root_app_pins)}]
+                                              if self.server.owned.root_app_digest else []),
                                             *([{"id": "perfetto_profile", "label": "Perfetto system counters"}]
                                               if self.server.owned.trace_processor else [])]})
             elif (match := OWNED_JOB.fullmatch(route)) and not match[2]:
@@ -176,7 +180,7 @@ class Handler(BaseHTTPRequestHandler):
         lldb_action = self.path == LLDB or lldb_detach is not None
         owned = self.path == OWNED or cancelling or lldb_action
         if self.path not in ("/api/runs", "/api/process-maps", "/api/phone/connect",
-                             f"{OWNED}/access", f"{OWNED}/debug-targets",
+                             f"{OWNED}/access", f"{OWNED}/debug-targets", f"{OWNED}/root-app-targets",
                              "/api/app-memory/packages", "/api/app-memory/profile", "/api/app-memory/maps") and not owned:
             self.send_json({"error": "Không tìm thấy đường dẫn."}, 404)
             return
@@ -219,6 +223,21 @@ class Handler(BaseHTTPRequestHandler):
                 return
             if self.path == f"{OWNED}/debug-targets":
                 self.send_json(debug_targets(self.server.pilot, request, self.server.owned.debug_packages))
+                return
+            if self.path == f"{OWNED}/root-app-targets":
+                if set(request) != {"device_id", "package"} or not isinstance(request["package"], str):
+                    raise ValueError("Chọn đúng một package Root App Reader.")
+                owned_jobs = self.server.owned
+                root_app = RootAppReader(self.server.pilot, request["device_id"], request["package"],
+                                         owned_jobs.root_app_pins, owned_jobs.root_app_digest)
+                candidates = root_app.targets()
+                if len(candidates) > 8:
+                    raise ValueError("Root App Reader hỗ trợ tối đa tám PID của một package.")
+                for candidate in candidates:
+                    ticks, reason = root_app.probe(candidate["pid"])
+                    candidate.update(start_ticks=ticks, memory_access=reason)
+                self.send_json(dict(package=root_app.package, execution_uid=0, target_uid=root_app.uid,
+                                    selinux_context=root_app.context, processes=candidates))
                 return
             if self.path == "/api/app-memory/packages":
                 self.send_json(package_catalog(self.server.pilot, request))
@@ -279,6 +298,9 @@ def main():
     parser.add_argument("--debug-reader", type=Path, help="Trusted local ARM64 debug reader binary.")
     parser.add_argument("--debug-package", action="append", default=[], help="Authorized debuggable package. Repeat to allow more.")
     parser.add_argument("--root-child-sha256", help="SHA-256 of the explicitly installed Lab-owned child helper.")
+    parser.add_argument("--root-app-sha256", help="SHA-256 of the installed Root App Reader helper.")
+    parser.add_argument("--root-app-package", action="append", default=[], metavar="PACKAGE=SHA256",
+                        help="Individually authorized package and SHA-256 of its trusted APK. Repeat as needed.")
     parser.add_argument("--trace-processor", type=Path, help="Trusted locally installed native Perfetto Trace Processor.")
     parser.add_argument("--lldb", type=Path, help="Trusted local LLDB executable with embedded Python support.")
     parser.add_argument("--lldb-server-sha256", help="SHA-256 of the lldb-server packaged in authorized debug APKs.")
@@ -288,6 +310,13 @@ def main():
         parser.error("--debug-reader requires one or more valid --debug-package names and vice versa")
     if args.root_child_sha256 and not re.fullmatch(r"[0-9a-f]{64}", args.root_child_sha256):
         parser.error("--root-child-sha256 must be 64 lowercase hexadecimal characters")
+    try:
+        pins = package_pins(args.root_app_package)
+    except ValueError as exc:
+        parser.error(str(exc))
+    if bool(pins) != bool(args.root_app_sha256) or (
+            args.root_app_sha256 and not re.fullmatch(r"[a-f0-9]{64}", args.root_app_sha256)):
+        parser.error("--root-app-package and a valid --root-app-sha256 are required together")
     if args.trace_processor and not args.trace_processor.is_file():
         parser.error("--trace-processor must be an existing local binary")
     if args.lldb or args.lldb_server_sha256:
@@ -307,6 +336,7 @@ def main():
         server.owned = OwnedJobs(output / "v2", server.pilot, server.permission_probe, server.capture_lock,
                                  debug_reader=args.debug_reader.resolve() if args.debug_reader else None,
                                  debug_packages=args.debug_package, root_child_digest=args.root_child_sha256,
+                                 root_app_digest=args.root_app_sha256, root_app_pins=pins,
                                  trace_processor=args.trace_processor.resolve() if args.trace_processor else None)
         server.lldb = LldbJobs(output / "v2" / "lldb", server.owned, args.lldb.resolve(),
                                args.lldb_server_sha256) if args.lldb else None

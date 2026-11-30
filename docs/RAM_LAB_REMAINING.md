@@ -8,7 +8,7 @@ Cập nhật 2026-11-30 trên nhánh `codex/lab-lldb-session`, từ base `970837
 |---|---|---|
 | R01 — Ngữ cảnh shell, debug, root | DEVICE_VERIFIED | K40 Lineage userdebug. ADB UID 2000 (`u:r:shell:s0`) chuyển sang UID/GID 0 (`u:r:su:s0`) qua `adb root` với xác nhận của người vận hành. SELinux Enforcing. Lệnh `su` không khả dụng. Đã trả ADB về UID 2000. |
 | R02 — Root child reader trên K40 | DEVICE_VERIFIED | ARM64 single, nhiều child và continuous chạy qua dashboard. Đối chiếu đủ 36.864 B, kiểm Archive V2, Hex và Diff. Kiểm thêm timeout, short read, child thoát và phục hồi sau reset USB ADB. |
-| R03 — Root reader ứng dụng tổng quát | BLOCKED | Đã kiểm backend debug theo hai package được cấp phép với UID riêng. Để mở R03 cần quyền đọc byte hợp lệ cho từng tiến trình ngoài Lab từ backend root và bằng chứng raw trực tiếp trên các app đó. |
+| R03 — Root reader ứng dụng tổng quát | IMPLEMENTED | Root App Reader đã đọc byte trực tiếp trên K40 qua ADB root. Gate hai ứng dụng độc lập vẫn mở. Xem [R03](#root-app-reader-r03). |
 | D01 — Debug reader | DEVICE_VERIFIED | APK debug của Lab có hai tiến trình thật. Single, continuous, partial do giới hạn byte, timeout, process restart và reset transport USB chạy trên K40. Snapshot và byte đối chiếu bên dưới. Trường hợp kernel tái dùng đúng số PID được kiểm qua start ticks ở regression. Chưa tái tạo cùng số PID trên K40. |
 | D02 — Ngân sách capture debug đến 4 MiB | DEVICE_VERIFIED | Hai PID trên K40, 6/6 snapshot nhận đủ ngân sách, có dữ liệu mẫu so sánh trực tiếp và kiểm Archive V2, Hex, Diff. Đã kiểm timeout và phục hồi sau reset transport. |
 | L01 — LLDB offline | TESTED | LLDB 18.1.3 thật đọc ARM64, architecture và UUID đối chiếu GNU Build ID. |
@@ -139,19 +139,30 @@ Chạy trên Redmi K40 Gaming và Windows từ base `f457446b4ff717cd79fe228694b
 
 | Gate | Trạng thái | Bằng chứng hoặc điều kiện còn thiếu |
 |---|---|---|
-| P0 · R03 | BLOCKED | Chưa có cơ chế quyền đọc raw theo từng tiến trình ngoài Lab. Backend debug có quyền từ sandbox của gói debug. `app_memory.py`, `root_children.py` và `debug_reader.py` duy trì ranh giới này. |
+| P0 · R03 | IMPLEMENTED | Native reader ARM64, APK ghim SHA-256, probe đọc kernel và tích hợp dashboard đã chạy. Thiếu evidence từ hai app độc lập. |
 | P1 · Độ phủ và storage | DEVICE_VERIFIED | Chạy 4 MiB/PID tới giới hạn 64 MiB trên K40, giữ archive và đo counters trên đích. Kiểm thêm dữ liệu thiếu, hạn archive và SHA-256 trong regression. |
 | P2 · Benchmark Root Child | DEVICE_VERIFIED | Chạy 54 giây với bốn tiến trình. Đo CPU, RSS, tốc độ đọc, latency, bytes, tỷ lệ thành công và nhịp bỏ lỡ. Thiếu benchmark R03 cho tới khi R03 có backend được cấp quyền. |
 | P3 · Root Child host crash | DEVICE_VERIFIED | Dừng cưỡng bức host rồi mở lại bốn Snapshot V2 qua API. USB reset, timeout và child thoát có bằng chứng R02. |
 | P3 · LLDB host crash | DEVICE_VERIFIED | Khôi phục phiên, dọn đúng forward hết hạn, xác minh stop report và không còn tracer. |
 | P3 · LLDB timeout và PID thay đổi | DEVICE_VERIFIED | Kiểm hết lease, app thử thoát trong phiên, giữ report và attach/detach sau khi khởi động lại app với PID mới. |
-| P3 · Rút cáp vật lý kéo dài | TESTED | Bỏ yêu cầu nghiệm thu ca này theo yêu cầu người vận hành ngày 2026-12-01. Có bằng chứng LLDB mất USB và mở lại báo cáo, với giới hạn bên dưới. Root Child có evidence reset transport bằng ADB ở R02. |
+| P3 · Root Child rút cáp vật lý kéo dài | DEVICE_VERIFIED | Bốn child đang chạy, USB gián đoạn 111,30 giây. Archive giữ SHA-256 và capture lại thành công. |
+| P3 · LLDB rút cáp vật lý kéo dài | BLOCKED | Ca đầu xác minh ngắt USB và phục hồi. Ca đo đủ thời lượng đang chờ evidence kết thúc. |
 | Q01 · Regression cuối | DEVICE_VERIFIED | WSL Python 98/98, Windows 95 đạt và 3 skip native, Node 194/194, LLDB validator 9/9, native WSL và Chromium K40. |
 
 ### P0 · Quyền của backend và danh tính
 
 - So sánh ba đường hiện có. ADB root xác nhận UID và context của bên đọc. Android vẫn áp dụng SELinux cho tiến trình UID 0. Linux gắn quyền gọi `process_vm_readv` với kiểm tra kiểu ptrace. Android Studio/LLDB dùng bản app có quyền debug và `run-as` thực thi trong UID của package. Quyền profiling chỉ cho truy cập counter theo chính sách của hệ điều hành. [AOSP SELinux](https://source.android.com/docs/security/features/selinux) · [Linux process_vm_readv](https://man7.org/linux/man-pages/man2/process_vm_readv.2.html) · [Android Debug](https://developer.android.com/studio/debug)
-- Để mở R03, cần nguồn đọc raw do nền tảng hoặc tiến trình đích cấp cho backend root trong ROM hiện hành, và người vận hành cung cấp các app độc lập được phép dùng nguồn đó. Kiểm theo thiết bị, package, UID, PID và start ticks, xác minh quyền đọc có thật trước khi ghi evidence. Tiêu chí nghiệm thu gồm đọc byte trực tiếp đối chiếu chuẩn, single, nhiều PID, continuous, từ chối đích ngoài quyền và kiểm phục hồi. Lab hiện chưa thêm đường root chọn đích ngoài Lab trong Device/Package/PID Selector hoặc Job Manager.
+- Phép thử mới dưới đây xác minh `process_vm_readv` thật bằng backend Root App. Grant được giới hạn theo APK ghim SHA-256, UID ứng dụng và danh tính tiến trình. Hai app độc lập có dữ liệu chuẩn vẫn là điều kiện nghiệm thu cuối.
+
+### Root App Reader R03
+
+- R03 chạy qua `root_app_reader.py`, native target `root-app-reader-arm64` dùng source `debug_reader.c`, OwnedJobs và Archive V2. Server mặc định tắt chế độ. Host chỉ mở package do người vận hành cấu hình SHA-256, xác nhận APK base đã cài, UID riêng của user 0, ngữ cảnh root và hash helper. Native xác nhận UID, tên và start ticks quanh syscall. Kernel từ chối thì không có đường đọc thay thế. Backend không cần APK có cờ debug. Hỗ trợ APK đơn, package có UID riêng và ADB root đã được người vận hành cấp.
+- Trên K40, ADB root có UID 0, context `u:r:su:s0`, SELinux Enforcing. Phép kiểm trước khi viết backend mở được `maps` và `mem` của PID 24362 nhưng không đọc nội dung; log `r03-permission-dec01.log`. Probe native sau đó thực sự đọc một byte mà không đưa byte đó vào evidence. Bản nghiệm thu đầu có SHA-256 `45c58b7b8948e6a7ca027c55b08231d368baba12a44bbdc9092aa2be36081bef`. Bản CMake ARM64 sau sửa mã lỗi probe có SHA-256 `f06cb18c8f17c4a6ff094d6eefca4e9ca74cf9e9f9649448c87323bfbe9a6c8b`.
+- Chromium kiểm single `380803494e284dac8055545d5cb4dd54`, hai PID trong một nhịp `dfe40dda92974344920243eca96a6afc` và hai nhịp continuous `cb2204a6681849c79b1bbf7672a06d87`. Hai PID 24362/24441 của app thử hiện có, backend root đọc 29.360.128 B, đối chiếu trực tiếp 22.020.096 B của mapping mẫu. Cả 7/7 archive qua kiểm SHA-256 và đều chưa đầy đủ do byte budget. Hex đã mở vùng mẫu. Diff cùng PID so sánh 4.194.304 B và giữ riêng khoảng thiếu. Log `r03-root-chromium.log`, archive trong `evidence-r03-root-app-dec01/v2`.
+- K40 kiểm PID sai package, start ticks lệch, timeout 10 ms, hủy và restart app thử. PID cũ 24362 bị từ chối trước khi capture. PID mới 29736 đọc lại 262.144 B. Log `r03-root-negative.log`.
+- Benchmark 7 lượt trên K40 nhận khoảng 4,16 MB/s theo thời gian capture. p50/p95/p99 lần lượt 997,34/1.203,90/1.264,85 ms. Tổng ZIP 39.384.649 B. Giữ 4 MiB/PID và 64 MiB ZIP/phiên. P1 dùng khung 4 KiB, giới hạn stream tối đa 16 MiB cho capture 4 MiB, giải mã từng dòng hoàn chỉnh để tránh giữ bản sao của toàn bộ danh sách frame, giữ riêng phần thiếu và báo cáo coverage theo byte và mapping. Chưa đo RSS host riêng cho parser mới. Log `r03-root-benchmark.json`.
+- Chromium với bản cuối trên transport 33 đọc qua hai APK đã có `org.ramlab.acceptance` và `org.ramlab.acceptance.second`, mỗi APK một UID và hai PID. Sáu phiên bật single, nhiều PID và continuous. 14/14 archive qua SHA-256, tổng 58.720.256 B nhận và 44.040.192 B đối chiếu. Tổng ZIP 78.719.004 B trên sáu phiên. Throughput 4,01 MB/s, latency p50/p95/p99 là 1.044,86/1.186,00/1.248,76 ms. Log `r03-root-chromium-final.log`, `r03-root-chromium-second.log` và `r03-root-benchmark-final.json`. Hai APK dùng cùng mã app thử với package riêng. Gate nghiệm thu trên hai ứng dụng độc lập có dữ liệu chuẩn vẫn mở.
+- Regression sau thay đổi đạt WSL Python 103/103, Windows Python 100 đạt và 3 skip native, Node 194/194, LLDB validator 9/9, native WSL và CMake NDK ARM64.
 
 ### P1 · Ngân sách 4 MiB và ảnh hưởng lên đích
 
@@ -175,6 +186,7 @@ Chạy trên Redmi K40 Gaming và Windows từ base `f457446b4ff717cd79fe228694b
 - Ngày 2026-12-01, LLDB đã attach phiên `ecc1a054e9ee4684bef76217a21a8748` trên transport 25 trước khi rút cáp. ADB và danh sách USB hiện diện của Windows đều mất K40. Máy trở lại trên transport 26. Script thử dừng vì truy vấn PowerShell trả mã 1 khi lớp thiết bị không có mục hiện diện, khiến backend kết thúc với checkpoint `host_interrupted`. Vì vậy ca này chưa xác minh đủ thời lượng và trạng thái `transport_lost`. Đã sửa truy vấn trong script thử để danh sách rỗng được đọc bình thường.
 - Sau lần rút cáp đó, Lab mở lại stop report với SHA-256 `c59312b9b69b8b4e100aff9f2ba88bffbf4dac4ac2f6aac682b64ef104ee2b81` khớp giá trị đo khi máy còn ngắt kết nối. Xác minh helper đã thoát, ADB forward đã dọn và tracer của PID 24362 về 0. Phiên mới `ace84e42c8d34a2ab81c511dde47dfbd` attach/detach thành công. Log `final-physical-lldb-dec01.log` và `final-physical-lldb-reconcile.log`.
 - Root Child `479c18c8e6914fb8992a0ef0a36d394d` chạy trên transport 27 và lưu snapshot trong cửa sổ thử. Job đã hủy, helper tạm đã gỡ và ADB đã trả về UID 2000 trước lần mất kết nối kế tiếp. Chưa quan sát ngắt cáp khi Root Child đang capture. Log `final-physical-root-dec01.log`.
+- Root Child `3c1c19b7f81f4032b13347678e70f172` chạy liên tục với bốn child khi người vận hành rút USB. Windows và ADB xác nhận mất kết nối 111,30 giây, transport 33 → 34. Job trả `PARTIAL/transport_lost`. Bốn archive xác minh trước khi rút vẫn khớp SHA-256. Không còn helper cũ hoặc ADB forward. Phiên mới `e870467e675840d9af6d60e3d46575ef` đọc đủ 8.192 B. Log `r03-final-physical-root.log`.
 
 ### Regression cuối và build
 

@@ -202,7 +202,7 @@ Xem [đánh giá upstream và kiểm thử](../../../docs/handoffs/codex-ram-sna
 
 Trong dashboard, chọn **Debug Reader — snapshot**, sau đó chọn package và các PID. Lab kiểm tra **run-as** khi chọn package, hiển thị UID của reader và gửi cùng job single/continuous hiện có. Hai mục **Shell Reader — kiểm tra quyền** và **Root Reader — kiểm tra quyền** hiển thị quyền đã quan sát được trên USB. Chức năng thống kê PSS/RSS và mapping vẫn nằm ở mục **Ứng dụng — thống kê RAM**.
 
-Cột tình trạng root ghi nhận UID mà ADB trả về. ADB UID 2000 là quyền shell. UID 0 xác nhận danh tính thực thi. **ro.debuggable** mô tả bản Android. Đường chụp root hiện chỉ dùng tiến trình con do Lab tạo. Quyền đọc byte của app debug được kiểm riêng theo package, PID và kết quả capture.
+Cột tình trạng root ghi nhận UID mà ADB trả về. ADB UID 2000 là quyền shell. UID 0 xác nhận danh tính thực thi. **ro.debuggable** mô tả bản Android. Root App Reader kiểm quyền đọc theo từng package và PID. Quyền đọc byte của app debug được kiểm riêng qua `run-as` và kết quả capture.
 
 Chế độ này dùng Android **run-as** và đọc từ tiến trình nằm trong cùng UID của package debug. Danh sách package được cấu hình trên máy chạy Lab. Chỉ chọn package và PID mà bạn được cấp quyền kiểm thử. Worker kiểm UID, tên tiến trình và thời điểm khởi chạy trước khi phát byte.
 
@@ -257,6 +257,20 @@ ADB shell UID 2000 không loại trừ việc điện thoại có trình quản 
 
 API `POST /api/owned/access` giữ request cũ và nhận tùy chọn boolean `probe_root`. API này chỉ chẩn đoán quyền đang có. Người vận hành có thể dùng `adb root` trên ROM hỗ trợ sau khi chọn đúng thiết bị, rồi dùng `adb unroot` khi xong. Lab chụp root qua chế độ tiến trình con bên dưới.
 
+### Root App Reader — snapshot ứng dụng được cấp phép
+
+Root App Reader dùng chung bộ chọn thiết bị, bộ lập lịch, Archive V2, Hex và Diff. Server chỉ hiển thị các package đã cài và được người vận hành ghim SHA-256. Bản hiện tại hỗ trợ Android ARM64, ADB UID 0, package user 0 có UID riêng và một APK base duy nhất. APK có thể là bản phát hành nếu người vận hành sở hữu app hoặc có quyền kiểm thử. Quyền đọc thực tế do kernel quyết định.
+
+Build target `root-app-reader-arm64` bằng CMake và NDK. Với cơ chế root đã cấp, người vận hành triển khai vào `/data/local/tft-lab/root-app-reader`. Thư mục cần thuộc UID 0 với quyền 0700. Helper cần thuộc UID 0, quyền 0500 hoặc 0700. Đối chiếu SHA-256 với file build cục bộ và xác minh `--check` trả `root-app-reader-v1`.
+
+~~~powershell
+python -B tools/mobile-capture/ram-workbench/backend/server.py --root-app-sha256 '<SHA-256 của helper ARM64>' --root-app-package 'com.example.owned=<SHA-256 của APK đã duyệt>'
+~~~
+
+Lặp `--root-app-package` cho từng APK được cấp phép. Cập nhật pin sau khi người vận hành duyệt bản APK mới. Dashboard kiểm thực UID, SELinux context, package, PID và start ticks, rồi thử đọc một byte bằng kernel. Chỉ PID qua phép thử mới có thể chọn. Xác nhận quyền chụp rồi chọn single hoặc continuous, tối đa tám PID mỗi nhịp. Diff so sánh cùng package, UID, APK, PID và start ticks trong một phiên. Sau khi process khởi động lại hoặc USB đổi transport, quét lại và chọn PID mới.
+
+Root App Reader dùng cùng cap 256 KiB–4 MiB/PID, trần ZIP mỗi phiên 64 MiB và archive riêng từng PID. Helper xuất tối đa 4 KiB mỗi frame. Host giữ stream có giới hạn để bảo toàn prefix khi hết hạn hoặc mất USB, rồi giải mã từng dòng hoàn chỉnh. Mỗi mapping thiếu dữ liệu giữ nguyên trạng thái và số byte đã đọc. Xem [bằng chứng và phạm vi nghiệm thu](../../../docs/RAM_LAB_REMAINING.md#root-app-reader-r03).
+
 ### Root — kiểm thử chéo tiến trình con do Lab tạo
 
 Chế độ thử nghiệm này dùng chung Job Manager, Inspector, Diff và Archive V2. Native helper chạy UID 0, tạo từ một đến bốn tiến trình con thật, giữ PID ổn định suốt phiên và chỉ đọc buffer 4096 byte mà chính helper cấp phát cho từng con. Không có tham số package, PID hoặc địa chỉ tùy ý. Đây là phép kiểm tra kỹ thuật có dữ liệu kiểm chứng tổng hợp, không phải reader cho toàn bộ process bên ngoài, không phải dữ liệu TFT. Kiểm kê chỉ gồm buffer đăng ký; coverage toàn process luôn là null.
@@ -267,7 +281,7 @@ Khởi động Lab với tùy chọn --root-child-sha256 <64 ký tự hex thư�
 
 Xác minh phiên bản bằng `root-child-probe --check` trong ngữ cảnh root đã cấp. Helper chờ ACK tối đa 1 giây cho mỗi child. Child hết hạn được loại khỏi các lần đọc sau, giữ PID đến khi đóng phiên. Archive ghi số byte thực nhận, trạng thái của buffer và kết quả đối chiếu prefix. Khi có, manifest ghi context SELinux và đường thực thi ADB hoặc `su`.
 
-K40 đã qua single, nhiều child và continuous, kiểm Archive V2, Hex, Diff, timeout, short read, child thoát và khôi phục sau reset USB qua ADB. Xem [evidence R02](../../../docs/RAM_LAB_REMAINING.md#r02-trên-k40). Reader root cho ứng dụng tổng quát vẫn chờ quyền đọc raw được cấp cho tiến trình đích. Với app do bạn kiểm soát có bản debug, Debug Reader ở trên hỗ trợ đăng ký nhiều package bằng cách lặp `--debug-package` và xác minh PID trong phạm vi từng package.
+K40 đã qua single, nhiều child và continuous, kiểm Archive V2, Hex, Diff, timeout, short read, child thoát và khôi phục kết nối sau khi rút cáp USB. Xem [evidence R02](../../../docs/RAM_LAB_REMAINING.md#nghiệm-thu-cuối).
 
 Lab lưu danh sách Root Child snapshot đã kiểm SHA-256 trước khi công bố từng snapshot. Sau khi Python backend bị dừng đột ngột, khởi động lại với cùng thư mục evidence để mở các snapshot này qua phiên `PARTIAL/host_interrupted`. Dashboard LLDB dọn ADB forward theo serial và mã phiên sau khi hết hạn watchdog, khi mở lại danh sách phiên. Báo cáo stop đã lưu vẫn tải được. Chi tiết phép đo và các ca còn chờ ở [nghiệm thu cuối](../../../docs/RAM_LAB_REMAINING.md#nghiệm-thu-cuối).
 
@@ -304,7 +318,7 @@ readelf -n "$BUILD_DIR"/debug-reader-arm64
 sha256sum "$BUILD_DIR"/*-arm64
 ~~~
 
-CMake build `permission-probe-arm64`, `debug-reader-arm64` và `root-child-probe-arm64`. Bản nghiệm thu dùng NDK r27d (27.3.13750724), Clang 18.0.4 và API 24. Tùy chọn `TFT_OWNED_TELEMETRY=ON` giữ tương thích telemetry fixture cũ. Lab tự dọn file tạm do phiên tạo. Gỡ helper đã cài qua package bằng quy trình triển khai của ứng dụng. Hash của ba binary nghiệm thu nằm trong [báo cáo](../../../docs/RAM_LAB_REMAINING.md).
+CMake build `permission-probe-arm64`, `debug-reader-arm64`, `root-child-probe-arm64` và `root-app-reader-arm64`. Bản nghiệm thu dùng NDK r27d (27.3.13750724), Clang 18.0.4 và API 24. Tùy chọn `TFT_OWNED_TELEMETRY=ON` giữ tương thích telemetry fixture cũ. Lab tự dọn file tạm do phiên tạo. Gỡ helper đã cài qua package bằng quy trình triển khai của ứng dụng. Hash các binary nghiệm thu nằm trong [báo cáo](../../../docs/RAM_LAB_REMAINING.md).
 
 Upstream: https://github.com/eliben/pyelftools · https://github.com/llvm/llvm-project/tree/main/lldb · https://github.com/google/perfetto · https://github.com/android/ndk-samples . API/docs: https://perfetto.dev/docs/reference/trace-processor-cli , https://perfetto.dev/docs/analysis/stdlib-docs , https://lldb.llvm.org/man/lldb.html , https://developer.android.com/ndk/guides/cmake . Không sao chép source upstream.
 

@@ -1,4 +1,4 @@
-/* Read only an explicitly authorized debug process in the current app UID. */
+/* Read only the authorized package identity and UID selected by the Lab. */
 #define _GNU_SOURCE
 #include <errno.h>
 #include <fcntl.h>
@@ -23,11 +23,12 @@ struct region {
 };
 
 static struct region regions[MAX_REGIONS];
+static uid_t target_uid;
 
 static bool target_identity(int proc, const char *package, uint64_t *ticks)
 {
     struct stat info;
-    if (fstat(proc, &info) || info.st_uid != getuid())
+    if (fstat(proc, &info) || info.st_uid != target_uid)
         return false;
 
     int fd = openat(proc, "cmdline", O_RDONLY | O_CLOEXEC);
@@ -68,6 +69,52 @@ static bool same_target(int proc, const char *package, uint64_t expected)
     uint64_t observed;
     return target_identity(proc, package, &observed) && observed == expected;
 }
+
+#ifdef LAB_ROOT_APP_READER
+static int probe_read(int proc, pid_t pid, const char *package, uint64_t ticks)
+{
+    int fd = openat(proc, "maps", O_RDONLY | O_CLOEXEC);
+    if (fd < 0)
+        return errno == EACCES || errno == EPERM ? 77 : 74;
+    FILE *maps = fdopen(fd, "r");
+    if (!maps) {
+        close(fd);
+        return 74;
+    }
+    char line[8192], permissions[5];
+    unsigned attempted = 0;
+    int result = 74;
+    while (attempted < 32 && fgets(line, sizeof(line), maps)) {
+        uintptr_t start, end;
+        if (sscanf(line, "%" SCNxPTR "-%" SCNxPTR " %4s", &start, &end, permissions) != 3)
+            break;
+        if (permissions[0] != 'r' || end <= start)
+            continue;
+        ++attempted;
+        if (!same_target(proc, package, ticks)) {
+            result = 75;
+            break;
+        }
+        unsigned char byte;
+        struct iovec local = {&byte, 1}, remote = {(void *)start, 1};
+        ssize_t got = process_vm_readv(pid, &local, 1, &remote, 1, 0);
+        int failure = errno;
+        if (!same_target(proc, package, ticks))
+            result = 75;
+        else if (got == 1)
+            result = puts("readable") < 0 ? 74 : 0;
+        else if (got < 0 && (failure == EPERM || failure == EACCES))
+            result = 77;
+        else if (got < 0 && failure == ENOSYS)
+            result = 78;
+        else
+            continue;
+        break;
+    }
+    fclose(maps);
+    return result;
+}
+#endif
 
 static int capture(int proc, pid_t pid, const char *package, uint64_t expected, const char *nonce,
                    size_t budget)
@@ -158,11 +205,32 @@ static int capture(int proc, pid_t pid, const char *package, uint64_t expected, 
 
 int main(int argc, char **argv)
 {
-    if (getuid() < 10000 || getuid() != geteuid())
+#ifdef LAB_ROOT_APP_READER
+    if (getuid() != 0 || geteuid() != 0)
         return 77;
     if (argc == 2 && !strcmp(argv[1], "--check"))
+        return puts("root-app-reader-v1") < 0 ? 74 : 0;
+    if (argc < 5)
+        return 74;
+    char *uid_end;
+    unsigned long configured_uid = strtoul(argv[1], &uid_end, 10);
+    if (!*argv[1] || *uid_end || configured_uid < 10000 || configured_uid > 99999)
+        return 77;
+    target_uid = (uid_t)configured_uid;
+    ++argv;
+    --argc;
+#else
+    if (getuid() < 10000 || getuid() != geteuid())
+        return 77;
+    target_uid = getuid();
+    if (argc == 2 && !strcmp(argv[1], "--check"))
         return puts("debug-reader-v2") < 0 ? 74 : 0;
+#endif
+#ifdef LAB_ROOT_APP_READER
+    if (argc != 4 && argc != 5 && argc != 7 && argc != 8)
+#else
     if (argc != 4 && argc != 7 && argc != 8)
+#endif
         return 74;
     char *tail;
     long pid = strtol(argv[2], &tail, 10);
@@ -178,6 +246,17 @@ int main(int argc, char **argv)
         return 77;
     if (argc == 4 && !strcmp(argv[1], "--identify"))
         return printf("%" PRIu64 "\n", ticks) < 0 ? 74 : 0;
+#ifdef LAB_ROOT_APP_READER
+    if (argc == 5 && !strcmp(argv[1], "--probe")) {
+        uint64_t expected = strtoull(argv[4], &tail, 10);
+        if (*tail || expected != ticks)
+            return 75;
+        alarm(3);
+        int result = probe_read(proc, (pid_t)pid, argv[3], ticks);
+        close(proc);
+        return result;
+    }
+#endif
     if ((argc != 7 && argc != 8) || strcmp(argv[1], "--capture") || strlen(argv[5]) != 32 ||
         strspn(argv[5], "0123456789abcdef") != 32)
         return 74;
