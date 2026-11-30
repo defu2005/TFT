@@ -47,16 +47,18 @@ function validValue(name,v){
   return false;
 }
 
-export function validateObservation(o){
+function validateRecord(o,delta){
   keys(o,["schema","matchId","label","set","patch","timeBasis","timeMs","sequence","source","fields"],[],"record");
-  if(o.schema!=="tft.observation.v1")fail("unsupported schema");
+  if(o.schema!==(delta?"tft.observation.delta.v1":"tft.observation.v1"))fail("unsupported schema");
   if(!token(o.matchId)||!["real","synthetic"].includes(o.label))fail("invalid match or label");
   if(o.set!==null&&!token(o.set)||o.patch!==null&&!token(o.patch))fail("invalid set or patch");
   if(!["utc","match","media"].includes(o.timeBasis)||!Number.isSafeInteger(o.timeMs)||o.timeMs<0||!Number.isSafeInteger(o.sequence)||o.sequence<0)fail("invalid clock or sequence");
   keys(o.source,["kind","streamId","version","evidenceId"],[],"source");
   if(!["screen","api","client-log","manual","authorized-export","fixture"].includes(o.source.kind)||!["streamId","version","evidenceId"].every(k=>token(o.source[k])))fail("invalid source provenance");
   if(o.source.kind==="fixture"&&o.label!=="synthetic")fail("fixture cannot be real");
-  keys(o.fields,["gold","level","hp","stage","shop"],["xp","round","phase"],"fields");
+  const required=["gold","level","hp","stage","shop"], optional=["xp","round","phase"];
+  keys(o.fields,delta?[]:required,delta?[...required,...optional]:optional,"fields");
+  if(delta&&!Object.keys(o.fields).length)fail("empty delta");
   for(const [name,field] of Object.entries(o.fields)){
     keys(field,["status","value"],[],name);
     if(!["observed","unknown","conflict","estimated","stale","unsupported"].includes(field.status))fail(name+" invalid status");
@@ -65,6 +67,14 @@ export function validateObservation(o){
     }else if(!validValue(name,field.value))fail(name+" invalid value");
   }
   return o;
+}
+
+export function validateObservation(o){
+  return validateRecord(o,false);
+}
+
+export function validateObservationDelta(o){
+  return validateRecord(o,true);
 }
 
 export function assessObservation(o){
@@ -86,12 +96,16 @@ export function assessEconomyFields(fields,set,patch){
   return {economyShapeReady,legacyReplayReady:economyShapeReady&&shop.every(s=>s.kind==="empty"||s.kind==="champion"),missing};
 }
 
-export function auditObservations(records){
+export function auditObservations(records,{allowDeltas=false}={}){
   if(!Array.isArray(records)||!records.length)fail("empty dataset");
   const streams=new Map(), matches=new Map();
   const groups={real:{records:0,economyShapeReady:0,legacyReplayReady:0,unreadyReasons:{}},synthetic:{records:0,economyShapeReady:0,legacyReplayReady:0,unreadyReasons:{}}};
   for(const o of records){
-    const a=assessObservation(o), group=groups[o.label];
+    const delta=allowDeltas&&o?.schema==="tft.observation.delta.v1";
+    if(delta)validateObservationDelta(o);
+    else validateObservation(o);
+    const a=assessEconomyFields(o.fields,o.set,o.patch);
+    const group=groups[o.label];
     const mk=o.matchId, previous=matches.get(mk);
     if(previous){
       if(previous.label!==o.label)fail("mixed labels in match "+mk);
@@ -99,8 +113,8 @@ export function auditObservations(records){
       previous.set=previous.set??o.set;previous.patch=previous.patch??o.patch;
     }else matches.set(mk,{label:o.label,set:o.set,patch:o.patch});
     const sk=JSON.stringify([mk,o.source.streamId]), last=streams.get(sk);
-    if(last&&(last.timeBasis!==o.timeBasis||last.kind!==o.source.kind||last.version!==o.source.version||o.sequence<=last.sequence||o.timeMs<last.timeMs))fail("inconsistent stream or non-monotonic observation");
-    streams.set(sk,{sequence:o.sequence,timeMs:o.timeMs,timeBasis:o.timeBasis,kind:o.source.kind,version:o.source.version});
+    if(last&&(last.timeBasis!==o.timeBasis||last.kind!==o.source.kind||last.version!==o.source.version||last.schema!==o.schema||o.sequence<=last.sequence||o.timeMs<last.timeMs))fail("inconsistent stream or non-monotonic observation");
+    streams.set(sk,{sequence:o.sequence,timeMs:o.timeMs,timeBasis:o.timeBasis,kind:o.source.kind,version:o.source.version,schema:o.schema});
     group.records++;
     if(a.economyShapeReady)group.economyShapeReady++;
     if(a.legacyReplayReady)group.legacyReplayReady++;

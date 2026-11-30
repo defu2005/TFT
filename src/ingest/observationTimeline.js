@@ -41,7 +41,7 @@ export function* observationTimeline(records, {maxAgeMs, alignedMatchClock = fal
   if (!Number.isSafeInteger(maxAgeMs) || maxAgeMs < 0) {
     throw new Error("timeline: specify a nonnegative maxAgeMs")
   }
-  const audit = auditObservations(records)
+  const audit = auditObservations(records, {allowDeltas: true})
   const first = records[0]
   if (audit.matches !== 1 || records.some(record => record.timeBasis !== first.timeBasis)) {
     throw new Error("timeline: expected one match and one clock basis")

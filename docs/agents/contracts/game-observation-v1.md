@@ -72,6 +72,8 @@ Ví dụ hoàn toàn tổng hợp. `matchId` là mã giả danh, không phải R
 
 ## Cổng và replay
 
+Timeline offline cũng chấp nhận **tft.observation.delta.v1**. Envelope và quy tắc giá trị giống V1, nhưng fields chỉ chứa trường được cập nhật bởi sự kiện, tối thiểu một trường. Omission giữ bản đọc trước của cùng stream với thời điểm và tuổi gốc. Unknown rõ ràng thay thế bản đọc cũ. Một stream dùng một schema trong một phiên. Cổng kiểm và replay V1 hiện tại vẫn yêu cầu snapshot đầy đủ theo hợp đồng V1. [Ví dụ từ archive đã căn chỉnh](../../handoffs/codex-archived-hud-alignment.md)
+
 `auditObservations` tách real/synthetic, kiểm schema, trật tự luồng, patch mâu thuẫn; báo số record có hình dạng kinh tế đủ, không tính accuracy (null) nếu không có nhãn độc lập. Economy-shape-ready đòi 5 trường observed, 5 slot không thiếu và set/patch được ghi; không chứng nhận set/patch đã được đối chiếu, nguồn được cấp phép, hay trạng thái đủ cho mọi quyết định.
 
 Replay tương thích engine cũ cần shape-ready và chỉ có champion/empty. Offer đặc biệt bị từ chối thay vì ngụy trang thành ô trống. Chỉ một trận, một stream, một label, một set/patch; hết dữ liệu báo kết thúc, không lặp. Không tự thêm board, bench, số bản đối thủ. Engine cũ vẫn có giả định chiến thuật; replay chỉ để phân tích offline, không dùng đánh giá độ đúng nếu chưa có nhãn. Đầu vào replay:

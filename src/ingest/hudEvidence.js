@@ -342,7 +342,7 @@ export function replayHudEvidence(indexPath) {
   return {
     schema: "tft.hud-evidence.replay.v1",
     matchId: index.matchId, streamId: index.streamId, label: index.label, collectorVersion: index.collectorVersion,
-    decoderVersion, captureMode: index.captureMode, provenance: index.provenance,
+    decoderVersion, captureMode: index.captureMode, mediaOriginMs: index.mediaOriginMs, provenance: index.provenance,
     mediaEvidencePresent: Object.hasOwn(index.artifacts, "media"), frames,
     report: {
       audit, observed, shop, decision, storageBytes,
