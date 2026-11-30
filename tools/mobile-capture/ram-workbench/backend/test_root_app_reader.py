@@ -44,7 +44,7 @@ class RootAppReaderTests(unittest.TestCase):
                 self.assertEqual(sink.getvalue(), b"hi")
                 self.assertEqual(reason, expected)
                 self.assertEqual([row["status"] for row in regions],
-                                 ["partial", "permission_denied" if expected == "region_read_errors" else "not_attempted"])
+                                 ["partial", "permission_denied" if expected in ("region_read_errors", "permission_denied") else "not_attempted"])
                 self.assertTrue(all(row["eligible"] for row in regions))
 
     def test_v3_hash_and_diff_across_chunk_boundary(self):
