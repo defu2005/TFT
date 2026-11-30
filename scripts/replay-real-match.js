@@ -23,7 +23,8 @@ for (const line of lines) {
 }
 
 console.log("=".repeat(75))
-console.log(`TFT COACH - CHẠY THỬ NGHIỆM TRÊN DỮ LIỆU THẬT CỦA TRẬN ĐẤU`)
+console.log(`TFT COACH - DEMO OFFLINE DÙNG SNAPSHOT VÀ KINH TẾ GIẢ LẬP`)
+console.log("HP và board lấy từ snapshot. Stage và cấp được suy ra. Vàng và shop được giả lập.")
 console.log(`Người chơi: lactruysanhan | Tổng số Snapshots: ${snapshots.length} | Tổng mua: ${purchases.length}`)
 console.log("=".repeat(75))
 
@@ -86,5 +87,5 @@ for (let i = 0; i < snapshots.length; i++) {
   console.log(`     Thời gian tính toán: ${dt.toFixed(3)} ms`)
 }
 console.log("\n" + "=".repeat(75))
-console.log("HOÀN TẤT CHẠY THỬ NGHIỆM TRÊN TOÀN BỘ DỮ LIỆU THẬT CỦA TRẬN ĐẤU!")
+console.log("HOÀN TẤT DEMO OFFLINE")
 console.log("=".repeat(75))
