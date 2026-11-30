@@ -97,7 +97,7 @@ class Handler(BaseHTTPRequestHandler):
                         query = parse_qs(url.query, strict_parsing=True, max_num_fields=2)
                         address, = query["address"]
                         offset, = query["offset"]
-                        if not re.fullmatch(r"[a-f0-9]{1,16}", address) or not re.fullmatch(r"[0-9]{1,6}", offset):
+                        if not re.fullmatch(r"[a-f0-9]{1,16}", address) or not re.fullmatch(r"[0-9]{1,7}", offset):
                             raise ValueError
                         result = inspect_snapshot(archive, preview_limit=0, view=(int(address, 16), int(offset)))
                         self.send_json({"view": result["view"], "verified": result["verified"]})

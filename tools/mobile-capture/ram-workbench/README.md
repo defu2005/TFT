@@ -178,3 +178,22 @@ node scripts/audit-observations.js "$session/observations.jsonl"
 Hai stream dùng mã snapshot và sequence để ghép mẫu. Mốc UTC do host lấy khi bắt đầu chụp, dùng để đối soát. Replay kiểm SHA-256 của archive và báo `fieldCoverage` gồm số lần quan sát qua RAM, số lần quan sát qua logcat, số cặp và số cặp lệch cho từng trường. Với trường được hỗ trợ, lấy `samples` trừ số lần quan sát của mỗi nguồn để tính số mẫu thiếu trong các archive đã lưu. Đối chiếu số nhịp bỏ lỡ bằng `skipped` trong `session.json`. Nếu log đã rời bộ đệm hoặc vùng RAM chưa thu được, các trường nguồn đó là `unknown`. Shop là `unsupported` trong fixture. Bộ xuất log và báo cáo tạo tệp mới để bảo toàn phiên cũ.
 
 Đợt Linux native ghép đủ 120/120 snapshot với log qua stderr. Đợt K40 qua USB ghép đủ 60/60 snapshot với logcat ở nhịp 500 ms. Nhịp 250 ms ghép đủ 59/59 snapshot đã thu và bỏ một trong 60 nhịp. [Kết quả benchmark trên K40](../../../docs/handoffs/codex-mobile-ram-pilot.md)
+
+## Import ảnh bộ nhớ có sẵn
+
+Chạy từ gốc repo và truyền tệp snapshot cục bộ mà bạn có quyền sử dụng. Dùng cùng đường dẫn bằng chứng ngoài Git cho import và server.
+
+~~~powershell
+$lab = 'tools/mobile-capture/ram-workbench/backend'
+$out = Join-Path $env:LOCALAPPDATA 'tft-capture-evidence/ram-workbench'
+$session = python -B "$lab/import_snapshot.py" --output $out before.core after.core
+python -B "$lab/server.py" --output $out
+~~~
+
+Mở **http://127.0.0.1:8765/?session=$session** với mã phiên được in ở bước import. Inspector, tải archive, hex và Diff dùng cùng API V2. Import hai tệp cùng định dạng trong một lượt để so sánh. Khi hai tệp thuộc cùng một tiến trình, cùng địa chỉ ảo và thuộc tính vùng giúp đối chiếu byte. Sau restart, địa chỉ có thể thay đổi hoặc được cấp lại, nên cần xác nhận danh tính phiên từ nguồn thu trước khi diễn giải Diff.
+
+- pmdump phải có header. Định dạng gốc chỉ lưu địa chỉ 32 bit và thiếu thông tin xác thực kết quả đọc theo trang.
+- ELF64 core little-endian hỗ trợ AArch64 và x86-64. Import đọc các segment **PT_LOAD**. Byte bị thiếu do tệp cắt hoặc do nguồn bỏ qua được giữ như khoảng thiếu. ELF core không cung cấp tên hay kiểu chia sẻ vùng trong **PT_LOAD**.
+- Mỗi tệp có tối đa 8 MiB payload import và 8.192 vùng. Mỗi phiên nhận tối đa tám tệp và 64 MiB archive. SHA-256 liên kết tệp đầu vào và kiểm tra archive sau khi chuẩn hóa. Độ phủ tính theo các vùng xuất hiện trong tệp.
+
+Xem [đánh giá upstream và kiểm thử](../../../docs/handoffs/codex-ram-snapshot-import.md).

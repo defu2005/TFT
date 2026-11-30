@@ -7,6 +7,7 @@ from pathlib import Path
 from zipfile import BadZipFile, ZIP_STORED, ZipFile
 
 MAX_METADATA = 32 * 1024 * 1024
+MAX_IMPORTED_PAYLOAD = 8 * 1024 * 1024
 
 
 def encode(value):
@@ -38,7 +39,7 @@ def snapshot_stats(regions, captured_bytes, *, inventory_complete=False):
                  coverage=captured_bytes / eligible if eligible else None)
 
 
-def write_snapshot(path, manifest, payload, regions, maps):
+def write_snapshot(path, manifest, payload, regions, maps, *, kind="owned_fixture"):
     missing = [
         {"start": format(int(row["start"], 16) + row["captured_bytes"], "x"),
          "end": row["end"], "bytes": row["requested_bytes"] - row["captured_bytes"],
@@ -46,7 +47,7 @@ def write_snapshot(path, manifest, payload, regions, maps):
         for row in regions if row["requested_bytes"] > row["captured_bytes"]
     ]
     stats = snapshot_stats(regions, len(payload), inventory_complete=manifest.get("process", {}).get("inventory_complete", False))
-    manifest = dict(manifest, format="tft-ram-snapshot", format_version=2, kind="owned_fixture",
+    manifest = dict(manifest, format="tft-ram-snapshot", format_version=2, kind=kind,
                     memory_file="memory.bin", stats=stats)
     members = {
         "manifest.json": encode(manifest), "memory.bin": payload, "maps.txt": maps.encode("utf-8"),
@@ -90,9 +91,9 @@ def inspect_snapshot(path, *, preview_limit=32, view=None):
             members = {"manifest.json", "memory.bin", "maps.txt", "regions.json",
                        "missing_ranges.json", "capture_stats.json"}
             hashes = read_json("integrity.json")
+            limit = {"owned_fixture": 2 * 65536, "imported_memory": MAX_IMPORTED_PAYLOAD}.get(manifest.get("kind"))
             if (set(hashes) != members or set(names) != members | {"integrity.json"}
-                    or manifest.get("kind") != "owned_fixture"
-                    or memory_size > 2 * 65536
+                    or limit is None or memory_size > limit
                     or any(archive.getinfo(name).file_size > MAX_METADATA for name in members - {"memory.bin"})):
                 raise ValueError("Unsupported V2 archive layout.")
             verified = all(sha256(archive.read(name)).hexdigest() == hashes[name] for name in members)

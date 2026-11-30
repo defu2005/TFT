@@ -31,6 +31,9 @@ const ownedStates = {
   no_read_permission: "Vùng không có quyền đọc",
   outside_owned_buffers: "Ngoài các bộ đệm mẫu",
   permission_denied: "Quyền truy cập bị từ chối",
+  incomplete_input: "Tệp nguồn thiếu byte trong một hoặc nhiều vùng",
+  truncated_input: "Tệp nguồn bị cắt",
+  omitted_by_source: "Tệp nguồn bỏ qua byte trong vùng",
 };
 const ownedNumber = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 1 });
 let ownedJob;
@@ -355,7 +358,8 @@ async function ownedInspect() {
     const manifest = archive.manifest;
     const summary = manifest.status === "complete" ? "Đầy đủ phần đủ điều kiện" :
       `Chưa đầy đủ · ${ownedStates[manifest.termination_reason] || manifest.termination_reason}`;
-    ownedElement("integrity").textContent = `${summary} · ${archive.verified ? "SHA-256 khớp" : "SHA-256 không khớp"}`;
+    const source = manifest.kind === "imported_memory" ? `Import ${manifest.source.format} · ` : "";
+    ownedElement("integrity").textContent = `${source}${summary} · ${archive.verified ? "SHA-256 archive khớp" : "SHA-256 archive không khớp"}`;
     ownedElement("download").href = `${path}/download`;
     for (const [id, field] of [["permissions", "permissions"], ["result", "status"]]) {
       ownedOptions(ownedElement(id), [...new Set(archive.regions.map((row) => row[field]))].sort());
@@ -382,13 +386,15 @@ function ownedRender(job) {
   const active = ownedActive.has(job.state);
   const reason = job.reason && !["session_deadline", "completed", "cancelled"].includes(job.reason) ?
     ` · ${ownedStates[job.reason] || job.reason}` : "";
-  const status = ownedStates[job.state] + reason;
+  const status = (job.configuration.mode === "import" ? "Phiên import · " : "") + ownedStates[job.state] + reason;
   if (ownedElement("status").textContent !== status) ownedElement("status").textContent = status;
   const progress = ownedElement("progress");
-  const duration = job.configuration.duration_seconds || job.configuration.max_capture_seconds;
   progress.hidden = !active || job.remaining_seconds === null;
-  progress.max = duration;
-  progress.value = Math.min(duration, job.elapsed_seconds);
+  if (!progress.hidden) {
+    const duration = job.configuration.duration_seconds || job.configuration.max_capture_seconds;
+    progress.max = duration;
+    progress.value = Math.min(duration, job.elapsed_seconds);
+  }
   const last = job.snapshots.at(-1);
   const clock = `${ownedNumber.format(job.elapsed_seconds)} giây · ${job.snapshots.length} snapshot · ${job.skipped.length} nhịp bỏ qua`;
   ownedElement("clock").textContent = active && job.remaining_seconds !== null ?
@@ -479,19 +485,20 @@ async function ownedCompare(event) {
 function ownedMetrics(report) {
   if (ownedMetricsId === report.id) return;
   ownedMetricsId = report.id;
-  ownedCounters(ownedElement("metrics"), report.stats, report.bytes_per_second, false);
+  ownedCounters(ownedElement("metrics"), report.stats, report.bytes_per_second, false, report.kind === "imported_memory");
 }
 
-function ownedCounters(element, bytes, speed, live) {
+function ownedCounters(element, bytes, speed, live, imported = false) {
   const values = [
     ["Vùng đã kiểm kê", bytes.total_mappings], ["Có cờ đọc", bytes.readable_mappings],
     ["Không có cờ đọc", bytes.total_mappings - bytes.readable_mappings],
-    ["Đọc trọn / một phần", `${bytes.captured_mappings} / ${bytes.partial_mappings}`],
+    [imported ? "Vùng có đủ / một phần byte" : "Đọc trọn / một phần", `${bytes.captured_mappings} / ${bytes.partial_mappings}`],
     ["Bị từ chối quyền", bytes.status_counts.permission_denied || 0],
-    ["Dữ liệu đã đọc (B)", bytes.captured_bytes],
+    [imported ? "Byte có trong tệp nguồn" : "Dữ liệu đã đọc (B)", bytes.captured_bytes],
     [live ? "Còn lại (B)" : "Thiếu (B)", bytes.eligible_missing_bytes],
     [live ? "Vùng còn lại" : "Vùng chưa đọc trọn", bytes.eligible_mappings - bytes.captured_mappings],
-    ["Độ phủ byte đủ điều kiện", bytes.coverage == null ? "—" : ownedNumber.format(100 * bytes.coverage) + "%"],
+    [imported ? "Độ phủ byte trong bảng vùng của tệp" : "Độ phủ byte đủ điều kiện",
+      bytes.coverage == null ? "—" : ownedNumber.format(100 * bytes.coverage) + "%"],
     ["Tổng byte ánh xạ ảo", bytes.mapped_bytes ?? "—"],
     ["Byte có cờ r (không phải quyền đọc ngoài)", bytes.readable_flag_bytes ?? "—"],
     ["Byte ngoài phạm vi capture", bytes.outside_capture_scope_bytes ?? "—"],
@@ -513,9 +520,10 @@ function ownedCounters(element, bytes, speed, live) {
   }));
 }
 
-async function ownedRefresh() {
+async function ownedRefresh(sessionId) {
   try {
-    const { job } = await ownedRequest("/api/owned");
+    if (sessionId !== undefined && !/^[a-f0-9]{32}$/.test(sessionId)) throw new Error("Mã phiên không hợp lệ.");
+    const { job } = await ownedRequest(sessionId ? `/api/owned/${sessionId}` : "/api/owned");
     ownedRender(job);
     if (ownedDevice.options.length && !ownedIsApp()) ownedElement("error").textContent = "";
   } catch (error) {
@@ -603,6 +611,11 @@ ownedForm.addEventListener("submit", async (event) => {
     else {
       ownedElement("status").textContent = "Đang gửi yêu cầu chụp";
       ownedRender((await ownedRequest("/api/owned", config)).job);
+      const url = new URL(location.href);
+      if (url.searchParams.has("session")) {
+        url.searchParams.delete("session");
+        history.replaceState(null, "", url);
+      }
       void ownedRefresh();
     }
   } catch (error) {
@@ -635,4 +648,8 @@ ownedElement("diff-right").addEventListener("change", ownedClearDiff);
 ownedElement("hex-prev").addEventListener("click", () => void ownedHexPage(ownedHex.address, ownedHex.offset - 256));
 ownedElement("hex-next").addEventListener("click", () => void ownedHexPage(ownedHex.address, ownedHex.offset + 256));
 for (const id of ["search", "permissions", "result", "range"]) ownedElement(id).addEventListener("input", ownedFilter);
-void ownedRefresh().finally(() => { ownedControls(); void ownedScan(); });
+const ownedInitialSession = new URLSearchParams(location.search).get("session");
+void ownedRefresh(ownedInitialSession ?? undefined).finally(() => {
+  ownedControls();
+  if (ownedInitialSession === null) void ownedScan();
+});

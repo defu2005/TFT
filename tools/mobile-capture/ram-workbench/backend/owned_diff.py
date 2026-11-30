@@ -1,4 +1,4 @@
-"""Compare verified fixture archives without treating holes as changed bytes."""
+"""Compare verified archives without treating holes as changed bytes."""
 import argparse
 from collections import defaultdict
 import json
@@ -14,7 +14,7 @@ def load(path):
     inspected = inspect_snapshot(path)
     manifest = inspected["manifest"]
     if not inspected["verified"] or manifest["format_version"] != 2:
-        raise ValueError("Diff requires a verified V2 fixture archive.")
+        raise ValueError("Diff requires a verified V2 archive.")
     with ZipFile(path) as archive:
         memory = archive.read("memory.bin")
         offsets = {}
@@ -24,11 +24,13 @@ def load(path):
     return manifest, inspected["regions"], memory, offsets
 
 
-def mapping_keys(rows, offsets, same_invocation):
+def mapping_keys(rows, offsets, same_invocation, imported=False):
     matches = defaultdict(list)
     for row in rows:
         name = row["pathname"]
-        if row["eligible"]:
+        if imported:
+            key = ("import", row["start"], row["permissions"], name, offsets.get(row["start"]))
+        elif row["eligible"]:
             key = ("buffer", row["permissions"][:2])
         elif row["reason"] == "no_read_permission":
             key = ("guard", "PROT_NONE")
@@ -49,13 +51,19 @@ def diff_snapshots(left_path, right_path):
     right, right_rows, new_bytes, new_offsets = load(right_path)
     before = left.get("process") or {}
     after = right.get("process") or {}
+    imported = left["kind"] == right["kind"] == "imported_memory"
+    if left["kind"] != right["kind"] or (imported and (
+            not left.get("session_id") or left["session_id"] != right.get("session_id")
+            or left.get("source", {}).get("format") != right.get("source", {}).get("format"))):
+        raise ValueError("Compare imported snapshots of the same format from one import batch.")
     same = bool(before.get("invocation") and before.get("invocation") == after.get("invocation"))
     inventory_complete = bool(before.get("inventory_complete") and after.get("inventory_complete"))
-    old_maps = mapping_keys(left_rows, old_offsets, same)
-    new_maps = mapping_keys(right_rows, new_offsets, same)
+    old_maps = mapping_keys(left_rows, old_offsets, same, imported)
+    new_maps = mapping_keys(right_rows, new_offsets, same, imported)
     mapping_changes = []
     buffers = []
     ambiguous = [0, 0]
+    range_budget = 4096
     for key in sorted(old_maps.keys() | new_maps.keys(), key=str):
         old = old_maps.get(key, [])
         new = new_maps.get(key, [])
@@ -64,9 +72,9 @@ def diff_snapshots(left_path, right_path):
             ambiguous[1] += len(new)
             continue
         if not old or not new:
-            if key[0] == "buffer":
+            if key[0] in {"buffer", "import"}:
                 row = (old or new)[0]
-                buffers.append(dict(buffer=key[1], left_start=row["start"] if old else None,
+                buffers.append(dict(buffer=row["permissions"] if imported else key[1], left_start=row["start"] if old else None,
                                     right_start=row["start"] if new else None, compared_bytes=0,
                                     changed_bytes=0, unknown_bytes=row["size"], changed_ranges=[]))
             if inventory_complete:
@@ -76,7 +84,7 @@ def diff_snapshots(left_path, right_path):
         first, second = old[0], new[0]
         if any(first[field] != second[field] for field in ("size", "permissions", "sharing")):
             mapping_changes.append(dict(status="changed", left=first, right=second))
-        if key[0] != "buffer":
+        if key[0] not in {"buffer", "import"}:
             continue
         compared = min(first["captured_bytes"], second["captured_bytes"])
         start_a, start_b = first["payload_offset"], second["payload_offset"]
@@ -85,14 +93,25 @@ def diff_snapshots(left_path, right_path):
         else:
             common = ()
         ranges = []
+        changed_bytes = 0
+        ranges_omitted = 0
         for changed, group in groupby(enumerate(common), key=lambda row: row[1][0] != row[1][1]):
             if changed:
                 start = next(group)[0]
-                ranges.append(dict(offset=start, bytes=1 + sum(1 for _ in group)))
-        buffers.append(dict(buffer=key[1], left_start=first["start"], right_start=second["start"],
-                            compared_bytes=compared, changed_bytes=sum(row["bytes"] for row in ranges),
-                            unknown_bytes=max(first["size"], second["size"]) - compared,
-                            changed_ranges=ranges))
+                length = 1 + sum(1 for _ in group)
+                changed_bytes += length
+                if not imported or range_budget > 0:
+                    ranges.append(dict(offset=start, bytes=length))
+                    range_budget -= 1
+                else:
+                    ranges_omitted += 1
+        buffer = dict(buffer=first["permissions"] if imported else key[1],
+                      left_start=first["start"], right_start=second["start"], compared_bytes=compared,
+                      changed_bytes=changed_bytes, unknown_bytes=max(first["size"], second["size"]) - compared,
+                      changed_ranges=ranges)
+        if ranges_omitted:
+            buffer["changed_ranges_omitted"] = ranges_omitted
+        buffers.append(buffer)
     return dict(left_id=left.get("id"), right_id=right.get("id"), inventory_complete=inventory_complete,
                 unpaired_mappings=dict(left=ambiguous[0], right=ambiguous[1]),
                 buffers=buffers, mapping_changes=mapping_changes,
