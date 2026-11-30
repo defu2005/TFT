@@ -30,8 +30,8 @@ class Pilot:
         except (OSError, subprocess.SubprocessError) as exc:
             raise PilotError("ADB không thực hiện được lệnh. Kiểm tra USB và quyền gỡ lỗi.") from exc
 
-    def check_device(self):
-        observed = self.command("shell", "getprop", "ro.product.device")
+    def check_device(self, *, timeout=25):
+        observed = self.command("shell", "getprop", "ro.product.device", timeout=timeout)
         if not observed or (self.model is not None and observed != self.model):
             raise PilotError("Cần một thiết bị Android USB khớp model đã chọn.")
         return observed

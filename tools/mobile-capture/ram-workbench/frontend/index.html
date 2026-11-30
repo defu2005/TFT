@@ -119,9 +119,26 @@
       </div>
       </div>
     </section>
+    <section class="panel process-panel" id="owned-lldb-panel" aria-labelledby="owned-lldb-title" hidden>
+      <h2 id="owned-lldb-title">Phiên LLDB qua USB</h2>
+      <p>Chọn Debug Reader, package và một PID ở trên. Attach tạm dừng tiến trình cho đến khi detach hoặc hết thời hạn.</p>
+      <div class="owned-fields">
+        <label>Hạn attach (giây)<input id="owned-lldb-attach-seconds" type="number" min=".25" max="30" step=".25" value="15"></label>
+        <label>Giữ phiên (giây)<input id="owned-lldb-session-seconds" type="number" min="5" max="240" step="1" value="60"></label>
+        <label><input id="owned-lldb-consent" type="checkbox"> Tôi có quyền debug và cho phép tạm dừng PID đã chọn.</label>
+      </div>
+      <div class="owned-actions"><button id="owned-lldb-attach" type="button" disabled>Attach PID đã chọn</button></div>
+      <p id="owned-lldb-status" role="status" aria-live="polite"></p>
+      <div class="table-wrap">
+        <table aria-label="Các phiên LLDB">
+          <thead><tr><th>Package và PID</th><th>Trạng thái</th><th>Evidence</th><th>Thao tác</th></tr></thead>
+          <tbody id="owned-lldb-sessions"></tbody>
+        </table>
+      </div>
+    </section>
     <details class="panel process-panel" id="owned-offline-analysis">
       <summary>Phân tích evidence — Perfetto / ELF / LLDB</summary>
-      <p>Mở báo cáo JSON từ offline_evidence.py hoặc lệnh lab-export-live trong phiên LLDB được cấp phép. Không gửi file nhập lên server, không chạy lệnh từ trình duyệt. Báo cáo LLDB là metadata tại một điểm dừng, không phải raw snapshot hoặc kết nối debugger trực tiếp.</p>
+      <p>Mở báo cáo từ phiên LLDB của Lab hoặc nhập JSON từ công cụ phân tích. File nhập chỉ được đọc trong trình duyệt.</p>
       <label>Báo cáo phân tích <input id="owned-analysis-file" type="file" accept=".json,application/json"></label>
       <p id="owned-analysis-status" role="status"></p>
       <div id="owned-profile-timeline" hidden>

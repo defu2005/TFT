@@ -19,11 +19,11 @@ def expected_telemetry(sequence):
                                     2 + step // 30, 1 + step % 6, step % 8, 8))
 
 
-def device_catalog(pilot):
+def device_catalog(pilot, *, timeout=5):
     """Return local USB candidates by ephemeral ADB transport ID."""
     host = Pilot(pilot.adb, pilot.model, ())
     rows = []
-    for line in host.command("devices", "-l", timeout=5).splitlines():
+    for line in host.command("devices", "-l", timeout=timeout).splitlines():
         fields = line.split()
         if len(fields) < 3 or fields[1] != "device":
             continue
@@ -39,18 +39,19 @@ def device_catalog(pilot):
     return rows
 
 
-def select_device(pilot, device_id):
+def select_device(pilot, device_id, *, budget=None):
+    timeout = budget or (lambda: 5)
     if device_id is None:
-        serial = pilot.command("get-serialno", timeout=5)
+        serial = pilot.command("get-serialno", timeout=timeout())
         scoped = Pilot(pilot.adb, pilot.model, ("-s", serial))
     else:
-        if not any(device["id"] == device_id for device in device_catalog(pilot)):
+        if not any(device["id"] == device_id for device in device_catalog(pilot, timeout=timeout())):
             raise PilotError("Thiết bị USB đã đổi hoặc ngắt. Hãy dò lại thiết bị.")
         scoped = Pilot(pilot.adb, pilot.model, ("-t", str(device_id)))
-        serial = scoped.command("get-serialno", timeout=5)
-    scoped.model = scoped.check_device()
-    if (scoped.command("shell", "id", "-u", timeout=5) != "2000"
-            or scoped.command("shell", "uname", "-m", timeout=5) != "aarch64"):
+        serial = scoped.command("get-serialno", timeout=timeout())
+    scoped.model = scoped.check_device(timeout=timeout() if budget is not None else 25)
+    if (scoped.command("shell", "id", "-u", timeout=timeout()) != "2000"
+            or scoped.command("shell", "uname", "-m", timeout=timeout()) != "aarch64"):
         raise PilotError("Cần đúng thiết bị Android ARM64 với ADB shell UID 2000.")
     return scoped, serial
 

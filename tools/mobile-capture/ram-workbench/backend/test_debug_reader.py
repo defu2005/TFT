@@ -29,13 +29,13 @@ def frames(nonce, pid, ticks, data=b"hello", terminal=b"DONE\n"):
 class DebugReaderTests(unittest.TestCase):
     def test_packaged_reader_must_match_trusted_local_binary(self):
         path = "/data/app/~~random==/org.example.authorized-abCD=="
-        with patch("debug_reader.PACKAGED_READER", "lib/arm64/helper.so"):
-            from unittest.mock import Mock
-            device = SimpleNamespace(command=Mock(side_effect=[f"package:{path}/base.apk", "a" * 64 + "  path"]))
-            self.assertEqual(packaged_reader(device, PACKAGE, "a" * 64), path + "/lib/arm64/helper.so")
-            device.command.side_effect = [f"package:{path}/base.apk", "b" * 64 + "  path"]
-            with self.assertRaisesRegex(PilotError, "SHA-256"):
-                packaged_reader(device, PACKAGE, "a" * 64)
+        from unittest.mock import Mock
+        device = SimpleNamespace(command=Mock(side_effect=[f"package:{path}/base.apk", "a" * 64 + "  path"]))
+        relative_path = "lib/arm64/helper.so"
+        self.assertEqual(packaged_reader(device, PACKAGE, "a" * 64, relative_path=relative_path), path + "/" + relative_path)
+        device.command.side_effect = [f"package:{path}/base.apk", "b" * 64 + "  path"]
+        with self.assertRaisesRegex(PilotError, "SHA-256"):
+            packaged_reader(device, PACKAGE, "a" * 64, relative_path=relative_path)
 
     def test_partial_read_preserves_complete_frames_and_identity(self):
         raw = frames(NONCE, 42, 17, b"abc", b"D 0 64")

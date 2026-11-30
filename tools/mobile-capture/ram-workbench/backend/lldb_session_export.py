@@ -8,6 +8,7 @@ import json
 from pathlib import Path
 import re
 import shlex
+import time
 
 SCHEMA = "tft.lab.lldb-session.v1"
 MAX_MODULES = 256
@@ -144,6 +145,7 @@ def export_live(debugger, command, result, internal_dict):
 def __lldb_init_module(debugger, internal_dict):
     debugger.HandleCommand(f"command script add -f {__name__}.export_live lab-export-live")
     debugger.HandleCommand(f"command script add -f {__name__}.detach_live lab-detach-live")
+    debugger.HandleCommand(f"command script add -f {__name__}.managed_session lab-managed-session")
 
 
 def detach_live(debugger, command, result, internal_dict):
@@ -169,4 +171,115 @@ def detach_live(debugger, command, result, internal_dict):
             raise ValueError(error.GetCString() or "Debugger could not detach.")
         result.AppendMessage(f"Detached from PID {args.pid}, LLDB session {args.session}.")
     except (ValueError, OSError, RuntimeError, TypeError, AttributeError) as exc:
+        result.SetError(str(exc))
+
+
+def managed_session(debugger, command, result, internal_dict):
+    """Run the dashboard's fixed debugger operations from a private settings file."""
+    import lldb
+
+    paths = shlex.split(command)
+    if len(paths) != 1:
+        result.SetError("Expected the managed session settings file.")
+        return
+    settings = Path(paths[0])
+    staging = settings.parent
+    process = None
+    process_id = None
+    pid = None
+
+    def publish(path, value):
+        data = json.dumps(value, ensure_ascii=True, allow_nan=False).encode()
+        if len(data) > MAX_REPORT:
+            raise ValueError("Debugger report exceeds 1 MiB.")
+        pending = path.with_suffix(".tmp")
+        pending.write_bytes(data)
+        for attempt in range(5):
+            try:
+                pending.replace(path)
+                return
+            except PermissionError:
+                if attempt == 4:
+                    raise
+                time.sleep(.02)
+
+    def status(state, **details):
+        publish(staging / "state.json", dict(state=state, **details))
+
+    def run(text):
+        response = lldb.SBCommandReturnObject()
+        debugger.GetCommandInterpreter().HandleCommand(text, response)
+        return response
+
+    def checked(text):
+        response = run(text)
+        if not response.Succeeded():
+            raise ValueError(response.GetError() or "LLDB command failed.")
+
+    try:
+        config = json.loads(settings.read_bytes())
+        pid = config["pid"]
+        package = config["package"]
+        port = config["port"]
+        lease = config["lease"]
+        if (type(pid) is not int or not 1 <= pid <= 4194304 or
+                type(port) is not int or not 1 <= port <= 65535 or
+                type(lease) is not int or not 5 <= lease <= 240 or
+                not isinstance(package, str) or not PACKAGE.fullmatch(package)):
+            raise ValueError("Invalid managed-debug settings.")
+        debugger.SetAsync(False)
+        checked("settings set target.load-script-from-symbol-file false")
+        checked("settings set symbols.enable-external-lookup false")
+        checked("platform select remote-android")
+        executable = (staging / "app_process64").as_posix()
+        checked(f'target create --arch aarch64-unknown-linux-android "{executable}"')
+        link_deadline = time.monotonic() + 3
+        while not (staging / "detach").is_file():
+            response = run(f"gdb-remote 127.0.0.1:{port}")
+            if response.Succeeded():
+                break
+            if time.monotonic() >= link_deadline:
+                raise ValueError(response.GetError() or "Cannot connect to lldb-server.")
+            time.sleep(.1)
+        else:
+            status("detached")
+            return
+        process = debugger.GetSelectedTarget().GetProcess()
+        if not process.IsValid() or process.GetProcessID() != pid:
+            raise ValueError("Remote debugger returned a different PID.")
+        process_id = process.GetUniqueID()
+        status("connected")
+        verified = False
+        previous = None
+        expires = time.monotonic() + 32
+        last_report_stop = None
+        while not (staging / "detach").is_file() and time.monotonic() < expires:
+            state = process.GetState()
+            if not process.is_alive:
+                status("exited")
+                return
+            if not verified and (staging / "verified").is_file():
+                verified = True
+                expires = time.monotonic() + lease + 2
+            if verified and state == lldb.eStateStopped and process.GetStopID() != last_report_stop:
+                last_report_stop = process.GetStopID()
+                report = collect(debugger, lldb, package, pid)
+                stop_id = report["session"]["stop_id"]
+                publish(staging / f"stop-{stop_id}.json", report)
+                status("stopped", stop_id=stop_id)
+            elif verified and state == lldb.eStateRunning and previous != state:
+                status("running")
+            previous = state
+            time.sleep(.05)
+        if (not process.IsValid() or process.GetProcessID() != pid or process.GetUniqueID() != process_id):
+            raise ValueError("Debugger identity changed before detach.")
+        error = process.Detach()
+        if not error.Success():
+            raise ValueError(error.GetCString() or "Could not detach.")
+        process = None
+        status("detached")
+    except (ValueError, OSError, RuntimeError, TypeError, AttributeError) as exc:
+        if process is not None and process.IsValid() and process.is_alive and process.GetProcessID() == pid:
+            process.Detach()
+        status("failed", detail=short(exc))
         result.SetError(str(exc))

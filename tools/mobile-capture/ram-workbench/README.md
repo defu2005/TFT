@@ -312,7 +312,26 @@ Cùng lệnh `offline_evidence.py elf` và Inspector hiện tại, xem header, t
 
 ## LLDB — xuất metadata phiên native debug đang mở
 
-Dùng Android Studio/LLDB phiên bản có Python API, với bản debug của ứng dụng mà bạn có quyền kiểm thử. Thực hiện phiên native debugging theo tài liệu chính thức Android Studio: https://developer.android.com/studio/debug . Chọn đúng target và PID, dừng tại breakpoint bằng debugger của bạn. Lab không tự attach, không yêu cầu root, không mở cổng debug.
+### Attach và theo dõi phiên trong dashboard
+
+Dùng LLDB host có Python nhúng và `lldb-server` ARM64 tương thích. Đóng gói hai executable đã xác minh vào **APK debug do bạn kiểm soát**, tại `lib/arm64-v8a/libram_lab_reader.so` và `lib/arm64-v8a/libram_lab_lldb_server.so`. Bản debug cần trích xuất thư viện native để `run-as` có thể chạy file do package manager cài đặt.
+
+```powershell
+$lab = 'tools/mobile-capture/ram-workbench/backend'
+$serverHash = (Get-FileHash $arm64LldbServer -Algorithm SHA256).Hash.ToLowerInvariant()
+python -B "$lab/server.py" --adb $adb --output $evidence --debug-reader $arm64Reader `
+  --debug-package org.example.app --lldb $lldbExe --lldb-server-sha256 $serverHash
+```
+
+Đặt `$lldbExe` thành đường dẫn tới executable. Trên Windows với NDK r27d, giữ nguyên cấu trúc `bin`, `lib` và `python3` của toolchain để Lab nạp Python nhúng. Dùng `--debug-package` nhiều lần nếu có nhiều ứng dụng được cấp quyền.
+
+Chọn **Debug Reader — snapshot**, package và một PID. Trong **Phiên LLDB qua USB**, đặt hạn attach từ 0,25–30 giây, hạn giữ phiên từ 5–240 giây, xác nhận quyền và bấm **Attach PID đã chọn**. Attach tạm dừng ứng dụng. Lab theo dõi tối đa bốn phiên và từ chối attach trùng PID trên cùng USB transport. Chọn **Detach** ở hàng của phiên cần kết thúc. Chọn **Xem evidence** để xem PID, số thread, module, UUID và symbol tại stop trong Inspector, hoặc tải JSON.
+
+Lab kiểm SHA-256 các helper và kiểm UID, package, PID, start ticks qua `run-as` trước khi xuất evidence. Mỗi phiên dùng ADB forward loopback và socket abstract riêng. Khi timeout, hủy hoặc mất USB, Lab đóng worker cục bộ, gỡ forward và xác minh helper đã thoát khi thiết bị còn truy cập được. Watchdog Android giới hạn thời gian sống của helper khi USB còn mất. Sau khi quét lại USB, chọn PID và xác nhận lại để tạo phiên mới. Manifest và JSON điểm dừng nằm trong `<output>/v2/lldb/<session>`. [Nghiệm thu L04](../../../docs/RAM_LAB_REMAINING.md#lldb-dashboard-l04)
+
+### Phiên do LLDB hoặc Android Studio mở
+
+Dùng Android Studio hoặc LLDB có Python API với bản debug của ứng dụng mà bạn có quyền kiểm thử. Chọn target và PID rồi dừng tại breakpoint trong debugger. [Android Studio Native Debugging](https://developer.android.com/studio/debug)
 
 Trong console LLDB của phiên đang dừng, import script tin cậy từ checkout Lab rồi xuất metadata (thay đường dẫn, package và PID ví dụ bằng phiên debug của chính bạn; dùng đường dẫn có dấu slash để tránh lỗi escape trên Windows):
 
@@ -321,7 +340,7 @@ command script import "C:/Projects/tft-coach/tools/mobile-capture/ram-workbench/
 lab-export-live --authorized --package org.example.app --pid 42 --output "C:/evidence/lldb-session-01.json"
 ~~~
 
-Script xuất metadata của phiên stopped và kiểm tra PID, LLDB session ID và stop ID giữ nguyên trong lúc đọc. Báo cáo gồm tối đa 128 thread, 256 module, UUID, stop reason và symbol frame đầu khi LLDB có thể phân giải. Mở JSON trong Inspector. Mỗi stop xuất một file mới. Phiên attach do LLDB/Android Studio điều khiển. Để detach từ console Lab sau khi xác minh phiên, dùng `lab-detach-live --authorized --package org.example.app --pid 42 --session 1`. Lấy `--session` từ `lldb_process_id` trong báo cáo. Đã thử với LLDB 18.1.3 trên WSL và lldb-server 18.0.4 trên K40.
+Script xuất metadata của phiên stopped và kiểm tra PID, LLDB session ID và stop ID giữ nguyên trong lúc đọc. Báo cáo gồm tối đa 128 thread, 256 module, UUID, stop reason và symbol frame đầu khi LLDB có thể phân giải. Mở JSON trong Inspector. Mỗi stop xuất một file mới. Để detach từ console Lab sau khi xác minh phiên, dùng `lab-detach-live --authorized --package org.example.app --pid 42 --session 1`. Lấy `--session` từ `lldb_process_id` trong báo cáo. Console đã chạy với LLDB 18.1.3 trên WSL và lldb-server 18.0.4 trên K40.
 
 Python tests: python -B -m unittest discover -s tools/mobile-capture/ram-workbench/backend -p test_lldb_session_export.py -v
 

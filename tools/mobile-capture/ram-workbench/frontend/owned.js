@@ -71,6 +71,9 @@ let ownedPerfettoEnabled = false;
 let ownedProfileLoaded;
 let ownedDebugPackages = [];
 let ownedDebugTarget;
+let ownedLldbEnabled = false;
+let ownedLldbBusy = false;
+let ownedLldbView = "";
 let ownedMapPage = 0;
 const OWNED_MAP_PAGE = 100;
 const ownedIsApp = () => ownedOperation.value === "app";
@@ -183,7 +186,149 @@ function ownedControls() {
   ownedElement("app-maps").disabled = locked || !ownedAppReport?.processes.length;
   ownedElement("app-export").disabled = locked || !ownedAppReport;
   ownedElement("app-maps").textContent = ownedElement("app-process").value ? "Xem vùng nhớ process" : "Kiểm kê metadata mọi process";
+  ownedLldbControls();
 }
+
+function ownedLldbControls() {
+  const consent = ownedElement("lldb-consent");
+  const deadline = ownedElement("lldb-attach-seconds");
+  const lease = ownedElement("lldb-session-seconds");
+  const selected = ownedDebugPids.selectedOptions;
+  const valid = ownedIsDebug() && ownedDevice.value && ownedDebugTarget?.package === ownedPackage.value &&
+    selected.length === 1 && !ownedScanning && !ownedPending && !ownedActive.has(ownedJob?.state);
+  ownedElement("lldb-panel").hidden = !ownedLldbEnabled;
+  consent.disabled = !valid || ownedLldbBusy;
+  ownedElement("lldb-attach").disabled = !valid || ownedLldbBusy || !consent.checked ||
+    !deadline.value || !deadline.validity.valid || !lease.value || !lease.validity.valid;
+}
+
+const ownedLldbStates = {
+  PREPARING: "Đang xác minh package và PID",
+  ATTACHING: "Đang attach",
+  STOPPED: "Đã attach · tiến trình đang dừng",
+  RUNNING: "Tiến trình đang chạy",
+  DETACHING: "Đang detach",
+  DETACHED: "Đã detach",
+  CANCELLED: "Đã hủy trước khi attach",
+  TIMED_OUT: "Hết thời hạn",
+  DISCONNECTED: "Mất kết nối USB",
+  FAILED: "Phiên gặp lỗi",
+};
+const ownedLldbReasons = {
+  attach_timeout: "Hết thời gian chờ attach",
+  session_timeout: "Hết thời gian giữ phiên",
+  target_unverified: "PID đã đổi hoặc thiếu quyền debug",
+  target_changed: "Danh tính PID thay đổi khi attach",
+  packaged_helpers_missing: "APK thiếu helper LLDB đã cấu hình",
+  detach_unconfirmed: "Chưa xác nhận debugger đã detach",
+  target_executable_unavailable: "Thiếu executable Android để phân giải module",
+  debugger_exited: "Debugger kết thúc trước yêu cầu",
+  lldb_failed: "Máy chủ không mở được phiên LLDB",
+  invalid_debugger_report: "Evidence debugger không hợp lệ",
+};
+
+function ownedLldbRender(sessions) {
+  const fingerprint = JSON.stringify(sessions);
+  if (fingerprint === ownedLldbView) return;
+  ownedLldbView = fingerprint;
+  const body = ownedElement("lldb-sessions");
+  body.replaceChildren();
+  for (const session of sessions) {
+    const row = body.insertRow();
+    row.insertCell().textContent = `${session.package} · PID ${session.pid} · USB ${session.device_id}`;
+    const state = [ownedLldbStates[session.state] || session.state, ownedLldbReasons[session.reason]];
+    if (session.cleanup?.remote === "device_deadline") state.push("Helper có thể còn chạy đến hạn thiết bị");
+    if (session.cleanup?.forward === false) state.push("Chưa xác nhận đã gỡ ADB forward");
+    if (session.cleanup?.local === false) state.push("Chưa xác nhận đã dọn worker cục bộ");
+    row.insertCell().textContent = state.filter(Boolean).join(" · ");
+    const evidence = row.insertCell();
+    const actions = row.insertCell();
+    if (session.report) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = `Stop ${session.stop_id} · ${session.threads} thread · ${session.modules} module`;
+      button.setAttribute("aria-label", `Xem evidence PID ${session.pid}, stop ${session.stop_id}`);
+      const path = `/api/owned/lldb/${session.id}/stops/${session.stop_id}`;
+      button.addEventListener("click", async () => {
+        try {
+          ownedShowAnalysis(await ownedRequest(path));
+          ownedElement("offline-analysis").open = true;
+          ownedElement("analysis-status").scrollIntoView({block: "nearest"});
+        } catch (error) {
+          ownedElement("lldb-status").textContent = error.message;
+        }
+      });
+      evidence.append(button);
+      const download = document.createElement("a");
+      download.href = path;
+      download.download = `stop-${session.stop_id}.json`;
+      download.textContent = "Tải JSON";
+      evidence.append(" ", download);
+    }
+    if (["PREPARING", "ATTACHING", "STOPPED", "RUNNING", "DETACHING"].includes(session.state)) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.disabled = session.state === "DETACHING";
+      button.textContent = ["PREPARING", "ATTACHING"].includes(session.state) ? "Hủy attach" : "Detach";
+      button.setAttribute("aria-label", `${button.textContent} PID ${session.pid}`);
+      button.addEventListener("click", async () => {
+        button.disabled = true;
+        try {
+          await ownedRequest(`/api/owned/lldb/${session.id}/detach`, {});
+        } catch (error) {
+          ownedElement("lldb-status").textContent = error.message;
+          button.disabled = false;
+        }
+      });
+      actions.append(button);
+    }
+  }
+}
+
+async function ownedLldbRefresh() {
+  try {
+    const {enabled, sessions} = await ownedRequest("/api/owned/lldb");
+    ownedLldbEnabled = enabled;
+    ownedLldbControls();
+    if (enabled) ownedLldbRender(sessions);
+  } catch (error) {
+    if (ownedLldbEnabled) ownedElement("lldb-status").textContent = error.message;
+  } finally {
+    if (ownedLldbEnabled) setTimeout(ownedLldbRefresh, 700);
+  }
+}
+
+for (const id of ["lldb-consent", "lldb-attach-seconds", "lldb-session-seconds"]) {
+  ownedElement(id).addEventListener("input", ownedLldbControls);
+}
+for (const control of [ownedOperation, ownedDevice, ownedPackage, ownedDebugPids]) {
+  control.addEventListener("change", () => {
+    ownedElement("lldb-consent").checked = false;
+    ownedLldbControls();
+  });
+}
+ownedElement("lldb-attach").addEventListener("click", async () => {
+  const status = ownedElement("lldb-status");
+  ownedLldbBusy = true;
+  ownedLldbControls();
+  status.textContent = "Đang gửi yêu cầu attach…";
+  try {
+    const pid = Number(ownedDebugPids.selectedOptions[0].value);
+    await ownedRequest("/api/owned/lldb", {
+      device_id: Number(ownedDevice.value), package: ownedPackage.value, pid, authorized: true,
+      attach_seconds: ownedElement("lldb-attach-seconds").valueAsNumber,
+      session_seconds: ownedElement("lldb-session-seconds").valueAsNumber,
+    });
+    ownedElement("lldb-consent").checked = false;
+    status.textContent = `Đã gửi yêu cầu attach PID ${pid}.`;
+  } catch (error) {
+    status.textContent = error.message;
+  } finally {
+    ownedLldbBusy = false;
+    ownedLldbControls();
+  }
+});
+void ownedLldbRefresh();
 
 function ownedClearMaps() {
   ownedAppMaps = undefined;

@@ -14,6 +14,7 @@ from zipfile import BadZipFile
 
 from app_memory import app_maps, app_profile, package_catalog
 from debug_reader import PACKAGE
+from lldb_jobs import LldbJobs, MAX_REPORT as MAX_LLDB_REPORT
 from mobile_pilot import Pilot, PilotError
 from process_maps import inspect, processes
 from owned_archive import inspect_snapshot
@@ -33,6 +34,9 @@ OWNED_JOB = re.compile(OWNED + r"/([a-f0-9]{32})(/cancel|/session)?")
 OWNED_SNAPSHOT = re.compile(OWNED + r"/([a-f0-9]{32})/snapshots/([a-f0-9]{32})(/download)?")
 OWNED_DIFF = re.compile(OWNED + r"/([a-f0-9]{32})/diff/([a-f0-9]{32})/([a-f0-9]{32})(/download)?")
 OWNED_PROFILE = re.compile(OWNED + r"/([a-f0-9]{32})/profile")
+LLDB = f"{OWNED}/lldb"
+LLDB_DETACH = re.compile(LLDB + r"/([a-f0-9]{32})/detach")
+LLDB_REPORT = re.compile(LLDB + r"/([a-f0-9]{32})/stops/([0-9]{1,10})")
 MAX_BODY = 4096
 
 
@@ -78,6 +82,15 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json([{k: v for k, v in row.items() if k != "samples"} for row in rows])
             elif route == OWNED:
                 self.send_json({"job": self.server.owned.get()})
+            elif route == LLDB:
+                jobs = getattr(self.server, "lldb", None)
+                self.send_json({"enabled": jobs is not None, "sessions": jobs.list() if jobs else []})
+            elif lldb_report := LLDB_REPORT.fullmatch(route):
+                path = self.server.output / "v2" / "lldb" / lldb_report[1] / f"stop-{lldb_report[2]}.json"
+                if not path.is_file() or path.stat().st_size > MAX_LLDB_REPORT:
+                    self.send_json({"error": "Chưa có evidence cho điểm dừng này."}, 404)
+                else:
+                    self.send_bytes(200, path.read_bytes(), "application/json", path.name)
             elif route == f"{OWNED}/devices":
                 self.send_json({"devices": device_catalog(self.server.pilot),
                                 "targets": [{"id": "permission_probe", "label": "Mẫu quyền vùng nhớ"},
@@ -158,7 +171,9 @@ class Handler(BaseHTTPRequestHandler):
             return
         job_match = OWNED_JOB.fullmatch(self.path)
         cancelling = bool(job_match and job_match[2] == "/cancel")
-        owned = self.path == OWNED or cancelling
+        lldb_detach = LLDB_DETACH.fullmatch(self.path)
+        lldb_action = self.path == LLDB or lldb_detach is not None
+        owned = self.path == OWNED or cancelling or lldb_action
         if self.path not in ("/api/runs", "/api/process-maps", "/api/phone/connect",
                              f"{OWNED}/access", f"{OWNED}/debug-targets",
                              "/api/app-memory/packages", "/api/app-memory/profile", "/api/app-memory/maps") and not owned:
@@ -177,6 +192,18 @@ class Handler(BaseHTTPRequestHandler):
             request = json.loads(self.rfile.read(size))
             if not isinstance(request, dict):
                 raise ValueError("Yêu cầu cần là một đối tượng JSON.")
+            if lldb_action:
+                jobs = getattr(self.server, "lldb", None)
+                if jobs is None:
+                    raise ValueError("Máy chủ chưa cấu hình LLDB.")
+                if lldb_detach:
+                    if request:
+                        raise ValueError("Yêu cầu detach không nhận thông số.")
+                    accepted = jobs.detach(lldb_detach[1])
+                    self.send_json({"accepted": accepted}, 202 if accepted else 404)
+                else:
+                    self.send_json({"session": jobs.start(request)}, 202)
+                return
             if cancelling:
                 if request:
                     raise ValueError("Yêu cầu dừng không nhận thông số.")
@@ -252,6 +279,8 @@ def main():
     parser.add_argument("--debug-package", action="append", default=[], help="Authorized debuggable package. Repeat to allow more.")
     parser.add_argument("--root-child-sha256", help="SHA-256 of the explicitly installed Lab-owned child helper.")
     parser.add_argument("--trace-processor", type=Path, help="Trusted locally installed native Perfetto Trace Processor.")
+    parser.add_argument("--lldb", type=Path, help="Trusted local LLDB executable with embedded Python support.")
+    parser.add_argument("--lldb-server-sha256", help="SHA-256 of the lldb-server packaged in authorized debug APKs.")
     parser.add_argument("--scrcpy", default=default_scrcpy(local))
     args = parser.parse_args()
     if bool(args.debug_reader) != bool(args.debug_package) or any(not PACKAGE.fullmatch(name) for name in args.debug_package):
@@ -260,6 +289,10 @@ def main():
         parser.error("--root-child-sha256 must be 64 lowercase hexadecimal characters")
     if args.trace_processor and not args.trace_processor.is_file():
         parser.error("--trace-processor must be an existing local binary")
+    if args.lldb or args.lldb_server_sha256:
+        if (not args.lldb or not args.lldb.is_file() or not args.debug_reader or not args.debug_reader.is_file()
+                or not re.fullmatch(r"[0-9a-f]{64}", args.lldb_server_sha256 or "")):
+            parser.error("LLDB requires --lldb, --lldb-server-sha256 and the configured Android debug reader.")
     output = args.output.resolve()
     if output.is_relative_to(ROOT):
         parser.error("--output must be outside the repository")
@@ -274,6 +307,8 @@ def main():
                                  debug_reader=args.debug_reader.resolve() if args.debug_reader else None,
                                  debug_packages=args.debug_package, root_child_digest=args.root_child_sha256,
                                  trace_processor=args.trace_processor.resolve() if args.trace_processor else None)
+        server.lldb = LldbJobs(output / "v2" / "lldb", server.owned, args.lldb.resolve(),
+                               args.lldb_server_sha256) if args.lldb else None
         server.phone = PhoneWindow(args.scrcpy, output / "scrcpy.log")
         print(f"http://{server.host}", flush=True)
         try:
@@ -281,6 +316,8 @@ def main():
         except KeyboardInterrupt:
             pass
         finally:
+            if server.lldb:
+                server.lldb.close()
             server.owned.close()
 
 

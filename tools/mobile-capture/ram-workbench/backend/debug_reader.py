@@ -17,9 +17,9 @@ EXIT_REASONS = {74: "read_failed", 75: "process_changed", 77: "permission_denied
 PACKAGED_READER = "lib/arm64/libram_lab_reader.so"
 
 
-def debug_uid(scoped, package):
+def debug_uid(scoped, package, *, timeout=5):
     try:
-        uid = int(scoped.command("shell", "-T", "run-as", package, "id", "-u", timeout=5))
+        uid = int(scoped.command("shell", "-T", "run-as", package, "id", "-u", timeout=timeout))
     except (ValueError, PilotError) as exc:
         raise PilotError("Android run-as từ chối hoặc chưa xác nhận được UID của package debug.") from exc
     if uid < 10000:
@@ -27,19 +27,20 @@ def debug_uid(scoped, package):
     return uid
 
 
-def packaged_reader(scoped, package, digest):
+def packaged_reader(scoped, package, digest, *, relative_path=PACKAGED_READER, budget=None):
     """Use the installed, OS-executable helper when the APK includes it."""
-    listing = scoped.command("shell", "-T", "pm", "path", package, timeout=5)
+    timeout = budget or (lambda: 5)
+    listing = scoped.command("shell", "-T", "pm", "path", package, timeout=timeout())
     for line in listing.splitlines():
         if not re.fullmatch(r"package:/data/app/[A-Za-z0-9_./=+~-]+/base\.apk", line):
             continue
-        remote = line.removeprefix("package:").rsplit("/", 1)[0] + "/" + PACKAGED_READER
+        remote = line.removeprefix("package:").rsplit("/", 1)[0] + "/" + relative_path
         try:
-            result = scoped.command("shell", "-T", "run-as", package, "sha256sum", remote, timeout=5)
+            result = scoped.command("shell", "-T", "run-as", package, "sha256sum", remote, timeout=timeout())
         except PilotError:
             return None
         if result.split(maxsplit=1)[0:1] != [digest]:
-            raise PilotError("SHA-256 của reader đóng gói không khớp binary đã cấu hình.")
+            raise PilotError("SHA-256 của helper đóng gói không khớp bản đã cấu hình.")
         return remote
     return None
 
