@@ -50,7 +50,12 @@
               <button type="button" id="owned-root-verify">Xác minh APK</button>
               <button type="button" id="owned-root-unregister">Hủy đăng ký</button>
             </div>
-          </fieldset>
+            <p>Đăng ký ứng dụng chỉ lưu xác nhận kiểm thử và danh tính APK. Quyền này không cấp quyền Android hoặc kernel.</p>
+            <label><input type="checkbox" id="owned-root-raw-consent"> Tôi cho phép RAM Snapshot Lab thử truy cập raw memory của các process thuộc package này. Tôi hiểu kernel/SELinux vẫn quyết định quyền đọc thực tế.</label>
+            <div class="owned-actions">
+              <button type="button" id="owned-root-raw-authorize">Cho phép Lab thử đọc RAM</button>
+              <button type="button" id="owned-root-raw-revoke">Thu hồi quyền thử đọc</button>
+            </div>
           <label id="owned-debug-pid-field" hidden>PID đang chạy<select id="owned-debug-pids" multiple size="4" aria-describedby="owned-debug-limit" disabled></select><small id="owned-debug-limit">Chọn tối đa tám PID.</small></label>
           <label id="owned-debug-budget-field" hidden>Giới hạn mỗi PID
             <select id="owned-debug-budget" disabled>
