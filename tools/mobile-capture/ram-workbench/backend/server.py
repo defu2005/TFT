@@ -328,8 +328,9 @@ def main():
     parser.add_argument("--root-child-sha256", help="SHA-256 of the explicitly installed Lab-owned child helper.")
     parser.add_argument("--root-app-sha256", help="SHA-256 of the installed Root App Reader helper.")
     parser.add_argument("--root-app-package", action="append", default=[], metavar="PACKAGE=SHA256",
-                        help="Individually authorized package and SHA-256 of its trusted APK. Repeat as needed.")
-    parser.add_argument("--root-app-approvals", type=Path, help="External UTF-8 file of preapproved package pins, one per line.")
+                        help="Legacy raw-reader allowlist pin; new packages are authorized in the Dashboard.")
+    parser.add_argument("--root-app-approvals", type=Path,
+                        help="Optional legacy raw-reader allowlist file; new packages are authorized in the Dashboard.")
     parser.add_argument("--trace-processor", type=Path, help="Trusted locally installed native Perfetto Trace Processor.")
     parser.add_argument("--lldb", type=Path, help="Trusted local LLDB executable with embedded Python support.")
     parser.add_argument("--lldb-server-sha256", help="SHA-256 of the lldb-server packaged in authorized debug APKs.")
