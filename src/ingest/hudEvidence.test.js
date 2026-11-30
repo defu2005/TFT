@@ -72,6 +72,41 @@ test("checks evidence integrity and replays unknown, observed zero and offers at
   assert.throws(() => replayHudEvidence(example.manifest), /checksum mismatch/)
 })
 
+test("audits catalog tiers without changing observations or promoting a patch", t => {
+  const sample = row(0, {shopSlots: [
+    {id: "GOOD", cost: 2, price: 6}, {id: "GOOD", cost: 2, price: 0},
+    {id: "MISMATCH", cost: 1, price: 2}, {id: "AMBIGUOUS", cost: 4, price: 4}, null,
+  ], shopOptions: {5: {id: "OFFER", price: 0}}})
+  const example = bundle(t, [sample, row(1, {hudDetected: false})])
+  example.seal()
+  const hudCatalog = join(example.directory, "hud-catalog.json")
+  const roster = join(example.directory, "roster.json")
+  const good = {id: "GOOD", name: "Known", cost: 2}
+  const mismatch = {id: "MISMATCH", name: "Same champion", cost: 2}
+  const ambiguous = {id: "AMBIGUOUS", name: "Different identity", cost: 4}
+  writeFileSync(hudCatalog, JSON.stringify({set: 18, source: "catalog reference", champions: [good, mismatch, ambiguous]}))
+  writeFileSync(roster, JSON.stringify({set: 18, source: "roster reference", contentVersion: "candidate-build",
+    champions: [good, mismatch, {...ambiguous, name: "Identity collision"}]}))
+  const base = replayHudEvidence(example.manifest)
+  const replay = replayHudEvidence(example.manifest, {shopCatalogs: {hudCatalog, roster}})
+  const report = replay.report.shopKnowledge
+  assert.deepEqual(replay.frames, base.frames)
+  assert.deepEqual(replay.report.decision, base.report.decision)
+  assert.equal(replay.frames[0].fields.shop.value[1].price, 0)
+  assert.equal(replay.frames[0].fields.shop.value[0].cost, null)
+  assert.equal(report.catalogPatchVerified, false)
+  assert.equal(report.slotCounts.candidate, 2)
+  assert.equal(report.candidateSlotsWithPrice, 2)
+  assert.equal(report.priceDiffersFromTier, 2)
+  assert.equal(report.slotCounts.catalog_conflict, 1)
+  assert.equal(report.slotCounts.collector_tier_conflict, 1)
+  assert.equal(report.slotCounts.special_offer, 1)
+  assert.equal(report.slotCounts.unknown_slot, 5)
+  assert.equal(report.completeCandidateShopFrames, 0)
+  assert.equal(report.examples.price_differs_from_tier.evidenceId, replay.frames[0].source.evidenceId)
+  assert.match(report.roster.sha256, /^[a-f0-9]{64}$/)
+})
+
 test("scores only exact timestamps and keeps dropped, hidden and wrong readings distinct", t => {
   const example = bundle(t, [row(0, { gold: 3 }), row(2)], [
     { timeMs: 1000, values: { gold: 4, "shop.1": "empty" }, hidden: ["level"] },

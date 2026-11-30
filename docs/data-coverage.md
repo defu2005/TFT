@@ -1,5 +1,7 @@
 # Ma trận độ phủ TFT Coach
 
+Audit shop trên 23 archive Set 18 ghi nhận **380.821 ô tướng** khớp ID và bậc giữa collector và hai catalog hiện tại. Trong **379.633 ô có giá**, **2.163** ô có giá khác bậc. **31.787/174.492 khung** đủ năm ô theo phép đối chiếu ứng viên. [Phương pháp và giới hạn](handoffs/codex-hud-shop-knowledge.md)
+
 Replay trận file01 đã ghép 42 mốc HP có hàng người chơi đối chiếu được từ chú thích lưu trữ. Ở cửa sổ 250 ms có 56 snapshot cùng có HP và vàng, nhưng chỉ hai snapshot có thêm stage. [Nguồn và kết quả](handoffs/codex-archived-hp-telemetry.md)
 
 Audit một VOD Nifty cho thấy giảm thời hạn giữ giá trị từ 5 giây xuống 1 giây giảm lỗi timer trên cả ba bộ nhãn của cùng trận. Độ phủ stage, vàng, cấp và XP cũng giảm ở bộ heldout2. [Số đo và cách tái lập](handoffs/codex-hud-freshness-audit.md)

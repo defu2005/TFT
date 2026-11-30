@@ -4,6 +4,7 @@ import { basename, dirname, join } from "node:path"
 import { gunzipSync } from "node:zlib"
 import { performance } from "node:perf_hooks"
 import { assessObservation, auditObservations } from "./observations.js"
+import { createHudShopKnowledgeAudit } from "./hudShopKnowledge.js"
 
 const MAX_ARTIFACT_BYTES = 64 * 1024 * 1024
 const MAX_MEDIA_BYTES = 8 * 1024 * 1024 * 1024
@@ -288,7 +289,7 @@ function scoreLabels(labels, frames, index) {
   }
 }
 
-export function replayHudEvidence(indexPath) {
+export function replayHudEvidence(indexPath, {shopCatalogs} = {}) {
   const { directory, index } = readIndex(indexPath, true)
   let ocr
   let labels
@@ -322,8 +323,9 @@ export function replayHudEvidence(indexPath) {
   const audit = auditObservations(frames)
   const observed = Object.fromEntries(fields.map(name => [name, 0]))
   const shop = { slots: 0, known: 0, priced: 0 }
+  const shopKnowledge = shopCatalogs ? createHudShopKnowledgeAudit(shopCatalogs, index.set, index.patch) : null
   const decision = { evaluated: 0, abstained: 0, reasons: {} }
-  for (const frame of frames) {
+  for (const [position, frame] of frames.entries()) {
     for (const name of fields) {
       if (frame.fields[name].status === "observed") observed[name]++
     }
@@ -332,6 +334,7 @@ export function replayHudEvidence(indexPath) {
       if (slot.kind !== "unknown") shop.known++
       if (slot.price != null) shop.priced++
     }
+    if (shopKnowledge) shopKnowledge.record(frame, ocr[position].shopSlots)
     // Both readers produce partial state, so the legacy engine would fill gaps with defaults.
     decision.abstained++
     const readiness = assessObservation(frame)
@@ -346,6 +349,7 @@ export function replayHudEvidence(indexPath) {
     mediaEvidencePresent: Object.hasOwn(index.artifacts, "media"), frames,
     report: {
       audit, observed, shop, decision, storageBytes,
+      ...(shopKnowledge ? {shopKnowledge: shopKnowledge.summary()} : {}),
       ocrErrors: ocr.filter(row => row.error || row.priceOcrError || row.shopOptionOcrError).length,
       deadlineMisses: ocr.filter(row => row.deadlineMissed === true).length,
       missingSequenceNumbers: frames.at(-1).sequence - frames[0].sequence + 1 - frames.length,
