@@ -1,0 +1,51 @@
+from types import SimpleNamespace
+import unittest
+from unittest.mock import Mock, patch
+
+from mobile_pilot import PilotError
+from reader_access import debug_targets, reader_access
+
+
+class ReaderAccessTests(unittest.TestCase):
+    def test_adb_shell_does_not_establish_root_or_memory_access(self):
+        device = SimpleNamespace(adb_uid=2000, command=Mock(side_effect=["1", "Enforcing"]))
+        with patch("reader_access.scoped_device", return_value=device):
+            result = reader_access(None, {"device_id": 6}, {"org.example.debug"})
+        self.assertEqual(result["device"], dict(root="not_verified", build_debuggable=True, selinux="Enforcing"))
+        self.assertEqual(result["modes"]["shell"]["execution_uid"], 2000)
+        self.assertEqual(result["modes"]["root"]["memory_access"], "not_available")
+        self.assertEqual(result["modes"]["debug"]["memory_access"], "requires_target_probe")
+        commands = [call.args for call in device.command.call_args_list]
+        self.assertEqual(commands, [("shell", "getprop", "ro.debuggable"), ("shell", "getenforce")])
+
+    def test_uid_zero_confirms_root_separately_from_memory_access(self):
+        device = SimpleNamespace(adb_uid=0, command=Mock(side_effect=["1", "Enforcing"]))
+        with patch("reader_access.scoped_device", return_value=device):
+            result = reader_access(None, {"device_id": 6}, {"org.example.debug"})
+        self.assertEqual(result["adb"], {"uid": 0, "mode": "root"})
+        self.assertEqual(result["device"]["root"], "confirmed_by_adb")
+        self.assertEqual(result["modes"]["root"]["execution_uid"], 0)
+        self.assertEqual(result["modes"]["root"]["memory_access"], "not_available")
+
+    def test_debug_process_catalog_requires_run_as_and_filters_exact_processes(self):
+        request = {"device_id": 6, "package": "org.example.debug"}
+        allowed = {request["package"]}
+        ps = [{"pid": 11, "name": "org.example.debug"}, {"pid": 12, "name": "org.example.debug:worker"},
+              {"pid": 13, "name": "org.example.debug2"}]
+        with patch("reader_access.scoped_device", return_value=SimpleNamespace(adb_uid=2000)), \
+                patch("reader_access.debug_uid", return_value=10100) as run_as, \
+                patch("reader_access.processes", return_value=ps):
+            with self.assertRaisesRegex(ValueError, "Package"):
+                debug_targets(None, request, set())
+            run_as.assert_not_called()
+            result = debug_targets(None, request, allowed)
+            run_as.assert_called_once()
+            self.assertEqual(result["processes"], ps[:2])
+            self.assertEqual(result["memory_access"], "unverified_until_capture")
+            run_as.side_effect = PilotError("permission denied")
+            with self.assertRaisesRegex(PilotError, "permission denied"):
+                debug_targets(None, request, allowed)
+
+
+if __name__ == "__main__":
+    unittest.main()

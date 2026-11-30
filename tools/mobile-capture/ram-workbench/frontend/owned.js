@@ -7,6 +7,7 @@ const ownedDevice = ownedForm.elements.namedItem("device_id");
 const ownedOperation = ownedElement("operation");
 const ownedPackage = ownedElement("package");
 const ownedPackageSearch = ownedElement("package-search");
+const ownedDebugPids = ownedElement("debug-pids");
 const ownedActive = new Set(["PREPARING", "CAPTURING", "WAITING", "FINALIZING"]);
 const ownedStates = {
   PREPARING: "Đang chuẩn bị qua USB",
@@ -53,10 +54,32 @@ let ownedPackages = [];
 let ownedCatalogDevice = "";
 let ownedAppReport;
 let ownedAppMaps;
-let ownedDeviceAccess;
+let ownedReaderAccess;
+let ownedDebugPackages = [];
+let ownedDebugTarget;
 let ownedMapPage = 0;
 const OWNED_MAP_PAGE = 100;
 const ownedIsApp = () => ownedOperation.value === "app";
+const ownedIsDebug = () => ownedOperation.value === "debug";
+const ownedIsDiagnostic = () => ["root", "shell"].includes(ownedOperation.value);
+
+function ownedAccessSummary() {
+  if (!ownedReaderAccess) return "Chưa có kết quả kiểm tra quyền trên thiết bị USB.";
+  const {adb, device, modes} = ownedReaderAccess;
+  const prefix = `ADB ${adb.mode} UID ${adb.uid} · Root thiết bị ${device.root === "confirmed_by_adb" ? "đã xác minh" : "chưa xác minh"} · SELinux ${device.selinux}`;
+  if (ownedIsDiagnostic()) {
+    const mode = modes[ownedOperation.value];
+    return `${prefix} · UID chế độ: ${mode.execution_uid ?? "chưa xác minh"} · Chưa có luồng đọc byte cho chế độ này.`;
+  }
+  if (ownedIsDebug()) {
+    const message = ownedDebugTarget ?
+      `UID chạy reader ${ownedDebugTarget.execution_uid}. Kết quả đọc byte sẽ hiện trong snapshot.` :
+      modes.debug.reason === "debug_requires_adb_shell" ? "Debug Reader cần ADB shell UID 2000." :
+      ownedDebugPackages.length ? "Chọn package để kiểm tra run-as." : "Máy chủ chưa cấu hình package debug.";
+    return `${prefix} · ${message}`;
+  }
+  return `${prefix} · ${ownedIsApp() ? "Quyền đọc byte RAM chưa được kiểm tra." : "Fixture chạy bằng ADB shell UID 2000."}`;
+}
 
 async function ownedRequest(path, payload) {
   const options = payload === undefined ? undefined : {
@@ -72,27 +95,37 @@ function ownedControls() {
   const active = ownedActive.has(ownedJob?.state);
   const locked = active || ownedScanning || ownedPending;
   const app = ownedIsApp();
+  const debug = ownedIsDebug();
+  const diagnostic = ownedIsDiagnostic();
+  const packageMode = app || debug;
+  const captures = !app && !diagnostic;
   const repeating = ownedMode.value === "continuous";
   ownedDevice.disabled = locked || ownedDevice.options.length === 0;
   ownedOperation.disabled = locked;
-  ownedPackageSearch.disabled = locked || !app || !ownedPackages.length;
-  ownedPackage.disabled = locked || !app || !ownedPackages.length;
-  for (const group of ownedForm.querySelectorAll(".owned-app-field")) group.hidden = !app;
+  ownedPackageSearch.disabled = locked || !packageMode || !ownedPackages.length;
+  ownedPackage.disabled = locked || !packageMode || !ownedPackages.length;
+  for (const group of ownedForm.querySelectorAll(".owned-app-field")) group.hidden = !packageMode;
+  ownedElement("debug-pid-field").hidden = !debug;
+  ownedDebugPids.disabled = locked || !debug || !ownedDebugTarget?.processes.length;
   for (const group of ownedForm.querySelectorAll(".owned-fixture-field")) {
-    group.hidden = app;
-    group.querySelector("select, input").disabled = app || locked;
+    group.hidden = !captures;
+    group.querySelector("select, input").disabled = !captures || locked;
   }
   for (const group of ownedForm.querySelectorAll(".owned-repeat")) {
-    group.hidden = app || !repeating;
-    group.querySelector("input").disabled = app || !repeating || locked;
+    group.hidden = !captures || !repeating;
+    group.querySelector("input").disabled = !captures || !repeating || locked;
   }
-  ownedElement("fixture-output").hidden = app;
-  ownedElement("access-note").textContent = app ? (ownedDeviceAccess ? "ADB " + ownedDeviceAccess.access + " (UID " + ownedDeviceAccess.uid + ") · SELinux " + ownedDeviceAccess.selinux : "Dò quyền ADB khi tải package.") : "Snapshot fixture dùng UID shell 2000; không đọc byte của app bên thứ ba."
+  ownedElement("fixture-output").hidden = !captures;
+  ownedElement("access-note").textContent = ownedAccessSummary();
   ownedElement("app-results").hidden = !app || !ownedAppReport;
-  ownedElement("start").disabled = locked || !ownedDevice.value || (app && !ownedPackage.value);
+  const pidCount = ownedDebugPids.selectedOptions.length;
+  ownedElement("start").hidden = diagnostic;
+  ownedElement("start").disabled = diagnostic || locked || !ownedDevice.value || (app && !ownedPackage.value) ||
+    (debug && (!ownedDebugTarget || pidCount < 1 || pidCount > 8)) ||
+    (!packageMode && ownedReaderAccess?.adb.uid === 0);
   ownedElement("start").textContent = app ? "Đo RAM ứng dụng" : repeating ? "Bắt đầu phiên" : "Bắt đầu chụp";
   ownedElement("stop").disabled = ownedPending || !active;
-  ownedElement("stop").hidden = app;
+  ownedElement("stop").hidden = !captures;
   ownedElement("rescan").disabled = locked;
   ownedElement("stop").textContent = ownedJob?.configuration.mode === "continuous" ? "Dừng phiên" : "Hủy chụp";
   ownedElement("app-process").disabled = locked || !ownedAppReport?.processes.length;
@@ -126,22 +159,58 @@ function ownedFilterPackages() {
 }
 
 async function ownedLoadPackages(force = false) {
-  if (!ownedDevice.value || !ownedIsApp()) return;
-  if (!force && ownedCatalogDevice === ownedDevice.value) return;
+  if (!ownedDevice.value || (!ownedIsApp() && !ownedIsDebug())) return;
+  const key = `${ownedDevice.value}:${ownedOperation.value}`;
+  if (!force && ownedCatalogDevice === key) return;
+  ownedDebugTarget = undefined;
+  ownedDebugPids.replaceChildren();
+  if (ownedIsDebug()) {
+    ownedPackages = ownedReaderAccess?.modes.debug.memory_access === "requires_target_probe" ?
+      ownedDebugPackages : [];
+    ownedCatalogDevice = key;
+    ownedFilterPackages();
+    return;
+  }
   ownedScanning = true;
   ownedPackages = [];
   ownedCatalogDevice = "";
-  ownedDeviceAccess = undefined;
   ownedClearApp();
   ownedFilterPackages();
   try {
     const {packages, device_access} = await ownedRequest("/api/app-memory/packages", {device_id: Number(ownedDevice.value)});
-    ownedDeviceAccess = device_access;
     ownedPackages = packages;
-    ownedCatalogDevice = ownedDevice.value;
+    ownedCatalogDevice = key;
     ownedFilterPackages();
     ownedElement("status").textContent = ownedNumber.format(packages.length) + " package · ADB " + device_access.access + " (UID " + device_access.uid + ") · SELinux " + device_access.selinux + ". Chọn app để đo.";
   } catch (error) {
+    ownedElement("error").textContent = error.message;
+  } finally {
+    ownedScanning = false;
+    ownedControls();
+  }
+}
+
+async function ownedLoadDebugTargets() {
+  ownedDebugTarget = undefined;
+  ownedDebugPids.replaceChildren();
+  ownedControls();
+  if (!ownedIsDebug() || !ownedDevice.value || !ownedPackage.value) return;
+  ownedScanning = true;
+  ownedElement("error").textContent = "";
+  ownedElement("status").textContent = "Đang kiểm tra run-as và danh sách PID…";
+  ownedControls();
+  try {
+    ownedDebugTarget = await ownedRequest("/api/owned/debug-targets", {
+      device_id: Number(ownedDevice.value), package: ownedPackage.value,
+    });
+    ownedDebugPids.replaceChildren(...ownedDebugTarget.processes.map((row) =>
+      new Option(`${row.name} · PID ${row.pid}`, row.pid)));
+    if (ownedDebugPids.options.length === 1) ownedDebugPids.options[0].selected = true;
+    const count = ownedDebugTarget.processes.length;
+    ownedElement("status").textContent = count ? `${count} PID đang chạy · chọn PID để chụp.` :
+      "Package chưa có process đang chạy.";
+  } catch (error) {
+    ownedElement("status").textContent = "";
     ownedElement("error").textContent = error.message;
   } finally {
     ownedScanning = false;
@@ -154,24 +223,32 @@ async function ownedScan() {
   ownedControls();
   const feedback = ownedElement("error");
   try {
-    const { devices } = await ownedRequest("/api/owned/devices");
+    const { devices, targets } = await ownedRequest("/api/owned/devices");
+    ownedDebugPackages = targets.find((target) => target.id === "debug_process")?.packages ?? [];
     const previous = ownedDevice.value;
     ownedDevice.replaceChildren(...devices.map((row) =>
       new Option(row.label + " (" + row.model + ") · USB " + row.id, row.id)));
     if (devices.some((row) => String(row.id) === previous)) ownedDevice.value = previous;
     if (previous !== ownedDevice.value) {
       ownedCatalogDevice = "";
-      ownedDeviceAccess = undefined;
       ownedPackages = [];
       ownedPackageSearch.value = "";
       ownedClearApp();
       ownedFilterPackages();
     }
     feedback.textContent = devices.length ? "" : "Chưa thấy thiết bị Android phù hợp qua USB.";
+    ownedReaderAccess = undefined;
+    if (ownedDevice.value) {
+      try {
+        ownedReaderAccess = await ownedRequest("/api/owned/access", {device_id: Number(ownedDevice.value)});
+      } catch (error) {
+        feedback.textContent = error.message;
+      }
+    }
   } catch (error) {
     ownedDevice.replaceChildren();
     ownedCatalogDevice = "";
-    ownedDeviceAccess = undefined;
+    ownedReaderAccess = undefined;
     ownedPackages = [];
     ownedClearApp();
     ownedFilterPackages();
@@ -180,7 +257,7 @@ async function ownedScan() {
     ownedScanning = false;
     ownedControls();
   }
-  if (ownedIsApp()) await ownedLoadPackages(true);
+  if (ownedIsApp() || ownedIsDebug()) await ownedLoadPackages(true);
 }
 
 function ownedRenderApp() {
@@ -384,7 +461,9 @@ function ownedRender(job) {
     ownedClearDiff();
   }
   ownedJob = job;
-  if (ownedActive.has(job?.state)) ownedOperation.value = "fixture";
+  if (ownedActive.has(job?.state)) {
+    ownedOperation.value = job.configuration.target === "debug_process" ? "debug" : "fixture";
+  }
   ownedControls();
   if (!job || ownedIsApp()) return;
   const active = ownedActive.has(job.state);
@@ -551,6 +630,12 @@ ownedOperation.addEventListener("change", () => {
   if (ownedIsApp()) {
     ownedElement("status").textContent = ownedAppReport ? "Đã đo RAM ứng dụng." : "Chọn ứng dụng để đo RAM.";
     void ownedLoadPackages();
+  } else if (ownedIsDebug()) {
+    ownedElement("status").textContent = "";
+    void ownedLoadPackages();
+    ownedRender(ownedJob);
+  } else if (ownedIsDiagnostic()) {
+    ownedElement("status").textContent = "";
   } else {
     ownedElement("status").textContent = "";
     ownedRender(ownedJob);
@@ -558,15 +643,24 @@ ownedOperation.addEventListener("change", () => {
 });
 ownedDevice.addEventListener("change", () => {
   ownedCatalogDevice = "";
-  ownedDeviceAccess = undefined;
+  ownedReaderAccess = undefined;
   ownedPackages = [];
   ownedPackageSearch.value = "";
   ownedClearApp();
   ownedFilterPackages();
-  void ownedLoadPackages();
+  void ownedScan();
 });
-ownedPackageSearch.addEventListener("input", () => { ownedClearApp(); ownedFilterPackages(); });
-ownedPackage.addEventListener("change", ownedClearApp);
+ownedPackageSearch.addEventListener("input", () => {
+  const previous = ownedPackage.value;
+  ownedClearApp();
+  ownedFilterPackages();
+  if (ownedIsDebug() && previous !== ownedPackage.value) void ownedLoadDebugTargets();
+});
+ownedPackage.addEventListener("change", () => {
+  ownedClearApp();
+  if (ownedIsDebug()) void ownedLoadDebugTargets();
+});
+ownedDebugPids.addEventListener("change", ownedControls);
 ownedElement("app-process").addEventListener("change", () => { ownedClearMaps(); ownedRenderApp(); });
 ownedElement("app-map-permission").addEventListener("change", () => { ownedMapPage = 0; ownedRenderAppMaps(); });
 ownedElement("app-map-prev").addEventListener("click", () => { ownedMapPage--; ownedRenderAppMaps(); });
@@ -604,7 +698,7 @@ ownedElement("app-export").addEventListener("click", () => {
 });
 ownedForm.addEventListener("submit", async (event) => {
   event.preventDefault();
-  if (ownedPending || ownedScanning || ownedActive.has(ownedJob?.state) || !ownedDevice.value) return;
+  if (ownedElement("start").disabled) return;
   const app = ownedIsApp();
   if (app && !ownedPackage.value) return;
   const config = {device_id: Number(ownedDevice.value), target: "permission_probe", mode: ownedMode.value,
@@ -612,6 +706,11 @@ ownedForm.addEventListener("submit", async (event) => {
   if (config.mode === "continuous") {
     config.duration_seconds = ownedForm.elements.namedItem("duration_seconds").valueAsNumber;
     config.interval_seconds = ownedForm.elements.namedItem("interval_seconds").valueAsNumber;
+  }
+  if (ownedIsDebug()) {
+    config.target = "debug_process";
+    config.package = ownedDebugTarget.package;
+    config.pids = Array.from(ownedDebugPids.selectedOptions, (row) => Number(row.value));
   }
   ownedPending = true;
   clearTimeout(ownedPoll);

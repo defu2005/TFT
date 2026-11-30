@@ -200,6 +200,10 @@ Xem [đánh giá upstream và kiểm thử](../../../docs/handoffs/codex-ram-sna
 
 ## Đọc trực tiếp nhiều PID trong package debug được cấp phép
 
+Trong dashboard, chọn **Debug Reader — snapshot**, sau đó chọn package và các PID. Lab kiểm tra **run-as** khi chọn package, hiển thị UID của reader và gửi cùng job single/continuous hiện có. Hai mục **Shell Reader — kiểm tra quyền** và **Root Reader — kiểm tra quyền** hiển thị quyền đã quan sát được trên USB. Chức năng thống kê PSS/RSS và mapping vẫn nằm ở mục **Ứng dụng — thống kê RAM**.
+
+Cột tình trạng root được xác nhận khi ADB trả UID 0. Với ADB UID 2000, tình trạng là chưa xác minh. **ro.debuggable** trong JSON là thuộc tính bản Android. Khả năng đọc byte của package debug chỉ được xác nhận sau khi capture nhận byte. Shell và Root Reader hiện có bảng kiểm tra quyền, còn đường capture byte ở hai chế độ này chưa được triển khai.
+
 Chế độ này dùng Android **run-as** và đọc từ tiến trình nằm trong cùng UID của package debug. Danh sách package được cấu hình trên máy chạy Lab. Chỉ chọn package và PID mà bạn được cấp quyền kiểm thử. Worker kiểm UID, tên tiến trình và thời điểm khởi chạy trước khi phát byte.
 
 Build từ gốc repo trên WSL có Android NDK. Chép binary vào thư mục công cụ cục bộ ngoài Git.

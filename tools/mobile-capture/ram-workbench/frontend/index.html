@@ -11,7 +11,7 @@
 <body>
   <main>
     <header>
-      <div><h1>RAM Snapshot Lab</h1><p>Thống kê bộ nhớ ứng dụng và xác minh snapshot bộ đệm thử nghiệm qua USB.</p></div>
+      <div><h1>RAM Snapshot Lab</h1><p>Kiểm tra quyền Android, thống kê bộ nhớ và chụp snapshot qua USB.</p></div>
       <div class="phone-controls">
         <div class="connection"><span id="device" role="status">Đang dò USB…</span><button id="refresh" type="button">Dò lại</button><button id="connect-phone" type="button">Kết nối điện thoại</button></div>
         <p id="phone-status" role="status" aria-live="polite"></p>
@@ -19,14 +19,19 @@
     </header>
     <section class="panel process-panel owned-panel" aria-labelledby="owned-title">
       <h2 id="owned-title">RAM Snapshot Lab — Android</h2>
-      <p>Chọn thiết bị và mục tiêu. Ứng dụng: thống kê RAM và metadata nếu Android cho phép. Tiến trình mẫu: snapshot byte thật của bộ đệm thử nghiệm.</p>
       <form id="owned-form">
         <div class="owned-fields">
           <label>Thiết bị USB<select name="device_id" required disabled></select></label>
-          <label>Mục tiêu<select id="owned-operation"><option value="fixture">Tiến trình mẫu — snapshot byte</option><option value="app">Ứng dụng — thống kê RAM</option></select></label>
+          <label>Chế độ reader<select id="owned-operation">
+            <option value="fixture">Tiến trình mẫu — kiểm thử</option>
+            <option value="shell">Shell Reader — kiểm tra quyền</option>
+            <option value="debug">Debug Reader — snapshot</option>
+            <option value="root">Root Reader — kiểm tra quyền</option>
+            <option value="app">Ứng dụng — thống kê RAM</option>
+          </select></label>
           <label class="owned-app-field" hidden>Tìm ứng dụng<input id="owned-package-search" type="search" placeholder="Tên package" disabled></label>
           <label class="owned-app-field" hidden>Package<select id="owned-package" disabled></select></label>
-          <input type="hidden" name="target" value="permission_probe">
+          <label id="owned-debug-pid-field" hidden>PID đang chạy<select id="owned-debug-pids" multiple size="4" aria-describedby="owned-debug-limit" disabled></select><small id="owned-debug-limit">Chọn tối đa tám PID.</small></label>
           <label class="owned-fixture-field">Chế độ<select name="mode"><option value="single">Một snapshot</option><option value="continuous">Chụp lặp</option></select></label>
           <label class="owned-fixture-field">Thời gian tối đa mỗi ảnh (giây)<input name="max_capture_seconds" type="number" min=".01" max="60" step="any" value="5" required></label>
           <label class="owned-repeat" hidden>Thời lượng phiên (giây)<input name="duration_seconds" type="number" min=".1" max="3600" step="any" value="15" required disabled></label>

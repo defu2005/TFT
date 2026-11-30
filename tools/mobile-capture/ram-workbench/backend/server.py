@@ -22,6 +22,7 @@ from owned_jobs import CaptureBusy, OwnedJobs
 from owned_reader import device_catalog
 from permission_probe import capture_permissions
 from phone_window import PhoneWindow, default_scrcpy
+from reader_access import debug_targets, reader_access
 
 ROOT = Path(__file__).resolve().parents[4]
 FRONTEND = Path(__file__).resolve().parents[1] / "frontend"
@@ -147,6 +148,7 @@ class Handler(BaseHTTPRequestHandler):
         cancelling = bool(job_match and job_match[2] == "/cancel")
         owned = self.path == OWNED or cancelling
         if self.path not in ("/api/runs", "/api/process-maps", "/api/phone/connect",
+                             f"{OWNED}/access", f"{OWNED}/debug-targets",
                              "/api/app-memory/packages", "/api/app-memory/profile", "/api/app-memory/maps") and not owned:
             self.send_json({"error": "Không tìm thấy đường dẫn."}, 404)
             return
@@ -171,6 +173,12 @@ class Handler(BaseHTTPRequestHandler):
                 return
             if owned:
                 self.send_json({"job": self.server.owned.start(request)}, 202)
+                return
+            if self.path == f"{OWNED}/access":
+                self.send_json(reader_access(self.server.pilot, request, self.server.owned.debug_packages))
+                return
+            if self.path == f"{OWNED}/debug-targets":
+                self.send_json(debug_targets(self.server.pilot, request, self.server.owned.debug_packages))
                 return
             if self.path == "/api/app-memory/packages":
                 self.send_json(package_catalog(self.server.pilot, request))

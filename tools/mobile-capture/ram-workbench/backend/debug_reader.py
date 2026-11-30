@@ -15,6 +15,16 @@ STREAM_LIMIT = 4 * 1024 * 1024
 EXIT_REASONS = {74: "read_failed", 75: "process_changed", 77: "permission_denied", 78: "unsupported"}
 
 
+def debug_uid(scoped, package):
+    try:
+        uid = int(scoped.command("shell", "-T", "run-as", package, "id", "-u", timeout=5))
+    except (ValueError, PilotError) as exc:
+        raise PilotError("Android run-as từ chối hoặc chưa xác nhận được UID của package debug.") from exc
+    if uid < 10000:
+        raise PilotError("Reader cần UID sandbox của package debug.")
+    return uid
+
+
 @contextmanager
 def prepare_debug(pilot, binary, token, cancel, config, cleanup):
     if binary is None or not binary.is_file() or binary.stat().st_size > 8 * 1024**2:
@@ -22,12 +32,7 @@ def prepare_debug(pilot, binary, token, cancel, config, cleanup):
     scoped, serial = select_device(pilot, config["device_id"])
     package = config["package"]
     command = ["run-as", package]
-    try:
-        uid = int(scoped.command("shell", "-T", *command, "id", "-u", timeout=5))
-    except (ValueError, PilotError) as exc:
-        raise PilotError("Android run-as từ chối hoặc chưa xác nhận được UID của package debug.") from exc
-    if uid < 10000:
-        raise PilotError("Reader cần UID sandbox của package debug.")
+    debug_uid(scoped, package)
     remote = f"./.tft-debug-reader-{token}"
     pending = cleanup.setdefault((serial, package), set())
     for path in sorted(pending):
