@@ -15,7 +15,7 @@
 
 P0 — Người điều phối + data/ingest: duyệt contract, giao một owner mỗi dataset. Chọn 1 nguồn có quyền rõ ràng, không phụ thuộc giả định root. Ghi mẫu thực (có thể video người dùng tự ghi, log/export chính thức) kèm nguồn gốc, lập nhãn độc lập, báo cáo thiếu. Xây producer adapter nhỏ trước fusion. Sửa evidence ledger và giới hạn lưu. Đo trên K40 nếu dùng screen capture hợp lệ; không cần chờ hoàn thành mọi trường mới kiểm thử.
 
-P1 — HUD: dùng 23 log đã bàn giao như candidate; không coi log OCR là nhãn chuẩn. Kiểm từng trường và cập nhật set/patch; thu ít mẫu mới có nhãn tốt hơn mở rộng VOD mù. Ghi rõ khác biệt giữa campaign kinh tế và fight-v1. 
+P1 — HUD: dùng 23 log đã bàn giao như candidate; không coi log OCR là nhãn chuẩn. Kiểm từng trường và cập nhật set/patch; thu ít mẫu mới có nhãn tốt hơn mở rộng VOD mù. Ghi rõ khác biệt giữa campaign kinh tế và fight-v1.
 P1 — Engine: phối hợp patch bundle với sim, không sao chép các bảng chưa xác minh. Tích hợp timeline và chất lượng khi đã có claim; giữ nguyên legacy trong lúc migration.
 P1 — RAM: giữ Lab hợp nhất hiện có; fixture/metadata chỉ là diagnostic; nếu có export được phép thì ánh xạ contract, không làm đường găng phụ thuộc vào số byte.
 P2 — Sim: giữ checkpoint và kết quả, chờ dataset đủ điều kiện; làm kiểm định baseline/case lỗi, không mở thêm vòng huấn luyện lớn trước G2/G3.
@@ -31,4 +31,4 @@ P3 — Product: giao diện phân tích sau khi cổng dữ liệu đạt.
 
 ## Chiến lược Git
 
-Base tích hợp 013450a (master), nhánh mới data-first. Không sửa trực tiếp master hay branch agent. Đọc diff theo commit thay vì merge cây dữ liệu lớn. Giữ nhánh RAM 0286a5b, HUD data 1b4c468, sim b89b2af và clone results riêng cho tới gate tương ứng. Thực hiện PR nhỏ sau review và đủ test. Không tự sửa bảng claim. 
+Base tích hợp 013450a (master), nhánh mới data-first. Không sửa trực tiếp master hay branch agent. Đọc diff theo commit thay vì merge cây dữ liệu lớn. Giữ nhánh RAM 0286a5b, HUD data 1b4c468, sim b89b2af và clone results riêng cho tới gate tương ứng. Thực hiện PR nhỏ sau review và đủ test. Không tự sửa bảng claim.
