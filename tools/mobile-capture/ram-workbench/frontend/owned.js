@@ -554,6 +554,8 @@ async function ownedLoadDebugTargets() {
     ownedDebugPids.replaceChildren(...ownedDebugTarget.processes.map((row) => {
       const status = root ? (row.memory_access === "readable" ? "PROBE OK · vẫn kiểm từng mapping" :
         row.memory_access === "unsupported_uid" ? "UNSUPPORTED · UID khác package" :
+        row.start_ticks != null && row.memory_access === "permission_denied" ?
+          "Probe byte mẫu bị từ chối · vẫn thử từng mapping" :
         row.start_ticks != null ? `${ownedStates[row.memory_access] || row.memory_access} · vẫn thử khi chụp` :
         (ownedStates[row.memory_access] || row.memory_access)) : "";
       const option = new Option(`${row.name} · PID ${row.pid}${status ? " · " + status : ""}`, row.pid);
