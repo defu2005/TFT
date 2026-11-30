@@ -6,9 +6,26 @@ from mobile_pilot import PilotError
 from process_maps import processes
 
 
+def probe_root_identity(device, adb_uid, requested):
+    """Only check an execution identity; never read memory or change device policy."""
+    if adb_uid == 0:
+        return {"method": "adb", "status": "verified", "uid": 0}
+    if not requested:
+        return {"method": None, "status": "not_requested", "uid": None}
+    try:
+        # Fixed command, explicitly requested by the operator. No PID or user command.
+        value = device.command("shell", "su", "-c", "'id -u'", timeout=8)
+    except PilotError:
+        return {"method": "su", "status": "unconfirmed", "uid": None}
+    if value == "0":
+        return {"method": "su", "status": "verified", "uid": 0}
+    return {"method": "su", "status": "unconfirmed", "uid": None}
+
+
 def reader_access(pilot, request, debug_packages):
-    if set(request) != {"device_id"}:
-        raise ValueError("Chọn đúng một thiết bị USB.")
+    if (set(request) not in ({"device_id"}, {"device_id", "probe_root"})
+            or type(request.get("probe_root", False)) is not bool):
+        raise ValueError("Chọn đúng một thiết bị USB và tùy chọn kiểm tra root hợp lệ.")
     device = scoped_device(pilot, request["device_id"])
     adb = access_info(device)
     try:
@@ -17,9 +34,13 @@ def reader_access(pilot, request, debug_packages):
     except PilotError:
         build_debuggable = None
     root = adb["uid"] == 0
+    root_probe = probe_root_identity(device, adb["uid"], request.get("probe_root", False))
+    root_state = ("confirmed_by_adb" if root else
+                  "confirmed_by_su" if root_probe["status"] == "verified" else "not_verified")
     return {
         "adb": {"uid": adb["uid"], "mode": adb["access"]},
-        "device": {"root": "confirmed_by_adb" if root else "not_verified",
+        "root_probe": root_probe,
+        "device": {"root": root_state,
                    "build_debuggable": build_debuggable, "selinux": selinux_state(device)},
         "modes": {
             "shell": {"execution_uid": 2000 if not root else None, "memory_access": "not_available",
@@ -28,8 +49,9 @@ def reader_access(pilot, request, debug_packages):
                       else "not_available",
                       "reason": "debug_requires_adb_shell" if root else
                       "no_authorized_debug_package" if not debug_packages else "select_debug_package"},
-            "root": {"execution_uid": 0 if root else None, "memory_access": "not_available",
-                     "reason": "root_raw_reader_unavailable" if root else "root_uid_not_observed"},
+            "root": {"execution_uid": root_probe["uid"], "memory_access": "not_available",
+                     "reason": "root_raw_reader_unavailable" if root_probe["status"] == "verified"
+                     else "root_uid_not_observed"},
         },
     }
 

@@ -244,3 +244,9 @@ Dùng một PID trong **pids** và **mode = single** cho capture đơn, bỏ **d
 Khi tiến trình được khởi động lại, chọn PID mới và tạo phiên mới. Khi mất USB, các archive đã hoàn tất vẫn xem được. Kết nối lại và lấy transport ID mới trước khi tạo phiên khác. Các archive của phiên dùng ngân sách 64 MiB.
 
 [Trạng thái kiểm thử và giới hạn](../../../docs/handoffs/codex-ram-debug-reader.md)
+
+### Xác minh UID root của thiết bị (chẩn đoán)
+
+ADB shell UID 2000 không loại trừ việc điện thoại có trình quản lý root. Chọn chế độ Root rồi bấm **Kiểm tra UID root**. Đây là thao tác chủ động, chỉ yêu cầu lệnh kiểm tra UID cố định qua su trong tối đa 8 giây; nếu thiết bị hỏi cấp quyền, kiểm tra trực tiếp trên điện thoại. Không tự yêu cầu su khi dò USB. ADB UID 0 được xác minh mà không gọi su. Kết quả tách riêng UID ADB, nguồn xác minh UID 0, SELinux và khả năng đọc byte. Không xác minh được không có nghĩa thiết bị chưa root.
+
+API POST /api/owned/access giữ request cũ và nhận tùy chọn boolean probe_root. Root và Shell vẫn là chế độ chẩn đoán, không đọc byte RAM. Không bật adbd root, không thay đổi SELinux, không truy cập bộ nhớ ứng dụng. Kết quả không cấp quyền capture TFT hoặc thay thế nghiệm thu Debug Reader.

@@ -66,10 +66,15 @@ const ownedIsDiagnostic = () => ["root", "shell"].includes(ownedOperation.value)
 function ownedAccessSummary() {
   if (!ownedReaderAccess) return "Chưa có kết quả kiểm tra quyền trên thiết bị USB.";
   const {adb, device, modes} = ownedReaderAccess;
-  const prefix = `ADB ${adb.mode} UID ${adb.uid} · Root thiết bị ${device.root === "confirmed_by_adb" ? "đã xác minh" : "chưa xác minh"} · SELinux ${device.selinux}`;
+  const rootStatus = {confirmed_by_adb: "đã xác minh qua ADB", confirmed_by_su: "đã xác minh qua su"}[device.root] ?? "chưa xác minh";
+  const prefix = `ADB ${adb.mode} UID ${adb.uid} · Root thiết bị ${rootStatus} · SELinux ${device.selinux}`;
   if (ownedIsDiagnostic()) {
     const mode = modes[ownedOperation.value];
-    return `${prefix} · UID chế độ: ${mode.execution_uid ?? "chưa xác minh"} · Chưa có luồng đọc byte cho chế độ này.`;
+    const probe = ownedReaderAccess.root_probe;
+    const detail = ownedOperation.value !== "root" ? "" :
+      probe?.status === "unconfirmed" ? " · Không xác minh được UID 0 qua su (có thể chưa cấp quyền, không hỗ trợ hoặc hết thời gian)." :
+      probe?.status === "not_requested" ? " · Bấm Kiểm tra UID root nếu muốn yêu cầu quyền su trên điện thoại." : "";
+    return `${prefix} · UID chế độ: ${mode.execution_uid ?? "chưa xác minh"} · Chưa có luồng đọc byte cho chế độ này.${detail}`;
   }
   if (ownedIsDebug()) {
     const message = ownedDebugTarget ?
@@ -127,6 +132,8 @@ function ownedControls() {
   ownedElement("stop").disabled = ownedPending || !active;
   ownedElement("stop").hidden = !captures;
   ownedElement("rescan").disabled = locked;
+  ownedElement("root-probe").hidden = ownedOperation.value !== "root";
+  ownedElement("root-probe").disabled = locked || !ownedDevice.value;
   ownedElement("stop").textContent = ownedJob?.configuration.mode === "continuous" ? "Dừng phiên" : "Hủy chụp";
   ownedElement("app-process").disabled = locked || !ownedAppReport?.processes.length;
   ownedElement("app-maps").disabled = locked || !ownedAppReport?.processes.length;
@@ -744,6 +751,28 @@ ownedElement("stop").addEventListener("click", async () => {
     clearTimeout(ownedPoll);
     void ownedRefresh();
   } catch (error) {
+    ownedElement("error").textContent = error.message;
+  } finally {
+    ownedPending = false;
+    ownedControls();
+  }
+});
+ownedElement("root-probe").addEventListener("click", async () => {
+  if (ownedElement("root-probe").disabled) return;
+  ownedPending = true;
+  ownedElement("error").textContent = "";
+  ownedElement("status").textContent = "Đang kiểm tra UID root; nếu có yêu cầu cấp quyền, kiểm tra điện thoại.";
+  ownedControls();
+  try {
+    ownedReaderAccess = await ownedRequest("/api/owned/access", {
+      device_id: Number(ownedDevice.value), probe_root: true,
+    });
+    ownedElement("status").textContent = ownedReaderAccess.root_probe?.status === "verified" ?
+      "Đã xác minh UID 0. Quyền đọc byte RAM chưa được kiểm chứng." :
+      "Chưa xác minh được UID 0.";
+  } catch (error) {
+    ownedReaderAccess = undefined;
+    ownedElement("status").textContent = "";
     ownedElement("error").textContent = error.message;
   } finally {
     ownedPending = false;
