@@ -104,3 +104,6 @@ Khi line tự động bật, coach báo `reason.factors.setMismatch` (id không 
 Lưu ý: `TFT_PATCH` phải dùng cùng hệ số với file hồ sơ. Ví dụ file candidate có bản `16.20`; đặt `TFT_PATCH=18.7` sẽ áp dụng bản `16.20` rồi bản `18.6` vì 18.7 lớn hơn cả hai theo so số, và kết quả sẽ không phải của Riot 18.7. Với file candidate và `TFT_PATCH` trống, `applied` là `18.6` (đã đo qua `buildProfile`). Hàng 7 của bản `18.6` (đọc tay HUD, xem `docs/needs.md` mục 8) chỉ áp dụng khi `TFT_PATCH` là `18.x` hoặc để trống; `TFT_PATCH=16.x` (kể cả `16.23`) không thấy hàng này.
 
 
+
+## Đề xuất chuyển sang data-first (2026-11-30)
+Xem [kiến trúc đích](architecture-data-first.md) và [hợp đồng observation V1](agents/contracts/game-observation-v1.md). Đây là hướng migration, không phải trạng thái triển khai đầy đủ. Replay opt-in mới có schema `tft.observation.replay.v1`; đường cũ không đổi.
