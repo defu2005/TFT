@@ -33,11 +33,12 @@ class RootAppReaderTests(unittest.TestCase):
                 (b"F 0 2 00000000 6869\n", "read_failed"),
                 (f"F 0 0 {crc32(b'hi'):08x} 6869\n".encode(), "read_failed"),
                 (b"F 0 2", "timeout"),
-                (b"E 0 read_failed\nA 1\nE 1 permission_denied\nDONE\n", "region_read_errors")):
+                (b"E 0 read_failed\nA 1\nE 1 permission_denied\n", "permission_denied")):
             with self.subTest(suffix=suffix):
                 sink = BytesIO()
                 identity, _, regions, _, reason, _ = decode_debug(
-                    BytesIO(header + first + suffix), nonce, "timeout" if expected == "timeout" else "completed",
+                    BytesIO(header + first + suffix), nonce,
+                    "timeout" if expected == "timeout" else "permission_denied" if expected == "permission_denied" else "completed",
                     package=PACKAGE, pid=42, ticks=17, payload_file=sink)
                 self.assertTrue(identity["inventory_complete"])
                 self.assertEqual(sink.getvalue(), b"hi")
