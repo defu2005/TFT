@@ -26,12 +26,14 @@
             <option value="fixture">Tiến trình mẫu — kiểm thử</option>
             <option value="shell">Shell Reader — kiểm tra quyền</option>
             <option value="debug">Debug Reader — snapshot</option>
-            <option value="root">Root — kiểm tra quyền (chưa có raw reader)</option>
+            <option value="root">Root — kiểm tra quyền</option>
+            <option value="root-owned">Root — kiểm thử tiến trình con của Lab</option>
             <option value="app">Ứng dụng — thống kê RAM</option>
           </select></label>
           <label class="owned-app-field" hidden>Tìm ứng dụng<input id="owned-package-search" type="search" placeholder="Tên package" disabled></label>
           <label class="owned-app-field" hidden>Package<select id="owned-package" disabled></select></label>
           <label id="owned-debug-pid-field" hidden>PID đang chạy<select id="owned-debug-pids" multiple size="4" aria-describedby="owned-debug-limit" disabled></select><small id="owned-debug-limit">Chọn tối đa tám PID.</small></label>
+          <label id="owned-root-count-field" hidden>Số tiến trình con do Lab tạo<input name="child_count" type="number" min="1" max="4" step="1" value="2" disabled></label>
           <label class="owned-fixture-field">Chế độ<select name="mode"><option value="single">Một snapshot</option><option value="continuous">Chụp lặp</option></select></label>
           <label class="owned-fixture-field">Thời gian tối đa mỗi ảnh (giây)<input name="max_capture_seconds" type="number" min=".01" max="60" step="any" value="5" required></label>
           <label class="owned-repeat" hidden>Thời lượng phiên (giây)<input name="duration_seconds" type="number" min=".1" max="3600" step="any" value="15" required disabled></label>

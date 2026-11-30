@@ -81,7 +81,9 @@ class Handler(BaseHTTPRequestHandler):
                                 "targets": [{"id": "permission_probe", "label": "Mẫu quyền vùng nhớ"},
                                             *([{"id": "debug_process", "label": "Package debug đã cấu hình",
                                                 "packages": sorted(self.server.owned.debug_packages)}]
-                                              if self.server.owned.debug_packages else [])]})
+                                              if self.server.owned.debug_packages else []),
+                                            *([{"id": "root_owned_child", "label": "Root: tiến trình con của Lab"}]
+                                              if self.server.owned.root_child_digest else [])]})
             elif (match := OWNED_JOB.fullmatch(route)) and not match[2]:
                 job = self.server.owned.get(match[1])
                 self.send_json({"job": job}, 200 if job else 404)
@@ -237,10 +239,13 @@ def main():
     parser.add_argument("--permission-probe", type=Path, default=local / "tft-capture-evidence/ram-workbench-tools/permission-probe-arm64")
     parser.add_argument("--debug-reader", type=Path, help="Trusted local ARM64 debug reader binary.")
     parser.add_argument("--debug-package", action="append", default=[], help="Authorized debuggable package. Repeat to allow more.")
+    parser.add_argument("--root-child-sha256", help="SHA-256 of the explicitly installed Lab-owned child helper.")
     parser.add_argument("--scrcpy", default=default_scrcpy(local))
     args = parser.parse_args()
     if bool(args.debug_reader) != bool(args.debug_package) or any(not PACKAGE.fullmatch(name) for name in args.debug_package):
         parser.error("--debug-reader requires one or more valid --debug-package names and vice versa")
+    if args.root_child_sha256 and not re.fullmatch(r"[0-9a-f]{64}", args.root_child_sha256):
+        parser.error("--root-child-sha256 must be 64 lowercase hexadecimal characters")
     output = args.output.resolve()
     if output.is_relative_to(ROOT):
         parser.error("--output must be outside the repository")
@@ -253,7 +258,7 @@ def main():
         server.capture_lock = Lock()
         server.owned = OwnedJobs(output / "v2", server.pilot, server.permission_probe, server.capture_lock,
                                  debug_reader=args.debug_reader.resolve() if args.debug_reader else None,
-                                 debug_packages=args.debug_package)
+                                 debug_packages=args.debug_package, root_child_digest=args.root_child_sha256)
         server.phone = PhoneWindow(args.scrcpy, output / "scrcpy.log")
         print(f"http://{server.host}", flush=True)
         try:

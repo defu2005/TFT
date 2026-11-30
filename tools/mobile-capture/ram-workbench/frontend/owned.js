@@ -39,6 +39,9 @@ const ownedStates = {
   process_changed: "Tiến trình đã thoát hoặc đổi danh tính",
   target_unverified: "Chưa xác minh được PID thuộc package debug",
   unsupported: "Thiết bị không hỗ trợ cơ chế đọc",
+  transport_lost: "Mất transport của helper",
+  partial_read: "Chỉ nhận được một phần buffer",
+  controlled_pattern_mismatch: "Byte thực nhận khác mẫu kiểm chứng",
 };
 const ownedNumber = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 1 });
 let ownedJob;
@@ -55,12 +58,14 @@ let ownedCatalogDevice = "";
 let ownedAppReport;
 let ownedAppMaps;
 let ownedReaderAccess;
+let ownedRootChildrenEnabled = false;
 let ownedDebugPackages = [];
 let ownedDebugTarget;
 let ownedMapPage = 0;
 const OWNED_MAP_PAGE = 100;
 const ownedIsApp = () => ownedOperation.value === "app";
 const ownedIsDebug = () => ownedOperation.value === "debug";
+const ownedIsRootChild = () => ownedOperation.value === "root-owned";
 const ownedIsDiagnostic = () => ["root", "shell"].includes(ownedOperation.value);
 
 function ownedAccessSummary() {
@@ -68,6 +73,11 @@ function ownedAccessSummary() {
   const {adb, device, modes} = ownedReaderAccess;
   const rootStatus = {confirmed_by_adb: "đã xác minh qua ADB", confirmed_by_su: "đã xác minh qua su"}[device.root] ?? "chưa xác minh";
   const prefix = `ADB ${adb.mode} UID ${adb.uid} · Root thiết bị ${rootStatus} · SELinux ${device.selinux}`;
+  if (ownedIsRootChild()) {
+    return prefix + (ownedRootChildrenEnabled ?
+      " · Chỉ đọc 4 KiB buffer của mỗi tiến trình con do Lab tạo. Không đọc PID ứng dụng đang chạy. Phiên tối đa 60 giây." :
+      " · Máy chủ chưa cấu hình root child helper.");
+  }
   if (ownedIsDiagnostic()) {
     const mode = modes[ownedOperation.value];
     const probe = ownedReaderAccess.root_probe;
@@ -101,6 +111,7 @@ function ownedControls() {
   const locked = active || ownedScanning || ownedPending;
   const app = ownedIsApp();
   const debug = ownedIsDebug();
+  const rootChild = ownedIsRootChild();
   const diagnostic = ownedIsDiagnostic();
   const packageMode = app || debug;
   const captures = !app && !diagnostic;
@@ -111,6 +122,8 @@ function ownedControls() {
   ownedPackage.disabled = locked || !packageMode || !ownedPackages.length;
   for (const group of ownedForm.querySelectorAll(".owned-app-field")) group.hidden = !packageMode;
   ownedElement("debug-pid-field").hidden = !debug;
+  ownedElement("root-count-field").hidden = !rootChild;
+  ownedForm.elements.namedItem("child_count").disabled = !rootChild || locked;
   ownedDebugPids.disabled = locked || !debug || !ownedDebugTarget?.processes.length;
   for (const group of ownedForm.querySelectorAll(".owned-fixture-field")) {
     group.hidden = !captures;
@@ -127,12 +140,13 @@ function ownedControls() {
   ownedElement("start").hidden = diagnostic;
   ownedElement("start").disabled = diagnostic || locked || !ownedDevice.value || (app && !ownedPackage.value) ||
     (debug && (!ownedDebugTarget || pidCount < 1 || pidCount > 8)) ||
-    (!packageMode && ownedReaderAccess?.adb.uid === 0);
+    (rootChild && (!ownedRootChildrenEnabled || ownedReaderAccess?.root_probe?.status !== "verified")) ||
+    (!packageMode && !rootChild && ownedReaderAccess?.adb.uid === 0);
   ownedElement("start").textContent = app ? "Đo RAM ứng dụng" : repeating ? "Bắt đầu phiên" : "Bắt đầu chụp";
   ownedElement("stop").disabled = ownedPending || !active;
   ownedElement("stop").hidden = !captures;
   ownedElement("rescan").disabled = locked;
-  ownedElement("root-probe").hidden = ownedOperation.value !== "root";
+  ownedElement("root-probe").hidden = ownedOperation.value !== "root" && !rootChild;
   ownedElement("root-probe").disabled = locked || !ownedDevice.value;
   ownedElement("stop").textContent = ownedJob?.configuration.mode === "continuous" ? "Dừng phiên" : "Hủy chụp";
   ownedElement("app-process").disabled = locked || !ownedAppReport?.processes.length;
@@ -232,6 +246,7 @@ async function ownedScan() {
   try {
     const { devices, targets } = await ownedRequest("/api/owned/devices");
     ownedDebugPackages = targets.find((target) => target.id === "debug_process")?.packages ?? [];
+    ownedRootChildrenEnabled = targets.some((target) => target.id === "root_owned_child");
     const previous = ownedDevice.value;
     ownedDevice.replaceChildren(...devices.map((row) =>
       new Option(row.label + " (" + row.model + ") · USB " + row.id, row.id)));
@@ -446,7 +461,8 @@ async function ownedInspect() {
     const manifest = archive.manifest;
     const summary = manifest.status === "complete" ? "Đầy đủ phần đủ điều kiện" :
       `Chưa đầy đủ · ${ownedStates[manifest.termination_reason] || manifest.termination_reason}`;
-    const source = manifest.kind === "imported_memory" ? `Import ${manifest.source.format} · ` : "";
+    const source = manifest.kind === "imported_memory" ? `Import ${manifest.source.format} · ` :
+      manifest.kind === "root_owned_child" ? "Kiểm thử root child · Chỉ buffer đã đăng ký, không phải toàn bộ RAM · " : "";
     ownedElement("integrity").textContent = `${source}${summary} · ${archive.verified ? "SHA-256 archive khớp" : "SHA-256 archive không khớp"}`;
     ownedElement("download").href = `${path}/download`;
     for (const [id, field] of [["permissions", "permissions"], ["result", "status"]]) {
@@ -469,7 +485,8 @@ function ownedRender(job) {
   }
   ownedJob = job;
   if (ownedActive.has(job?.state)) {
-    ownedOperation.value = job.configuration.target === "debug_process" ? "debug" : "fixture";
+    ownedOperation.value = job.configuration.target === "debug_process" ? "debug" :
+      job.configuration.target === "root_owned_child" ? "root-owned" : "fixture";
   }
   ownedControls();
   if (!job || ownedIsApp()) return;
@@ -477,6 +494,7 @@ function ownedRender(job) {
   const reason = job.reason && !["session_deadline", "completed", "cancelled"].includes(job.reason) ?
     ` · ${ownedStates[job.reason] || job.reason}` : "";
   const source = job.configuration.target === "debug_process" ? "Đọc tiến trình debug · " :
+    job.configuration.target === "root_owned_child" ? "Kiểm thử root child · " :
     job.configuration.mode === "import" ? "Phiên import · " : "";
   const status = source + ownedStates[job.state] + reason;
   if (ownedElement("status").textContent !== status) ownedElement("status").textContent = status;
@@ -519,7 +537,7 @@ function ownedClearDiff() {
 }
 
 function ownedSnapshotLabel(row) {
-  return `Lần ${row.sequence}${row.kind === "debug_process" ? ` · PID ${row.process.pid}` : ""}`;
+  return `Lần ${row.sequence}${["debug_process", "root_owned_child"].includes(row.kind) ? ` · PID ${row.process.pid}` : ""}`;
 }
 
 function ownedDiffOptions(snapshots) {
@@ -582,12 +600,13 @@ async function ownedCompare(event) {
 function ownedMetrics(report) {
   if (ownedMetricsId === report.id) return;
   ownedMetricsId = report.id;
-  ownedCounters(ownedElement("metrics"), report.stats, report.bytes_per_second, false, report.kind === "imported_memory");
+  ownedCounters(ownedElement("metrics"), report.stats, report.bytes_per_second, false,
+    report.kind === "imported_memory", report.kind === "root_owned_child");
 }
 
-function ownedCounters(element, bytes, speed, live, imported = false) {
+function ownedCounters(element, bytes, speed, live, imported = false, rootChild = false) {
   const values = [
-    ["Vùng đã kiểm kê", bytes.total_mappings], ["Có cờ đọc", bytes.readable_mappings],
+    [rootChild ? "Buffer được đăng ký" : "Vùng đã kiểm kê", bytes.total_mappings], ["Có cờ đọc", bytes.readable_mappings],
     ["Không có cờ đọc", bytes.total_mappings - bytes.readable_mappings],
     [imported ? "Vùng có đủ / một phần byte" : "Đọc trọn / một phần", `${bytes.captured_mappings} / ${bytes.partial_mappings}`],
     ["Bị từ chối quyền", bytes.status_counts.permission_denied || 0],
@@ -596,9 +615,9 @@ function ownedCounters(element, bytes, speed, live, imported = false) {
     [live ? "Vùng còn lại" : "Vùng chưa đọc trọn", bytes.eligible_mappings - bytes.captured_mappings],
     [imported ? "Độ phủ byte trong bảng vùng của tệp" : "Độ phủ byte đủ điều kiện",
       bytes.coverage == null ? "—" : ownedNumber.format(100 * bytes.coverage) + "%"],
-    ["Tổng byte ánh xạ ảo", bytes.mapped_bytes ?? "—"],
+    [rootChild ? "Byte trong buffer đã đăng ký" : "Tổng byte ánh xạ ảo", bytes.mapped_bytes ?? "—"],
     ["Byte có cờ r (không phải quyền đọc ngoài)", bytes.readable_flag_bytes ?? "—"],
-    ["Byte ngoài phạm vi capture", bytes.outside_capture_scope_bytes ?? "—"],
+    ["Byte ngoài phạm vi capture", rootChild ? "Chưa kiểm kê" : bytes.outside_capture_scope_bytes ?? "—"],
     ["Độ phủ trên tổng byte ánh xạ", bytes.total_mapped_byte_coverage == null ? "—" :
       ownedNumber.format(100 * bytes.total_mapped_byte_coverage) + "%"],
     ["Kiểm kê mapping", bytes.inventory_complete == null ? "Chưa biết" :
@@ -714,7 +733,10 @@ ownedForm.addEventListener("submit", async (event) => {
     config.duration_seconds = ownedForm.elements.namedItem("duration_seconds").valueAsNumber;
     config.interval_seconds = ownedForm.elements.namedItem("interval_seconds").valueAsNumber;
   }
-  if (ownedIsDebug()) {
+  if (ownedIsRootChild()) {
+    config.target = "root_owned_child";
+    config.child_count = ownedForm.elements.namedItem("child_count").valueAsNumber;
+  } else if (ownedIsDebug()) {
     config.target = "debug_process";
     config.package = ownedDebugTarget.package;
     config.pids = Array.from(ownedDebugPids.selectedOptions, (row) => Number(row.value));

@@ -96,7 +96,7 @@ def inspect_snapshot(path, *, preview_limit=32, view=None):
                        "missing_ranges.json", "capture_stats.json"}
             hashes = read_json("integrity.json")
             limit = {"owned_fixture": 2 * 65536, "imported_memory": MAX_IMPORTED_PAYLOAD,
-                     "debug_process": MAX_DEBUG_PAYLOAD}.get(manifest.get("kind"))
+                     "debug_process": MAX_DEBUG_PAYLOAD, "root_owned_child": 4096}.get(manifest.get("kind"))
             if (set(hashes) != members or set(names) != members | {"integrity.json"}
                     or limit is None or memory_size > limit
                     or any(archive.getinfo(name).file_size > MAX_METADATA for name in members - {"memory.bin"})):

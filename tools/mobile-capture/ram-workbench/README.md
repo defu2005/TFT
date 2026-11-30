@@ -250,3 +250,13 @@ Khi tiến trình được khởi động lại, chọn PID mới và tạo phi�
 ADB shell UID 2000 không loại trừ việc điện thoại có trình quản lý root. Chọn chế độ Root rồi bấm **Kiểm tra UID root**. Đây là thao tác chủ động, chỉ yêu cầu lệnh kiểm tra UID cố định qua su trong tối đa 8 giây; nếu thiết bị hỏi cấp quyền, kiểm tra trực tiếp trên điện thoại. Không tự yêu cầu su khi dò USB. ADB UID 0 được xác minh mà không gọi su. Kết quả tách riêng UID ADB, nguồn xác minh UID 0, SELinux và khả năng đọc byte. Không xác minh được không có nghĩa thiết bị chưa root.
 
 API POST /api/owned/access giữ request cũ và nhận tùy chọn boolean probe_root. Root và Shell vẫn là chế độ chẩn đoán, không đọc byte RAM. Không bật adbd root, không thay đổi SELinux, không truy cập bộ nhớ ứng dụng. Kết quả không cấp quyền capture TFT hoặc thay thế nghiệm thu Debug Reader.
+
+### Root — kiểm thử chéo tiến trình con do Lab tạo
+
+Chế độ thử nghiệm này dùng chung Job Manager, Inspector, Diff và Archive V2. Native helper chạy UID 0, tạo từ một đến bốn tiến trình con thật, giữ PID ổn định suốt phiên và chỉ đọc buffer 4096 byte mà chính helper cấp phát cho từng con. Không có tham số package, PID hoặc địa chỉ tùy ý. Đây là phép kiểm tra kỹ thuật có dữ liệu kiểm chứng tổng hợp, không phải reader cho toàn bộ process bên ngoài, không phải dữ liệu TFT. Kiểm kê chỉ gồm buffer đăng ký; coverage toàn process luôn là null.
+
+Build backend/root_child_probe.c bằng Android NDK ARM64 API 24 hoặc mới hơn. Chế độ mặc định tắt. Người vận hành cài helper đã kiểm tra từ bản build tin cậy vào đường dẫn cố định /data/local/tft-lab/root-child-probe bằng quy trình quản lý root của thiết bị. Thư mục phải thuộc root UID 0, quyền 0700, không phải symlink; binary thuộc root, quyền 0500 hoặc 0700, có SHA-256 khớp với bản build cục bộ. Không tự cài hoặc chạy binary chưa xác minh. Không chỉnh SELinux hoặc policy của ứng dụng.
+
+Khởi động Lab với tùy chọn --root-child-sha256 <64 ký tự hex thường của SHA-256 bản build tin cậy>. Chọn Root — kiểm thử tiến trình con của Lab, xác minh UID root, chọn số tiến trình con và thời lượng. Phiên chụp lặp tối đa 60 giây và 120 nhịp; helper có giới hạn sống 90 giây. Từng snapshot có PID riêng. Chỉ diff cùng PID và cùng phiên. Nếu helper không chạy, syscall không được hỗ trợ, lỗi quyền, timeout hoặc USB mất kết nối, giữ nguyên lỗi và các archive đã hoàn tất. Không tăng quyền hay thử phương thức đọc khác để vượt lỗi.
+
+Kiểm chứng hiện có: Linux build với -Wall -Wextra -Werror; chạy hai child PID ổn định qua ba nhịp trong môi trường kiểm thử, 6/6 phản hồi unsupported (ENOSYS), 0 byte. Đã kiểm tra các child bị dọn khi đóng phiên. Chưa nghiệm thu Android/K40. Không đánh dấu root external reader tổng quát là hoàn thành.

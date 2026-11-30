@@ -14,6 +14,7 @@ from debug_reader import PACKAGE, decode_debug, prepare_debug, read_debug
 from mobile_pilot import PilotError
 from owned_archive import encode, snapshot_stats, write_snapshot
 from owned_reader import decode_stream, prepare, read_stream
+from root_children import MAX_CHILDREN, prepare_root_children
 
 MAX_SLOTS = 120
 DISK_RESERVE = 2 * 1024 * 1024
@@ -37,11 +38,12 @@ def configuration(request):
         limits.update(duration_seconds=(0.1, 3600), interval_seconds=(0.1, 3600))
     required = set(limits) | {"mode"}
     target = request.get("target", "permission_probe")
-    fields = {"device_id", "package", "pids"} if target == "debug_process" else set()
+    fields = ({"device_id", "package", "pids"} if target == "debug_process" else
+              {"device_id", "child_count"} if target == "root_owned_child" else set())
     required |= fields
     if not required <= request.keys() <= required | {"device_id", "target"}:
         raise ValueError("Thông số capture không hợp lệ.")
-    if target not in ("permission_probe", "debug_process"):
+    if target not in ("permission_probe", "debug_process", "root_owned_child"):
         raise ValueError("Mục tiêu capture không hợp lệ.")
     if target == "debug_process":
         package, pids = request["package"], request["pids"]
@@ -51,6 +53,12 @@ def configuration(request):
                 or any(type(pid) is not int or not 1 <= pid <= 4194304 for pid in pids)
                 or len(set(pids)) != len(pids)):
             raise ValueError("Chọn từ một đến tám PID khác nhau.")
+    if target == "root_owned_child":
+        count = request["child_count"]
+        if type(count) is not int or not 1 <= count <= MAX_CHILDREN:
+            raise ValueError("Chọn từ một đến bốn tiến trình con của Lab.")
+        if mode == "continuous":
+            limits["duration_seconds"] = (0.1, 60)
     if "device_id" in request and (type(request["device_id"]) is not int or not 1 <= request["device_id"] <= 4294967295):
         raise ValueError("Thiết bị USB không hợp lệ.")
     for field, (minimum, maximum) in limits.items():
@@ -63,13 +71,15 @@ def configuration(request):
 
 
 class OwnedJobs:
-    def __init__(self, output, pilot, binary, device_lock, *, debug_reader=None, debug_packages=()):
+    def __init__(self, output, pilot, binary, device_lock, *, debug_reader=None, debug_packages=(),
+                 root_child_digest=None):
         self.output = output
         self.output.mkdir(exist_ok=True)
         self.pilot = pilot
         self.binary = binary
         self.debug_reader = debug_reader
         self.debug_packages = frozenset(debug_packages)
+        self.root_child_digest = root_child_digest
         self.device_lock = device_lock
         self.lock = Lock()
         self.job = None
@@ -96,6 +106,8 @@ class OwnedJobs:
 
     def start(self, request):
         config = configuration(request)
+        if config.get("target") == "root_owned_child" and not self.root_child_digest:
+            raise ValueError("Máy chủ chưa cấu hình root child helper.")
         if config.get("target") == "debug_process" and (
                 not self.debug_reader or config["package"] not in self.debug_packages):
             raise ValueError("Package chưa được cấu hình cho reader debug trên máy chủ.")
@@ -146,7 +158,11 @@ class OwnedJobs:
         state, reason = "FAILED", "read_failed"
         try:
             folder.mkdir()
-            if config.get("target") == "debug_process":
+            if config.get("target") == "root_owned_child":
+                with prepare_root_children(self.pilot, self.root_child_digest, job_id, config, cancel) as session:
+                    state, reason = self._capture(self.pilot, None, folder, config, cancel,
+                                                  session.targets, root_session=session)
+            elif config.get("target") == "debug_process":
                 with prepare_debug(self.pilot, self.debug_reader, job_id, cancel, config,
                                    self.pending_cleanup) as (pilot, remote, targets):
                     state, reason = self._capture(pilot, remote, folder, config, cancel, targets)
@@ -176,7 +192,7 @@ class OwnedJobs:
                 self._update(**result)
                 self.device_lock.release()
 
-    def _capture(self, pilot, remote, folder, config, cancel, targets=None):
+    def _capture(self, pilot, remote, folder, config, cancel, targets=None, *, root_session=None):
         continuous = config["mode"] == "continuous"
         maximum = config["max_capture_seconds"]
         duration = config.get("duration_seconds", maximum)
@@ -220,12 +236,21 @@ class OwnedJobs:
                     return ("PARTIAL" if last else "FAILED"), "storage_limit"
                 if target:
                     share = current + (deadline - current) / (len(targets) - index)
-                    last = self._snapshot(pilot, remote, folder, slot + 1, share, start, end, cancel,
-                                          debug=(config["package"], pid, ticks), archive_budget=SESSION_LIMIT - totals)
+                    if root_session is not None:
+                        last = self._snapshot(pilot, remote, folder, slot + 1, share, start, end, cancel,
+                                              root=(root_session, ticks), archive_budget=SESSION_LIMIT - totals)
+                    else:
+                        last = self._snapshot(pilot, remote, folder, slot + 1, share, start, end, cancel,
+                                              debug=(config["package"], pid, ticks), archive_budget=SESSION_LIMIT - totals)
                 else:
                     last = self._snapshot(pilot, remote, folder, slot + 1, deadline, start, end, cancel)
                 totals += last["archive_bytes"]
                 self._record("snapshots", last)
+                if root_session is not None and root_session.broken:
+                    has_data = any(row["stats"]["captured_bytes"] for row in self.get()["snapshots"])
+                    if cancel.is_set():
+                        return "CANCELLED", "cancelled"
+                    return ("PARTIAL" if has_data else "FAILED"), last["termination_reason"]
                 if target is None and last["termination_reason"] in {"read_failed", "mapping_changed"}:
                     has_data = any(row["stats"]["captured_bytes"] for row in self.get()["snapshots"])
                     return ("PARTIAL" if has_data else "FAILED"), last["termination_reason"]
@@ -246,12 +271,13 @@ class OwnedJobs:
         return "PARTIAL", "session_deadline" if continuous else reports[0]["termination_reason"]
 
     def _snapshot(self, pilot, remote, folder, sequence, deadline, start, end, cancel, *, debug=None,
-                  archive_budget=None):
+                  archive_budget=None, root=None):
         snapshot_id = uuid.uuid4().hex
         started_at = timestamp()
         began = time.monotonic()
         self._update(state="CAPTURING", sequence=sequence, elapsed_seconds=began - start,
-                     remaining_seconds=max(0, end - began), progress=None, active_pid=debug[1] if debug else None)
+                     remaining_seconds=max(0, end - began), progress=None,
+                     active_pid=root[0].children[root[1]].pid if root else debug[1] if debug else None)
 
         if debug is None:
             def decode(raw, reason):
@@ -279,13 +305,16 @@ class OwnedJobs:
                 self._update(progress=dict(snapshot_stats(regions, len(data), inventory_complete=identity["inventory_complete"]),
                                            bytes_per_second=len(data) / elapsed))
 
-        if debug is None:
+        if root is not None:
+            identity, payload, regions, maps, reason, verified = root[0].capture(root[1], sequence, deadline, cancel)
+        elif debug is None:
             raw, reason = read_stream(pilot, remote, snapshot_id, sequence, deadline, cancel, progress)
         elif ticks is None:
             raw, reason = b"", "target_unverified"
         else:
             raw, reason = read_debug(pilot, remote, package, pid, ticks, snapshot_id, deadline, cancel, progress)
-        identity, payload, regions, maps, reason, verified = decode(raw, reason)
+        if root is None:
+            identity, payload, regions, maps, reason, verified = decode(raw, reason)
         self._update(state="FINALIZING", progress=None, active_pid=None)
         path = folder / f"{snapshot_id}.tftsnap"
         elapsed = time.monotonic() - began
@@ -295,6 +324,7 @@ class OwnedJobs:
                         termination_reason=reason, fixture_verified=verified,
                         bytes_per_second=len(payload) / elapsed if elapsed else None)
         report = write_snapshot(path, manifest, payload, regions, maps,
-                                kind="debug_process" if debug else "owned_fixture", max_archive_bytes=archive_budget)
+                                kind="root_owned_child" if root else "debug_process" if debug else "owned_fixture",
+                                max_archive_bytes=archive_budget)
         report["archive_bytes"] = path.stat().st_size
         return report

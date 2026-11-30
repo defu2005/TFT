@@ -53,6 +53,11 @@ def diff_snapshots(left_path, right_path):
     after = right.get("process") or {}
     imported = left["kind"] == right["kind"] == "imported_memory"
     debug = left["kind"] == right["kind"] == "debug_process"
+    root_child = left["kind"] == right["kind"] == "root_owned_child"
+    if root_child and (not left.get("session_id") or left["session_id"] != right.get("session_id")
+                       or not before.get("invocation") or any(before.get(key) != after.get(key)
+                       for key in ("name", "pid", "invocation", "child_index"))):
+        raise ValueError("Compare captures from the same Lab-owned child in one session.")
     if debug and (not left.get("session_id") or left["session_id"] != right.get("session_id")
                   or not before.get("start_ticks") or any(before.get(key) != after.get(key)
                                                          for key in ("name", "pid", "start_ticks"))):
@@ -62,7 +67,7 @@ def diff_snapshots(left_path, right_path):
             or left.get("source", {}).get("format") != right.get("source", {}).get("format"))):
         raise ValueError("Compare imported snapshots of the same format from one import batch.")
     same = bool(before.get("invocation") and before.get("invocation") == after.get("invocation"))
-    use_addresses = imported or debug
+    use_addresses = imported or debug or root_child
     inventory_complete = bool(before.get("inventory_complete") and after.get("inventory_complete"))
     old_maps = mapping_keys(left_rows, old_offsets, same, use_addresses)
     new_maps = mapping_keys(right_rows, new_offsets, same, use_addresses)
