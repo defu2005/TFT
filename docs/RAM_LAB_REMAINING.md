@@ -13,7 +13,7 @@ Cập nhật 2026-11-30 trên nhánh `codex/lab-lldb-session`, từ base `970837
 | L01 — LLDB offline | TESTED | LLDB 18.1.3 thật đọc ARM64, architecture và UUID đối chiếu GNU Build ID. |
 | L02 — LLDB live evidence | DEVICE_VERIFIED | LLDB 18.1.3 trên WSL và NDK lldb-server 18.0.4 trên K40. Phiên PID 14612 xuất stop ID 1, 32 thread, 4 module và symbol frame đầu. Đối chiếu console LLDB rồi detach. Chromium mở được JSON. |
 | L03 — Detach từ console Lab | DEVICE_VERIFIED | PID 15586, 29 thread, 4 module. `lab-detach-live` kiểm PID/session/stop ID, detach thành công, app vẫn chạy và ADB forward đã được dọn. |
-| L04 — Điều phối debugger từ dashboard | NOT_STARTED | Attach qua LLDB/Android Studio có sẵn. Còn thiếu workflow dashboard cho attach, theo dõi nhiều session/stop và tự phục hồi phiên LLDB khi đứt USB. Liên quan `backend/lldb_session_export.py` và `frontend/owned.js`. |
+| L04 — Điều phối debugger từ dashboard | DEVICE_VERIFIED | Hai phiên đồng thời trên K40. Đã kiểm attach/detach riêng từng PID, timeout, giữ evidence sau reset USB và attach mới trên transport mới. Chi tiết ở [nghiệm thu L04](#lldb-dashboard-l04). |
 | P01 — Perfetto profile | DEVICE_VERIFIED | Perfetto Android v42.0, Trace Processor v59.1. Hai PID/UPID, counter RSS và swap, biểu đồ và tải report đã chạy qua Chromium. |
 | P02 — Perfetto cancellation và cleanup | DEVICE_VERIFIED | Hủy giữa capture kết thúc worker cục bộ và không để lại trace tạm trong phiên. Host có cleanup staging quá một giờ, có regression. Chưa có xác nhận remote dừng trước deadline khi host/USB mất kết nối. |
 | E01 — ELF/DWARF | TESTED | pyelftools 0.33 trên Windows/WSL. Đối chiếu ARM64 với readelf và addr2line, kiểm file stripped, core thật và ELF bị cắt ngắn. Symbolization có giới hạn quét và chỉ dùng debug info nhúng. |
@@ -59,3 +59,29 @@ GNU Build ID của debug reader `50ed9fd2eb6be7bf324bf95643d079f64cd52dc2` trùn
 - [README Lab](../tools/mobile-capture/ram-workbench/README.md) chứa lệnh CMake, yêu cầu APK debug, tool versions và lệnh regression.
 - Evidence cục bộ trên máy nghiệm thu nằm dưới `%LOCALAPPDATA%/RAMLabTools`. Snapshot/manifest nằm trong `evidence-final/v2/<session>`. Báo cáo LLDB, ELF và nhật ký benchmark Chromium nằm cùng thư mục công cụ. Binary, APK, snapshot và trace thô lưu ngoài Git.
 - Bàn giao nền: [Debug Reader](handoffs/codex-ram-debug-reader.md), [Root child](handoffs/codex-root-child-acceptance.md), [Perfetto và ELF](handoffs/codex-lab-perfetto-elf.md), [LLDB](handoffs/codex-lab-lldb-session.md).
+
+## LLDB dashboard L04
+
+Nghiệm thu 2026-11-30 trên source `2410f1eab835e853926a0f80bbf87a4a1025fc8b`. Redmi K40 Gaming, Android API 34, ADB shell UID 2000, SELinux Enforcing. Host Windows dùng LLDB và lldb-server NDK r27d 18.0.4. SHA-256 helper đóng gói là `ff96d83baa872b2226bb1f4f38cd38aa2622416722fb76543cc536edfeea3018`. APK `org.ramlab.acceptance` do Lab build, `run-as` UID 10200. Chromium 156.0.8078.4.
+
+### Attach, detach và quyền
+
+- Hai attach đồng thời cho PID 16833 và 16896. Phiên `83b783d981f84fbd8155b918a4ae65af` xuất 31 thread, 3 module và 31 symbol frame đầu. Phiên `136ab7478b0a491a962ba71e16bc7aa4` xuất 30 thread, 3 module và 30 symbol. Chromium mở JSON trong Inspector và tải được `stop-1.json`.
+- Detach PID 16833 trả `DETACHED` trong khi PID 16896 vẫn có tracer. PID 16833 giữ nguyên danh tính và trở lại `TracerPid: 0`.
+- API trả 400 khi thiếu xác nhận hoặc package nằm ngoài allowlist, 409 khi trùng phiên cùng PID. PID 1 dưới package đã cấp quyền bị từ chối lúc kiểm danh tính, trước khi mở forward hoặc chạy lldb-server.
+
+### Timeout
+
+- Phiên `ec9b810938d4444786de52bae574ad2c` hết hạn attach 1,5 giây trong giai đoạn `ATTACHING`. Kết quả `TIMED_OUT/attach_timeout`, không có report, helper và forward đã dọn. PID 16833 trở lại `TracerPid: 0`.
+- PID 16896 đã attach với hạn giữ 12 giây rồi kết thúc `TIMED_OUT/session_timeout`. Stop report vẫn tải được và tracer trở về 0.
+
+### Mất USB và kết nối lại
+
+- Reset transport qua `adb -t 10 usb` trong khi hai phiên đang dừng. Phiên `ba845c92ec26452e97a2aa74e8fbbb18` và `095c6b722b37465688bd6313da6b5820` đều trả `DISCONNECTED/transport_lost`. Cả hai báo cáo stop vẫn đọc được. Sau reset, cả hai app giữ PID và `TracerPid: 0`.
+- Chromium quét lại USB, chọn transport 11, xác nhận và mở phiên `17901d8526c248c8a1bc43ffb006ba3c`; attach và detach thành công. Phép thử dùng reset ADB USB được phần mềm khởi tạo. Hành vi khi rút cáp lâu hơn deadline chưa được đo trực tiếp.
+
+### Cleanup và regression
+
+- Sau các phiên, `adb forward --list` không còn rule Lab, danh sách tiến trình trên K40 không còn lldb-server, Windows không còn worker `lab-managed-session` và evidence không còn thư mục staging `.lldb-*`. Lab yêu cầu detach trước. Nếu worker không phản hồi, chỉ kết thúc helper đã kiểm executable, dòng lệnh, PID đích và nonce riêng của phiên trong sandbox. Watchdog có giới hạn cưỡng bức nếu USB tiếp tục mất.
+- Windows Python 91 đạt, 3 skip native. WSL Python 94/94 gồm native fixture. Node 194/194 và validator LLDB 9/9. Chromium E2E có thiết bị thật.
+- Evidence cục bộ lưu ở `%LOCALAPPDATA%/RAMLabTools/evidence-l04-release/v2/lldb`. Log `%LOCALAPPDATA%/RAMLabTools/l04-browser.log` có SHA-256 `2927ccf1105c0a006ab3e20d9af221d4dceea3ad40a6e917a1bdfc9eb7eedba9`. Ảnh hai phiên đồng thời là `l04-concurrent.png`.
