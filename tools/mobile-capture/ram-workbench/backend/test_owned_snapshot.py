@@ -20,6 +20,7 @@ from urllib.request import Request, urlopen
 from zipfile import ZipFile
 
 from owned_archive import inspect_snapshot, snapshot_stats, write_snapshot
+from fixture_session import write_fixture_snapshot
 from owned_diff import diff_snapshots
 from owned_jobs import CaptureBusy, OwnedJobs, configuration
 from owned_reader import decode_stream, device_catalog, read_stream
@@ -467,6 +468,47 @@ class JobTests(unittest.TestCase):
             configuration(dict(mode="single", max_capture_seconds=1, pid=123))
         with self.assertRaises(ValueError):
             configuration(dict(mode="single", max_capture_seconds=float("nan")))
+
+    def test_incremental_configuration(self):
+        config = dict(mode="continuous", max_capture_seconds=1, duration_seconds=2,
+                      interval_seconds=1, storage_mode="incremental")
+        self.assertEqual(configuration(config)["storage_mode"], "incremental")
+        with self.assertRaises(ValueError):
+            configuration(dict(mode="single", max_capture_seconds=1, storage_mode="incremental"))
+        with self.assertRaises(ValueError):
+            configuration(dict(config, storage_mode="unknown"))
+
+    def test_incremental_http_inspect_download_and_diff(self):
+        folder = self.jobs.output / ("a" * 32)
+        folder.mkdir()
+        base_id, delta_id = "b" * 32, "c" * 32
+        identity, payload, regions, maps, reason, verified = decode_stream(frames(), NONCE, 1, "completed")
+        manifest = dict(process=identity, status="complete", termination_reason=reason)
+        first = write_fixture_snapshot(folder, base_id, dict(manifest, id=base_id),
+                                       payload, regions, maps)
+        second = write_fixture_snapshot(folder, delta_id, dict(manifest, id=delta_id),
+                                        payload, regions, maps, baseline_id=base_id)
+        self.assertEqual(first["storage_mode"], "full")
+        self.assertEqual(second["storage_mode"], "delta")
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.addCleanup(server.server_close)
+        server.host = f"127.0.0.1:{server.server_port}"
+        server.owned = self.jobs
+        thread = Thread(target=server.serve_forever)
+        thread.start()
+        self.addCleanup(thread.join)
+        self.addCleanup(server.shutdown)
+        base = f"http://{server.host}/api/owned/{folder.name}"
+        with urlopen(f"{base}/snapshots/{delta_id}", timeout=2) as response:
+            self.assertTrue(json.load(response)["verified"])
+        with urlopen(f"{base}/snapshots/{delta_id}?address=2000&offset=0", timeout=2) as response:
+            self.assertEqual(len(bytes.fromhex(json.load(response)["view"]["hex"])), 256)
+        with urlopen(f"{base}/snapshots/{delta_id}/download", timeout=2) as response:
+            self.assertEqual(response.read(4), b"PK\x03\x04")
+        with urlopen(f"{base}/diff/{base_id}/{delta_id}", timeout=2) as response:
+            self.assertEqual(json.load(response)["totals"]["changed_bytes"], 0)
+        self.assertEqual(len(list(folder.glob("*.tftsnap"))), 1)
+        self.assertEqual(len(list(folder.glob("*.delta"))), 1)
 
     def test_http_start_download_inspect_and_origin_check(self):
         server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
