@@ -12,6 +12,7 @@ from urllib.parse import parse_qs, urlsplit
 import uuid
 from zipfile import BadZipFile
 
+from fixture_history import MIB, DEFAULT_LIMIT
 from mobile_pilot import Pilot, PilotError
 from process_maps import inspect, processes
 from owned_archive import inspect_snapshot
@@ -209,7 +210,11 @@ def main():
     parser.add_argument("--output", type=Path, default=local / "tft-capture-evidence/ram-workbench")
     parser.add_argument("--permission-probe", type=Path, default=local / "tft-capture-evidence/ram-workbench-tools/permission-probe-arm64")
     parser.add_argument("--scrcpy", default=default_scrcpy(local))
+    parser.add_argument("--fixture-history-limit-mib", type=int, default=DEFAULT_LIMIT // MIB,
+                        help="archive quota across V2 fixture sessions (0 disables history quota)")
     args = parser.parse_args()
+    if args.fixture_history_limit_mib < 0:
+        parser.error("--fixture-history-limit-mib must be nonnegative")
     output = args.output.resolve()
     if output.is_relative_to(ROOT):
         parser.error("--output must be outside the repository")
@@ -220,7 +225,8 @@ def main():
         server.pilot = Pilot(args.adb, args.model)
         server.permission_probe = args.permission_probe.resolve()
         server.capture_lock = Lock()
-        server.owned = OwnedJobs(output / "v2", server.pilot, server.permission_probe, server.capture_lock)
+        server.owned = OwnedJobs(output / "v2", server.pilot, server.permission_probe, server.capture_lock,
+                                 history_limit=args.fixture_history_limit_mib * MIB)
         server.phone = PhoneWindow(args.scrcpy, output / "scrcpy.log")
         print(f"http://{server.host}", flush=True)
         try:
