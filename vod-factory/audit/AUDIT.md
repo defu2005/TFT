@@ -19,3 +19,7 @@
 **Schema:** dùng một `analysis.jsonl` với 6 loại record (scan range, semantic frame, state, cluster, event, deep check). Từ ledger tính coverage theo từng trường/track, số frame quét và frame đọc theo ngữ nghĩa, cụm đã xét và cụm chưa xét. Validator kiểm ảnh, PTS, mẫu số, checkpoint, phạm vi core và trường hợp nguồn bị che; kiểm cơ học không thay chuyên gia xem ảnh. Giữ lại checkpoint cũ, chỉ làm lại ô/thời đoạn bị thiếu; không chỉnh receipt cũ, không bỏ qua lỗi untested.
 
 **Skill:** thử bản riêng `0.2.0-rc1`; không sửa bản cài chính. Candidate thêm quét có checkpoint và PTS nguyên bản, schema/gate dùng chung, hướng dẫn owner/overlay/track và phân loại cue. Cần test lại quality trên dữ liệu nhiều cảnh hoặc footage có tooltip/augment rõ trước khi promote. File MP4/ảnh gốc và link riêng không lên GitHub.
+
+## Hồi quy Kiyoon 40 giây
+
+[Kiểm tra deep-vision độc lập](kiyoon40-deep.md): quét đủ 2.402 frame, đọc ngữ nghĩa 154 frame ít nhất một trường, 30 check, 108 PTS bằng chứng được đối chiếu. Trong mẫu combat: 13 cụm đề xuất, một đã xem nhưng chưa phân giải và 12 chưa xem. Không xác nhận cast có tên. Resume tại frame 600 khớp từng byte với một lượt chạy trực tiếp; checkpoint bị sửa bị từ chối. Bản chính không đổi.

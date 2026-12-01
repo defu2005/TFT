@@ -1,0 +1,1338 @@
+{
+  "schema": "tft-deep-vision-independent-fixture-v1",
+  "source_sha256": "65fce8791424dbe0c8562ba0105717d0df6a5bda6834a2059ed13ee46dd74f96",
+  "source_time_base": [
+    1,
+    90000
+  ],
+  "source_resolution": [
+    1280,
+    720
+  ],
+  "absolute_vod_timestamp_calibrated": false,
+  "coverage": {
+    "decoded_scan_frames": 2402,
+    "semantic_context_anchor_frames": 41,
+    "semantic_targeted_unique_frames": 113,
+    "semantic_frames_directly_inspected_any_domain": 154,
+    "decoded_only_other_frames": 2248,
+    "semantic_definition": "Discrete review frames read for >=1 field only; no claim reviewed for all fields; compressed review sheets count when actually inspected.",
+    "candidate_generator": "Only board ROI mechanical MAD>=2 for f900–1722; split groups if adjacent candidate frame gap >10. Excludes weaker/off-region signals; denominator is not ground truth combat events.",
+    "candidate_cluster_total": 13,
+    "candidate_clusters_verified_as_semantic_events": 0,
+    "candidate_clusters_reviewed_ambiguous": 1,
+    "candidate_clusters_unreviewed": 12,
+    "combat_candidate_clusters": [
+      {
+        "range_frames": [
+          900,
+          901
+        ],
+        "classification": "untested"
+      },
+      {
+        "range_frames": [
+          986,
+          990
+        ],
+        "classification": "untested"
+      },
+      {
+        "range_frames": [
+          1070,
+          1081
+        ],
+        "classification": "reviewed_ambiguous"
+      },
+      {
+        "range_frames": [
+          1110,
+          1110
+        ],
+        "classification": "untested"
+      },
+      {
+        "range_frames": [
+          1134,
+          1155
+        ],
+        "classification": "untested"
+      },
+      {
+        "range_frames": [
+          1182,
+          1237
+        ],
+        "classification": "untested"
+      },
+      {
+        "range_frames": [
+          1279,
+          1398
+        ],
+        "classification": "untested"
+      },
+      {
+        "range_frames": [
+          1413,
+          1454
+        ],
+        "classification": "untested"
+      },
+      {
+        "range_frames": [
+          1527,
+          1527
+        ],
+        "classification": "untested"
+      },
+      {
+        "range_frames": [
+          1550,
+          1562
+        ],
+        "classification": "untested"
+      },
+      {
+        "range_frames": [
+          1598,
+          1598
+        ],
+        "classification": "untested"
+      },
+      {
+        "range_frames": [
+          1622,
+          1637
+        ],
+        "classification": "untested"
+      },
+      {
+        "range_frames": [
+          1681,
+          1681
+        ],
+        "classification": "untested"
+      }
+    ],
+    "per_field": [
+      {
+        "field": "context_scene",
+        "unit": "one-second context anchors",
+        "observed": 41,
+        "population": 41,
+        "note": "Scene type only, not owner/roster at every anchor."
+      },
+      {
+        "field": "live_board_occupancy",
+        "unit": "representative independent board inventories",
+        "observed": 2,
+        "population": 2,
+        "note": "Only f60 and f420; own 4 and scout 5 tracked, not all times."
+      },
+      {
+        "field": "champion_identity_on_actual_board",
+        "unit": "visible unit tracks across f60/f420 inventories",
+        "inferred": 2,
+        "population": 9,
+        "note": "Qiyana candidates anchored by independently named acquired bench copy. Rest unresolved; damage rows not counted as model IDs."
+      },
+      {
+        "field": "bench_champion_identity",
+        "unit": "new visibly spawned bench tracks during rapid purchase window",
+        "inferred": 3,
+        "population": 3
+      },
+      {
+        "field": "live_star_count",
+        "unit": "board tracks at f60/f420",
+        "confirmed": 0,
+        "population": 9,
+        "note": "Visible shape differences are recorded but not counted as star level."
+      },
+      {
+        "field": "exact_item_identity",
+        "unit": "representative two-icon strip bound to opponent backliner",
+        "confirmed": 0,
+        "population": 2,
+        "note": "Presence, attachment and fixed crop separately evidenced."
+      },
+      {
+        "field": "live_hex_mapping",
+        "unit": "own-board settled moves reviewed",
+        "inferred": 3,
+        "population": 3,
+        "note": "No opponent or combat logical hexes; screen-local grid calibration."
+      },
+      {
+        "field": "augment_identity",
+        "unit": "distinct readable tooltip types selected for review",
+        "observed": 1,
+        "population": 1,
+        "note": "Repeated Investment Strategy tooltip only; no full hidden augment inventory."
+      },
+      {
+        "field": "combat_named_cast",
+        "unit": "candidate bursts semantically examined",
+        "confirmed": 0,
+        "population": 1,
+        "note": "Multiple projectiles and overlapped hit numbers; candidate stays ambiguous."
+      },
+      {
+        "field": "combat_outcome",
+        "unit": "outcome for reviewed visible full fight",
+        "inferred": 1,
+        "population": 1
+      },
+      {
+        "field": "damage_panel_contributor_portrait",
+        "unit": "visible end panel rows",
+        "inferred": 4,
+        "population": 4,
+        "note": "Not linked to individual hits or all four live body tracks."
+      }
+    ]
+  },
+  "mechanical_scan_wall_s": 4.24,
+  "checks": [
+    {
+      "id": "camera-131",
+      "status": "observed",
+      "window_frames": [
+        130,
+        131
+      ],
+      "evidence": [
+        {
+          "frame": 130,
+          "pts": 195030,
+          "clip_ns": 2167000000
+        },
+        {
+          "frame": 131,
+          "pts": 196470,
+          "clip_ns": 2183000000
+        }
+      ],
+      "expected": {
+        "scene": "transition_self_to_scout",
+        "first_visible_frame": 131
+      }
+    },
+    {
+      "id": "camera-132",
+      "status": "observed",
+      "window_frames": [
+        131,
+        132
+      ],
+      "evidence": [
+        {
+          "frame": 131,
+          "pts": 196470,
+          "clip_ns": 2183000000
+        },
+        {
+          "frame": 132,
+          "pts": 198000,
+          "clip_ns": 2200000000
+        }
+      ],
+      "expected": {
+        "scene": "scout_red_arena",
+        "first_visible_frame": 132
+      }
+    },
+    {
+      "id": "camera-151",
+      "status": "observed",
+      "window_frames": [
+        150,
+        151
+      ],
+      "evidence": [
+        {
+          "frame": 150,
+          "pts": 225000,
+          "clip_ns": 2500000000
+        },
+        {
+          "frame": 151,
+          "pts": 226530,
+          "clip_ns": 2517000000
+        }
+      ],
+      "expected": {
+        "scene": "scout_voidsin",
+        "first_visible_frame": 151
+      }
+    },
+    {
+      "id": "camera-198",
+      "status": "observed",
+      "window_frames": [
+        197,
+        198
+      ],
+      "evidence": [
+        {
+          "frame": 197,
+          "pts": 295470,
+          "clip_ns": 3283000000
+        },
+        {
+          "frame": 198,
+          "pts": 297000,
+          "clip_ns": 3300000000
+        }
+      ],
+      "expected": {
+        "scene": "scout_red_arena",
+        "first_visible_frame": 198
+      }
+    },
+    {
+      "id": "camera-246",
+      "status": "observed",
+      "window_frames": [
+        245,
+        246
+      ],
+      "evidence": [
+        {
+          "frame": 245,
+          "pts": 367470,
+          "clip_ns": 4083000000
+        },
+        {
+          "frame": 246,
+          "pts": 369000,
+          "clip_ns": 4100000000
+        }
+      ],
+      "expected": {
+        "scene": "scout_voidsin",
+        "first_visible_frame": 246
+      }
+    },
+    {
+      "id": "camera-298",
+      "status": "observed",
+      "window_frames": [
+        297,
+        298
+      ],
+      "evidence": [
+        {
+          "frame": 297,
+          "pts": 445500,
+          "clip_ns": 4950000000
+        },
+        {
+          "frame": 298,
+          "pts": 447030,
+          "clip_ns": 4967000000
+        }
+      ],
+      "expected": {
+        "scene": "scout_pbegodman",
+        "first_visible_frame": 298
+      }
+    },
+    {
+      "id": "camera-334",
+      "status": "observed",
+      "window_frames": [
+        333,
+        334
+      ],
+      "evidence": [
+        {
+          "frame": 333,
+          "pts": 499500,
+          "clip_ns": 5550000000
+        },
+        {
+          "frame": 334,
+          "pts": 501030,
+          "clip_ns": 5567000000
+        }
+      ],
+      "expected": {
+        "scene": "scout_red_arena",
+        "first_visible_frame": 334
+      }
+    },
+    {
+      "id": "camera-370",
+      "status": "observed",
+      "window_frames": [
+        369,
+        370
+      ],
+      "evidence": [
+        {
+          "frame": 369,
+          "pts": 553500,
+          "clip_ns": 6150000000
+        },
+        {
+          "frame": 370,
+          "pts": 555030,
+          "clip_ns": 6167000000
+        }
+      ],
+      "expected": {
+        "scene": "scout_voidsin",
+        "first_visible_frame": 370
+      }
+    },
+    {
+      "id": "camera-430",
+      "status": "observed",
+      "window_frames": [
+        429,
+        430
+      ],
+      "evidence": [
+        {
+          "frame": 429,
+          "pts": 643500,
+          "clip_ns": 7150000000
+        },
+        {
+          "frame": 430,
+          "pts": 645030,
+          "clip_ns": 7167000000
+        }
+      ],
+      "expected": {
+        "scene": "self_planning",
+        "first_visible_frame": 430
+      }
+    },
+    {
+      "id": "camera-673",
+      "status": "observed",
+      "window_frames": [
+        672,
+        720
+      ],
+      "evidence": [
+        {
+          "frame": 672,
+          "pts": 1008000,
+          "clip_ns": 11200000000
+        },
+        {
+          "frame": 673,
+          "pts": 1009530,
+          "clip_ns": 11217000000
+        },
+        {
+          "frame": 720,
+          "pts": 1080000,
+          "clip_ns": 12000000000
+        }
+      ],
+      "expected": {
+        "scene": "transition_to_combat_camera",
+        "first_visible_frame": 673
+      }
+    },
+    {
+      "id": "camera-739",
+      "status": "observed",
+      "window_frames": [
+        738,
+        739
+      ],
+      "evidence": [
+        {
+          "frame": 738,
+          "pts": 1107000,
+          "clip_ns": 12300000000
+        },
+        {
+          "frame": 739,
+          "pts": 1108530,
+          "clip_ns": 12317000000
+        }
+      ],
+      "expected": {
+        "scene": "other_combat_camera_red_arena",
+        "first_visible_frame": 739
+      }
+    },
+    {
+      "id": "camera-785",
+      "status": "observed",
+      "window_frames": [
+        784,
+        785
+      ],
+      "evidence": [
+        {
+          "frame": 784,
+          "pts": 1176030,
+          "clip_ns": 13067000000
+        },
+        {
+          "frame": 785,
+          "pts": 1177470,
+          "clip_ns": 13083000000
+        }
+      ],
+      "expected": {
+        "scene": "combat_voidsin",
+        "first_visible_frame": 785
+      }
+    },
+    {
+      "id": "self-four-track-inventory",
+      "status": "observed",
+      "window_frames": [
+        60,
+        60
+      ],
+      "evidence": [
+        {
+          "frame": 60,
+          "pts": 90000,
+          "clip_ns": 1000000000
+        }
+      ],
+      "expected": {
+        "visible_combat_tracks": 4,
+        "owner": "Kiyoon",
+        "board_capacity_text": "4/4",
+        "mascots_are_combat_units": false,
+        "bench_is_board": false
+      },
+      "note": "Lane view occupancy at this exact anchor, not persistent identities."
+    },
+    {
+      "id": "opponent-five-track-inventory",
+      "status": "observed",
+      "window_frames": [
+        420,
+        420
+      ],
+      "evidence": [
+        {
+          "frame": 420,
+          "pts": 630000,
+          "clip_ns": 7000000000
+        }
+      ],
+      "expected": {
+        "visible_combat_tracks": 5,
+        "owner_label": "VOIDSiN",
+        "top_bench_candidate_centers_px": [
+          419,
+          473,
+          535,
+          876
+        ],
+        "kipp_green_mascot_is_unit": false
+      },
+      "note": "Three clearly separated plus a fourth near the right end; record anchor centers, not bench IDs without own calibration."
+    },
+    {
+      "id": "own-placement-grid",
+      "status": "inferred",
+      "window_frames": [
+        431,
+        550
+      ],
+      "evidence": [
+        {
+          "frame": 431,
+          "pts": 646470,
+          "clip_ns": 7183000000
+        },
+        {
+          "frame": 470,
+          "pts": 704970,
+          "clip_ns": 7833000000
+        },
+        {
+          "frame": 480,
+          "pts": 720000,
+          "clip_ns": 8000000000
+        },
+        {
+          "frame": 495,
+          "pts": 742500,
+          "clip_ns": 8250000000
+        },
+        {
+          "frame": 511,
+          "pts": 766530,
+          "clip_ns": 8517000000
+        },
+        {
+          "frame": 526,
+          "pts": 789030,
+          "clip_ns": 8767000000
+        },
+        {
+          "frame": 538,
+          "pts": 807030,
+          "clip_ns": 8967000000
+        },
+        {
+          "frame": 550,
+          "pts": 825030,
+          "clip_ns": 9167000000
+        }
+      ],
+      "expected": {
+        "camera": "self_planning",
+        "rendered_grid_rows_cols": [
+          4,
+          7
+        ],
+        "convention": "one-based screen rows far/top to near/bottom, columns viewer left to right, self camera only",
+        "calibrated_centers_px": {
+          "r1c1": [
+            382,
+            294
+          ],
+          "r1c3": [
+            531,
+            295
+          ],
+          "r1c5": [
+            683,
+            295
+          ],
+          "r1c6": [
+            759,
+            295
+          ],
+          "r1c7": [
+            834,
+            295
+          ],
+          "r4c1": [
+            386,
+            449
+          ],
+          "r4c2": [
+            472,
+            449
+          ],
+          "r4c6": [
+            813,
+            449
+          ],
+          "r4c7": [
+            900,
+            449
+          ]
+        },
+        "settled_own_tracks": [
+          {
+            "track": "stylized-dark-rifle",
+            "before_frame": 431,
+            "before_cell": "r4c7",
+            "settled_frame": 480,
+            "settled_cell": "r4c1"
+          },
+          {
+            "track": "small-round-silver-badge",
+            "before_frame": 480,
+            "before_cell": "r4c6",
+            "settled_frame": 511,
+            "settled_cell": "r4c2"
+          },
+          {
+            "track": "body-with-gold-loop",
+            "before_frame": 511,
+            "before_cell": "r1c6",
+            "settled_frame": 538,
+            "settled_cell": "r1c4"
+          }
+        ],
+        "sell_during_drags": false,
+        "apply_to_scout_camera": false
+      },
+      "note": "Measured centers from the drag grid and stabilized ground/shadow positions (approximate pixel projections, no game-internal coordinates)."
+    },
+    {
+      "id": "scout-stars-and-equipment",
+      "status": "ambiguous",
+      "window_frames": [
+        420,
+        1740
+      ],
+      "evidence": [
+        {
+          "frame": 420,
+          "pts": 630000,
+          "clip_ns": 7000000000
+        },
+        {
+          "frame": 1080,
+          "pts": 1620000,
+          "clip_ns": 18000000000
+        },
+        {
+          "frame": 1740,
+          "pts": 2610000,
+          "clip_ns": 29000000000
+        }
+      ],
+      "expected": {
+        "star_count": null,
+        "star_cue_distinct_shapes": [
+          "copper elongated chevron",
+          "light silver-blue hollow diamond"
+        ],
+        "upper_red_track_visible_item_icon_count_at_f420": 2,
+        "upper_red_track_exact_item_names": [
+          null,
+          null
+        ]
+      },
+      "note": "Two different badge shapes visible; no calibrated same-champion upgrade or independent badge map; icon strip attaches to red HP bar, exact item names unverified."
+    },
+    {
+      "id": "purchase-qiyana",
+      "status": "inferred",
+      "window_frames": [
+        599,
+        600
+      ],
+      "evidence": [
+        {
+          "frame": 599,
+          "pts": 898470,
+          "clip_ns": 9983000000
+        },
+        {
+          "frame": 600,
+          "pts": 900000,
+          "clip_ns": 10000000000
+        },
+        {
+          "frame": 612,
+          "pts": 918000,
+          "clip_ns": 10200000000
+        }
+      ],
+      "expected": {
+        "champion": "Qiyana",
+        "shop_slot_screen_1_based": 2,
+        "gold_before": 59,
+        "gold_after": 57,
+        "bench_body_visible_first": 600
+      },
+      "note": "Named slot disappears, expected gold decrement, distinct new body spawns; action/source identity inferred from these jointly."
+    },
+    {
+      "id": "purchase-lux",
+      "status": "inferred",
+      "window_frames": [
+        612,
+        613
+      ],
+      "evidence": [
+        {
+          "frame": 612,
+          "pts": 918000,
+          "clip_ns": 10200000000
+        },
+        {
+          "frame": 613,
+          "pts": 919530,
+          "clip_ns": 10217000000
+        },
+        {
+          "frame": 621,
+          "pts": 931500,
+          "clip_ns": 10350000000
+        }
+      ],
+      "expected": {
+        "champion": "Lux",
+        "shop_slot_screen_1_based": 3,
+        "gold_before": 57,
+        "gold_after": 55,
+        "bench_body_visible_first": 613
+      }
+    },
+    {
+      "id": "purchase-katarina",
+      "status": "inferred",
+      "window_frames": [
+        621,
+        622
+      ],
+      "evidence": [
+        {
+          "frame": 621,
+          "pts": 931500,
+          "clip_ns": 10350000000
+        },
+        {
+          "frame": 622,
+          "pts": 933030,
+          "clip_ns": 10367000000
+        },
+        {
+          "frame": 627,
+          "pts": 940500,
+          "clip_ns": 10450000000
+        }
+      ],
+      "expected": {
+        "champion": "Katarina",
+        "shop_slot_screen_1_based": 4,
+        "gold_before": 55,
+        "gold_after": 54,
+        "bench_body_visible_first": 622
+      }
+    },
+    {
+      "id": "bench-ordered-identities",
+      "status": "inferred",
+      "window_frames": [
+        599,
+        660
+      ],
+      "evidence": [
+        {
+          "frame": 599,
+          "pts": 898470,
+          "clip_ns": 9983000000
+        },
+        {
+          "frame": 600,
+          "pts": 900000,
+          "clip_ns": 10000000000
+        },
+        {
+          "frame": 612,
+          "pts": 918000,
+          "clip_ns": 10200000000
+        },
+        {
+          "frame": 613,
+          "pts": 919530,
+          "clip_ns": 10217000000
+        },
+        {
+          "frame": 621,
+          "pts": 931500,
+          "clip_ns": 10350000000
+        },
+        {
+          "frame": 622,
+          "pts": 933030,
+          "clip_ns": 10367000000
+        },
+        {
+          "frame": 660,
+          "pts": 990000,
+          "clip_ns": 11000000000
+        }
+      ],
+      "expected": {
+        "left_to_right_anchored_visible_bench": [
+          "Qiyana",
+          "Lux",
+          "Katarina"
+        ],
+        "is_combat_roster": false
+      },
+      "note": "The three purchased bodies are independent from the starting four live board units."
+    },
+    {
+      "id": "qiyana-two-cameras",
+      "status": "inferred",
+      "window_frames": [
+        60,
+        660
+      ],
+      "evidence": [
+        {
+          "frame": 60,
+          "pts": 90000,
+          "clip_ns": 1000000000
+        },
+        {
+          "frame": 420,
+          "pts": 630000,
+          "clip_ns": 7000000000
+        },
+        {
+          "frame": 600,
+          "pts": 900000,
+          "clip_ns": 10000000000
+        },
+        {
+          "frame": 660,
+          "pts": 990000,
+          "clip_ns": 11000000000
+        }
+      ],
+      "expected": {
+        "name": "Qiyana",
+        "tracks": [
+          "self-own-board-gold-loop",
+          "opponent-r1-gold-loop",
+          "self-bench-new-body"
+        ],
+        "is_same_physical_track": false
+      },
+      "note": "Clean match to same-video anchored bench exemplar: same conspicuous weapon loop, held pose and body silhouette. Distinct instances, not identity carry through the cut."
+    },
+    {
+      "id": "bench-drag-no-sale",
+      "status": "observed",
+      "window_frames": [
+        1055,
+        1140
+      ],
+      "evidence": [
+        {
+          "frame": 1055,
+          "pts": 1582470,
+          "clip_ns": 17583000000
+        },
+        {
+          "frame": 1077,
+          "pts": 1615500,
+          "clip_ns": 17950000000
+        },
+        {
+          "frame": 1080,
+          "pts": 1620000,
+          "clip_ns": 18000000000
+        },
+        {
+          "frame": 1091,
+          "pts": 1636470,
+          "clip_ns": 18183000000
+        },
+        {
+          "frame": 1102,
+          "pts": 1653030,
+          "clip_ns": 18367000000
+        },
+        {
+          "frame": 1140,
+          "pts": 1710000,
+          "clip_ns": 19000000000
+        }
+      ],
+      "expected": {
+        "sell_ui_text_at_1080": "Sell for 2g",
+        "gold_at_1080": 54,
+        "evidence_of_completed_sale_in_cluster": false,
+        "three_bench_bodies_remain_at_1140": true
+      },
+      "note": "Bench models move/swap; visible sell area alone does not confirm sale."
+    },
+    {
+      "id": "augment-tooltip",
+      "status": "observed",
+      "window_frames": [
+        839,
+        1921
+      ],
+      "evidence": [
+        {
+          "frame": 839,
+          "pts": 1258470,
+          "clip_ns": 13983000000
+        },
+        {
+          "frame": 840,
+          "pts": 1260000,
+          "clip_ns": 14000000000
+        },
+        {
+          "frame": 900,
+          "pts": 1350000,
+          "clip_ns": 15000000000
+        },
+        {
+          "frame": 1920,
+          "pts": 2880000,
+          "clip_ns": 32000000000
+        },
+        {
+          "frame": 1921,
+          "pts": 2881530,
+          "clip_ns": 32017000000
+        }
+      ],
+      "expected": {
+        "augment_name": "Investment Strategy",
+        "new_selection_observed": false,
+        "tooltip_health_per_interest": 8,
+        "tooltip_initial_gold": 3
+      },
+      "note": "Repeated readable tooltip. Opening panel/hovers are not new selection events."
+    },
+    {
+      "id": "combat-initial-roster",
+      "status": "observed",
+      "window_frames": [
+        720,
+        785
+      ],
+      "evidence": [
+        {
+          "frame": 720,
+          "pts": 1080000,
+          "clip_ns": 12000000000
+        },
+        {
+          "frame": 738,
+          "pts": 1107000,
+          "clip_ns": 12300000000
+        },
+        {
+          "frame": 739,
+          "pts": 1108530,
+          "clip_ns": 12317000000
+        },
+        {
+          "frame": 784,
+          "pts": 1176030,
+          "clip_ns": 13067000000
+        },
+        {
+          "frame": 785,
+          "pts": 1177470,
+          "clip_ns": 13083000000
+        }
+      ],
+      "expected": {
+        "stage": "2-6",
+        "self_green_tracks_seen": 4,
+        "opponent_board_owner_label": "VOIDSiN",
+        "alternate_red_arena_is_other_camera": true
+      },
+      "note": "No such group classified from color alone; combat banner plus continuity around cuts, separate mascot and top bench."
+    },
+    {
+      "id": "projectile-not-full-cast",
+      "status": "ambiguous",
+      "window_frames": [
+        1069,
+        1115
+      ],
+      "evidence": [
+        {
+          "frame": 1069,
+          "pts": 1603530,
+          "clip_ns": 17817000000
+        },
+        {
+          "frame": 1070,
+          "pts": 1604970,
+          "clip_ns": 17833000000
+        },
+        {
+          "frame": 1074,
+          "pts": 1611000,
+          "clip_ns": 17900000000
+        },
+        {
+          "frame": 1080,
+          "pts": 1620000,
+          "clip_ns": 18000000000
+        },
+        {
+          "frame": 1083,
+          "pts": 1624500,
+          "clip_ns": 18050000000
+        },
+        {
+          "frame": 1084,
+          "pts": 1626030,
+          "clip_ns": 18067000000
+        },
+        {
+          "frame": 1085,
+          "pts": 1627470,
+          "clip_ns": 18083000000
+        },
+        {
+          "frame": 1088,
+          "pts": 1631970,
+          "clip_ns": 18133000000
+        },
+        {
+          "frame": 1092,
+          "pts": 1638000,
+          "clip_ns": 18200000000
+        },
+        {
+          "frame": 1115,
+          "pts": 1672470,
+          "clip_ns": 18583000000
+        }
+      ],
+      "expected": {
+        "muzzle_flash_near_allied_dark_rifle": true,
+        "green_yellow_projectile_visible": true,
+        "impact_near_front_cluster": true,
+        "ability_name": null,
+        "confirmed_target_track": null,
+        "exact_causal_damage": null
+      },
+      "note": "Another orange projectile overlaps; overlapping damage glyphs are not defensible as a single exact number/source."
+    },
+    {
+      "id": "xp-ui-settle",
+      "status": "observed",
+      "window_frames": [
+        1204,
+        1210
+      ],
+      "evidence": [
+        {
+          "frame": 1204,
+          "pts": 1806030,
+          "clip_ns": 20067000000
+        },
+        {
+          "frame": 1205,
+          "pts": 1807470,
+          "clip_ns": 20083000000
+        },
+        {
+          "frame": 1208,
+          "pts": 1811970,
+          "clip_ns": 20133000000
+        },
+        {
+          "frame": 1210,
+          "pts": 1815030,
+          "clip_ns": 20167000000
+        }
+      ],
+      "expected": {
+        "level_before": 4,
+        "level_after": 5,
+        "gold_before": 54,
+        "gold_after": 50,
+        "first_new_level_and_gold_frame": 1205,
+        "xp_display_transient": "2/10",
+        "xp_display_settled": "2/20",
+        "settled_by_frame": 1210
+      },
+      "note": "A transient denominator is an actual visible intermediate state, not settled rule."
+    },
+    {
+      "id": "damage-panel-portrait-atlas",
+      "status": "inferred",
+      "window_frames": [
+        1722,
+        2160
+      ],
+      "evidence": [
+        {
+          "frame": 1722,
+          "pts": 2583000,
+          "clip_ns": 28700000000
+        },
+        {
+          "frame": 1723,
+          "pts": 2584530,
+          "clip_ns": 28717000000
+        },
+        {
+          "frame": 1740,
+          "pts": 2610000,
+          "clip_ns": 29000000000
+        },
+        {
+          "frame": 1800,
+          "pts": 2700000,
+          "clip_ns": 30000000000
+        },
+        {
+          "frame": 2160,
+          "pts": 3240000,
+          "clip_ns": 36000000000
+        }
+      ],
+      "expected": {
+        "damage_panel_first_visible_frame": 1723,
+        "damage_rows": [
+          {
+            "display": 817,
+            "portrait_matches": "Gnar"
+          },
+          {
+            "display": 715,
+            "portrait_matches": "Senna"
+          },
+          {
+            "display": 496,
+            "portrait_matches": "Qiyana"
+          },
+          {
+            "display": 219,
+            "portrait_matches": "Kennen"
+          }
+        ],
+        "damage_panel_reconstructs_hits": false
+      },
+      "note": "Damage numbers directly readable; name association from distinctive portrait matches to named planner cards, not live-unit identity or per-hit causality."
+    },
+    {
+      "id": "round-outcome-hp-tween",
+      "status": "inferred",
+      "window_frames": [
+        1740,
+        1800
+      ],
+      "evidence": [
+        {
+          "frame": 1740,
+          "pts": 2610000,
+          "clip_ns": 29000000000
+        },
+        {
+          "frame": 1745,
+          "pts": 2617470,
+          "clip_ns": 29083000000
+        },
+        {
+          "frame": 1750,
+          "pts": 2625030,
+          "clip_ns": 29167000000
+        },
+        {
+          "frame": 1755,
+          "pts": 2632500,
+          "clip_ns": 29250000000
+        },
+        {
+          "frame": 1795,
+          "pts": 2692530,
+          "clip_ns": 29917000000
+        },
+        {
+          "frame": 1800,
+          "pts": 2700000,
+          "clip_ns": 30000000000
+        }
+      ],
+      "expected": {
+        "result": "loss",
+        "loss_mark_red_x": true,
+        "hp_start": 74,
+        "hp_settled": 68,
+        "hp_delta": -6,
+        "transient_sequence": [
+          74,
+          73,
+          72,
+          70,
+          68
+        ],
+        "number_of_round_losses": 1
+      },
+      "note": "Repeated visible intermediate values within the same stage/UI. Do not use as game-server timestamps."
+    },
+    {
+      "id": "planner-gate-1",
+      "status": "observed",
+      "window_frames": [
+        2054,
+        2080
+      ],
+      "evidence": [
+        {
+          "frame": 2054,
+          "pts": 3080970,
+          "clip_ns": 34233000000
+        },
+        {
+          "frame": 2055,
+          "pts": 3082500,
+          "clip_ns": 34250000000
+        },
+        {
+          "frame": 2079,
+          "pts": 3118500,
+          "clip_ns": 34650000000
+        },
+        {
+          "frame": 2080,
+          "pts": 3120030,
+          "clip_ns": 34667000000
+        }
+      ],
+      "expected": {
+        "overlay": "Team Planner",
+        "interval_half_open": [
+          2055,
+          2080
+        ],
+        "substitute_planned_for_live_roster": false
+      }
+    },
+    {
+      "id": "planner-gate-2",
+      "status": "observed",
+      "window_frames": [
+        2112,
+        2388
+      ],
+      "evidence": [
+        {
+          "frame": 2112,
+          "pts": 3168000,
+          "clip_ns": 35200000000
+        },
+        {
+          "frame": 2113,
+          "pts": 3169530,
+          "clip_ns": 35217000000
+        },
+        {
+          "frame": 2160,
+          "pts": 3240000,
+          "clip_ns": 36000000000
+        },
+        {
+          "frame": 2387,
+          "pts": 3580470,
+          "clip_ns": 39783000000
+        },
+        {
+          "frame": 2388,
+          "pts": 3582000,
+          "clip_ns": 39800000000
+        }
+      ],
+      "expected": {
+        "overlay": "Team Planner",
+        "interval_half_open": [
+          2113,
+          2388
+        ],
+        "planned_names_at_f2160": [
+          "Ekko",
+          "Senna",
+          "K'Sante",
+          "Qiyana",
+          "Kennen",
+          "Yasuo",
+          "Braum"
+        ],
+        "substitute_planned_for_live_roster": false
+      }
+    }
+  ]
+}

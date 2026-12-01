@@ -161,6 +161,11 @@ def files_for_submission(root, job, manifest):
 
 def act(a,r):
     cmd = a.command
+    # A repo-level pause (set by the coordinator) blocks opening new work only.
+    intake = r.root / "intake-state.json"
+    if cmd in {"register", "enqueue"} and intake.exists():
+        if json.loads(intake.read_text(encoding="utf8")).get("state") == "paused":
+            raise ValueError("VOD intake is paused; audit existing jobs only")
     if cmd == "register":
         src = source_id(a.platform,a.vod)
         url = f"https://www.twitch.tv/videos/{a.vod}" if a.platform == "twitch" else f"https://www.youtube.com/watch?v={a.vod}"

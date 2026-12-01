@@ -1,0 +1,6 @@
+{
+  "state": "paused",
+  "scope": "new source registration and clip enqueue only",
+  "existing_jobs": "audit, resume and submit verified checkpoints; not complete merely because scanned",
+  "changed_at": "2026-12-01T08:58:41.984Z"
+}
