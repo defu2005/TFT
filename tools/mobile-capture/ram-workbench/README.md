@@ -138,3 +138,22 @@ Test Linux biên dịch riêng với `TFT_OWNED_TEST_REVOKE_FIRST` để thu h�
 ### Bảo vệ dung lượng snapshot mẫu
 
 Phiên V2 giữ giới hạn mặc định 64 MiB cho tổng kích thước archive đã ghi, với 2 MiB dung lượng đĩa dự phòng. Bộ ghi kiểm tra dung lượng trước khi tạo ZIP tạm, đối chiếu kích thước ZIP thực tế và dung lượng còn lại trước khi công bố archive. Nếu hết ngân sách hoặc hệ điều hành trả lỗi hết chỗ, phiên dừng với `storage_limit`, giữ các archive hợp lệ đã công bố và dọn file tạm do lượt ghi đó tạo. Snapshot bị từ chối không xuất hiện trong danh sách. Giới hạn này không bao gồm các session cũ hay file ngoài Lab; hoạt động ghi đồng thời của ứng dụng khác vẫn có thể gây lỗi I/O. Không tự động xóa dữ liệu cũ và không thay đổi phạm vi quyền đọc của tiến trình mẫu.
+
+
+## Lưu delta offline cho fixture V2
+
+`backend/fixture_delta.py` lưu chênh lệch giữa hai archive synthetic V2 có `kind: owned_fixture`. Dữ liệu payload được chia block 4096 byte, so sánh theo offset trong `memory.bin`, không theo địa chỉ ảo của process. Mỗi delta giữ metadata đầy đủ của snapshot đích, kích thước payload đích, các block mới/thay đổi và SHA-256 của integrity manifest baseline. Baseline phải được giữ lại.
+
+Từ gốc repo:
+
+```powershell
+python -B tools/mobile-capture/ram-workbench/backend/fixture_delta.py pack base.tftsnap current.tftsnap current.delta
+python -B tools/mobile-capture/ram-workbench/backend/fixture_delta.py restore base.tftsnap current.delta restored.tftsnap
+python -B -m unittest discover -s tools/mobile-capture/ram-workbench/backend -p test_fixture_delta.py -v
+```
+
+Pack báo số byte payload lưu mới/tái sử dụng và kích thước archive thực tế. Restore đối chiếu hash SHA-256 của toàn bộ member theo integrity manifest đích trước khi xuất file V2. Hai ZIP có thể khác metadata của ZIP, nhưng nội dung các member phải giống nhau. Giữ nguyên bản gốc; không ghi đè output; cần filesystem hỗ trợ hard link trong thư mục đích (ví dụ NTFS hoặc ext4). SHA-256 chỉ kiểm tra tính toàn vẹn với manifest đã có, không chứng minh nguồn gốc hoặc quyền truy cập dữ liệu.
+
+Phạm vi: offline, synthetic fixture, payload tối đa 128 KiB theo V2 hiện tại. Khi kích thước đích tăng, các block ngoài baseline được lưu mới; khi giảm, phục hồi đúng kích thước đích, không bổ sung byte thiếu. Nếu offset payload thay đổi, có thể phải lưu lại nhiều block; delta không bảo đảm nhỏ hơn archive đầy đủ. Chưa tự động dùng trong continuous capture hay Dashboard; không thay đổi quyền truy cập hoặc cơ chế đọc bộ nhớ.
+
+Kiểm thử ngày 2026-12-01: 8/8 test offline synthetic chạy thành công trên Linux với hai file `fixture_delta.py` và `test_fixture_delta.py` có Git blob SHA lần lượt `05f269ebc94fcf4fe1d15c44bbba5f99fdcdf970` và `201309061a837b9bb22a50b93237d804a28973e8`. Các trường hợp: payload tăng/giảm/rỗng, khoảng thiếu, baseline sai, delta bị sửa, output đã tồn tại, inventory block sai và từ chối archive ngoài fixture. Chưa chạy Android/K40 hoặc toàn bộ suite repo.
