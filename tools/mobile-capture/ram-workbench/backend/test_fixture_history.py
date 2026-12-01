@@ -25,6 +25,12 @@ class FixtureHistoryTests(unittest.TestCase):
         self.assertEqual(archive_budget(self.root, 50, 100), dict(
             history_archive_bytes=60, history_limit_bytes=100, remaining_archive_bytes=40))
 
+    def test_counts_committed_delta_archives(self):
+        (self.old / (("d" * 32) + "." + ("e" * 32) + ".delta")).write_bytes(b"d" * 25)
+        (self.old / "unrelated.delta").write_bytes(b"ignore")
+        self.assertEqual(history_bytes(self.root), 85)
+        self.assertEqual(archive_budget(self.root, 100, 100)["remaining_archive_bytes"], 15)
+
     def test_session_limit_smaller(self):
         self.assertEqual(archive_budget(self.root, 10, 100)["remaining_archive_bytes"], 10)
 
