@@ -1,0 +1,371 @@
+{
+  "version": 1,
+  "reference_count": 13,
+  "unknown_build_reuse": "same_recording_only",
+  "records": [
+    {
+      "platform": "twitch",
+      "vod_id": "2940354550",
+      "set": "19 PBE (source context)",
+      "client_build": null,
+      "locale": "en",
+      "scope": "same_recording_only",
+      "label": "Qiyana",
+      "evidence_kind": "named_shop_portrait",
+      "frame_in_referenced_capture": 599,
+      "source_pts_tick": 898470,
+      "source_time_base": [
+        1,
+        90000
+      ],
+      "vod_ns_approx": 609983000000,
+      "clip_sha256": "65fce8791424dbe0c8562ba0105717d0df6a5bda6834a2059ed13ee46dd74f96",
+      "crop_xyxy": [
+        500,
+        616,
+        630,
+        719
+      ],
+      "asset": "2940354550-599-named_shop_portrait-qiyana.png",
+      "asset_sha256": "e522527be1ac0adef73b6f2b936fdc34708c70448e448cc5246402b46c0d4adb",
+      "unit_model_identity_verified": false,
+      "in_game_cast_verified": false
+    },
+    {
+      "platform": "twitch",
+      "vod_id": "2940354550",
+      "set": "19 PBE (source context)",
+      "client_build": null,
+      "locale": "en",
+      "scope": "same_recording_only",
+      "label": "Lux",
+      "evidence_kind": "named_shop_portrait",
+      "frame_in_referenced_capture": 599,
+      "source_pts_tick": 898470,
+      "source_time_base": [
+        1,
+        90000
+      ],
+      "vod_ns_approx": 609983000000,
+      "clip_sha256": "65fce8791424dbe0c8562ba0105717d0df6a5bda6834a2059ed13ee46dd74f96",
+      "crop_xyxy": [
+        636,
+        616,
+        766,
+        719
+      ],
+      "asset": "2940354550-599-named_shop_portrait-lux.png",
+      "asset_sha256": "6ca48baed9481e75fc2f4490438d7a54f76171b8526d326d0124eb12254f459f",
+      "unit_model_identity_verified": false,
+      "in_game_cast_verified": false
+    },
+    {
+      "platform": "twitch",
+      "vod_id": "2940354550",
+      "set": "19 PBE (source context)",
+      "client_build": null,
+      "locale": "en",
+      "scope": "same_recording_only",
+      "label": "Katarina",
+      "evidence_kind": "named_shop_portrait",
+      "frame_in_referenced_capture": 599,
+      "source_pts_tick": 898470,
+      "source_time_base": [
+        1,
+        90000
+      ],
+      "vod_ns_approx": 609983000000,
+      "clip_sha256": "65fce8791424dbe0c8562ba0105717d0df6a5bda6834a2059ed13ee46dd74f96",
+      "crop_xyxy": [
+        770,
+        616,
+        901,
+        719
+      ],
+      "asset": "2940354550-599-named_shop_portrait-katarina.png",
+      "asset_sha256": "56ae0f064aae47ab1081c7772f52e5c194a230a5afbee3565072f59346ea506a",
+      "unit_model_identity_verified": false,
+      "in_game_cast_verified": false
+    },
+    {
+      "platform": "twitch",
+      "vod_id": "2940354550",
+      "set": "19 PBE (source context)",
+      "client_build": null,
+      "locale": "en",
+      "scope": "same_recording_only",
+      "label": "Qiyana / Shuffled Playlist",
+      "evidence_kind": "named_ability_tooltip",
+      "frame_in_referenced_capture": 599,
+      "source_pts_tick": 898470,
+      "source_time_base": [
+        1,
+        90000
+      ],
+      "vod_ns_approx": 609983000000,
+      "clip_sha256": "65fce8791424dbe0c8562ba0105717d0df6a5bda6834a2059ed13ee46dd74f96",
+      "crop_xyxy": [
+        463,
+        359,
+        890,
+        569
+      ],
+      "asset": "2940354550-599-named_ability_tooltip-qiyana-shuffled-playlist.png",
+      "asset_sha256": "8a090e6699851eb7be3a890fb8d6b42254da6b9acc82f32cbee2bf2181cc6dfe",
+      "unit_model_identity_verified": false,
+      "in_game_cast_verified": false
+    },
+    {
+      "platform": "twitch",
+      "vod_id": "2940354550",
+      "set": "19 PBE (source context)",
+      "client_build": null,
+      "locale": "en",
+      "scope": "same_recording_only",
+      "label": "Gnar",
+      "evidence_kind": "named_planner_portrait",
+      "frame_in_referenced_capture": 2160,
+      "source_pts_tick": 3240000,
+      "source_time_base": [
+        1,
+        90000
+      ],
+      "vod_ns_approx": 636000000000,
+      "clip_sha256": "65fce8791424dbe0c8562ba0105717d0df6a5bda6834a2059ed13ee46dd74f96",
+      "crop_xyxy": [
+        308,
+        235,
+        381,
+        326
+      ],
+      "asset": "2940354550-2160-named_planner_portrait-gnar.png",
+      "asset_sha256": "ceb60845811e2d4147d0ff49818bbf9651882b70a27fc8f5735b29da58a18dce",
+      "unit_model_identity_verified": false,
+      "in_game_cast_verified": false
+    },
+    {
+      "platform": "twitch",
+      "vod_id": "2940354550",
+      "set": "19 PBE (source context)",
+      "client_build": null,
+      "locale": "en",
+      "scope": "same_recording_only",
+      "label": "Senna",
+      "evidence_kind": "named_planner_portrait",
+      "frame_in_referenced_capture": 2160,
+      "source_pts_tick": 3240000,
+      "source_time_base": [
+        1,
+        90000
+      ],
+      "vod_ns_approx": 636000000000,
+      "clip_sha256": "65fce8791424dbe0c8562ba0105717d0df6a5bda6834a2059ed13ee46dd74f96",
+      "crop_xyxy": [
+        706,
+        223,
+        784,
+        327
+      ],
+      "asset": "2940354550-2160-named_planner_portrait-senna.png",
+      "asset_sha256": "7128a3c975981ebf7aa51a0b256f510ea26bfb7b6f0f12228c87f491a457c77e",
+      "unit_model_identity_verified": false,
+      "in_game_cast_verified": false
+    },
+    {
+      "platform": "twitch",
+      "vod_id": "2940354550",
+      "set": "19 PBE (source context)",
+      "client_build": null,
+      "locale": "en",
+      "scope": "same_recording_only",
+      "label": "Kennen",
+      "evidence_kind": "named_planner_portrait",
+      "frame_in_referenced_capture": 2160,
+      "source_pts_tick": 3240000,
+      "source_time_base": [
+        1,
+        90000
+      ],
+      "vod_ns_approx": 636000000000,
+      "clip_sha256": "65fce8791424dbe0c8562ba0105717d0df6a5bda6834a2059ed13ee46dd74f96",
+      "crop_xyxy": [
+        954,
+        223,
+        1035,
+        327
+      ],
+      "asset": "2940354550-2160-named_planner_portrait-kennen.png",
+      "asset_sha256": "7b18210ce61020df5547ae98487c166dcf57edb65c4364b3c6aa0454e0d3a90c",
+      "unit_model_identity_verified": false,
+      "in_game_cast_verified": false
+    },
+    {
+      "platform": "twitch",
+      "vod_id": "2940354550",
+      "set": "19 PBE (source context)",
+      "client_build": null,
+      "locale": "en",
+      "scope": "same_recording_only",
+      "label": "Qiyana",
+      "evidence_kind": "named_planner_portrait",
+      "frame_in_referenced_capture": 2160,
+      "source_pts_tick": 3240000,
+      "source_time_base": [
+        1,
+        90000
+      ],
+      "vod_ns_approx": 636000000000,
+      "clip_sha256": "65fce8791424dbe0c8562ba0105717d0df6a5bda6834a2059ed13ee46dd74f96",
+      "crop_xyxy": [
+        871,
+        223,
+        952,
+        327
+      ],
+      "asset": "2940354550-2160-named_planner_portrait-qiyana.png",
+      "asset_sha256": "545c6808113a275731b9f79e56b0d5335bade68e439a58f673d756d00b7cea26",
+      "unit_model_identity_verified": false,
+      "in_game_cast_verified": false
+    },
+    {
+      "platform": "twitch",
+      "vod_id": "2929514250",
+      "set": null,
+      "client_build": null,
+      "locale": "fr",
+      "scope": "same_recording_only",
+      "label": "Diana",
+      "evidence_kind": "named_shop_portrait",
+      "frame_in_referenced_capture": 180,
+      "source_pts_tick": 2970000,
+      "source_time_base": [
+        1,
+        90000
+      ],
+      "vod_ns_approx": 2013000000000,
+      "clip_sha256": "099018ce1f6fc3496299700918e3734bf043affae648eb9b0a8cda0eae5804bd",
+      "crop_xyxy": [
+        296,
+        616,
+        428,
+        719
+      ],
+      "asset": "2929514250-180-named_shop_portrait-diana.png",
+      "asset_sha256": "b053f026c6e9354b318b8d2996b1fb4c01dc0733fc7498f6b64f03ba1cc7658e",
+      "unit_model_identity_verified": false,
+      "in_game_cast_verified": false
+    },
+    {
+      "platform": "twitch",
+      "vod_id": "2929514250",
+      "set": null,
+      "client_build": null,
+      "locale": "fr",
+      "scope": "same_recording_only",
+      "label": "Camille",
+      "evidence_kind": "named_shop_portrait",
+      "frame_in_referenced_capture": 180,
+      "source_pts_tick": 2970000,
+      "source_time_base": [
+        1,
+        90000
+      ],
+      "vod_ns_approx": 2013000000000,
+      "clip_sha256": "099018ce1f6fc3496299700918e3734bf043affae648eb9b0a8cda0eae5804bd",
+      "crop_xyxy": [
+        430,
+        616,
+        561,
+        719
+      ],
+      "asset": "2929514250-180-named_shop_portrait-camille.png",
+      "asset_sha256": "c5a80d9706cd8a7798b05d450e766cb2bb69ad4e8287f56ec13f0dc1bf9e4107",
+      "unit_model_identity_verified": false,
+      "in_game_cast_verified": false
+    },
+    {
+      "platform": "twitch",
+      "vod_id": "2929514250",
+      "set": null,
+      "client_build": null,
+      "locale": "fr",
+      "scope": "same_recording_only",
+      "label": "Teemo",
+      "evidence_kind": "named_shop_portrait",
+      "frame_in_referenced_capture": 180,
+      "source_pts_tick": 2970000,
+      "source_time_base": [
+        1,
+        90000
+      ],
+      "vod_ns_approx": 2013000000000,
+      "clip_sha256": "099018ce1f6fc3496299700918e3734bf043affae648eb9b0a8cda0eae5804bd",
+      "crop_xyxy": [
+        567,
+        616,
+        696,
+        719
+      ],
+      "asset": "2929514250-180-named_shop_portrait-teemo.png",
+      "asset_sha256": "7782409efd2052acbcc264e7b4a4f704a70db23cd4e3c5d892eb08214a11ab06",
+      "unit_model_identity_verified": false,
+      "in_game_cast_verified": false
+    },
+    {
+      "platform": "twitch",
+      "vod_id": "2929514250",
+      "set": null,
+      "client_build": null,
+      "locale": "fr",
+      "scope": "same_recording_only",
+      "label": "Akali",
+      "evidence_kind": "named_shop_portrait",
+      "frame_in_referenced_capture": 180,
+      "source_pts_tick": 2970000,
+      "source_time_base": [
+        1,
+        90000
+      ],
+      "vod_ns_approx": 2013000000000,
+      "clip_sha256": "099018ce1f6fc3496299700918e3734bf043affae648eb9b0a8cda0eae5804bd",
+      "crop_xyxy": [
+        700,
+        616,
+        831,
+        719
+      ],
+      "asset": "2929514250-180-named_shop_portrait-akali.png",
+      "asset_sha256": "903b2f6e4b4f959c7f1690b79a357aaaec1173668c8cfede5e4cd654b7236508",
+      "unit_model_identity_verified": false,
+      "in_game_cast_verified": false
+    },
+    {
+      "platform": "twitch",
+      "vod_id": "2929514250",
+      "set": null,
+      "client_build": null,
+      "locale": "fr",
+      "scope": "same_recording_only",
+      "label": "Rengar",
+      "evidence_kind": "named_shop_portrait",
+      "frame_in_referenced_capture": 180,
+      "source_pts_tick": 2970000,
+      "source_time_base": [
+        1,
+        90000
+      ],
+      "vod_ns_approx": 2013000000000,
+      "clip_sha256": "099018ce1f6fc3496299700918e3734bf043affae648eb9b0a8cda0eae5804bd",
+      "crop_xyxy": [
+        836,
+        616,
+        967,
+        719
+      ],
+      "asset": "2929514250-180-named_shop_portrait-rengar.png",
+      "asset_sha256": "cf00cd766f33d537f5fef87e0ac6402b83e79b524d0ef7662b07f10e9c8b3c9c",
+      "unit_model_identity_verified": false,
+      "in_game_cast_verified": false
+    }
+  ]
+}

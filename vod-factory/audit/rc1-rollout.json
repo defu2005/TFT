@@ -1,0 +1,8 @@
+{
+  "workers_verified": 7,
+  "audit_archive_validation_passed": 7,
+  "quality_complete": 0,
+  "skill_version": "0.2.0-rc1",
+  "skill_sha256": "e4990296d0726bdc13803fca07d3f5eb5f0a598334de2840ad93884ff4fc8ff9",
+  "bundle_sha256": "8a13b2d19f08aa47a3eb800f7b7bfd8c433c0652dc304b56b9ddb9236437a59a"
+}
