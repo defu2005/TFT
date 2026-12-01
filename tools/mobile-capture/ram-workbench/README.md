@@ -133,3 +133,8 @@ python -B tools/mobile-capture/ram-workbench/backend/owned_diff.py before.tftsna
 Worker chỉ đọc hai trang do chính nó cấp phát. Nếu kernel không sao chép được một phần của trang, worker gửi frame `E <offset> <permission_denied|read_failed>` rồi chuyển sang trang tiếp theo. Offset thuộc không gian hai trang ban đầu, còn `payload_offset` trong archive thuộc payload đã đóng gói, không chứa byte giả. Phiên chụp lặp không dừng chỉ vì một trang lỗi; snapshot ghi `region_read_errors` và trạng thái incomplete. Lỗi transport hoặc frame không hợp lệ vẫn được xử lý theo luồng cũ.
 
 Test Linux biên dịch riêng với `TFT_OWNED_TEST_REVOKE_FIRST` để thu hồi quyền đọc của trang đầu thuộc chính fixture sau khi gửi inventory. Không bật macro này khi build bản sử dụng thông thường. Test kiểm tra lỗi kernel thật trong fixture, dữ liệu trang thứ hai, offset đóng gói, missing range, archive và tiếp tục phiên. Cần chạy suite và kiểm chứng ARM64/K40 trước khi cập nhật báo cáo nghiệm thu phần cứng.
+
+
+### Bảo vệ dung lượng snapshot mẫu
+
+Phiên V2 giữ giới hạn mặc định 64 MiB cho tổng kích thước archive đã ghi, với 2 MiB dung lượng đĩa dự phòng. Bộ ghi kiểm tra dung lượng trước khi tạo ZIP tạm, đối chiếu kích thước ZIP thực tế và dung lượng còn lại trước khi công bố archive. Nếu hết ngân sách hoặc hệ điều hành trả lỗi hết chỗ, phiên dừng với `storage_limit`, giữ các archive hợp lệ đã công bố và dọn file tạm do lượt ghi đó tạo. Snapshot bị từ chối không xuất hiện trong danh sách. Giới hạn này không bao gồm các session cũ hay file ngoài Lab; hoạt động ghi đồng thời của ứng dụng khác vẫn có thể gây lỗi I/O. Không tự động xóa dữ liệu cũ và không thay đổi phạm vi quyền đọc của tiến trình mẫu.
