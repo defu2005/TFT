@@ -1,5 +1,9 @@
 import errno
+from hashlib import sha256
+import json
+import os
 import subprocess
+import time
 from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -88,6 +92,65 @@ class RootAppReaderTests(unittest.TestCase):
             self.assertFalse(rejected.exists())
             self.assertFalse(rejected.with_suffix(".tmp").exists())
 
+    def test_v3_rejects_self_consistent_hashes_with_fabricated_missing_range(self):
+        with TemporaryDirectory() as temporary:
+            folder = Path(temporary)
+            payload = folder / "payload"
+            payload.write_bytes(b"ab")
+            region = dict(start="1000", end="1004", size=4, pathname="[sample]", permissions="rw-p",
+                          backing="anonymous", sharing="private", eligible=True, attempted=True,
+                          captured_bytes=2, requested_bytes=4, payload_offset=0, status="partial",
+                          reason="mapping_fault")
+            manifest = dict(status="incomplete", process=dict(inventory_complete=True))
+            original, altered = folder / "original.zip", folder / "altered.zip"
+            write_snapshot(original, manifest, payload, [region], "", kind="root_app_process")
+            with ZipFile(original) as source, ZipFile(altered, "w") as target:
+                hashes = json.loads(source.read("integrity.json"))
+                for name in hashes:
+                    data = source.read(name)
+                    if name == "missing_ranges.json":
+                        missing = json.loads(data)
+                        missing[0]["start"] = "1001"
+                        data = json.dumps(missing).encode()
+                        hashes[name] = sha256(data).hexdigest()
+                    target.writestr(name, data)
+                target.writestr("integrity.json", json.dumps(hashes))
+            with self.assertRaisesRegex(ValueError, "byte accounting"):
+                inspect_snapshot(altered)
+
+    def test_revocation_cancels_only_the_matching_active_capture(self):
+        with TemporaryDirectory() as folder:
+            registry = Mock()
+            jobs = OwnedJobs(Path(folder), Mock(), None, Lock(), root_app_registry=registry)
+            config = dict(REQUEST)
+            jobs.job = dict(state="WAITING", configuration=config)
+            device = Mock()
+            registry.action.side_effect = lambda *_: jobs.cancel_event.is_set()
+            self.assertFalse(jobs.revoke_root_app(device, 99, PACKAGE, "raw-revoke"))
+            self.assertFalse(jobs.revoke_root_app(device, 11, "org.example.other", "raw-revoke"))
+            self.assertTrue(jobs.revoke_root_app(device, 11, PACKAGE, "raw-revoke"))
+
+    def test_startup_removes_only_inactive_full_capture_staging(self):
+        with TemporaryDirectory() as temporary:
+            output = Path(temporary)
+            folder = output / ("a" * 32)
+            folder.mkdir()
+            archive = folder / "published.tftsnap"
+            archive.write_bytes(b"published")
+            old = folder / ".full-oldstage"
+            active = folder / ".full-active00"
+            for staging in (old, active):
+                staging.mkdir()
+                (staging / "wire").write_bytes(b"private")
+            stale = time.time() - 7200
+            os.utime(old / "wire", (stale, stale))
+            os.utime(old, (stale, stale))
+            os.utime(active, (stale, stale))
+            OwnedJobs(output, Mock(), None, Lock())
+            self.assertFalse(old.exists())
+            self.assertTrue((active / "wire").is_file())
+            self.assertEqual(archive.read_bytes(), b"published")
+
     def test_non_readable_mapping_is_attempted_and_later_mapping_is_still_captured(self):
         nonce = "e" * 32
         raw = (f"EXTERNAL {nonce} 42 17\n"
@@ -137,6 +200,19 @@ class RootAppReaderTests(unittest.TestCase):
         self.assertEqual([path.name for path in paths], ["base.apk", "split_config.arm64.apk"])
         with self.assertRaisesRegex(PilotError, "không khớp"):
             installed_apks("package:/data/app/sample/base.apk", apk_pins(value))
+
+    def test_split_inventory_uses_a_single_line_digest_for_shell_identity_check(self):
+        device = Mock(adb_uid=0)
+        paths = "package:/data/app/sample/base.apk\npackage:/data/app/sample/split_config.en.apk"
+        device.command.side_effect = [
+            "aarch64", "u:r:su:s0", f"package:{PACKAGE} uid:10123",
+            f"package:{PACKAGE} uid:10123", paths, "root-app-reader-v3",
+        ]
+        pins = {PACKAGE: f"{DIGEST},split_config.en.apk:{'b' * 64}"}
+        with patch("root_app_reader.scoped_device", return_value=device):
+            reader = RootAppReader(None, 11, PACKAGE, pins, DIGEST)
+        self.assertIn(sha256(paths.encode("ascii")).hexdigest(), reader.command)
+        self.assertTrue(all("\n" not in arg for arg in reader.command))
 
     def test_kernel_denial_and_unsupported_are_distinct_from_uid_zero(self):
         device = Mock()

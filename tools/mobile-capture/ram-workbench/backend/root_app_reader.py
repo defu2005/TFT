@@ -82,9 +82,10 @@ class RootAppReader:
                                      "--user", "0", "--uid", self.uid, timeout=4)
         if unique != match[0]:
             raise PilotError("Root App Reader yêu cầu một package duy nhất cho UID đích.")
-        listing = self.device.command("shell", "pm", "path", "--user", "0", package, timeout=4)
+        listing = self.device.command("shell", "-T", "pm", "path", "--user", "0", package, timeout=4)
         pinned = apk_pins(pins[package])
         paths = installed_apks(listing, pinned)
+        listing_digest = hashlib.sha256("\n".join(listing.splitlines()).encode("ascii")).hexdigest()
         self.apk_digest = (pinned["base.apk"] if len(pinned) == 1 else hashlib.sha256(
             "\n".join(f"{name}:{digest}" for name, digest in sorted(pinned.items())).encode("ascii")).hexdigest())
         prefix = (
@@ -94,7 +95,7 @@ class RootAppReader:
             '[ "$(stat -c "%u:%a" /data/local/tft-lab)" = 0:700 ] && '
             '[ -f "$2" ] && [ ! -L "$2" ] && '
             'case "$(stat -c "%u:%a" "$2")" in 0:500|0:700) true;; *) false;; esac && '
-            '[ "$(pm path --user 0 "$5")" = "$4" ] && '
+            'paths=$(printf "%s" "$(pm path --user 0 "$5")" | sha256sum) && [ "${paths%% *}" = "$4" ] && '
             '[ "$(cmd package list packages -U --user 0 --uid "$6")" = "package:$5 uid:$6" ] && '
             'helper=$(sha256sum "$2") && [ "${helper%% *}" = "$3" ] || exit 77; '
             'binary=$2; count=$7; shift 7; '
@@ -103,14 +104,16 @@ class RootAppReader:
             'shift 2; count=$((count - 1)); done; exec "$binary" "$@"'
         )
         self.command = ("sh", "-c", shlex.quote(prefix), "sh", self.context, BINARY,
-                        binary_digest, shlex.quote(listing), self.package, str(self.uid), str(len(paths)),
+                        binary_digest, listing_digest, self.package, str(self.uid), str(len(paths)),
                         *(value for path in paths for value in (shlex.quote(str(path)), pinned[path.name])))
         try:
             version = self.device.command("shell", "-T", *self.command, "--check", timeout=5)
         except PilotError as exc:
-            raise PilotError("Không xác minh được helper root, APK ghim SHA-256 hoặc danh tính thực thi.") from exc
+            raise PilotError("Không xác minh được SHA-256 helper root-app-reader-v3, bộ APK hoặc danh tính thực thi.") from exc
+        if version in {"root-app-reader-v1", "root-app-reader-v2"}:
+            raise PilotError(f"Root App Reader cần root-app-reader-v3. Phiên bản trên thiết bị: {version}.")
         if version != "root-app-reader-v3":
-            raise PilotError("Cần build và cài Root App Reader V3 để thử mọi mapping, kể cả mapping không có cờ đọc.")
+            raise PilotError("Không xác minh được giao thức helper root-app-reader-v3.")
         self.version = version
 
     def targets(self):

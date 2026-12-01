@@ -27,12 +27,16 @@ def snapshot_stats(regions, captured_bytes, *, inventory_complete=False):
     mapped = sum(totals["permissions"].values())
     eligible_mappings = sum(row["eligible"] for row in regions)
     captured_mappings = sum(row["status"] == "captured" for row in regions)
+    attempts_known = bool(regions) and all("attempted" in row for row in regions)
+    unread_attempts = sum(row["requested_bytes"] for row in regions if row.get("attempted") is False)
     return dict(total_mappings=len(regions),
                  readable_mappings=sum(row["permissions"].startswith("r") for row in regions),
                  eligible_mappings=eligible_mappings,
                  captured_mappings=captured_mappings,
                  attempted_mappings=(sum(row["attempted"] for row in regions)
-                                     if regions and all("attempted" in row for row in regions) else None),
+                                     if attempts_known else None),
+                 not_attempted_mapping_bytes=unread_attempts if attempts_known else None,
+                 faulted_mappings=sum(row["reason"] == "mapping_fault" for row in regions),
                  denied_mappings=sum(row["reason"] == "permission_denied" and
                                      row.get("attempted", row["status"] != "not_attempted") for row in regions),
                  eligible_mapping_coverage=captured_mappings / eligible_mappings if eligible_mappings else None,
@@ -43,6 +47,7 @@ def snapshot_stats(regions, captured_bytes, *, inventory_complete=False):
                  readable_flag_bytes=sum(row["size"] for row in regions if row["permissions"].startswith("r")),
                  outside_capture_scope_bytes=mapped - eligible,
                  inventory_complete=bool(inventory_complete),
+                 total_mapped_mapping_coverage=captured_mappings / len(regions) if inventory_complete and regions else None,
                  total_mapped_byte_coverage=captured_bytes / mapped if inventory_complete and mapped else None,
                  **{f"bytes_by_{field}": dict(counts) for field, counts in totals.items()},
                  eligible_bytes=eligible, captured_bytes=captured_bytes,
@@ -57,17 +62,21 @@ def stream_digest(stream):
     return digest.hexdigest()
 
 
-def write_snapshot(path, manifest, payload, regions, maps, *, kind="owned_fixture", max_archive_bytes=None):
-    streamed = isinstance(payload, Path)
-    length = payload.stat().st_size if streamed else len(payload)
-    if streamed and (kind != "root_app_process" or length > MAX_FULL_PAYLOAD):
-        raise ValueError("Unsupported V3 snapshot payload.")
-    missing = [
+def missing_ranges(regions):
+    return [
         {"start": format(int(row["start"], 16) + row["captured_bytes"], "x"),
          "end": row["end"], "bytes": row["requested_bytes"] - row["captured_bytes"],
          "reason": row["reason"]}
         for row in regions if row["requested_bytes"] > row["captured_bytes"]
     ]
+
+
+def write_snapshot(path, manifest, payload, regions, maps, *, kind="owned_fixture", max_archive_bytes=None):
+    streamed = isinstance(payload, Path)
+    length = payload.stat().st_size if streamed else len(payload)
+    if streamed and (kind != "root_app_process" or length > MAX_FULL_PAYLOAD):
+        raise ValueError("Unsupported V3 snapshot payload.")
+    missing = missing_ranges(regions)
     stats = snapshot_stats(regions, length, inventory_complete=manifest.get("process", {}).get("inventory_complete", False))
     if sum(row["captured_bytes"] for row in regions) != length:
         raise ValueError("Snapshot byte accounting does not match the payload.")
@@ -161,19 +170,31 @@ def inspect_snapshot(path, *, preview_limit=32, view=None):
                               if row["captured_bytes"]]
             if version == 3:
                 cursor = 0
-                uncovered = False
+                end = 0
                 for row in regions:
-                    requested, got = row["requested_bytes"], row["captured_bytes"]
-                    if (type(requested) is not int or type(got) is not int or not 0 <= got <= requested <= row["size"]
+                    requested, got, size = row["requested_bytes"], row["captured_bytes"], row["size"]
+                    first, last = int(row["start"], 16), int(row["end"], 16)
+                    if (type(size) is not int or type(requested) is not int or type(got) is not int
+                            or first < end or not 0 <= first < last or last - first != size
+                            or not 0 <= got <= requested <= size or requested != (size if row["eligible"] else 0)
+                            or ("attempted" in row and type(row["attempted"]) is not bool)
+                            or (got and row.get("attempted") is False)
                             or (row["status"] == "captured" and (not got or got != requested))):
                         raise ValueError("Invalid V3 mapping coverage.")
-                    uncovered |= got < requested
+                    end = last
                 for _, offset, size in preview_ranges:
                     if type(size) is not int or size <= 0 or type(offset) is not int or offset != cursor:
                         raise ValueError("Invalid V3 snapshot payload range.")
                     cursor += size
-                if (cursor != memory_size or uncovered != bool(missing) or
-                        (manifest.get("status") == "complete" and (uncovered or not cursor))):
+                stats = manifest["stats"]
+                expected_stats = snapshot_stats(regions, memory_size,
+                                                inventory_complete=manifest.get("process", {}).get("inventory_complete", False))
+                if (cursor != memory_size or missing != missing_ranges(regions)
+                        or stats != read_json("capture_stats.json")
+                        or any(key not in expected_stats or expected_stats[key] != value for key, value in stats.items())
+                        or any(key not in stats for key in ("captured_bytes", "eligible_bytes", "total_mappings"))
+                        or ((manifest.get("status") == "complete" or manifest.get("capture_result") == "FULL_READABLE")
+                            and (missing or not cursor or not expected_stats["inventory_complete"]))):
                     raise ValueError("Invalid V3 snapshot byte accounting.")
         else:
             if manifest.get("kind") != "process_full" or memory_size != manifest.get("bytes"):

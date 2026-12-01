@@ -50,3 +50,9 @@
 ## 2026-12-01 — Báo cáo lần thử đọc mapping của Root App Reader V3
 
 - Ghi marker lần thử và trạng thái EFAULT riêng trong stream. Đếm mapping từ frame thực nhận để phân biệt mapping đã thử, mapping chưa tới vì giới hạn và mapping đã nhận prefix trước khi quyền bị từ chối. Chọn retry EINTR hữu hạn và giữ kiểm tra danh tính sau từng syscall. Debug Reader tiếp tục giới hạn theo cờ đọc. [Native helper](../tools/mobile-capture/ram-workbench/backend/debug_reader.c) · [Decoder](../tools/mobile-capture/ram-workbench/backend/debug_reader.py) · [Nghiệm thu K40](RAM_LAB_REMAINING.md#nghiệm-thu-attempt-all-memory-mappings)
+
+## 2026-12-01 — Kiểm độ phủ V3 và thu hồi quyền trong phiên
+
+- Kiểm tính nhất quán của địa chỉ mapping, payload liên tục, thống kê và khoảng thiếu khi mở Archive V3. Tính riêng số byte thuộc mapping chưa bắt đầu và độ phủ toàn inventory. Giữ format prefix hiện hành vì Hex và Diff dựa trên payload liên tục theo mapping. [Archive](../tools/mobile-capture/ram-workbench/backend/owned_archive.py)
+- Dùng đường hủy job hiện có khi thu hồi quyền của đúng thiết bị và package. Serialize với tạo job để phiên kế tiếp phải qua kiểm registry mới. Cho phép route thu hồi hoạt động khi scheduler giữ khóa capture. [Job Manager](../tools/mobile-capture/ram-workbench/backend/owned_jobs.py) · [HTTP](../tools/mobile-capture/ram-workbench/backend/server.py)
+- Truyền SHA-256 của inventory APK trong một đối số shell. Phương án cũ truyền cả đầu ra nhiều dòng của Package Manager. Vẫn kiểm toàn bộ đường dẫn và hash riêng từng base/split. [Root App Reader](../tools/mobile-capture/ram-workbench/backend/root_app_reader.py) · [Nghiệm thu](RAM_LAB_REMAINING.md#nghiệm-thu-cuối-root-app-reader-v3)

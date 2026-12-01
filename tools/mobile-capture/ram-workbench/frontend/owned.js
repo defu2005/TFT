@@ -158,21 +158,23 @@ function ownedControls() {
   consent.required = perfetto;
   const rootConsent = ownedElement("root-app-consent");
   ownedElement("root-registry").hidden = !rootApp;
-  ownedElement("root-registry").disabled = locked || !rootApp;
+  ownedElement("root-registry").disabled = ownedScanning || ownedPending || !rootApp;
   const details = ownedRootDetails;
   const reviewed = details?.package === ownedPackage.value && details?.review === "REVIEWED" && details?.uid != null;
-  ownedElement("root-register").disabled = !reviewed ||
+  ownedElement("root-register").disabled = locked || !reviewed ||
     details?.verification === "VERIFIED" || !ownedElement("root-registration-consent").checked;
-  ownedElement("root-verify").disabled = !ownedPackage.value;
-  ownedElement("root-unregister").disabled = !details?.registration || details.package !== ownedPackage.value;
+  ownedElement("root-verify").disabled = locked || !ownedPackage.value;
+  ownedElement("root-unregister").disabled = locked || !details?.registration || details.package !== ownedPackage.value;
   const samePackage = details?.package === ownedPackage.value;
   const registeredVerified = samePackage && details?.registration === "REGISTERED" &&
     details?.verification === "VERIFIED" && details?.review === "REVIEWED";
+  ownedElement("root-filter").disabled = locked;
+  ownedElement("root-registration-consent").disabled = locked;
   const rawConsent = ownedElement("root-raw-consent");
   rawConsent.disabled = locked || !rootApp || !registeredVerified || !!details?.reason;
   ownedElement("root-raw-authorize").disabled = locked || !registeredVerified || !!details?.reason ||
     details?.raw_reader_authorized === true || !rawConsent.checked;
-  ownedElement("root-raw-revoke").disabled = locked || !rootApp || !samePackage ||
+  ownedElement("root-raw-revoke").disabled = ownedScanning || ownedPending || !rootApp || !samePackage ||
     details?.access !== "NOT_PROBED";
   ownedElement("root-app-consent-field").hidden = !rootApp;
   rootConsent.disabled = locked || !rootApp;
@@ -1021,6 +1023,9 @@ function ownedCounters(element, bytes, speed, live, imported = false, rootChild 
       bytes.coverage == null ? "—" : ownedCoverage.format(bytes.coverage)],
     ["Độ phủ mapping đọc trọn", bytes.eligible_mappings ?
       ownedCoverage.format(bytes.captured_mappings / bytes.eligible_mappings) : "—"],
+    ["Byte trong mapping ch\u01b0a th\u1eed", bytes.not_attempted_mapping_bytes ?? "\u2014"],
+    ["\u0110\u1ed9 ph\u1ee7 tr\u00ean t\u1ed5ng mapping", bytes.total_mapped_mapping_coverage == null ? "\u2014" :
+      ownedCoverage.format(bytes.total_mapped_mapping_coverage)],
     [rootChild ? "Byte trong buffer đã đăng ký" : "Tổng byte ánh xạ ảo", bytes.mapped_bytes ?? "—"],
     ["Byte có cờ r (không phải quyền đọc ngoài)", bytes.readable_flag_bytes ?? "—"],
     ["Byte ngoài phạm vi capture", rootChild ? "Chưa kiểm kê" : bytes.outside_capture_scope_bytes ?? "—"],

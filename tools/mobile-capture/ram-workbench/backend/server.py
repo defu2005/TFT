@@ -190,6 +190,8 @@ class Handler(BaseHTTPRequestHandler):
         lldb_action = self.path == LLDB or lldb_detach is not None
         owned = self.path == OWNED or cancelling or lldb_action
         root_app_action = ROOT_APP_ACTION.fullmatch(self.path)
+        revoking = bool(root_app_action and root_app_action[1] in ("raw-revoke", "unregister"))
+        manages_lock = owned or revoking
         if self.path not in ("/api/runs", "/api/process-maps", "/api/phone/connect",
                              f"{OWNED}/access", f"{OWNED}/debug-targets", f"{OWNED}/root-app-targets",
                              "/api/app-memory/packages", "/api/app-memory/profile", "/api/app-memory/maps") and not owned and not root_app_action:
@@ -198,7 +200,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.headers.get("Origin") != f"http://{self.server.host}" or self.headers.get_content_type() != "application/json":
             self.send_json({"error": "Yêu cầu cần đến từ giao diện cục bộ."}, 403)
             return
-        if not owned and not self.server.capture_lock.acquire(blocking=False):
+        if not manages_lock and not self.server.capture_lock.acquire(blocking=False):
             self.send_json({"error": "Đang có một lần đo chạy."}, 409)
             return
         try:
@@ -246,6 +248,9 @@ class Handler(BaseHTTPRequestHandler):
                 device = scoped_device(self.server.pilot, request["device_id"])
                 if action == "catalog":
                     self.send_json(registry.catalog(device))
+                elif revoking:
+                    self.send_json(self.server.owned.revoke_root_app(
+                        device, request["device_id"], request["package"], action))
                 else:
                     self.send_json(registry.action(device, request["package"], action,
                                                    request.get("authorized") is True, request.get("apk_hashes")))
@@ -310,7 +315,7 @@ class Handler(BaseHTTPRequestHandler):
         except OSError:
             self.send_json({"error": "Không lưu được bằng chứng cục bộ."}, 500)
         finally:
-            if not owned:
+            if not manages_lock:
                 self.server.capture_lock.release()
 
 

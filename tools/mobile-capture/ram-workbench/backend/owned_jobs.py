@@ -129,17 +129,22 @@ class OwnedJobs:
         self.closing = False
         self.clock = None
         self.pending_cleanup = {}
-        # A killed host may leave a private trace spool behind. A live profile
-        # has a much shorter deadline, including both analysis queries.
-        stale_before = time.time() - 300
-        for staging in self.output.glob("*/.perfetto-*"):
-            if (re.fullmatch(r"[0-9a-f]{32}", staging.parent.name)
-                    and not staging.parent.is_symlink() and not staging.is_symlink()):
+        # Keep public archives and remove only old private staging from earlier runs.
+        now = time.time()
+        for pattern, retention in ((".perfetto-*", 300), (".full-*", 3600)):
+            for staging in self.output.glob(f"*/{pattern}"):
+                if (not re.fullmatch(r"[0-9a-f]{32}", staging.parent.name)
+                        or staging.parent.is_symlink() or staging.is_symlink()):
+                    continue
                 try:
-                    if staging.is_dir() and staging.stat().st_mtime < stale_before:
-                        shutil.rmtree(staging)
+                    if not staging.is_dir() or staging.stat().st_mtime >= now - retention:
+                        continue
+                    if pattern == ".full-*" and (not re.fullmatch(r"\.full-[a-z0-9_]{8}", staging.name)
+                            or any(item.lstat().st_mtime >= now - retention for item in staging.iterdir())):
+                        continue
+                    shutil.rmtree(staging)
                 except OSError:
-                    logging.warning("Could not remove stale Perfetto staging directory")
+                    logging.warning("Could not remove stale capture staging directory")
 
     def get(self, job_id=None):
         with self.lock:
@@ -201,6 +206,16 @@ class OwnedJobs:
                     self.cancel_event.set()
                 return True
             return False
+
+    def revoke_root_app(self, device, device_id, package, action):
+        # Serialize with start(), which validates the registry under the same lock.
+        with self.lock:
+            if self.job and self.job["state"] in {"PREPARING", "CAPTURING", "WAITING", "FINALIZING"}:
+                config = self.job["configuration"]
+                if (config["target"] == "root_app_process" and config["device_id"] == device_id
+                        and config["package"] == package):
+                    self.cancel_event.set()
+            return self.root_app_registry.action(device, package, action)
 
     def close(self):
         with self.lock:
