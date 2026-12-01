@@ -5,17 +5,17 @@ import json
 from itertools import groupby, pairwise
 from pathlib import Path
 import re
-from zipfile import BadZipFile, ZipFile
+from zipfile import BadZipFile
 
-from owned_archive import COPY_CHUNK, inspect_snapshot, payload_ranges
+from owned_archive import COPY_CHUNK, inspect_snapshot, open_snapshot, payload_ranges
 
 
-def load(path):
-    inspected = inspect_snapshot(path, preview_limit=0)
+def load(path, store):
+    inspected = inspect_snapshot(path, preview_limit=0, store=store)
     manifest = inspected["manifest"]
     if not inspected["verified"] or manifest["format_version"] not in (2, 3, 4):
         raise ValueError("Diff requires a verified V2 or later archive.")
-    with ZipFile(path) as archive:
+    with open_snapshot(path, store=store) as archive:
         offsets = {}
         for line in archive.read("maps.txt").decode().splitlines():
             address, _, offset, *_ = line.split(maxsplit=5)
@@ -84,10 +84,34 @@ def mapping_keys(rows, offsets, same_invocation, use_addresses=False):
     return matches
 
 
-def diff_snapshots(left_path, right_path):
-    left, left_rows, old_offsets = load(left_path)
-    right, right_rows, new_offsets = load(right_path)
-    with ZipFile(left_path) as left_zip, ZipFile(right_path) as right_zip:
+def addressed_changes(left, right, old_offsets, new_offsets, inventory_complete):
+    before = {int(row["start"], 16): row for row in left}
+    after = {int(row["start"], 16): row for row in right}
+    events = []
+    for start in sorted(before.keys() | after.keys()):
+        old, new = before.get(start), after.get(start)
+        if old is None or new is None:
+            if inventory_complete:
+                events.append(dict(status="added" if old is None else "removed", left=old, right=new))
+            continue
+        if ((old["pathname"], old["backing"], old_offsets.get(old["start"])) !=
+                (new["pathname"], new["backing"], new_offsets.get(new["start"]))):
+            events.append(dict(status="replaced", left=old, right=new))
+            continue
+        changes = []
+        if new["size"] != old["size"]:
+            changes.append("grown" if new["size"] > old["size"] else "shrunk")
+        if any(old[key] != new[key] for key in ("permissions", "sharing")):
+            changes.append("permissions")
+        if changes:
+            events.append(dict(status="changed", changes=changes, left=old, right=new))
+    return events
+
+
+def diff_snapshots(left_path, right_path, *, store=None):
+    left, left_rows, old_offsets = load(left_path, store)
+    right, right_rows, new_offsets = load(right_path, store)
+    with open_snapshot(left_path, store=store) as left_zip, open_snapshot(right_path, store=store) as right_zip:
         with left_zip.open("memory.bin") as old_bytes, right_zip.open("memory.bin") as new_bytes:
             return compare(left, left_rows, old_offsets, old_bytes, right, right_rows, new_offsets, new_bytes)
 
@@ -162,6 +186,8 @@ def compare(left, left_rows, old_offsets, old_bytes, right, right_rows, new_offs
         if ranges_omitted:
             buffer["changed_ranges_omitted"] = ranges_omitted
         buffers.append(buffer)
+    if use_addresses:
+        mapping_changes = addressed_changes(left_rows, right_rows, old_offsets, new_offsets, inventory_complete)
     return dict(left_id=left.get("id"), right_id=right.get("id"), inventory_complete=inventory_complete,
                 unpaired_mappings=dict(left=ambiguous[0], right=ambiguous[1]),
                 buffers=buffers, mapping_changes=mapping_changes,

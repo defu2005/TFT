@@ -83,6 +83,17 @@
           <label id="owned-profile-consent-field" hidden><input type="checkbox" id="owned-profile-consent" disabled> Cho phép thu tạm thống kê tiến trình toàn thiết bị; chỉ lưu báo cáo ứng dụng đã chọn.</label>
           <label id="owned-root-app-consent-field" hidden><input type="checkbox" id="owned-root-app-consent" disabled> Tôi có quyền chụp bộ nhớ của các PID đã chọn.</label>
         </div>
+        <label id="owned-storage-mode-field" hidden>Chế độ lưu snapshot
+          <select id="owned-storage-mode">
+            <option value="full">Full Snapshot</option>
+            <option value="incremental">Incremental Snapshot</option>
+          </select>
+        </label>
+        <p id="owned-storage-status" hidden></p>
+        <details id="owned-storage-history" hidden>
+          <summary>Lịch sử lưu incremental</summary>
+          <ul id="owned-storage-history-items"></ul>
+        </details>
         <div class="owned-actions"><button id="owned-start" type="submit" disabled>Bắt đầu chụp</button><button id="owned-stop" type="button" disabled>Dừng</button><button id="owned-root-probe" type="button" hidden disabled>Kiểm tra UID root</button><button id="owned-rescan" type="button">Dò USB / ứng dụng</button></div>
       </form>
       <p id="owned-access-note" role="status"></p>

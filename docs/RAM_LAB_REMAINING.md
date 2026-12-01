@@ -304,3 +304,30 @@ Evidence ở các thư mục evidence-root-v3-final-revocation/v2, evidence-root
 Evidence dưới %LOCALAPPDATA%/RAMLabTools. Log root-v3-restart-owned.log, root-v3-mixed-owned.log, root-v4-sparse-ui.log, root-v3-completion-mapping-change.log, root-v3-completion-legacy.log và root-v3-closeout-dashboard.log. Ca Debug Reader regression đạt 6,76 MB/s, latency p50/p95/p99 617/665/670 ms, 6 snapshot, 0 nhịp bỏ lỡ. Đây là số đo Debug Reader.
 
 Log short read: root-v3-completion-kernel-short-read.log, ngoài Git. SHA-256 fixture ARM64 trên host và thiết bị: b95882660a91e425c4a480c63e0ec49777bd841b41d725c4f7d7420c16bf8696. Đã gỡ fixture sau ca kiểm.
+
+## Nghiệm thu Dynamic Incremental Snapshot Storage
+
+2026-12-01. Kho hoạt động sau bước decode, với đường ghi Full ZIP hiện tại và lựa chọn Incremental riêng. Quyền Reader, ngân sách đọc và phạm vi dữ liệu qua USB giữ nguyên.
+
+| Gate | Trạng thái | Bằng chứng |
+|---|---|---|
+| Dữ liệu hợp lệ trên K40 | DEVICE_VERIFIED | Chromium 156, app Lab org.ramlab.acceptance qua hai lớp phê duyệt, phiên cb404bf0555f4e4fb2f9501304af8ef6. Hai snapshot 262.144 B. Baseline có một khối nén và mã hóa 319 B. Nhịp sau tái sử dụng 262.144 B payload, không ghi khối mới, ghi 102.013 B manifest nén/mã hóa. Đối chiếu mọi byte tải xuống và SHA-256 eca3b22022b7b9c3f1afc6b0650ddd2b91b113b66101f82512980ff31a9743a0. Diff báo 262.144 B đã đối chiếu, 0 byte đổi và 15.021.940.736 B chưa biết. Sau restart, mở lại lịch sử và Hex thành công. |
+| Khôi phục ở từng thời điểm, mapping và format | TESTED | Các manifest độc lập giữ mapping hiện tại và khoảng trống. Kiểm mapping mới, mất, đổi kích thước, đổi quyền và địa chỉ tái sử dụng có dấu hiệu khác backing. Fixture V4 dùng cùng payload ở hai bộ offset khác nhau. Diff chỉ so byte tại địa chỉ xuất hiện trong cả hai. ZIP V1–V4 vẫn mở theo giới hạn import cũ. |
+| Hết đĩa, host crash, integrity và quản lý lịch sử | TESTED | Ép SQLite trả SQLITE_FULL, kill tiến trình trong transaction, sửa manifest và sửa khối Zstandard. Snapshot công bố trước đó còn nguyên. Đã kiểm phục hồi checkpoint khi thiếu session.json, xem trước retention, xóa các khối không còn tham chiếu, xác thực khóa AES-256-GCM, hủy khi ghi và reserve đĩa. Host crash mô phỏng bằng kill tiến trình. Chưa cắt điện phần cứng. |
+| Dung lượng tăng dần | TESTED | Bốn snapshot tổng hợp 1/4/8/16 GiB. Khôi phục và đối chiếu từng byte bằng nguồn phát lại, kiểm SHA-256 toàn payload. Benchmark Windows và WSL chạy hết. |
+| Regression | TESTED | Python WSL 128/128, Windows 125 pass và 3 skip native, Node 194/194, LLDB report validator 9/9 và Chromium K40. |
+
+### Benchmark WSL
+
+Dữ liệu tổng hợp dùng pool 64 khối với nửa mỗi khối lặp, có một khối thay đổi ở mỗi thế hệ. Dùng benchmark_snapshot_store.py, Zstandard level 3, kho SQLite trên đĩa WSL, không bật mã hóa trong phép đo này.
+
+| Snapshot | Ghi (giây / MiB/s) | Khôi phục (giây / MiB/s) | CPU ghi / khôi phục (giây) |
+|---:|---:|---:|---:|
+| 1 GiB | 3,32 / 309 | 2,57 / 398 | 3,24 / 2,57 |
+| 4 GiB | 13,28 / 308 | 11,50 / 356 | 13,27 / 11,50 |
+| 8 GiB | 24,40 / 336 | 24,78 / 331 | 24,38 / 24,66 |
+| 16 GiB | 56,28 / 291 | 49,88 / 328 | 56,24 / 49,87 |
+
+RSS đỉnh 91,29 MiB, gồm pool dữ liệu tổng hợp 64 MiB. Kho sau bốn snapshot chứa 29 GiB logic, 64 MiB payload duy nhất, 33.558.720 B khối nén và file SQLite 34,90 MiB. Tiết kiệm 99,88% theo kích thước file SQLite trên mẫu lặp này. Không ngoại suy tỷ lệ đó sang RAM thực tế. Kiểm kê xử lý các thay đổi có thể quan sát tại từng snapshot. Hai mapping trùng địa chỉ, thuộc tính và backing giữa hai thời điểm có thể không phân biệt được nếu VMA đã bị giải phóng rồi tạo lại ở giữa. Dữ liệu chưa đọc luôn được báo thiếu.
+
+Log ngoài Git trong %LOCALAPPDATA%/RAMLabTools gồm incremental-scale-v1.log, incremental-scale-final.log, incremental-k40-final.log và incremental-k40-reopen.log. Key thử và snapshot thực nằm ngoài repository.

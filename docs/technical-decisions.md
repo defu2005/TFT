@@ -70,3 +70,8 @@
 
 - Bỏ ca rút cáp vật lý theo xác nhận của người vận hành. Giữ quy trình trong README cho lượt kiểm thử riêng nếu cần. Kết quả adbd restart chỉ áp dụng cho đổi transport và xác minh registry. [Báo cáo](RAM_LAB_REMAINING.md#chốt-root-app-reader-theo-phạm-vi-kiểm-thử)
 - Bổ sung hồi quy cạnh tranh start/revoke. Chặn revoke tại thao tác lưu registry, thử start đồng thời rồi xác minh start bị từ chối sau khi thu hồi và khóa thiết bị được giải phóng. [Test](../tools/mobile-capture/ram-workbench/backend/test_root_app_reader.py)
+
+## 2026-12-01 — Kho incremental sau bước capture
+
+- Dùng SQLite transaction cho manifest và tham chiếu khối để thu hồi khi host crash. Mỗi snapshot tự đủ tham chiếu và checkpoint không cần replay chuỗi delta. Chọn khối cố định 1 MiB để seek Hex trực tiếp và giới hạn bộ nhớ. Đổi lại, việc xê dịch offset trong payload có thể giảm dedup. Tham khảo [Restic](https://restic.readthedocs.io/en/stable/100_references.html).
+- Dùng Zstandard từ thư viện Python hoặc zstandard trên bản Python cũ. Tái dùng Inspector, Diff, ZIP export và giới hạn capture của Lab. Có thể dùng AES-256-GCM từ cryptography cho khối và manifest với tệp khóa riêng. [Zstandard](https://docs.python.org/3/library/compression.zstd.html) · [Storage](../tools/mobile-capture/ram-workbench/backend/snapshot_store.py)

@@ -6,7 +6,9 @@ import json
 import os
 from pathlib import Path
 import re
+import sqlite3
 import shutil
+from tempfile import TemporaryFile
 from threading import Lock
 from urllib.parse import parse_qs, urlsplit
 import uuid
@@ -17,8 +19,9 @@ from debug_reader import PACKAGE
 from lldb_jobs import LldbJobs, MAX_REPORT as MAX_LLDB_REPORT
 from mobile_pilot import Pilot, PilotError
 from process_maps import inspect, processes
-from owned_archive import COPY_CHUNK, inspect_snapshot
+from owned_archive import COPY_CHUNK, export_snapshot, inspect_snapshot
 from owned_diff import diff_snapshots
+from snapshot_store import SnapshotStore, read_key
 from owned_jobs import CaptureBusy, OwnedJobs
 from owned_reader import device_catalog
 from permission_probe import capture_permissions
@@ -97,6 +100,10 @@ class Handler(BaseHTTPRequestHandler):
                     self.send_json({"error": "Chưa có evidence cho điểm dừng này."}, 404)
                 else:
                     self.send_bytes(200, path.read_bytes(), "application/json", path.name)
+            elif route == f"{OWNED}/storage":
+                store = self.server.owned.snapshot_store
+                self.send_json(dict(enabled=store is not None, **(store.status() if store else {}),
+                                    history=store.history() if store else []))
             elif route == f"{OWNED}/devices":
                 self.send_json({"devices": device_catalog(self.server.pilot),
                                 "targets": [{"id": "permission_probe", "label": "Mẫu quyền vùng nhớ"},
@@ -114,12 +121,12 @@ class Handler(BaseHTTPRequestHandler):
                 job = self.server.owned.get(match[1])
                 self.send_json({"job": job}, 200 if job else 404)
             elif match and match[2] == "/session":
-                manifest = self.server.owned.output / match[1] / "session.json"
                 job = self.server.owned.get(match[1])
-                if not manifest.is_file() or not job or job["state"] in {"PREPARING", "WAITING", "CAPTURING", "FINALIZING"}:
+                if not job or job["state"] in {"PREPARING", "WAITING", "CAPTURING", "FINALIZING"}:
                     self.send_json({"error": "Phiên chưa có báo cáo."}, 404)
                 else:
-                    self.send_bytes(200, manifest.read_bytes(), "application/json", "session.json")
+                    self.send_bytes(200, json.dumps(job, ensure_ascii=False, indent=2).encode("utf-8"),
+                                    "application/json", "session.json")
             elif match := OWNED_PROFILE.fullmatch(route):
                 report = self.server.owned.output / match[1] / "profile.json"
                 if not report.is_file() or report.stat().st_size > 1024**2:
@@ -128,8 +135,19 @@ class Handler(BaseHTTPRequestHandler):
                     self.send_bytes(200, report.read_bytes(), "application/json", "profile.json")
             elif match := OWNED_SNAPSHOT.fullmatch(route):
                 archive = self.server.owned.output / match[1] / f"{match[2]}.tftsnap"
-                if not archive.is_file():
+                store = self.server.owned.snapshot_store
+                stored = not archive.is_file() and store is not None and store.contains(f"{match[1]}/{match[2]}")
+                if not archive.is_file() and not stored:
                     self.send_json({"error": "Không tìm thấy snapshot."}, 404)
+                elif stored and match[3]:
+                    with TemporaryFile(dir=store.root) as stream:
+                        export_snapshot(archive, store, stream)
+                        stream.seek(0)
+                        self.send_content_headers(200, os.fstat(stream.fileno()).st_size, "application/zip", archive.name)
+                        try:
+                            shutil.copyfileobj(stream, self.wfile, COPY_CHUNK)
+                        except (BrokenPipeError, ConnectionResetError):
+                            pass
                 elif match[3]:
                     with archive.open("rb") as stream:
                         self.send_content_headers(200, os.fstat(stream.fileno()).st_size, "application/zip", archive.name)
@@ -142,23 +160,25 @@ class Handler(BaseHTTPRequestHandler):
                         query = parse_qs(url.query, strict_parsing=True, max_num_fields=2)
                         address, = query["address"]
                         offset, = query["offset"]
-                        if not re.fullmatch(r"[a-f0-9]{1,16}", address) or not re.fullmatch(r"[0-9]{1,7}", offset):
+                        if not re.fullmatch(r"[a-f0-9]{1,16}", address) or not re.fullmatch(r"[0-9]{1,19}", offset):
                             raise ValueError
-                        result = inspect_snapshot(archive, preview_limit=0, view=(int(address, 16), int(offset)))
+                        result = inspect_snapshot(archive, preview_limit=0, view=(int(address, 16), int(offset)), store=store)
                         self.send_json({"view": result["view"], "verified": result["verified"]})
                     except (ValueError, KeyError):
                         self.send_json({"error": "Địa chỉ hoặc offset không hợp lệ."}, 400)
                 else:
-                    self.send_json(inspect_snapshot(archive))
+                    self.send_json(inspect_snapshot(archive, store=store))
             elif match := OWNED_DIFF.fullmatch(route):
                 directory = self.server.owned.output / match[1]
                 left = directory / f"{match[2]}.tftsnap"
                 right = directory / f"{match[3]}.tftsnap"
-                if not left.is_file() or not right.is_file():
+                store = self.server.owned.snapshot_store
+                if not all(path.is_file() or (store and store.contains(f"{match[1]}/{path.stem}"))
+                           for path in (left, right)):
                     self.send_json({"error": "Không tìm thấy snapshot để so sánh."}, 404)
                 else:
                     try:
-                        diff = diff_snapshots(left, right)
+                        diff = diff_snapshots(left, right, store=store)
                     except ValueError as exc:
                         self.send_json({"error": str(exc)}, 400)
                         return
@@ -178,7 +198,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json({"error": "Không tìm thấy đường dẫn."}, 404)
         except PilotError as exc:
             self.send_json({"error": str(exc)}, 503)
-        except (BadZipFile, OSError, KeyError, TypeError, ValueError):
+        except (BadZipFile, OSError, sqlite3.Error, KeyError, TypeError, ValueError):
             self.send_json({"error": "Không đọc được dữ liệu của lần đo."}, 500)
 
     def do_POST(self):
@@ -326,6 +346,8 @@ def main():
     parser.add_argument("--adb", default=str(portable_adb) if portable_adb.is_file() else "adb")
     parser.add_argument("--model", help="Optionally restrict devices by ro.product.device")
     parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--snapshot-store", type=Path, help="Private incremental snapshot directory outside the repository.")
+    parser.add_argument("--snapshot-store-key", type=Path, help="Private 32-byte AES-256 key outside the repository.")
     parser.add_argument("--output", type=Path, default=local / "tft-capture-evidence/ram-workbench")
     parser.add_argument("--permission-probe", type=Path, default=local / "tft-capture-evidence/ram-workbench-tools/permission-probe-arm64")
     parser.add_argument("--debug-reader", type=Path, help="Trusted local ARM64 debug reader binary.")
@@ -333,9 +355,9 @@ def main():
     parser.add_argument("--root-child-sha256", help="SHA-256 of the explicitly installed Lab-owned child helper.")
     parser.add_argument("--root-app-sha256", help="SHA-256 of the installed Root App Reader helper.")
     parser.add_argument("--root-app-package", action="append", default=[], metavar="PACKAGE=SHA256",
-                        help="Legacy raw-reader allowlist pin; new packages are authorized in the Dashboard.")
+                        help="Independently approved APK digest set for raw access. Dashboard authorization is also required.")
     parser.add_argument("--root-app-approvals", type=Path,
-                        help="Optional legacy raw-reader allowlist file; new packages are authorized in the Dashboard.")
+                        help="Private file of independently approved APK digest sets for raw access.")
     parser.add_argument("--trace-processor", type=Path, help="Trusted locally installed native Perfetto Trace Processor.")
     parser.add_argument("--lldb", type=Path, help="Trusted local LLDB executable with embedded Python support.")
     parser.add_argument("--lldb-server-sha256", help="SHA-256 of the lldb-server packaged in authorized debug APKs.")
@@ -369,6 +391,20 @@ def main():
     if output.is_relative_to(ROOT):
         parser.error("--output must be outside the repository")
     output.mkdir(parents=True, exist_ok=True)
+    store = None
+    if args.snapshot_store_key and not args.snapshot_store:
+        parser.error("--snapshot-store-key requires --snapshot-store")
+    if args.snapshot_store:
+        location = args.snapshot_store.resolve()
+        if location.is_relative_to(ROOT):
+            parser.error("--snapshot-store must be outside the repository")
+        try:
+            if args.snapshot_store_key and args.snapshot_store_key.resolve().is_relative_to(ROOT):
+                raise ValueError("--snapshot-store-key must be outside the repository")
+            key = read_key(args.snapshot_store_key) if args.snapshot_store_key else None
+            store = SnapshotStore(location, key=key)
+        except (OSError, ValueError, RuntimeError, sqlite3.Error) as exc:
+            parser.error(str(exc))
     with ThreadingHTTPServer(("127.0.0.1", args.port), Handler) as server:
         server.host = f"127.0.0.1:{server.server_port}"
         server.output = output
@@ -380,6 +416,7 @@ def main():
                                  debug_packages=args.debug_package, root_child_digest=args.root_child_sha256,
                                  root_app_digest=args.root_app_sha256, root_app_pins=pins,
                                  root_app_registry=RootAppRegistry(output / "root-app-registry.json", pins),
+                                 snapshot_store=store,
                                  trace_processor=args.trace_processor.resolve() if args.trace_processor else None)
         server.lldb = LldbJobs(output / "v2" / "lldb", server.owned, args.lldb.resolve(),
                                args.lldb_server_sha256) if args.lldb else None

@@ -388,6 +388,18 @@ Node schema regression: node tools/mobile-capture/ram-workbench/frontend/test_li
 
 **Danh sách phần chưa hoàn thành và tiêu chí nghiệm thu:** [RAM_LAB_REMAINING.md](../../../docs/RAM_LAB_REMAINING.md). LLDB API tham khảo https://lldb.llvm.org/python_api/lldb.SBProcess.html và https://lldb.llvm.org/python_api/lldb.SBModule.html .
 
+## Kho snapshot incremental
+
+Chọn thư mục riêng trên máy chạy Lab bằng tùy chọn --snapshot-store. Thư mục và đường dẫn --output phải nằm ngoài Git. Linux/WSL yêu cầu thư mục kho do tài khoản chạy Lab sở hữu với quyền 0700. Trên Windows dùng thư mục trong hồ sơ riêng với ACL chỉ cấp quyền cho người vận hành. Python 3.14+ có Zstandard. Với Python 3.11–3.13, cài zstandard vào môi trường Python chạy Lab. Cài cryptography nếu dùng mã hóa.
+
+Để mã hóa dữ liệu và manifest trong kho, tạo khóa ngẫu nhiên 32 byte, cất riêng và thêm --snapshot-store-key trỏ tới tệp khóa. Dùng thư mục kho mới để bật mã hóa. Tạo bản sao khóa an toàn để còn khôi phục. Kho vẫn lộ số khối, fingerprint, lịch sử kích thước và thời điểm ghi cho người có quyền đọc cơ sở dữ liệu. File staging của reader, báo cáo phiên, archive tải xuống và tệp xuất sang ổ đĩa thuộc phạm vi bảo vệ của hệ điều hành. Dùng ổ mã hóa cho cả --output và thư mục lưu bản tải xuống nếu cần bảo vệ các tệp đó.
+
+Trong Dashboard, giữ **Full Snapshot** để lưu ZIP độc lập như trước hoặc chọn **Incremental Snapshot** trước khi bắt đầu capture. Lịch sử incremental và bộ chọn snapshot cho biết byte logic, byte lưu thêm và số khối mới/tái sử dụng. Inspector mở Hex và Diff từ kho. Nút tải xuống dựng ZIP qua tệp tạm trong thư mục kho và cần đủ chỗ cho dữ liệu đã khôi phục.
+
+Kho lưu khối 1 MiB định danh SHA-256, nén Zstandard, và ghi danh sách tham chiếu cùng manifest trong một giao dịch SQLite với rollback journal. Mỗi manifest đã commit là một checkpoint độc lập. Mỗi thời điểm giữ riêng danh sách mapping, quyền truy cập, khoảng thiếu và đoạn đã nhận. Các khối từ snapshot khác chỉ được tham chiếu khi SHA-256 và nội dung khớp với byte vừa thu. Thay đổi cách đóng gói vùng có thể làm lệch ranh giới khối và giảm dedup. Giới hạn capture và việc truyền USB giữ nguyên. Định dạng ZIP V1–V4 vẫn đọc được với các giới hạn import trước đây.
+
+Để dọn lịch sử, dừng Lab rồi gọi snapshot_store.py với đường dẫn kho và --keep-last N để xem trước danh sách snapshot cũ. Thêm --apply khi đã chọn chính sách. Tùy chọn --compact trả dung lượng file đã giải phóng về hệ điều hành và cần đủ dung lượng đĩa tạm. Với kho mã hóa, truyền --key-file cùng khóa. Snapshot được giữ lại có đủ tham chiếu độc lập. Sau host crash, khởi động với cùng thư mục kho và --output. SQLite phục hồi giao dịch, còn Lab đọc checkpoint đã commit để mở lại timeline.
+
 ## Regression checklist
 
 From repository root with Python 3.11+ and Node installed:

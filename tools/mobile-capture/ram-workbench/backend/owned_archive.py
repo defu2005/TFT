@@ -1,10 +1,15 @@
 """Write snapshot archives and inspect snapshot formats offline."""
 import argparse
 from collections import Counter
+from contextlib import contextmanager, nullcontext
 import errno
 from hashlib import sha256
+from io import BytesIO
 import json
+import shutil
+import time
 from pathlib import Path
+from types import SimpleNamespace
 from zipfile import BadZipFile, ZIP_STORED, ZipFile
 
 MAX_METADATA = 32 * 1024 * 1024
@@ -89,13 +94,43 @@ def missing_ranges(regions):
     return missing
 
 
-def write_snapshot(path, manifest, payload, regions, maps, *, kind="owned_fixture", max_archive_bytes=None):
+def validate_region_layout(regions, memory_size):
+    cursor = 0
+    end = 0
+    for row in regions:
+        requested, got, size = row["requested_bytes"], row["captured_bytes"], row["size"]
+        first, last = int(row["start"], 16), int(row["end"], 16)
+        if (type(size) is not int or type(requested) is not int or type(got) is not int
+                or first < end or not 0 <= first < last or last - first != size
+                or not 0 <= got <= requested <= size or requested != (size if row["eligible"] else 0)
+                or ("attempted" in row and type(row["attempted"]) is not bool)
+                or (got and row.get("attempted") is False)
+                or (row["status"] == "captured" and (not got or got != requested))):
+            raise ValueError("Invalid snapshot mapping coverage.")
+        end = last
+        virtual_end = accounted = 0
+        for offset, payload_offset, length in payload_ranges(row):
+            if (type(offset) is not int or type(payload_offset) is not int or type(length) is not int
+                    or not virtual_end <= offset < offset + length <= requested
+                    or payload_offset != cursor):
+                raise ValueError("Invalid snapshot payload range.")
+            cursor += length
+            accounted += length
+            virtual_end = offset + length
+        if accounted != got:
+            raise ValueError("Invalid snapshot mapping byte accounting.")
+    if cursor != memory_size:
+        raise ValueError("Invalid snapshot byte accounting.")
+
+
+def write_snapshot(path, manifest, payload, regions, maps, *, kind="owned_fixture", max_archive_bytes=None,
+                   store=None, cancel=None):
     streamed = isinstance(payload, Path)
     sparse = any("captured_ranges" in row for row in regions)
     if sparse and not streamed:
         raise ValueError("Sparse snapshots require a packed payload file.")
     length = payload.stat().st_size if streamed else len(payload)
-    if streamed and (kind != "root_app_process" or length > MAX_FULL_PAYLOAD):
+    if streamed and (kind != "root_app_process" or (store is None and length > MAX_FULL_PAYLOAD)):
         raise ValueError("Unsupported V3 snapshot payload.")
     missing = missing_ranges(regions)
     stats = snapshot_stats(regions, length, inventory_complete=manifest.get("process", {}).get("inventory_complete", False))
@@ -110,6 +145,20 @@ def write_snapshot(path, manifest, payload, regions, maps, *, kind="owned_fixtur
         "regions.json": encode(regions), "missing_ranges.json": encode(missing),
         "capture_stats.json": encode(stats),
     }
+    if store is not None:
+        if streamed:
+            validate_region_layout(regions, length)
+            if not stats["inventory_complete"] and (manifest.get("status") == "complete"
+                                                    or manifest.get("capture_result") == "FULL_READABLE"):
+                raise ValueError("Complete snapshots require the full mapping inventory.")
+        if any(len(data) > MAX_METADATA for data in members.values()):
+            raise ValueError("Snapshot metadata exceeds the inspection limit.")
+        metadata = encode({name: value.decode("utf-8") for name, value in members.items()})
+        with (payload.open("rb") if streamed else BytesIO(payload)) as source:
+            report = store.save(f"{path.parent.name}/{path.stem}", source, metadata, length,
+                                max_written=max_archive_bytes, cancel=cancel)
+        manifest["storage"] = report
+        return manifest
     hashes = {name: sha256(data).hexdigest() for name, data in members.items()}
     if not streamed:
         hashes["memory.bin"] = sha256(payload).hexdigest()
@@ -150,8 +199,64 @@ def write_snapshot(path, manifest, payload, regions, maps, *, kind="owned_fixtur
     return manifest
 
 
-def inspect_snapshot(path, *, preview_limit=32, view=None):
-    with ZipFile(path) as archive:
+class StoredArchive:
+    """Present committed snapshot members to the existing Inspector and Diff."""
+    def __init__(self, metadata, payload):
+        self.payload = payload
+        self.members = {name: value.encode("utf-8") for name, value in json.loads(metadata).items()}
+        hashes = {name: sha256(data).hexdigest() for name, data in self.members.items()}
+        self.members["integrity.json"] = encode(dict(hashes, **{"memory.bin": payload.digest.hex()}))
+
+    def namelist(self):
+        return [*self.members, "memory.bin"]
+
+    def getinfo(self, name):
+        size = self.payload.size if name == "memory.bin" else len(self.members[name])
+        return SimpleNamespace(file_size=size, compress_type=ZIP_STORED)
+
+    def read(self, name):
+        return self.members[name]
+
+    def open(self, name):
+        if name == "memory.bin":
+            self.payload.seek(0)
+            return nullcontext(self.payload)
+        return BytesIO(self.members[name])
+
+
+@contextmanager
+def open_snapshot(path, *, store=None):
+    if store is None or path.is_file():
+        with ZipFile(path) as archive:
+            yield archive
+    else:
+        with store.open(f"{path.parent.name}/{path.stem}") as (metadata, payload):
+            yield StoredArchive(metadata, payload)
+
+
+def export_snapshot(path, store, destination):
+    """Reconstruct a portable ZIP without materializing its payload in host RAM."""
+    deadline = time.monotonic() + 600
+    with open_snapshot(path, store=store) as source, ZipFile(destination, "w", compression=ZIP_STORED) as archive:
+        required = source.payload.size + sum(len(data) for data in source.members.values()) + 65536
+        if shutil.disk_usage(store.root).free - required < store.reserve_bytes:
+            raise OSError(errno.ENOSPC, "Not enough disk space for portable snapshot export.")
+        for name in source.namelist():
+            if name != "memory.bin":
+                archive.writestr(name, source.read(name))
+        with archive.open("memory.bin", "w", force_zip64=True) as member:
+            digest = sha256()
+            for block in iter(lambda: source.payload.read(COPY_CHUNK), b""):
+                if time.monotonic() >= deadline:
+                    raise TimeoutError("Portable snapshot export timed out.")
+                member.write(block)
+                digest.update(block)
+            if digest.digest() != source.payload.digest:
+                raise ValueError("Reconstructed snapshot did not match SHA-256.")
+
+
+def inspect_snapshot(path, *, preview_limit=32, view=None, store=None):
+    with open_snapshot(path, store=store) as archive:
         names = archive.namelist()
         if len(names) != len(set(names)):
             raise ValueError("Archive contains duplicate members.")
@@ -177,6 +282,8 @@ def inspect_snapshot(path, *, preview_limit=32, view=None):
             if version in (3, 4):
                 limit = MAX_FULL_PAYLOAD if (manifest.get("kind") == "root_app_process" and
                                               archive.getinfo("memory.bin").compress_type == ZIP_STORED) else None
+            if isinstance(archive, StoredArchive) and limit is not None:
+                limit = max(limit, memory_size)
             if (set(hashes) != members or set(names) != members | {"integrity.json"}
                     or limit is None or memory_size > limit
                     or any(archive.getinfo(name).file_size > MAX_METADATA for name in members - {"memory.bin"})):
@@ -190,39 +297,16 @@ def inspect_snapshot(path, *, preview_limit=32, view=None):
             if version != 4 and any("captured_ranges" in row for row in regions):
                 raise ValueError("Sparse ranges require Archive V4.")
             if version in (3, 4):
-                cursor = 0
-                end = 0
-                for row in regions:
-                    requested, got, size = row["requested_bytes"], row["captured_bytes"], row["size"]
-                    first, last = int(row["start"], 16), int(row["end"], 16)
-                    if (type(size) is not int or type(requested) is not int or type(got) is not int
-                            or first < end or not 0 <= first < last or last - first != size
-                            or not 0 <= got <= requested <= size or requested != (size if row["eligible"] else 0)
-                            or ("attempted" in row and type(row["attempted"]) is not bool)
-                            or (got and row.get("attempted") is False)
-                            or (row["status"] == "captured" and (not got or got != requested))):
-                        raise ValueError("Invalid snapshot mapping coverage.")
-                    end = last
-                    virtual_end = accounted = 0
-                    for offset, payload_offset, length in payload_ranges(row):
-                        if (type(offset) is not int or type(payload_offset) is not int or type(length) is not int
-                                or not virtual_end <= offset < offset + length <= requested
-                                or payload_offset != cursor):
-                            raise ValueError("Invalid snapshot payload range.")
-                        cursor += length
-                        accounted += length
-                        virtual_end = offset + length
-                    if accounted != got:
-                        raise ValueError("Invalid snapshot mapping byte accounting.")
+                validate_region_layout(regions, memory_size)
                 stats = manifest["stats"]
                 expected_stats = snapshot_stats(regions, memory_size,
                                                 inventory_complete=manifest.get("process", {}).get("inventory_complete", False))
-                if (cursor != memory_size or missing != missing_ranges(regions)
+                if (missing != missing_ranges(regions)
                         or stats != read_json("capture_stats.json")
                         or any(key not in expected_stats or expected_stats[key] != value for key, value in stats.items())
                         or any(key not in stats for key in ("captured_bytes", "eligible_bytes", "total_mappings"))
                         or ((manifest.get("status") == "complete" or manifest.get("capture_result") == "FULL_READABLE")
-                            and (missing or not cursor or not expected_stats["inventory_complete"]))):
+                            and (missing or not memory_size or not expected_stats["inventory_complete"]))):
                     raise ValueError("Invalid snapshot byte accounting.")
             preview_ranges = [(row, relative, offset, size) for row in regions
                               for relative, offset, size in payload_ranges(row)]

@@ -8,6 +8,7 @@ import math
 from pathlib import Path
 import re
 import shutil
+import sqlite3
 import subprocess
 from threading import Event, Lock, Thread
 from tempfile import TemporaryDirectory
@@ -52,13 +53,15 @@ def configuration(request):
     if target == "root_app_process":
         fields |= {"authorized", "start_ticks"}
     required |= fields
-    optional = {"device_id", "target"}
+    optional = {"device_id", "target", "storage_mode"}
     if target in {"debug_process", "root_app_process"}:
         optional.add("byte_budget")
     if target == "root_app_process":
         optional.update(("capture_scope", "session_bytes", "metadata_bytes", "disk_reserve_bytes"))
     if not required <= request.keys() <= required | optional:
         raise ValueError("Thông số capture không hợp lệ.")
+    if request.get("storage_mode", "full") not in ("full", "incremental"):
+        raise ValueError("Chế độ lưu snapshot không hợp lệ.")
     if target not in ("permission_probe", "debug_process", "root_owned_child", "root_app_process"):
         raise ValueError("Mục tiêu capture không hợp lệ.")
     if target in {"debug_process", "root_app_process"}:
@@ -109,7 +112,7 @@ def configuration(request):
 class OwnedJobs:
     def __init__(self, output, pilot, binary, device_lock, *, debug_reader=None, debug_packages=(),
                  root_child_digest=None, trace_processor=None, root_app_digest=None, root_app_pins=None,
-                 root_app_registry=None):
+                 root_app_registry=None, snapshot_store=None):
         self.output = output
         self.output.mkdir(exist_ok=True)
         self.pilot = pilot
@@ -120,6 +123,7 @@ class OwnedJobs:
         self.root_app_digest = root_app_digest
         self.root_app_pins = dict(root_app_pins or {})
         self.root_app_registry = root_app_registry
+        self.snapshot_store = snapshot_store
         self.trace_processor = trace_processor
         self.device_lock = device_lock
         self.lock = Lock()
@@ -156,13 +160,32 @@ class OwnedJobs:
                     result.update(elapsed_seconds=now - start, remaining_seconds=max(0, end - now))
                 return result
         if job_id is None:
-            latest = max(self.output.glob("*/session.json"), key=lambda path: path.stat().st_mtime, default=None)
-        else:
-            latest = self.output / job_id / "session.json"
-        return json.loads(latest.read_bytes()) if latest and latest.is_file() else None
+            latest = max(self.output.glob("*/session.json"), key=lambda path: path.stat().st_mtime_ns, default=None)
+            if self.snapshot_store:
+                recent = self.snapshot_store.history(1)
+                if recent and re.fullmatch(r"[a-f0-9]{32}/[a-f0-9]{32}", recent[0]["id"]) and (
+                        latest is None or latest.stat().st_mtime_ns < recent[0]["created_ns"]):
+                    job_id = recent[0]["id"].split("/", 1)[0]
+            if job_id is None and latest is not None:
+                job_id = latest.parent.name
+        if job_id is None:
+            return None
+        manifest = self.output / job_id / "session.json"
+        job = json.loads(manifest.read_bytes()) if manifest.is_file() else None
+        if self.snapshot_store and (job is None or job.get("configuration", {}).get("storage_mode") == "incremental"):
+            snapshots = self.snapshot_store.checkpoint(job_id)
+            if job is None and snapshots:
+                return dict(id=job_id, state="PARTIAL", reason="host_interrupted", snapshots=snapshots,
+                            skipped=[], progress=None, remaining_seconds=0, device=snapshots[-1].get("device"),
+                            configuration=dict(storage_mode="incremental", target=snapshots[-1]["kind"]))
+            if job is not None:
+                job["snapshots"] = snapshots
+        return job
 
     def start(self, request):
         config = configuration(request)
+        if config.get("storage_mode") == "incremental" and self.snapshot_store is None:
+            raise ValueError("Máy chủ chưa cấu hình kho snapshot incremental.")
         if config.get("target") == "perfetto_profile" and not self.trace_processor:
             raise ValueError("Máy chủ chưa cấu hình Trace Processor.")
         if config.get("target") == "root_owned_child" and not self.root_child_digest:
@@ -288,13 +311,14 @@ class OwnedJobs:
         except ProfileFailed as exc:
             state, reason = "FAILED", str(exc)
             self._update(profile_cleanup=exc.cleanup)
-        except (ValueError, OSError, PilotError, subprocess.SubprocessError) as exc:
+        except (ValueError, OSError, PilotError, sqlite3.Error, subprocess.SubprocessError) as exc:
             if cancel.is_set():
                 state, reason = "CANCELLED", "cancelled"
             else:
                 state = "PARTIAL" if self.get(job_id)["snapshots"] else "FAILED"
-                reason = ("storage_limit" if isinstance(exc, OSError) and
-                          exc.errno in {errno.ENOSPC, errno.EDQUOT, errno.EFBIG} else str(exc))
+                storage_full = (isinstance(exc, OSError) and exc.errno in {errno.ENOSPC, errno.EDQUOT, errno.EFBIG}
+                                or getattr(exc, "sqlite_errorcode", None) == sqlite3.SQLITE_FULL)
+                reason = "storage_limit" if storage_full else str(exc)
         finally:
             # Publish terminal state only after the session manifest is on disk.
             self._update(state="FINALIZING")
@@ -353,6 +377,7 @@ class OwnedJobs:
         full = config.get("capture_scope") == "full"
         session_limit = config.get("session_bytes", FULL_SESSION_LIMIT if full else SESSION_LIMIT)
         reserve = config.get("disk_reserve_bytes", DISK_RESERVE)
+        incremental = config.get("storage_mode") == "incremental"
         for slot in range(math.ceil(duration / interval)):
             scheduled = start + slot * interval
             now = time.monotonic()
@@ -390,7 +415,7 @@ class OwnedJobs:
                 # Full capture stages the wire and decoded payload before publishing the ZIP.
                 staging = 4 * budget + 4 * 1024 * 1024 if full else 0
                 archive_budget = min(session_limit - totals, free - reserve - staging)
-                if archive_budget <= budget:
+                if archive_budget <= (0 if incremental else budget):
                     self._record("skipped", dict(sequence=slot + 1, pid=pid, reason="storage_limit"))
                     return ("PARTIAL" if last else "FAILED"), "storage_limit"
                 if target:
@@ -407,7 +432,7 @@ class OwnedJobs:
                     last = self._snapshot(pilot, remote, folder, slot + 1, deadline, start, end, cancel,
                                           archive_budget=archive_budget)
                 totals += last["archive_bytes"]
-                if root_session is not None or root_app is not None:
+                if root_session is not None or root_app is not None or incremental:
                     # Persist the next snapshot before making it visible in the live job.
                     checkpoint = self.get(folder.name)
                     checkpoint["snapshots"].append(last)
@@ -536,6 +561,7 @@ class OwnedJobs:
         length = payload.stat().st_size if staging is not None else len(payload)
         with self.lock:
             device = self.job["device"]
+            incremental = self.job["configuration"].get("storage_mode") == "incremental"
         manifest = dict(id=snapshot_id, session_id=folder.name, sequence=sequence, device=device,
                         process=identity, started_at=started_at, finished_at=timestamp(), duration_seconds=elapsed,
                         status="complete" if reason == "completed" else "incomplete",
@@ -548,6 +574,11 @@ class OwnedJobs:
             manifest["byte_budget"] = byte_budget
         kind = ("root_owned_child" if root else "root_app_process" if root_app else
                 "debug_process" if debug else "owned_fixture")
-        report = write_snapshot(path, manifest, payload, regions, maps, kind=kind, max_archive_bytes=archive_budget)
-        report["archive_bytes"] = path.stat().st_size
+        if incremental:
+            report = write_snapshot(path, manifest, payload, regions, maps, kind=kind,
+                                    max_archive_bytes=archive_budget, store=self.snapshot_store, cancel=cancel)
+            report["archive_bytes"] = report["storage"]["stored_chunk_bytes"] + report["storage"]["metadata_bytes"]
+        else:
+            report = write_snapshot(path, manifest, payload, regions, maps, kind=kind, max_archive_bytes=archive_budget)
+            report["archive_bytes"] = path.stat().st_size
         return report

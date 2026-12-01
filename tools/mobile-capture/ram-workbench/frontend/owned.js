@@ -139,6 +139,44 @@ async function ownedRequest(path, payload) {
   return data;
 }
 
+let ownedStorageEnabled = false;
+let ownedStorageRenderedJob;
+
+async function ownedStorageStatus() {
+  const storage = await ownedRequest("/api/owned/storage");
+  ownedStorageEnabled = storage.enabled;
+  const info = ownedElement("storage-status");
+  info.hidden = !storage.enabled;
+  ownedElement("storage-history").hidden = !storage.enabled || !storage.history.length;
+  const items = ownedElement("storage-history-items");
+  items.replaceChildren();
+  for (const row of storage.history) {
+    const session = row.id.split("/")[0];
+    const date = new Date(row.created_ns / 1000000);
+    const item = document.createElement("li");
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = date.toLocaleString() + " · " + ownedNumber.format(row.logical_bytes) + " B";
+    button.addEventListener("click", () => {
+      if (!ownedActive.has(ownedJob?.state)) void ownedRefresh(session);
+    });
+    item.append(button);
+    items.append(item);
+  }
+  if (storage.enabled) {
+    info.textContent = [
+      storage.encrypted ? "AES-256-GCM" : "",
+      storage.unique_bytes ? "Tỷ lệ sau nén " + ownedCoverage.format(storage.compressed_bytes / storage.unique_bytes) : "",
+      storage.logical_bytes ? "Tiết kiệm khối " + ownedCoverage.format(1 - storage.compressed_bytes / storage.logical_bytes) : "",
+      `Trống ${ownedNumber.format(storage.free_bytes)} B`,
+      `Logic ${ownedNumber.format(storage.logical_bytes)} B`,
+      `Sau dedup ${ownedNumber.format(storage.unique_bytes)} B`,
+      `Khối đã nén ${ownedNumber.format(storage.compressed_bytes)} B`,
+      `Kho trên đĩa ${ownedNumber.format(storage.database_bytes)} B`,
+    ].filter(Boolean).join(" · ");
+  }
+  ownedControls();
+}
 function ownedControls() {
   const active = ownedActive.has(ownedJob?.state);
   const locked = active || ownedScanning || ownedPending;
@@ -151,6 +189,9 @@ function ownedControls() {
   const diagnostic = ownedIsDiagnostic();
   const packageMode = app || debug || perfetto;
   const captures = !app && !diagnostic;
+  const storageField = ownedElement("storage-mode-field");
+  storageField.hidden = !ownedStorageEnabled || !captures || perfetto;
+  ownedElement("storage-mode").disabled = locked || storageField.hidden;
   const repeating = perfetto || ownedMode.value === "continuous";
   const consent = ownedElement("profile-consent");
   ownedElement("profile-consent-field").hidden = !perfetto;
@@ -591,6 +632,7 @@ async function ownedScan() {
   const feedback = ownedElement("error");
   try {
     const { devices, targets } = await ownedRequest("/api/owned/devices");
+    void ownedStorageStatus().catch(() => {});
     ownedDebugPackages = targets.find((target) => target.id === "debug_process")?.packages ?? [];
     ownedRootChildrenEnabled = targets.some((target) => target.id === "root_owned_child");
     ownedPerfettoEnabled = targets.some((target) => target.id === "perfetto_profile");
@@ -938,6 +980,10 @@ function ownedRender(job) {
       new Option(`${ownedSnapshotLabel(row)} · ${row.status === "complete" ? "Đầy đủ" : "Chưa đầy đủ"}`, row.id)));
     select.value = job.snapshots.some((row) => row.id === previous) ? previous : last.id;
   }
+  if (!active && last.storage && ownedStorageRenderedJob !== job.id) {
+    ownedStorageRenderedJob = job.id;
+    void ownedStorageStatus().catch(() => {});
+  }
   const session = ownedElement("session");
   session.hidden = active;
   session.href = `/api/owned/${job.id}/session`;
@@ -953,7 +999,13 @@ function ownedClearDiff() {
 }
 
 function ownedSnapshotLabel(row) {
-  return `Lần ${row.sequence}${["debug_process", "root_owned_child"].includes(row.kind) ? ` · PID ${row.process.pid}` : ""}`;
+  const pid = ["debug_process", "root_owned_child", "root_app_process"].includes(row.kind) ? " · PID " + row.process.pid : "";
+  const storage = row.storage;
+  const label = "Lần " + row.sequence + pid;
+  if (!storage) return label;
+  return label + " · " + ownedNumber.format(storage.logical_bytes) + " B logic · " +
+    ownedNumber.format(row.archive_bytes) + " B lưu thêm · " +
+    storage.new_chunks + " khối mới · " + storage.reused_chunks + " khối tái sử dụng";
 }
 
 function ownedDiffOptions(snapshots) {
@@ -1000,10 +1052,11 @@ async function ownedCompare(event) {
     if (!diff.inventory_complete) status.textContent += " · danh sách vùng chưa đầy đủ";
     ownedDiffRows("diff-buffers", diff.buffers.map((row) =>
       [row.buffer, row.left_start || "—", row.right_start || "—", n(row.changed_bytes), n(row.unknown_bytes)]));
-    const labels = { added: "Mới", removed: "Đã mất", changed: "Đổi thuộc tính" };
+    const labels = { added: "Mới", removed: "Đã mất", changed: "Đổi thuộc tính", replaced: "Cùng địa chỉ, khác vùng ánh xạ" };
+    const changes = { grown: "Tăng kích thước", shrunk: "Giảm kích thước", permissions: "Đổi quyền" };
     const mapSummary = (row) => row ? `${row.start}–${row.end} · ${row.permissions} · ${n(row.size)} B` : "—";
     ownedDiffRows("diff-mappings", diff.mapping_changes.map((row) =>
-      [labels[row.status], (row.left || row.right).pathname || "Ẩn danh", mapSummary(row.left), mapSummary(row.right)]));
+      [(row.changes ?? []).map((key) => changes[key]).join(" · ") || labels[row.status], (row.left || row.right).pathname || "Ẩn danh", mapSummary(row.left), mapSummary(row.right)]));
     ownedElement("diff-results").hidden = false;
     const download = ownedElement("diff-download");
     download.href = `${path}/download`;
@@ -1224,6 +1277,8 @@ ownedForm.addEventListener("submit", async (event) => {
     if (app) await ownedMeasureApp();
     else {
       ownedElement("status").textContent = "Đang gửi yêu cầu chụp";
+      if (ownedStorageEnabled && !ownedElement("storage-mode-field").hidden &&
+          ownedElement("storage-mode").value === "incremental") config.storage_mode = "incremental";
       ownedRender((await ownedRequest("/api/owned", config)).job);
       const url = new URL(location.href);
       if (url.searchParams.has("session")) {
