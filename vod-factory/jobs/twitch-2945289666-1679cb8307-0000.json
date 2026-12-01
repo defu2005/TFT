@@ -1,0 +1,10 @@
+{
+  "accepted_result": null,
+  "attempt_id": null,
+  "job_id": "twitch-2945289666-1679cb8307-0000",
+  "lease_until": null,
+  "skill_sha256": "809220b9cf1b484cd91b9a3d2c0be8d2a5f5c089dec6d600ac5dbf4e3f75b9b0",
+  "source_id": "twitch/2945289666",
+  "status": "queued",
+  "worker_id": null
+}
