@@ -90,7 +90,8 @@ function fingerprintMedia(directory, name) {
 
 function readIndex(indexPath, sealed) {
   const directory = dirname(indexPath)
-  const index = JSON.parse(readArtifact(directory, basename(indexPath)).toString("utf8"))
+  const indexBytes = readArtifact(directory, basename(indexPath))
+  const index = JSON.parse(indexBytes.toString("utf8"))
   requireEvidence(record(index) && index.schema === (sealed ? "tft.hud-evidence.v1" : "tft.hud-evidence.input.v1"),
     "invalid evidence index")
   const numeric = index.reader === "numeric-hud-v1"
@@ -105,7 +106,7 @@ function readIndex(indexPath, sealed) {
     Object.keys(index.artifacts).every(name => artifactNames.includes(name)), "invalid artifact list")
   requireEvidence(!numeric || (Object.hasOwn(index.artifacts, "profile") && Object.hasOwn(index.artifacts, "media")),
     "numeric HUD replay requires its media and calibrated profile")
-  return { directory, index }
+  return { directory, index, indexBytes }
 }
 
 export function sealHudEvidence(inputPath) {
@@ -240,13 +241,14 @@ function isLabelMatch(key, actual, expected) {
   return actual === expected
 }
 
-function scoreLabels(labels, frames, index) {
+function scoreLabels(labels, frames, index, includeFrames) {
   requireEvidence(record(labels) && labels.schema === "tft.hud-labels.v1" &&
     labels.matchId === index.matchId && labels.streamId === index.streamId && text(labels.method) &&
     Array.isArray(labels.frames) && labels.frames.length > 0, "invalid labels or source alignment")
   const byTime = new Map(frames.map(frame => [frame.timeMs, frame]))
   requireEvidence(byTime.size === frames.length, "labels require unique media timestamps")
   const counts = new Map()
+  const comparisons = []
   let matchedFrames = 0
   let previousTime = -1
   for (const label of labels.frames) {
@@ -261,22 +263,36 @@ function scoreLabels(labels, frames, index) {
     const observation = byTime.get(label.timeMs)
     if (observation) matchedFrames++
     const emitted = emittedValues(observation)
+    const wrong = []
+    const missing = []
+    const emittedOnHidden = []
     for (const key of labeledKeys) {
       if (!counts.has(key)) counts.set(key, { visible: 0, correct: 0, wrong: 0, missing: 0, hidden: 0, emittedOnHidden: 0 })
       const count = counts.get(key)
       if (!Object.hasOwn(label.values, key)) {
         count.hidden++
-        if (Object.hasOwn(emitted, key)) count.emittedOnHidden++
+        if (Object.hasOwn(emitted, key)) {
+          count.emittedOnHidden++
+          emittedOnHidden.push(key)
+        }
       } else {
         count.visible++
-        if (!Object.hasOwn(emitted, key)) count.missing++
-        else if (isLabelMatch(key, emitted[key], label.values[key])) count.correct++
-        else count.wrong++
+        if (!Object.hasOwn(emitted, key)) {
+          count.missing++
+          missing.push(key)
+        } else if (isLabelMatch(key, emitted[key], label.values[key])) count.correct++
+        else {
+          count.wrong++
+          wrong.push(key)
+        }
       }
     }
+    if (includeFrames) comparisons.push({timeMs: label.timeMs, matched: Boolean(observation),
+      visible: expected.length, wrong, missing, emittedOnHidden})
   }
   return {
     labeledFrames: labels.frames.length, matchedFrames,
+    ...(includeFrames ? {frames: comparisons} : {}),
     fields: Object.fromEntries([...counts].map(([name, count]) => {
       const emitted = count.correct + count.wrong
       return [name, {
@@ -289,8 +305,8 @@ function scoreLabels(labels, frames, index) {
   }
 }
 
-export function replayHudEvidence(indexPath, {shopCatalogs} = {}) {
-  const { directory, index } = readIndex(indexPath, true)
+export function replayHudEvidence(indexPath, {shopCatalogs, includeInputDetails = false} = {}) {
+  const { directory, index, indexBytes } = readIndex(indexPath, true)
   let ocr
   let labels
   let storageBytes = 0
@@ -347,6 +363,7 @@ export function replayHudEvidence(indexPath, {shopCatalogs} = {}) {
     matchId: index.matchId, streamId: index.streamId, label: index.label, collectorVersion: index.collectorVersion,
     decoderVersion, captureMode: index.captureMode, mediaOriginMs: index.mediaOriginMs, provenance: index.provenance,
     mediaEvidencePresent: Object.hasOwn(index.artifacts, "media"), frames,
+    ...(includeInputDetails ? {manifestSha256: sha256(indexBytes)} : {}),
     report: {
       audit, observed, shop, decision, storageBytes,
       ...(shopKnowledge ? {shopKnowledge: shopKnowledge.summary()} : {}),
@@ -358,7 +375,7 @@ export function replayHudEvidence(indexPath, {shopCatalogs} = {}) {
         ocrProcessing: latency("processingLatencyMs"),
         ocrEndToEnd: latency("endToEndLatencyMs"), adapterDecode: percentiles(decodeMs),
       },
-      labels: labels === undefined ? null : scoreLabels(labels, frames, index),
+      labels: labels === undefined ? null : scoreLabels(labels, frames, index, includeInputDetails),
     },
   }
 }

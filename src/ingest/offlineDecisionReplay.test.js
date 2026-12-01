@@ -70,3 +70,27 @@ test("refuses incomplete rules and blocks stale evidence or missing board instea
   snapshot.fields.hp.evidence[0].timeMs = 9
   assert.throws(() => replayOfflineDecisions([snapshot], {knowledge, context}), /stale observed evidence/)
 })
+
+test("resolves a missing tier only from matching knowledge and keeps price evidence independent", () => {
+  const {row, knowledge, context} = sample()
+  row.fields.shop.value[0].cost = null
+  const snapshots = timeline(row)
+  const report = replayOfflineDecisions(snapshots, {knowledge, context})
+  assert.equal(report.decisions[0].action, "buy")
+  assert.deepEqual(report.decisions[0].rosterTiers, [{slot: 0, id: "UNIT", cost: 1}])
+  assert.deepEqual(report.decisions[0].fieldEvidenceIds.shop, ["observation-1"])
+  assert.equal(snapshots[0].fields.shop.value[0].cost, null)
+
+  const candidate = replayOfflineDecisions(snapshots, {
+    knowledge: {...knowledge, status: "candidate"}, context, includeAbstentions: true,
+  })
+  assert.deepEqual(candidate.abstentions, [{timeMs: 10, reasons: ["shop[0]", "knowledge_candidate"]}])
+  const wrongPatch = replayOfflineDecisions(snapshots, {knowledge: {...knowledge, patch: "1.1"}, context})
+  assert.deepEqual({...wrongPatch.reasons}, {"shop[0]": 1, knowledge_mismatch: 1})
+
+  row.fields.shop.value[0].price = null
+  assert.equal(replayOfflineDecisions(timeline(row), {knowledge, context}).reasons["shop[0]"], 1)
+
+  row.fields.shop.value[0] = {kind: "champion", id: "UNIT", cost: 2, price: 0}
+  assert.equal(replayOfflineDecisions(timeline(row), {knowledge, context}).reasons.roster_shop_mismatch, 1)
+})

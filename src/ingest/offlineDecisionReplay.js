@@ -110,11 +110,14 @@ function stateForEngine(fields, context, knowledge) {
     xp: fields.xp.value.current, xpToNext: fields.xp.value.needed, phase: fields.phase.value}}
 }
 
-export function replayOfflineDecisions(snapshots, {knowledge: inputKnowledge, context: inputContext} = {}) {
+export function replayOfflineDecisions(snapshots, {
+  knowledge: inputKnowledge, context: inputContext, includeAbstentions = false,
+} = {}) {
   const knowledge = prepareKnowledge(inputKnowledge)
   const context = prepareContext(inputContext)
   const reasons = Object.create(null)
   const decisions = []
+  const abstentions = []
   let previous = null
   let count = 0
   for (const snapshot of snapshots) {
@@ -128,6 +131,18 @@ export function replayOfflineDecisions(snapshots, {knowledge: inputKnowledge, co
     previous = snapshot
     count++
     const fields = fieldsAtSnapshot(snapshot)
+    const knowledgeMatches = knowledge &&
+      ["set", "patch", "label"].every(key => knowledge.bundle[key] === snapshot[key])
+    const rosterTiers = []
+    if (knowledgeMatches && knowledge.roster && fields.shop.status === "observed") {
+      fields.shop.value = fields.shop.value.map((slot, index) => {
+        if (slot.kind !== "champion" || slot.cost !== null) return slot
+        const cost = knowledge.roster.get(slot.id)
+        if (cost === undefined) return slot
+        rosterTiers.push({slot: index, id: slot.id, cost})
+        return {...slot, cost}
+      })
+    }
     const missing = [...assessEconomyFields(fields, snapshot.set, snapshot.patch).missing]
     if (fields.shop.value?.some(slot => slot.kind === "offer")) missing.push("special_offer")
     for (const field of ["phase", "round", "xp"]) {
@@ -136,7 +151,7 @@ export function replayOfflineDecisions(snapshots, {knowledge: inputKnowledge, co
     if (fields.phase?.status === "observed" && fields.phase.value !== "planning") missing.push("not_planning")
     if (!knowledge) missing.push("knowledge_missing")
     else if (!knowledge.profile) missing.push("knowledge_candidate")
-    else if (!["set", "patch", "label"].every(key => knowledge.bundle[key] === snapshot[key])) missing.push("knowledge_mismatch")
+    else if (!knowledgeMatches) missing.push("knowledge_mismatch")
     const companion = context?.frames.get(snapshot.timeMs)
     if (!companion || !isContextForMatch(context.identity, snapshot)) missing.push("exact_context_missing")
 
@@ -152,6 +167,7 @@ export function replayOfflineDecisions(snapshots, {knowledge: inputKnowledge, co
     }
     if (missing.length) {
       for (const reason of missing) reasons[reason] = (reasons[reason] ?? 0) + 1
+      if (includeAbstentions) abstentions.push({timeMs: snapshot.timeMs, reasons: missing})
       continue
     }
 
@@ -160,6 +176,7 @@ export function replayOfflineDecisions(snapshots, {knowledge: inputKnowledge, co
     const explanation = explain(state, result, trace, "Xác suất xấp xỉ theo hồ sơ đã ghim và giả định các ô độc lập.")
     decisions.push({timeMs: snapshot.timeMs, action: actionName(result.action), slot: result.slot, bench: result.bench,
       score: result.score, explanation, contextEvidenceId: companion.evidenceId,
+      ...(rosterTiers.length ? {rosterTiers} : {}),
       fieldEvidenceIds: Object.fromEntries(Object.entries(snapshot.fields).map(([key, entry]) =>
         [key, entry.evidence.map(item => item.evidenceId)]))})
   }
@@ -168,5 +185,5 @@ export function replayOfflineDecisions(snapshots, {knowledge: inputKnowledge, co
     set: previous.set, patch: previous.patch, timeBasis: previous.timeBasis, maxAgeMs: previous.maxAgeMs,
     snapshots: count, evaluated: decisions.length, abstained: count - decisions.length, reasons,
     patchEvidenceId: context?.identity.patchEvidenceId ?? null, knowledgeReferences: knowledge?.bundle.references ?? [],
-    accuracy: null, decisions}
+    accuracy: null, decisions, ...(includeAbstentions ? {abstentions} : {})}
 }

@@ -1,4 +1,7 @@
 import assert from "node:assert/strict"
+import { spawnSync } from "node:child_process"
+import { createHash } from "node:crypto"
+import { fileURLToPath } from "node:url"
 import { mkdtempSync, readFileSync, rmSync, symlinkSync, truncateSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -186,4 +189,77 @@ test("seals large recording media and detects same-size modification", t => {
   writeFileSync(media, "modified")
   truncateSync(media, size)
   assert.throws(() => replayHudEvidence(example.manifest), /checksum mismatch for media/)
+})
+
+test("Set 18 CLI keeps supplemental evidence on its exact HUD frame and reports label overlap", t => {
+  const champion = {id: "TEST", cost: 1, price: 0}
+  const shopSlots = Array.from({length: 5}, () => champion)
+  const example = bundle(t, [row(0, {level: 1, shopSlots}), row(1, {level: 1, shopSlots})],
+    [{timeMs: 1000, values: {gold: 0, "price.1": 0}, hidden: []}],
+    {patch: "18.7"})
+  example.seal()
+  const manifestHash = createHash("sha256").update(readFileSync(example.manifest)).digest("hex")
+  const identity = {matchId: "example", label: "synthetic", set: "18", patch: "18.7", timeBasis: "media"}
+  const observed = value => ({status: "observed", value})
+  const supplement = {
+    schema: "tft.hud-replay-supplement.v1", hudManifestSha256: manifestHash,
+    records: [{
+      schema: "tft.observation.delta.v1", ...identity, timeMs: 1000, sequence: 0,
+      source: {kind: "fixture", streamId: "supplement", version: "test-v1", evidenceId: "supplement-0"},
+      fields: {hp: observed(20), stage: observed(1), round: observed(1),
+        xp: observed({current: 0, needed: 2}), phase: observed("planning")},
+    }],
+  }
+  const knowledge = {
+    schema: "tft.economy-knowledge.v1", label: identity.label, set: identity.set, patch: identity.patch,
+    status: "synthetic", references: ["rules-test"],
+    mechanics: {buyXpCost: 4, rerollCost: 2, interestStep: 10, maxInterest: 5},
+    profile: {maxCost: 1, shopOdds: [null, [1]], poolCopies: [0, 30], champsPerCost: [0, 1]},
+    roster: [{id: "TEST", cost: 1}],
+  }
+  const context = {
+    schema: "tft.offline-decision-context.v1", ...identity, patchEvidenceId: "patch-test",
+    frames: [1000, 1250].map(timeMs => ({
+      timeMs, evidenceId: "context-" + timeMs, board: [], bench: Array(9).fill(null),
+      freeRolls: 0, target: null, shop: Array.from({length: 5}, () => ({id: "TEST", priority: 2, takenByOthers: 0})),
+    })),
+  }
+  const file = (name, value) => {
+    const path = join(example.directory, name + ".json")
+    writeFileSync(path, JSON.stringify(value))
+    return path
+  }
+  const script = fileURLToPath(new URL("../../scripts/replay-set18.js", import.meta.url))
+  const run = (...flags) => spawnSync(process.execPath, [script, example.manifest,
+    "--supplement", file("supplement", supplement),
+    "--knowledge", file("knowledge", knowledge),
+    "--context", file("context", context), ...flags], {encoding: "utf8"})
+
+  const result = run()
+  assert.equal(result.status, 0, result.stderr)
+  const report = JSON.parse(result.stdout)
+  assert.deepEqual(report.evaluatedLabelTimes, [1000])
+  assert.deepEqual(report.matchingHudDecisionTimes, [1000])
+  assert.equal(report.replay.decisions[0].action, "buy")
+  assert.deepEqual(report.replay.decisions[0].fieldEvidenceIds.phase, ["supplement-0"])
+  assert.deepEqual(report.replay.abstentions, [{timeMs: 1250, reasons: ["hp", "stage", "phase", "round", "xp"]}])
+  assert.equal(run("--require-labeled-decision").status, 2)
+
+  const labelsPath = join(example.directory, "labels.json")
+  const labels = JSON.parse(readFileSync(labelsPath, "utf8"))
+  labels.frames[0].values["price.1"] = 1
+  writeFileSync(labelsPath, JSON.stringify(labels))
+  example.seal()
+  supplement.hudManifestSha256 = createHash("sha256").update(readFileSync(example.manifest)).digest("hex")
+  const disagreement = JSON.parse(run().stdout)
+  assert.deepEqual(disagreement.hud.labels.frames[0].wrong, ["price.1"])
+  assert.deepEqual(disagreement.evaluatedLabelTimes, [1000])
+  assert.deepEqual(disagreement.matchingHudDecisionTimes, [])
+
+  supplement.records[0].timeMs = 1001
+  const shifted = run()
+  assert.equal(shifted.status, 1)
+  assert.match(shifted.stderr, /exact HUD timestamps/)
+  supplement.hudManifestSha256 = "different"
+  assert.match(run().stderr, /bound to this sealed HUD manifest/)
 })
