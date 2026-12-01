@@ -61,3 +61,7 @@
 
 - Khôi phục phê duyệt APK trên máy chủ như điều kiện bắt buộc cho raw probe/capture. Giữ đăng ký metadata không cần cấu hình. Chọn kiểm bộ base/split và yêu cầu quyết định riêng trong registry để cấu hình hoặc thao tác UI đơn lẻ không mở quyền đọc. [Registry](../tools/mobile-capture/ram-workbench/backend/root_app_registry.py)
 - Dùng Archive V4 cho fixture có nhiều đoạn rời vì V3 chỉ có payload prefix mỗi mapping. Giữ đường đọc V1–V3 và đối chiếu địa chỉ giao nhau trong Diff. Native V3 tiếp tục xuất format hiện tại và tôn trọng lỗi kernel. [Archive](../tools/mobile-capture/ram-workbench/backend/owned_archive.py) · [Diff](../tools/mobile-capture/ram-workbench/backend/owned_diff.py)
+
+## 2026-12-01 — Đối chứng short read thực trên K40
+
+- Dùng một mapping file-backed hai trang với file chỉ dài một trang. Yêu cầu syscall qua ranh giới EOF để chủ động thu một prefix, sau đó đối chiếu byte, vùng thiếu và EFAULT. Fixture chỉ đọc bộ nhớ do chính nó tạo, build riêng bằng target NDK và không nằm trong danh sách triển khai reader mặc định. [Fixture](../tools/mobile-capture/ram-workbench/backend/test_short_read.c) · [Nghiệm thu](RAM_LAB_REMAINING.md#chốt-root-app-reader-theo-phạm-vi-kiểm-thử)

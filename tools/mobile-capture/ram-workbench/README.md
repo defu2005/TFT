@@ -412,6 +412,12 @@ TFT_TEST_PROBE="$scratch/permission-probe" python3 -B -m unittest discover -s "$
 Record the commit SHA and skipped tests. This does not replace the Android NDK build and authorized K40 device acceptance. The offline tool runner limits stdout to 1 MiB, stderr to 64 KiB and execution to 60 seconds; over-limit tool output is an explicit error, not a truncated successful report.
 
 
+## Kiểm chứng short read của kernel trên Android
+
+Build target CMake short-read-test-arm64 từ cùng thư mục build NDK. Đẩy binary vào thư mục tạm riêng dưới /data/local/tmp và chạy trong chính thư mục đó. Fixture dùng duy nhất bộ nhớ của tiến trình kiểm thử. K40 trả requested_bytes 8192, matched_prefix_bytes 4096, missing_bytes 4096 và tail_error EFAULT. Xóa binary cùng thư mục test sau khi chạy.
+
+Fixture chủ động gửi một yêu cầu qua ranh giới hai trang của một VMA. Root App Reader V3 giữ yêu cầu trong từng trang. Unit test riêng kiểm các frame prefix và archive V4 có đoạn rời.
+
 ## Nghiệm thu rút USB vật lý trong Full Capture
 
 1. Mở Lab với helper V3 đã đối chiếu SHA-256 và một APK fixture đã được chủ sở hữu cho phép. Đăng ký, xác minh và cấp quyền thử. Ghi transport ID và PID/start ticks hiện tại.

@@ -26,3 +26,6 @@ if(TFT_OWNED_TELEMETRY)
   target_compile_definitions(permission-probe-arm64 PRIVATE TFT_OWNED_TELEMETRY)
   target_link_libraries(permission-probe-arm64 PRIVATE log)
 endif()
+
+# Standalone kernel regression. This target is never deployed as a reader.
+add_executable(short-read-test-arm64 EXCLUDE_FROM_ALL backend/test_short_read.c)
