@@ -1,0 +1,9 @@
+{
+  "id": "economy-08",
+  "from": 3500,
+  "to": 4000,
+  "status": "queued",
+  "worker": null,
+  "attempt": null,
+  "lease_until": null
+}

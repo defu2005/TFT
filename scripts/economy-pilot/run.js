@@ -135,11 +135,9 @@ function addMetrics(totals, row) {
   totals.scenarios++
 }
 
-function report(root) {
-  const config = loadRun(root)
-  const { manifest, fingerprint, shards } = config
+function summarize(root, config, from, to) {
   const groups = new Map()
-  for (let index = 0; index < shards; index++) {
+  for (let index = from; index < to; index++) {
     for (const row of verifyShard(shardSpec(root, config, index))) {
       const { poolPressure, targetTier, level, need } = row.scenario
       for (const key of ["all", `pool:${poolPressure}`, `tier:${targetTier}`, `level:${level}`, `need:${need}`]) {
@@ -150,8 +148,13 @@ function report(root) {
       }
     }
   }
+  return Object.fromEntries(groups)
+}
+
+function report(root, config) {
+  const { manifest, fingerprint, shards } = config
   const results = {}
-  for (const [key, group] of groups) {
+  for (const [key, group] of Object.entries(summarize(root, config, 0, shards))) {
     const trialsPerArm = group.scenarios * manifest.trials
     const arms = Object.fromEntries(ARMS.map(arm => [
       arm, Object.fromEntries(Object.entries(group.arms[arm]).map(([metric, total]) => [metric, total / trialsPerArm])),
@@ -170,22 +173,28 @@ function report(root) {
 
 async function main() {
   const [command, directory, ...parameters] = process.argv.slice(2)
-  if (!directory || !["init", "run", "report"].includes(command)) {
-    throw Error("usage: node scripts/economy-pilot/run.js init|run|report DIR [--scenarios N --trials N --shard-size N --seed N | --workers N --from I --to J]")
+  if (!directory || !["init", "run", "report", "summarize"].includes(command)) {
+    throw Error("usage: node scripts/economy-pilot/run.js init|run|report|summarize DIR [--scenarios N --trials N --shard-size N --seed N | --workers N --from I --to J]")
   }
   const { values: args } = parseArgs({ args: parameters, options: OPTIONS })
   const allowed = new Set({
-    init: ["scenarios", "trials", "shard-size", "seed"], run: ["workers", "from", "to"], report: [],
+    init: ["scenarios", "trials", "shard-size", "seed"], run: ["workers", "from", "to"],
+    report: [], summarize: ["from", "to"],
   }[command])
   for (const argument of parameters.filter(value => value.startsWith("--"))) {
     if (!allowed.has(argument.slice(2).split("=")[0])) throw Error(`unexpected option for ${command}: ${argument}`)
   }
   const root = path.resolve(directory)
   if (command === "init") return init(root, args)
-  if (command === "report") return console.log(JSON.stringify(report(root), null, 2))
-  const { shards } = loadRun(root)
+  const config = loadRun(root)
+  if (command === "report") return console.log(JSON.stringify(report(root, config), null, 2))
+  const { shards, fingerprint } = config
   const from = count(args.from, "from shard", 0, shards - 1)
   const to = count(args.to ?? shards, "to shard (exclusive)", from + 1, shards)
+  if (command === "summarize") {
+    const groups = summarize(root, config, from, to)
+    return console.log(encode({ schema: "tft.economy-shard-summary.v1", fingerprint, from, to, groups }))
+  }
   const workers = Math.min(count(args.workers, "workers", 1, 256), to - from)
   if (workers === 1) return runShards(root, from, to, 1)
   await Promise.all(Array.from({ length: workers }, (_, number) => startWorker({
