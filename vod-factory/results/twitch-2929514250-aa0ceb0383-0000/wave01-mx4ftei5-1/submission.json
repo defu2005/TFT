@@ -1,0 +1,20 @@
+{
+  "job_id": "twitch-2929514250-aa0ceb0383-0000",
+  "attempt_id": "wave01-mx4ftei5-1",
+  "worker_id": "chat-vision-1",
+  "skill_sha256": "809220b9cf1b484cd91b9a3d2c0be8d2a5f5c089dec6d600ac5dbf4e3f75b9b0",
+  "media_sha256": "bf09cd3affe862932654473a604a8abf900b914de173fd93d450ef25582f9939",
+  "submitted_at": "2026-12-01T08:41:08.807Z",
+  "hashes": {
+    "timeline.jsonl": "f7b0aa62ae93d5cc3cdf34b58b3a2c9ec7b687071c13bea4724a5f5ea58b428d",
+    "events.jsonl": "ef01737ac63f868cc3c24e55a655557dfaa9c1932f3d490569a52ffcdcadc571",
+    "evidence.json": "8a46ba2caf5b96644528813ad0866fb470ac27bc92795e6623a3b9ee1ec1494c",
+    "benchmark.json": "ea0c791b92859e1cb585c3830daa3c64933e1403727dc7c8f06f0724fbcbc3b4",
+    "feedback.json": "9232ffcda8632605f42b1c931e252dd0dafccb5caac844115fa79a9a6aa79323"
+  },
+  "analysis_quality": "partial",
+  "reviewed_anchor_count": 4,
+  "total_core_anchors": 180,
+  "validation": "Verified archive integrity, schema, frame mapping and PNG hashes; untested rows retain timestamp and status in public timeline, full original rows in private ZIP. Semantic accuracy not independently measured.",
+  "archive_sha256": "ce971bd4686bbaa2a653d0194403535f0f1b3df0b60e3933c925aa4a51a26cf1"
+}

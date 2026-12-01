@@ -1,0 +1,73 @@
+{
+  "decoded_frames": 11160,
+  "core_decoded_frames": 10800,
+  "reused_decoded_frames": 6403,
+  "recovery_new_frames": 4757,
+  "recovery_overlap_frames": 8,
+  "decode_scan_s": 31.193039711000154,
+  "semantic_review_s": null,
+  "wall_s": 119.207,
+  "measurement_notes": "decode_scan_s sums measured recovery batch durations only; original scan timing unavailable. wall_s is elapsed recovery window from first batch log creation to package preparation (filesystem clock, ~1 s resolution), excludes setup and final ZIP write. Semantic timing not instrumented. Four full frames reviewed in this turn. No independent labels.",
+  "accuracy": "not_measured",
+  "batches": [
+    {
+      "start": 6403,
+      "end_exclusive": 7003,
+      "decoded_including_overlap": 601,
+      "seconds": 6.297139782999977,
+      "pts_verified": true
+    },
+    {
+      "start": 7003,
+      "end_exclusive": 7603,
+      "decoded_including_overlap": 601,
+      "seconds": 3.4663928510000233,
+      "pts_verified": true
+    },
+    {
+      "start": 7603,
+      "end_exclusive": 8203,
+      "decoded_including_overlap": 601,
+      "seconds": 3.175416771000073,
+      "pts_verified": true
+    },
+    {
+      "start": 8203,
+      "end_exclusive": 8803,
+      "decoded_including_overlap": 601,
+      "seconds": 4.304120809999972,
+      "pts_verified": true
+    },
+    {
+      "start": 8803,
+      "end_exclusive": 9403,
+      "decoded_including_overlap": 601,
+      "seconds": 3.447072886000001,
+      "pts_verified": true
+    },
+    {
+      "start": 9403,
+      "end_exclusive": 10003,
+      "decoded_including_overlap": 601,
+      "seconds": 3.7561585540000806,
+      "pts_verified": true
+    },
+    {
+      "start": 10003,
+      "end_exclusive": 10603,
+      "decoded_including_overlap": 601,
+      "seconds": 3.4045679089999794,
+      "pts_verified": true
+    },
+    {
+      "start": 10603,
+      "end_exclusive": 11160,
+      "decoded_including_overlap": 558,
+      "seconds": 3.342170147000047,
+      "pts_verified": true
+    }
+  ],
+  "semantic_reviewed_anchors": 4,
+  "core_anchor_rows": 180,
+  "evidence_count": 4
+}

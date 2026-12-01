@@ -1,0 +1,35 @@
+[
+  {
+    "domain": "batching",
+    "problem": "Original single run stopped after 6403 contiguous rows; recovery succeeds with bounded batches.",
+    "proposal": "Checkpoint each 600-frame batch and verify showinfo PTS before committing; decode one overlap frame only for difference continuity.",
+    "evidence_ids": []
+  },
+  {
+    "domain": "board_ownership",
+    "problem": "Broadcast switches from carousel to Maris board to Baizhi board; no single self player established.",
+    "proposal": "Track broadcast owner separately from self and scouting; use player-specific HUD values, do not infer buy/sell from owner changes.",
+    "evidence_ids": [
+      "ev-180",
+      "ev-1800",
+      "ev-6420"
+    ]
+  },
+  {
+    "domain": "shop",
+    "problem": "Slot 5 can display a non-champion card; treating every slot as a champion corrupts labels.",
+    "proposal": "Add explicit non-champion card type and preserve its French text; verify separate item/card taxonomy.",
+    "evidence_ids": [
+      "ev-6420"
+    ]
+  },
+  {
+    "domain": "semantic_coverage",
+    "problem": "Full-frame pixel difference does not identify units, stars or casts; these were not tested in this recovery.",
+    "proposal": "Review unit body, badge, item strip, and consecutive cast frames in targeted native crops; no scale/tint accuracy claim without same-champion evidence.",
+    "evidence_ids": [
+      "ev-1800",
+      "ev-10800"
+    ]
+  }
+]

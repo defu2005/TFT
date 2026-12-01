@@ -1,0 +1,66 @@
+[
+  {
+    "id": "ev-180",
+    "frame": 180,
+    "frame_index": 180,
+    "vod_ns": 1803000000000,
+    "clip_us": 3000000,
+    "asset": "frame-180.png",
+    "image": "frame-180.png",
+    "asset_sha256": "ce1078b7f2a1166ed355826b89af6bdde28b33ce699354c58aca16dd3718064c",
+    "crop_box_px": [
+      0,
+      0,
+      1280,
+      720
+    ]
+  },
+  {
+    "id": "ev-1800",
+    "frame": 1800,
+    "frame_index": 1800,
+    "vod_ns": 1830000000000,
+    "clip_us": 30000000,
+    "asset": "frame-1800.png",
+    "image": "frame-1800.png",
+    "asset_sha256": "167dfcc9397431812dc9ba8c72932feaffbea4fdbe4272a4cf16c01ceffede0a",
+    "crop_box_px": [
+      0,
+      0,
+      1280,
+      720
+    ]
+  },
+  {
+    "id": "ev-6420",
+    "frame": 6420,
+    "frame_index": 6420,
+    "vod_ns": 1907000000000,
+    "clip_us": 107000000,
+    "asset": "frame-6420.png",
+    "image": "frame-6420.png",
+    "asset_sha256": "8374e3c247904f5f3b476a76bb42d2e62eb6eb473f375e7027ae687f409a600d",
+    "crop_box_px": [
+      0,
+      0,
+      1280,
+      720
+    ]
+  },
+  {
+    "id": "ev-10800",
+    "frame": 10800,
+    "frame_index": 10800,
+    "vod_ns": 1980000000000,
+    "clip_us": 180000000,
+    "asset": "frame-10800.png",
+    "image": "frame-10800.png",
+    "asset_sha256": "bce06e8f07ef1eb9036958ba3b2df6d0a8f93f037ff54cc760d3e3e8f8fb2033",
+    "crop_box_px": [
+      0,
+      0,
+      1280,
+      720
+    ]
+  }
+]
