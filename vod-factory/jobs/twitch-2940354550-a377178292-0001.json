@@ -1,0 +1,10 @@
+{
+  "accepted_result": "results/twitch-2940354550-a377178292-0001/98c77ff99560420e9227f7d2c8f96571",
+  "attempt_id": "98c77ff99560420e9227f7d2c8f96571",
+  "job_id": "twitch-2940354550-a377178292-0001",
+  "lease_until": null,
+  "skill_sha256": "809220b9cf1b484cd91b9a3d2c0be8d2a5f5c089dec6d600ac5dbf4e3f75b9b0",
+  "source_id": "twitch/2940354550",
+  "status": "submitted",
+  "worker_id": "pilot-b"
+}

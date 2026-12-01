@@ -1,0 +1,21 @@
+[
+  {
+    "domain": "hud",
+    "problem": "Collapsed shop hides economy and level at six whole-second anchors.",
+    "proposal": "Treat collapsed and camera transitions as explicit visibility states; neither zero nor forward-fill as observed.",
+    "evidence_ids": [
+      "f-180",
+      "f-780"
+    ]
+  },
+  {
+    "domain": "shop",
+    "problem": "Three distinct purchases in 0.367 s; 1 fps collapses them into one delta.",
+    "proposal": "Regression fixture with adjacent-frame slot/state transitions. Add separate true roll-down example before measuring reroll recall.",
+    "evidence_ids": [
+      "f-600",
+      "f-613",
+      "f-622"
+    ]
+  }
+]

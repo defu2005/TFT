@@ -1,0 +1,8 @@
+{
+  "accuracy": "not_measured",
+  "decode_scan_s": 8.533,
+  "decoded_frames": 1380,
+  "measurement_notes": "Measured probe, native decode, ROI score and PNG extraction only; interactive semantic review not timed.",
+  "semantic_review_s": null,
+  "wall_s": 10.676
+}

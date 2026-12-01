@@ -1,0 +1,8 @@
+{
+  "skill": "tft-vod-vision",
+  "version": "0.1.0-pilot",
+  "bundle_sha256": "809220b9cf1b484cd91b9a3d2c0be8d2a5f5c089dec6d600ac5dbf4e3f75b9b0",
+  "digest_scope": "skills/tft-vod-vision/baseline/SKILL.md",
+  "complete_upstream_bundle": false,
+  "released": false
+}

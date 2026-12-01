@@ -1,0 +1,1 @@
+{"data": {"gold_after": 50, "gold_before": 54, "level_after": 5, "level_before": 4, "xp_after": "2/20", "xp_before": "8/10"}, "evidence_ids": ["f-184", "f-185"], "id": "buy-xp", "kind": "buy_xp", "status": "observed", "ts_meaning": "first reviewed frame showing change; not input/server time", "vod_ns": 620083000000}

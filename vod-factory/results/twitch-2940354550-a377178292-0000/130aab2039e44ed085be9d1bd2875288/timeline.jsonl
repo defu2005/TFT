@@ -1,0 +1,20 @@
+{"data": {"gold": 59, "level": 4, "stage": "2-6", "xp": "8/10"}, "evidence_ids": ["f-0"], "id": "s-600", "status": "observed", "vod_ns": 600000000000}
+{"data": {"gold": 59, "level": 4, "stage": "2-6", "xp": "8/10"}, "evidence_ids": ["f-60"], "id": "s-601", "status": "observed", "vod_ns": 601000000000}
+{"data": {"gold": 59, "level": 4, "stage": "2-6", "xp": "8/10"}, "evidence_ids": ["f-120"], "id": "s-602", "status": "observed", "vod_ns": 602000000000}
+{"data": {"gold": null, "hidden": ["gold", "level", "xp"], "level": null, "reason": "HUD collapsed", "stage": "2-6", "xp": null}, "evidence_ids": ["f-180"], "id": "s-603", "status": "observed", "vod_ns": 603000000000}
+{"data": {"gold": null, "hidden": ["gold", "level", "xp"], "level": null, "reason": "HUD collapsed", "stage": "2-6", "xp": null}, "evidence_ids": ["f-240"], "id": "s-604", "status": "observed", "vod_ns": 604000000000}
+{"data": {"gold": null, "hidden": ["gold", "level", "xp"], "level": null, "reason": "HUD collapsed", "stage": "2-6", "xp": null}, "evidence_ids": ["f-300"], "id": "s-605", "status": "observed", "vod_ns": 605000000000}
+{"data": {"gold": null, "hidden": ["gold", "level", "xp"], "level": null, "reason": "HUD collapsed", "stage": "2-6", "xp": null}, "evidence_ids": ["f-360"], "id": "s-606", "status": "observed", "vod_ns": 606000000000}
+{"data": {"gold": null, "hidden": ["gold", "level", "xp"], "level": null, "reason": "HUD collapsed", "stage": "2-6", "xp": null}, "evidence_ids": ["f-420"], "id": "s-607", "status": "observed", "vod_ns": 607000000000}
+{"data": {"gold": 59, "level": 4, "stage": "2-6", "xp": "8/10"}, "evidence_ids": ["f-480"], "id": "s-608", "status": "observed", "vod_ns": 608000000000}
+{"data": {"gold": 59, "level": 4, "stage": "2-6", "xp": "8/10"}, "evidence_ids": ["f-540"], "id": "s-609", "status": "observed", "vod_ns": 609000000000}
+{"data": {"gold": 57, "level": 4, "stage": "2-6", "xp": "8/10"}, "evidence_ids": ["f-600"], "id": "s-610", "status": "observed", "vod_ns": 610000000000}
+{"data": {"gold": 54, "level": 4, "stage": "2-6", "xp": "8/10"}, "evidence_ids": ["f-660"], "id": "s-611", "status": "observed", "vod_ns": 611000000000}
+{"data": {"gold": 54, "level": 4, "stage": "2-6", "xp": "8/10"}, "evidence_ids": ["f-720"], "id": "s-612", "status": "observed", "vod_ns": 612000000000}
+{"data": {"gold": null, "hidden": ["gold", "level", "xp"], "level": null, "reason": "HUD collapsed", "stage": "2-6", "xp": null}, "evidence_ids": ["f-780"], "id": "s-613", "status": "observed", "vod_ns": 613000000000}
+{"data": {"gold": 54, "level": 4, "stage": "2-6", "xp": "8/10"}, "evidence_ids": ["f-840"], "id": "s-614", "status": "observed", "vod_ns": 614000000000}
+{"data": {"gold": 54, "level": 4, "stage": "2-6", "xp": "8/10"}, "evidence_ids": ["f-900"], "id": "s-615", "status": "observed", "vod_ns": 615000000000}
+{"data": {"gold": 54, "level": 4, "stage": "2-6", "xp": "8/10"}, "evidence_ids": ["f-960"], "id": "s-616", "status": "observed", "vod_ns": 616000000000}
+{"data": {"gold": 54, "level": 4, "stage": "2-6", "xp": "8/10"}, "evidence_ids": ["f-1020"], "id": "s-617", "status": "observed", "vod_ns": 617000000000}
+{"data": {"gold": 54, "level": 4, "stage": "2-6", "xp": "8/10"}, "evidence_ids": ["f-1080"], "id": "s-618", "status": "observed", "vod_ns": 618000000000}
+{"data": {"gold": 54, "level": 4, "stage": "2-6", "xp": "8/10"}, "evidence_ids": ["f-1140"], "id": "s-619", "status": "observed", "vod_ns": 619000000000}

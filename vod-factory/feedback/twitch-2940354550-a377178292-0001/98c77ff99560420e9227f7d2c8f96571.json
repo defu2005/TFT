@@ -1,0 +1,11 @@
+[
+  {
+    "domain": "context",
+    "problem": "XP and level transition occurs ~83 ms after ownership boundary.",
+    "proposal": "Use half-open core + frame map. Keep overlap only as evidence; count one event in the second job.",
+    "evidence_ids": [
+      "f-184",
+      "f-185"
+    ]
+  }
+]

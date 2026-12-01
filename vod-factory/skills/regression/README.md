@@ -1,0 +1,3 @@
+# Quality gate
+
+Cơ học: chạy `python -m unittest discover -s tests -v`. Video: cutter so SHA-256 từng ảnh giải mã và exact PTS; test core half-open. Semantic: giữ cố định bản chuẩn có chú thích (cơ sở ưu tiên roll-down, transition hai job, HUD bị che, shop đổi do nguyên nhân khác nhau, cùng tướng khác sao, scout/overlay). Đo precision/recall theo loại event với ghép một-một, sai số PTS, độ chính xác HUD/slot và coverage từng trường. Không lấy output cũ làm ground truth. Báo cáo thay đổi và giữ kết quả cũ; coordinator chỉ pin candidate sau khi hai người kiểm xong disagreements và duyệt. Pilot chưa có bộ nhãn độc lập hay ngưỡng production.

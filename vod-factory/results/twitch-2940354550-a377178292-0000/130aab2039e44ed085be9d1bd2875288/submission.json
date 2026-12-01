@@ -1,0 +1,15 @@
+{
+  "attempt_id": "130aab2039e44ed085be9d1bd2875288",
+  "hashes": {
+    "benchmark.json": "fced09863b79362a7d8e9de37a0d8af56a75d85b9ccae97dac25777b9bb8f6d6",
+    "events.jsonl": "ca6c5d88b527cd26f342628c625c0f424c9e5359ad431c1d0d84a50c49c6d000",
+    "evidence.json": "e62feb79d91ad5e116a3ce0ea14c876cf7dadb773d100ac8918556e0d856e70b",
+    "feedback.json": "bc4c4a19a2538cae155d3fdf813cee424078b5c1ecf93ec4522b0dc62dd03b3e",
+    "timeline.jsonl": "14683dedfec0af7079bcdd5487dc742895485dd49997780de58f23a319ef255e"
+  },
+  "job_id": "twitch-2940354550-a377178292-0000",
+  "media_sha256": "ede85575273282d3af5b196acc218ecb9dddaf8ae71a8cedb1f725ac60650282",
+  "skill_sha256": "809220b9cf1b484cd91b9a3d2c0be8d2a5f5c089dec6d600ac5dbf4e3f75b9b0",
+  "submitted_at": "2026-12-01T08:17:04.276920+00:00",
+  "worker_id": "pilot-a"
+}
