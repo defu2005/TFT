@@ -425,6 +425,24 @@ class JobTests(unittest.TestCase):
         self.assertEqual(list(folder.glob("*.tmp")), [])
         self.assertEqual(self.jobs.get(result["id"])["reason"], "storage_limit")
 
+    def test_history_budget_prevents_new_session_when_full(self):
+        config = dict(mode="single", max_capture_seconds=.2)
+        self.jobs.start(config)
+        first = self.wait(lambda row: row["state"] not in ACTIVE)
+        self.assertEqual(first["state"], "COMPLETED")
+        archive = self.jobs.output / first["id"] / (first["snapshots"][0]["id"] + ".tftsnap")
+        original = archive.read_bytes()
+        self.jobs.history_limit = len(original)
+        self.jobs.start(config)
+        result = self.wait(lambda row: row["state"] not in ACTIVE)
+        self.assertEqual(result["state"], "FAILED")
+        self.assertEqual(result["reason"], "storage_limit")
+        self.assertEqual(result["snapshots"], [])
+        self.assertEqual(result["storage"]["history_archive_bytes"], len(original))
+        self.assertEqual(result["storage"]["remaining_archive_bytes"], 0)
+        self.assertEqual(archive.read_bytes(), original)
+        self.assertTrue(inspect_snapshot(archive)["verified"])
+
     def test_slow_snapshot_skips_and_never_overlaps(self):
         def slow(*args):
             if args[3] == 1:
