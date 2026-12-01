@@ -1,0 +1,9 @@
+{
+  "id": "floor-40-04",
+  "from": 1500,
+  "to": 2000,
+  "status": "queued",
+  "worker": null,
+  "attempt": null,
+  "lease_until": null
+}

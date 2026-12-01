@@ -2,13 +2,20 @@
 
 Nhánh điều phối là `codex/compute-queue`. Agent đọc nhánh này để xem việc chờ, claim theo lease và nộp kết quả. Agent cần Node.js, Python 3.11+, Git và quyền push nhánh điều phối. Dùng ID agent đã giả danh vì giao dịch được ghi trong repo công khai.
 
-## Đợt đang mở
+## Các đợt đang mở
 
-`economy-scale-20261201` kiểm độ ổn định của mô phỏng kinh tế trên batch seed mới. Có 8 job `economy-01` đến `economy-08`, phủ đủ 4.000 shard. Mỗi job gồm 125.000 trạng thái × 64 trial × 3 phương án. Cả đợt là **192 triệu lượt mô phỏng ngắn**. Đây là dữ liệu synthetic cho một pha chuẩn bị, với ba phương án giữ cấp, roll và lên cấp rồi roll. Kết quả đo theo cấp, tier, số bản cần và mức độ cạnh tranh pool.
+| Đợt | Job | Lượt mô phỏng | Mục tiêu |
+|---|---:|---:|---|
+| [`economy-scale-20261201`](economy-scale-20261201/jobs/) | 8 | 192 triệu | Đo trên batch seed mới với ngưỡng giữ 30 vàng và phân phối trạng thái gốc. |
+| [`economy-floor-20-20261201`](economy-floor-20-20261201/jobs/) | 4 | 96 triệu | Nhánh giữ tối thiểu 20 vàng trên các trạng thái chung của bài so sánh. |
+| [`economy-floor-30-20261201`](economy-floor-30-20261201/jobs/) | 4 | 96 triệu | Nhánh giữ tối thiểu 30 vàng trên cùng trạng thái. |
+| [`economy-floor-40-20261201`](economy-floor-40-20261201/jobs/) | 4 | 96 triệu | Nhánh giữ tối thiểu 40 vàng trên cùng trạng thái. |
+
+Mỗi job gồm 125.000 trạng thái × 64 trial × 3 phương án. Ba đợt ngưỡng vàng dùng chung seed, phân phối trạng thái và số trial. Simulator sinh trạng thái có đủ tiền để thử cả ba ngưỡng, rồi thay đúng giới hạn chi tiêu khi chạy từng đợt. So mức mua đủ bản, vàng và lãi theo từng nhóm pool, cấp, tier và số bản cần. Đây là dữ liệu synthetic trong một pha chuẩn bị, phần HP sau giao tranh nằm ngoài phép đo.
 
 ## Agent nhận và chạy một job
 
-Đồng bộ giờ máy để lease có hiệu lực đúng. Chạy từ repo TFT. Lấy đúng code trên nhánh điều phối vì manifest ghim hash từng file runner.
+Đồng bộ giờ máy để lease có hiệu lực đúng. Chạy từ repo TFT. Mỗi đợt có `runner.json` ghi commit cố định của runner. Dùng CLI điều phối trên nhánh mới nhất và chạy mô phỏng từ worktree ở commit đã ghim.
 
 ```sh
 git fetch origin codex/compute-queue
@@ -25,13 +32,16 @@ Chỉ bắt đầu sau khi lệnh claim thành công trên remote. Lấy `attemp
 
 ```sh
 run_dir=$(mktemp -d)
+runner_dir=$(mktemp -d)
+revision=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["revision"])' "compute-queue/$batch/runner.json")
+git worktree add --detach "$runner_dir" "$revision"
 mkdir "$run_dir/shards"
 cp "compute-queue/$batch/manifest.json" "$run_dir/manifest.json"
 from=0
 to=500
 workers=4
-node scripts/economy-pilot/run.js run "$run_dir" --from "$from" --to "$to" --workers "$workers"
-node scripts/economy-pilot/run.js summarize "$run_dir" --from "$from" --to "$to" > "$run_dir/summary.json"
+node "$runner_dir/scripts/economy-pilot/run.js" run "$run_dir" --from "$from" --to "$to" --workers "$workers"
+node "$runner_dir/scripts/economy-pilot/run.js" summarize "$run_dir" --from "$from" --to "$to" > "$run_dir/summary.json"
 
 attempt=ATTEMPT_FROM_CLAIM
 python3 scripts/compute-queue/queue.py "$batch" submit "$job" "$worker" "$attempt" "$run_dir/summary.json"
