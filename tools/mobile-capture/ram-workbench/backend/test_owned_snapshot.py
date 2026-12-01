@@ -478,6 +478,28 @@ class JobTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             configuration(dict(config, storage_mode="unknown"))
 
+    def test_incremental_continuous_session_persists_delta(self):
+        # Simulate a fixture with stable payload across two captures. The normal
+        # native fixture deliberately changes every byte as its sequence advances.
+        self.read.side_effect = lambda _, __, nonce, sequence, *_args: (frames(nonce, 1), "completed")
+        def stable_decode(raw, nonce, sequence, reason):
+            return decode_stream(raw, nonce, 1, reason)
+        config = dict(mode="continuous", max_capture_seconds=.2, duration_seconds=.5,
+                      interval_seconds=.25, storage_mode="incremental")
+        with patch("owned_jobs.decode_stream", side_effect=stable_decode):
+            self.jobs.start(config)
+            result = self.wait(lambda row: row["state"] not in ACTIVE)
+        self.assertEqual(result["state"], "COMPLETED")
+        first, second = result["snapshots"]
+        self.assertEqual(first["storage_mode"], "full")
+        self.assertEqual(second["storage_mode"], "delta")
+        self.assertEqual(second["baseline_id"], first["id"])
+        self.assertLess(second["archive_bytes"], second["full_archive_bytes"])
+        self.assertEqual(result["storage"]["history_archive_bytes"],
+                         first["archive_bytes"] + second["archive_bytes"])
+        recovered = OwnedJobs(self.jobs.output, self.jobs.pilot, None, Lock()).get(result["id"])
+        self.assertEqual(recovered, result)
+
     def test_incremental_http_inspect_download_and_diff(self):
         folder = self.jobs.output / ("a" * 32)
         folder.mkdir()
