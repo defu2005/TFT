@@ -1,5 +1,6 @@
 """Regression tests for the owned fixture; simulated transport is labeled."""
 from contextlib import contextmanager
+import errno
 from hashlib import sha256
 from http.server import ThreadingHTTPServer
 import json
@@ -101,6 +102,51 @@ class ArchiveTests(unittest.TestCase):
                 for name in source.namelist():
                     target.writestr(name, b"X" * len(data) if name == "memory.bin" else source.read(name))
             self.assertFalse(inspect_snapshot(tampered)["verified"])
+
+    def test_archive_budget_checks_exact_size_and_preserves_existing_archive(self):
+        _, data, rows, maps, reason, _ = decode_stream(frames(), NONCE, 1, "completed")
+        manifest = {"status": "complete", "termination_reason": reason}
+        with TemporaryDirectory() as temp:
+            path = Path(temp) / "existing.tftsnap"
+            write_snapshot(path, manifest, data, rows, maps)
+            size = path.stat().st_size
+            original = path.read_bytes()
+            rejected = path.with_name("rejected.tftsnap")
+            with self.assertRaises(OSError) as failure:
+                write_snapshot(rejected, manifest, data, rows, maps, max_archive_bytes=size - 1)
+            self.assertEqual(failure.exception.errno, errno.ENOSPC)
+            self.assertFalse(rejected.exists())
+            self.assertFalse(rejected.with_suffix(".tmp").exists())
+            self.assertEqual(path.read_bytes(), original)
+            accepted = path.with_name("accepted.tftsnap")
+            write_snapshot(accepted, manifest, data, rows, maps, max_archive_bytes=size)
+            self.assertEqual(accepted.stat().st_size, size)
+            self.assertTrue(inspect_snapshot(accepted)["verified"])
+
+    def test_archive_reserve_before_and_after_write(self):
+        _, data, rows, maps, _, _ = decode_stream(frames(), NONCE, 1, "completed")
+        with TemporaryDirectory() as temp:
+            path = Path(temp) / "snapshot.tftsnap"
+            for spaces in ([0], [10**9, 0]):
+                with self.subTest(spaces=spaces):
+                    with patch("owned_archive.shutil.disk_usage",
+                               side_effect=[SimpleNamespace(free=value) for value in spaces]):
+                        with self.assertRaises(OSError) as failure:
+                            write_snapshot(path, {}, data, rows, maps, disk_reserve=1024)
+                    self.assertEqual(failure.exception.errno, errno.ENOSPC)
+                    self.assertFalse(path.exists())
+                    self.assertFalse(path.with_suffix(".tmp").exists())
+
+    def test_existing_pending_file_is_not_removed(self):
+        _, data, rows, maps, _, _ = decode_stream(frames(), NONCE, 1, "completed")
+        with TemporaryDirectory() as temp:
+            path = Path(temp) / "snapshot.tftsnap"
+            pending = path.with_suffix(".tmp")
+            pending.write_bytes(b"other writer")
+            with self.assertRaises(FileExistsError):
+                write_snapshot(path, {}, data, rows, maps)
+            self.assertEqual(pending.read_bytes(), b"other writer")
+            self.assertFalse(path.exists())
 
     def test_region_error_keeps_later_buffer_and_packed_offsets(self):
         lines = frames().splitlines()
@@ -358,6 +404,26 @@ class JobTests(unittest.TestCase):
             result = self.wait(lambda row: row["state"] not in ACTIVE)
         self.assertEqual(result["reason"], "storage_limit")
         self.assertFalse(result["snapshots"])
+
+    def test_session_budget_preserves_first_snapshot_when_next_does_not_fit(self):
+        config = dict(mode="single", max_capture_seconds=.2)
+        self.jobs.start(config)
+        first = self.wait(lambda row: row["state"] not in ACTIVE)
+        size = first["snapshots"][0]["archive_bytes"]
+        with patch("owned_jobs.SESSION_LIMIT", size + size // 2):
+            self.jobs.start(dict(mode="continuous", max_capture_seconds=.2,
+                                 duration_seconds=.5, interval_seconds=.25))
+            result = self.wait(lambda row: row["state"] not in ACTIVE)
+        self.assertEqual(result["state"], "PARTIAL")
+        self.assertEqual(result["reason"], "storage_limit")
+        self.assertEqual(len(result["snapshots"]), 1)
+        self.assertEqual(result["skipped"], [{"sequence": 2, "reason": "storage_limit"}])
+        folder = self.jobs.output / result["id"]
+        archives = list(folder.glob("*.tftsnap"))
+        self.assertEqual(len(archives), 1)
+        self.assertTrue(inspect_snapshot(archives[0])["verified"])
+        self.assertEqual(list(folder.glob("*.tmp")), [])
+        self.assertEqual(self.jobs.get(result["id"])["reason"], "storage_limit")
 
     def test_slow_snapshot_skips_and_never_overlaps(self):
         def slow(*args):
