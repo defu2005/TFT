@@ -371,6 +371,35 @@ class JobTests(unittest.TestCase):
             self.assertEqual(row["termination_reason"], "region_read_errors")
             self.assertEqual(row["stats"]["captured_bytes"], 4096)
 
+    def test_restart_removes_only_aged_archive_staging(self):
+        folder = self.jobs.output / ("a" * 32)
+        folder.mkdir()
+        aged = folder / ".snapshot-deadbeef.tmp"
+        recent = folder / ".snapshot-active1.tmp"
+        published = folder / "kept.tftsnap"
+        for path in (aged, recent, published):
+            path.write_bytes(b"content")
+        timestamp = time.time() - 7200
+        os.utime(aged, (timestamp, timestamp))
+        OwnedJobs(self.jobs.output, self.jobs.pilot, None, Lock())
+        self.assertFalse(aged.exists())
+        self.assertEqual(recent.read_bytes(), b"content")
+        self.assertEqual(published.read_bytes(), b"content")
+
+    def test_zip_history_quota_preserves_previous_session(self):
+        request = dict(mode="single", max_capture_seconds=.3)
+        first = self.jobs.start(request)
+        completed = self.wait(lambda row: row["id"] == first["id"] and row["state"] not in ACTIVE)
+        snapshot, = completed["snapshots"]
+        archive = self.jobs.output / first["id"] / (snapshot["id"] + ".tftsnap")
+        original = archive.read_bytes()
+        self.jobs.archive_history_limit = len(original)
+        second = self.jobs.start(request)
+        rejected = self.wait(lambda row: row["id"] == second["id"] and row["state"] not in ACTIVE)
+        self.assertEqual((rejected["state"], rejected["reason"]), ("FAILED", "storage_limit"))
+        self.assertFalse(rejected["snapshots"])
+        self.assertEqual(archive.read_bytes(), original)
+
     def test_stopping_session_keeps_archive(self):
         config = dict(mode="continuous", max_capture_seconds=.4, duration_seconds=1, interval_seconds=.5)
         job = self.jobs.start(config)

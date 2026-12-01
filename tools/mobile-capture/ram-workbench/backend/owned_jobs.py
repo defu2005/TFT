@@ -16,6 +16,7 @@ import time
 import uuid
 
 from debug_reader import DEFAULT_BUDGET, PACKAGE, STREAM_METADATA_LIMIT, decode_debug, prepare_debug, read_debug
+from fixture_history import history_bytes
 from mobile_pilot import PilotError
 from owned_archive import MAX_DEBUG_PAYLOAD, MAX_FULL_PAYLOAD, encode, snapshot_stats, write_snapshot
 from owned_reader import decode_stream, prepare, read_stream
@@ -113,7 +114,7 @@ def configuration(request):
 class OwnedJobs:
     def __init__(self, output, pilot, binary, device_lock, *, debug_reader=None, debug_packages=(),
                  root_child_digest=None, trace_processor=None, root_app_digest=None, root_app_pins=None,
-                 root_app_registry=None, snapshot_store=None):
+                 root_app_registry=None, snapshot_store=None, archive_history_limit=None):
         self.output = output
         self.output.mkdir(exist_ok=True)
         self.pilot = pilot
@@ -125,6 +126,7 @@ class OwnedJobs:
         self.root_app_pins = dict(root_app_pins or {})
         self.root_app_registry = root_app_registry
         self.snapshot_store = snapshot_store
+        self.archive_history_limit = archive_history_limit
         self.trace_processor = trace_processor
         self.device_lock = device_lock
         self.lock = Lock()
@@ -150,6 +152,16 @@ class OwnedJobs:
                     shutil.rmtree(staging)
                 except OSError:
                     logging.warning("Could not remove stale capture staging directory")
+
+        for pending in self.output.glob("*/.snapshot-*.tmp"):
+            if (not re.fullmatch(r"[a-f0-9]{32}", pending.parent.name) or pending.parent.is_symlink()
+                    or not re.fullmatch(r"\.snapshot-[a-z0-9_]{8}\.tmp", pending.name)):
+                continue
+            try:
+                if not pending.is_symlink() and pending.is_file() and pending.stat().st_mtime < now - 3600:
+                    pending.unlink(missing_ok=True)
+            except OSError:
+                logging.warning("Could not remove stale archive temporary file")
 
     def get(self, job_id=None):
         with self.lock:
@@ -418,6 +430,8 @@ class OwnedJobs:
                 # Full capture stages the wire and decoded payload before publishing the ZIP.
                 staging = 4 * budget + 4 * 1024 * 1024 if full else 0
                 archive_budget = min(session_limit - totals, free - reserve - staging)
+                if not incremental and self.archive_history_limit is not None:
+                    archive_budget = min(archive_budget, self.archive_history_limit - history_bytes(self.output))
                 if archive_budget <= (0 if incremental else budget):
                     self._record("skipped", dict(sequence=slot + 1, pid=pid, reason="storage_limit"))
                     return ("PARTIAL" if last else "FAILED"), "storage_limit"

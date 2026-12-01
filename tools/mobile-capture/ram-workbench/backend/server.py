@@ -16,10 +16,11 @@ from zipfile import BadZipFile
 
 from app_memory import app_maps, app_profile, package_catalog, scoped_device, valid_package
 from debug_reader import PACKAGE
+from fixture_history import history_bytes
 from lldb_jobs import LldbJobs, MAX_REPORT as MAX_LLDB_REPORT
 from mobile_pilot import Pilot, PilotError
 from process_maps import inspect, processes
-from owned_archive import COPY_CHUNK, export_snapshot, inspect_snapshot
+from owned_archive import COPY_CHUNK, export_snapshot, inspect_snapshot, snapshot_exists
 from owned_diff import diff_snapshots
 from snapshot_store import SnapshotStore, read_key
 from owned_jobs import CaptureBusy, OwnedJobs
@@ -103,7 +104,9 @@ class Handler(BaseHTTPRequestHandler):
             elif route == f"{OWNED}/storage":
                 store = self.server.owned.snapshot_store
                 self.send_json(dict(enabled=store is not None, **(store.status() if store else {}),
-                                    history=store.history() if store else []))
+                                    history=store.history() if store else [],
+                                    zip_history_bytes=history_bytes(self.server.owned.output),
+                                    zip_history_limit_bytes=self.server.owned.archive_history_limit))
             elif route == f"{OWNED}/devices":
                 self.send_json({"devices": device_catalog(self.server.pilot),
                                 "targets": [{"id": "permission_probe", "label": "Mẫu quyền vùng nhớ"},
@@ -136,11 +139,10 @@ class Handler(BaseHTTPRequestHandler):
             elif match := OWNED_SNAPSHOT.fullmatch(route):
                 archive = self.server.owned.output / match[1] / f"{match[2]}.tftsnap"
                 store = self.server.owned.snapshot_store
-                stored = not archive.is_file() and store is not None and store.contains(f"{match[1]}/{match[2]}")
-                if not archive.is_file() and not stored:
+                if not snapshot_exists(archive, store):
                     self.send_json({"error": "Không tìm thấy snapshot."}, 404)
-                elif stored and match[3]:
-                    with TemporaryFile(dir=store.root) as stream:
+                elif not archive.is_file() and match[3]:
+                    with TemporaryFile(dir=store.root if store else archive.parent) as stream:
                         export_snapshot(archive, store, stream)
                         stream.seek(0)
                         self.send_content_headers(200, os.fstat(stream.fileno()).st_size, "application/zip", archive.name)
@@ -173,8 +175,7 @@ class Handler(BaseHTTPRequestHandler):
                 left = directory / f"{match[2]}.tftsnap"
                 right = directory / f"{match[3]}.tftsnap"
                 store = self.server.owned.snapshot_store
-                if not all(path.is_file() or (store and store.contains(f"{match[1]}/{path.stem}"))
-                           for path in (left, right)):
+                if not all(snapshot_exists(path, store) for path in (left, right)):
                     self.send_json({"error": "Không tìm thấy snapshot để so sánh."}, 404)
                 else:
                     try:
@@ -346,6 +347,8 @@ def main():
     parser.add_argument("--adb", default=str(portable_adb) if portable_adb.is_file() else "adb")
     parser.add_argument("--model", help="Optionally restrict devices by ro.product.device")
     parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--archive-history-limit-mib", type=int,
+                        help="Cap new ZIP captures by total retained ZIP history in MiB.")
     parser.add_argument("--snapshot-store", type=Path, help="Private incremental snapshot directory outside the repository.")
     parser.add_argument("--snapshot-store-key", type=Path, help="Private 32-byte AES-256 key outside the repository.")
     parser.add_argument("--snapshot-store-limit-mib", type=int,
@@ -365,6 +368,9 @@ def main():
     parser.add_argument("--lldb-server-sha256", help="SHA-256 of the lldb-server packaged in authorized debug APKs.")
     parser.add_argument("--scrcpy", default=default_scrcpy(local))
     args = parser.parse_args()
+    if args.archive_history_limit_mib is not None and not 1 <= args.archive_history_limit_mib <= 1024**2:
+        parser.error("--archive-history-limit-mib requires 1..1048576")
+    history_limit = None if args.archive_history_limit_mib is None else args.archive_history_limit_mib * 1024**2
     if bool(args.debug_reader) != bool(args.debug_package) or any(not PACKAGE.fullmatch(name) for name in args.debug_package):
         parser.error("--debug-reader requires one or more valid --debug-package names and vice versa")
     if args.root_child_sha256 and not re.fullmatch(r"[0-9a-f]{64}", args.root_child_sha256):
@@ -420,7 +426,7 @@ def main():
                                  debug_packages=args.debug_package, root_child_digest=args.root_child_sha256,
                                  root_app_digest=args.root_app_sha256, root_app_pins=pins,
                                  root_app_registry=RootAppRegistry(output / "root-app-registry.json", pins),
-                                 snapshot_store=store,
+                                 snapshot_store=store, archive_history_limit=history_limit,
                                  trace_processor=args.trace_processor.resolve() if args.trace_processor else None)
         server.lldb = LldbJobs(output / "v2" / "lldb", server.owned, args.lldb.resolve(),
                                args.lldb_server_sha256) if args.lldb else None

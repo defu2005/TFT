@@ -75,3 +75,8 @@
 
 - Dùng SQLite transaction cho manifest và tham chiếu khối để thu hồi khi host crash. Mỗi snapshot tự đủ tham chiếu và checkpoint không cần replay chuỗi delta. Chọn khối cố định 1 MiB để seek Hex trực tiếp và giới hạn bộ nhớ. Đổi lại, việc xê dịch offset trong payload có thể giảm dedup. Tham khảo [Restic](https://restic.readthedocs.io/en/stable/100_references.html).
 - Dùng Zstandard từ thư viện Python hoặc zstandard trên bản Python cũ. Tái dùng Inspector, Diff, ZIP export và giới hạn capture của Lab. Có thể dùng AES-256-GCM từ cryptography cho khối và manifest với tệp khóa riêng. [Zstandard](https://docs.python.org/3/library/compression.zstd.html) · [Storage](../tools/mobile-capture/ram-workbench/backend/snapshot_store.py)
+
+## 2026-12-01 — Hợp nhất lịch sử fixture với kho snapshot của Lab
+
+- Dùng đường ghi SQLite/Zstandard cho snapshot mới. Giữ fixture delta 4 KiB dưới dạng tương thích và đọc/xuất qua Inspector, Hex và Diff. Dùng bộ đếm lịch sử ZIP tách với quota thực của SQLite. Giữ dữ liệu đã công bố khi chạm hạn mức. [Archive](../tools/mobile-capture/ram-workbench/backend/owned_archive.py) · [Tích hợp](RAM_LAB_INTEGRATION.md)
+- Kiểm transfer bằng fixture tự đọc các trang do nó quản lý. Chỉ phát tham chiếu sau khi kernel trả trang hợp lệ và so byte với lần trước. Xóa tham chiếu khi trang không đọc được. [Fixture](../tools/mobile-capture/ram-workbench/backend/test_dynamic_fixture.c)

@@ -146,7 +146,7 @@ async function ownedStorageStatus() {
   const storage = await ownedRequest("/api/owned/storage");
   ownedStorageEnabled = storage.enabled;
   const info = ownedElement("storage-status");
-  info.hidden = !storage.enabled;
+  info.hidden = !storage.enabled && storage.zip_history_limit_bytes == null;
   ownedElement("storage-history").hidden = !storage.enabled || !storage.history.length;
   const items = ownedElement("storage-history-items");
   items.replaceChildren();
@@ -177,6 +177,11 @@ async function ownedStorageStatus() {
         `Trần file DB ${ownedNumber.format(storage.database_limit_bytes)} B`,
       storage.reserve_bytes == null ? "" : `Dự phòng kho ${ownedNumber.format(storage.reserve_bytes)} B`,
     ].filter(Boolean).join(" · ");
+  }
+  if (storage.zip_history_limit_bytes != null) {
+    const quota = ownedNumber.format(storage.zip_history_bytes) + "/" +
+      ownedNumber.format(storage.zip_history_limit_bytes) + " B ZIP";
+    info.textContent = storage.enabled ? info.textContent + " · " + quota : quota;
   }
   ownedControls();
 }
@@ -984,7 +989,7 @@ function ownedRender(job) {
       new Option(`${ownedSnapshotLabel(row)} · ${row.status === "complete" ? "Đầy đủ" : "Chưa đầy đủ"}`, row.id)));
     select.value = job.snapshots.some((row) => row.id === previous) ? previous : last.id;
   }
-  if (!active && last.storage && ownedStorageRenderedJob !== job.id) {
+  if (!active && ownedStorageRenderedJob !== job.id) {
     ownedStorageRenderedJob = job.id;
     void ownedStorageStatus().catch(() => {});
   }
