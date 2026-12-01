@@ -1,6 +1,6 @@
 # Runbook audit tft-vod-vision 0.2.0-rc1
 
-RC1 là **ứng viên audit**, chưa phát hành và không thay [pin pilot đang đăng ký](../skills/version.json). Repo lưu [phần audit overlay](../skills/candidates/0.2.0-rc1/), không phải toàn bộ gói ZIP. Nhận ZIP nguyên bản từ coordinator qua kênh được phép; không đóng lại ZIP từ repo rồi gọi cùng hash.
+RC1 là **ứng viên audit**, chưa phát hành và không thay [pin pilot đang đăng ký](../skills/version.json). Repo có [ZIP RC1 nguyên bản](../skills/dist/tft-vod-vision-0.2.0-rc1.zip) để gửi cho worker và [toàn bộ mã, tài liệu, schema, test](../skills/candidates/0.2.0-rc1/) để xem hoặc chạy trực tiếp. Lấy đúng ZIP đã pin; đừng tự nén lại rồi dùng cùng hash. Clip, manifest của job và checkpoint vẫn được bàn giao riêng.
 
 | Phạm vi băm | SHA-256 |
 |---|---|

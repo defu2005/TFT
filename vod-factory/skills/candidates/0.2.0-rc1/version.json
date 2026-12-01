@@ -2,8 +2,11 @@
   "skill": "tft-vod-vision",
   "version": "0.2.0-rc1",
   "released": false,
-  "distribution": "standalone ZIP supplied separately; repository stores audit overlay",
+  "distribution": "Exact standalone ZIP and full reviewable source available on the Factory branch",
   "skill_sha256": "e4990296d0726bdc13803fca07d3f5eb5f0a598334de2840ad93884ff4fc8ff9",
   "archive_sha256": "8a13b2d19f08aa47a3eb800f7b7bfd8c433c0652dc304b56b9ddb9236437a59a",
-  "baseline_pin_unchanged": true
+  "baseline_pin_unchanged": true,
+  "archive_path": "skills/dist/tft-vod-vision-0.2.0-rc1.zip",
+  "source_path": "skills/candidates/0.2.0-rc1/",
+  "archive_members": 22
 }
