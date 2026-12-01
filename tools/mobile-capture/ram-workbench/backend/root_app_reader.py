@@ -139,7 +139,11 @@ class RootAppReader:
         except (PilotError, OSError):
             return None, "target_unverified"
         except subprocess.TimeoutExpired:
-            return None, "timeout"
+            try:
+                current = self.device.command("shell", "-T", *self._command(pid, "--identify"), timeout=5)
+            except PilotError:
+                return None, "target_unverified"
+            return (int(ticks), "timeout") if current == ticks else (None, "process_changed")
         if result.returncode == 0:
             metadata = re.fullmatch(rb"readable ([0-9]{1,5}) ([0-9]{1,20}) ([0-9]{1,20})", result.stdout.strip())
             if metadata:
