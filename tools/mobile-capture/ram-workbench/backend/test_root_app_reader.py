@@ -166,8 +166,14 @@ class RootAppReaderTests(unittest.TestCase):
                     jobs.worker.join(4)
                 result = jobs.get(id)
                 self.assertEqual(result["state"], "PARTIAL", result)
-                self.assertEqual(len(result["snapshots"]), len(pids) * (2 if mode == "continuous" else 1))
-                self.assertEqual(reader.capture.call_count, len(result["snapshots"]))
+                expected_count = 3 if mode == "continuous" else len(pids)
+                self.assertEqual(len(result["snapshots"]), expected_count)
+                self.assertEqual(reader.capture.call_count, expected_count)
+                if mode == "continuous":
+                    self.assertEqual([(row["sequence"], row["process"]["pid"]) for row in result["snapshots"]],
+                                     [(1, 42), (1, 43), (2, 42)])
+                    self.assertTrue(any(row.get("pid") == 43 and row["reason"] == "permission_denied"
+                                        for row in result["skipped"]))
                 for row in result["snapshots"]:
                     archived = inspect_snapshot(folder / id / (row["id"] + ".tftsnap"))
                     self.assertTrue(archived["verified"])
