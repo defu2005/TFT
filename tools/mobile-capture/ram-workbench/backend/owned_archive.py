@@ -1,9 +1,11 @@
 """Write V2 fixture archives and inspect V1/V2 archives offline."""
 import argparse
+import errno
 from collections import Counter
 from hashlib import sha256
 import json
 from pathlib import Path
+import shutil
 from zipfile import BadZipFile, ZIP_STORED, ZipFile
 
 MAX_METADATA = 32 * 1024 * 1024
@@ -33,7 +35,7 @@ def snapshot_stats(regions, captured_bytes):
                  coverage=captured_bytes / eligible if eligible else None)
 
 
-def write_snapshot(path, manifest, payload, regions, maps):
+def write_snapshot(path, manifest, payload, regions, maps, *, max_archive_bytes=None, disk_reserve=0):
     missing = [
         {"start": format(int(row["start"], 16) + row["captured_bytes"], "x"),
          "end": row["end"], "bytes": row["requested_bytes"] - row["captured_bytes"],
@@ -49,18 +51,37 @@ def write_snapshot(path, manifest, payload, regions, maps):
         "capture_stats.json": encode(stats),
     }
     hashes = {name: sha256(data).hexdigest() for name, data in members.items()}
+    members["integrity.json"] = encode(hashes)
+    # ZIP_STORED does not compress members. Reserve extra room for ZIP/ZIP64
+    # headers and the central directory before touching the disk.
+    data_bytes = sum(len(data) for data in members.values())
+    estimated_bytes = data_bytes + sum(512 + 2 * len(name) for name in members) + 4096
+    if max_archive_bytes is not None and data_bytes > max_archive_bytes:
+        raise OSError(errno.ENOSPC, "Snapshot exceeds remaining session budget")
+    if disk_reserve and shutil.disk_usage(path.parent).free < disk_reserve + estimated_bytes:
+        raise OSError(errno.ENOSPC, "Insufficient free space for snapshot and reserve")
+
     pending = path.with_suffix(".tmp")
+    created = False
     try:
-        with ZipFile(pending, "x", compression=ZIP_STORED) as archive:
-            for name, data in members.items():
-                archive.writestr(name, data)
-            archive.writestr("integrity.json", encode(hashes))
+        # Own only a newly created temporary file; never delete an existing one.
+        with pending.open("xb") as stream:
+            created = True
+            with ZipFile(stream, "w", compression=ZIP_STORED) as archive:
+                for name, data in members.items():
+                    archive.writestr(name, data)
+        actual_bytes = pending.stat().st_size
+        if max_archive_bytes is not None and actual_bytes > max_archive_bytes:
+            raise OSError(errno.ENOSPC, "Snapshot exceeds remaining session budget")
+        if disk_reserve and shutil.disk_usage(path.parent).free < disk_reserve:
+            raise OSError(errno.ENOSPC, "Snapshot would exhaust free-space reserve")
         opened = inspect_snapshot(pending)
         if not opened["verified"]:
             raise ValueError("Integrity check failed after writing the snapshot.")
         pending.replace(path)
     finally:
-        pending.unlink(missing_ok=True)
+        if created:
+            pending.unlink(missing_ok=True)
     return manifest
 
 
