@@ -1,0 +1,428 @@
+#!/usr/bin/env python3
+"""Send TFT clips to separate ChatGPT tabs and retain each reply locally."""
+import argparse
+import asyncio
+from fractions import Fraction
+import hashlib
+import json
+from pathlib import Path
+import re
+import sys
+import time
+
+from playwright.async_api import Error as BrowserError, async_playwright
+
+HOME_URL = "https://chatgpt.com/"
+PROFILE = Path.home() / ".tft-chat-worker" / "chrome"
+COMPOSER = '#prompt-textarea'
+SEND = '[data-testid="send-button"], #composer-submit-button[aria-label="Send prompt"]'
+STOP = '[data-testid="stop-button"], button[aria-label="Stop generating"]'
+ASSISTANT = '[data-message-author-role="assistant"]'
+COPY = '[data-testid="copy-turn-action-button"], button[aria-label="Copy"]'
+LIMIT = re.compile(
+    r"you.ve reached.*limit|too many requests|upload limit reached|"
+    r"you.ve hit.*limit|try again after|đã đạt.*giới hạn|quá nhiều yêu cầu", re.I
+)
+DEFAULT_PROMPT = """Phân tích trực tiếp clip TFT đính kèm. Đọc vàng, cấp, stage và
+5 ô shop theo thời gian. Ghi từng roll, mua, bán và mua XP có thể xác minh,
+kèm trạng thái trước/sau và căn cứ. Xem diễn biến nhanh ở FPS nguồn nếu có thể.
+Trả một đối tượng JSON gồm timeline, events, boundary_candidates (các mảng)
+và coverage (một đối tượng). Mỗi dòng trong ba mảng có frame (0-based của MP4)
+và status (observed, inferred, obscured, ambiguous hoặc untested).
+Ghi null nếu không xác định được frame hoặc giá trị và giải thích. Không lấy
+FPS danh nghĩa để đoán frame. Nếu không đọc được video, ghi rõ trong coverage
+và để các mảng trống. Báo phạm vi thực sự đã xem, không tự nhận đã xem mọi frame."""
+
+
+def read(path):
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def save(path, value):
+    temporary = path.with_suffix(path.suffix + ".tmp")
+    temporary.write_text(value, encoding="utf-8")
+    temporary.replace(path)
+
+
+def save_json(path, value):
+    save(path, json.dumps(value, ensure_ascii=False, indent=2) + "\n")
+
+
+def digest(path):
+    with path.open("rb") as file:
+        return hashlib.file_digest(file, "sha256").hexdigest()
+
+
+def load_jobs(args):
+    if getattr(args, "text_only", False):
+        path = args.prompt.resolve()
+        return [(path, None, None, digest(path))]
+    if args.cuts:
+        paths = sorted(args.cuts.glob("*.json"))
+        if not paths:
+            raise ValueError(f"Không tìm thấy manifest trong {args.cuts}")
+    else:
+        if not args.clip or not args.clip.is_file() or args.clip.suffix.lower() != ".mp4":
+            raise ValueError("Chọn --clip với một file MP4 hoặc --cuts với thư mục của clip.py.")
+        return [(args.clip.resolve(), None, None, digest(args.clip))]
+
+    jobs = []
+    seen = set()
+    for path in paths:
+        manifest = read(path)
+        key = manifest["job_id"]
+        if key != path.stem or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,119}", key) or key in seen:
+            raise ValueError(f"Job ID không hợp lệ hoặc trùng trong {path}")
+        seen.add(key)
+        clip = path.with_suffix(".mp4")
+        sha = digest(clip)
+        if manifest["media_sha256"] != sha:
+            raise ValueError(f"SHA-256 của clip không khớp manifest: {clip}")
+        lo, start, end, hi = (manifest[k] for k in (
+            "clip_start_ns", "core_start_ns", "core_end_ns", "clip_end_ns"
+        ))
+        ticks = manifest["source_pts_ticks"]
+        if not 0 <= lo <= start < end <= hi or not ticks or len(ticks) != manifest["frames"]:
+            raise ValueError(f"Biên clip hoặc bảng PTS không hợp lệ: {path}")
+        if any(left >= right for left, right in zip(ticks, ticks[1:])):
+            raise ValueError(f"PTS không tăng: {path}")
+        jobs.append((clip.resolve(), path.resolve(), manifest, sha))
+    jobs.sort(key=lambda job: job[2]["core_start_ns"])
+    sources = {(job[2]["source_id"], job[2]["source_media_sha256"]) for job in jobs}
+    if len(sources) != 1:
+        raise ValueError("Một batch chỉ nhận các đoạn từ cùng một bản ghi nguồn.")
+    for left, right in zip(jobs, jobs[1:]):
+        if left[2]["core_end_ns"] != right[2]["core_start_ns"]:
+            raise ValueError(f"Core có lỗ hổng hoặc bị trùng giữa {left[0].stem} và {right[0].stem}.")
+    return jobs
+
+
+def response_json(text):
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        for block in re.findall(r"```(?:json)?[ \t]*\n(.*?)```", text, re.S | re.I):
+            try:
+                return json.loads(block)
+            except json.JSONDecodeError:
+                continue
+        return None
+
+
+def output_dir(out, job, prompt):
+    clip, _, manifest, sha = job
+    key = manifest["job_id"] if manifest else re.sub(r"[^\w-]+", "-", clip.stem)[:60]
+    digest_input = json.dumps([sha, manifest, prompt], sort_keys=True, ensure_ascii=False)
+    fingerprint = hashlib.sha256(digest_input.encode("utf-8")).hexdigest()
+    return out / f"{key}-{fingerprint}"
+
+
+def job_prompt(prompt, manifest, vod_input_v1=False):
+    if not manifest:
+        return prompt
+    text = (
+        f"{prompt}\n\nJob {manifest['job_id']}. Đọc cả MP4 và manifest đi kèm. "
+        f"Chỉ ghi timeline và events trong core VOD ns "
+        f"[{manifest['core_start_ns']}, {manifest['core_end_ns']}). "
+        "Phần ngoài core chỉ dùng làm ngữ cảnh. Nếu thứ tự hoặc onset cắt ngang "
+        "ranh giới và chưa phân được core, đừng đoán. "
+        "Dùng chỉ số frame cục bộ của MP4, giữ trạng thái camera và chủ sân. "
+    )
+    if vod_input_v1:
+        return text + "Chỉ ghi snapshots và events theo hợp đồng tft.vod.input.v1."
+    return text + (
+        "Đưa ứng viên sự kiện chưa phân được core vào boundary_candidates. "
+        "Mô tả các điểm chưa chắc ở đầu và cuối core trong coverage. "
+        "Trả đúng một đối tượng JSON có ba mảng timeline, events, boundary_candidates và coverage."
+    )
+
+
+async def quota_message(page):
+    for alert in await page.get_by_role("alert").all():
+        if await alert.is_visible():
+            message = await alert.inner_text()
+            if LIMIT.search(message):
+                return message.strip()
+    # Some composer notices are banners without an alert role.
+    for notice in await page.get_by_text(LIMIT).all():
+        in_message = notice.locator("xpath=ancestor-or-self::*[@data-message-author-role]")
+        if await notice.is_visible() and not await in_message.count():
+            return (await notice.inner_text()).strip()
+    return None
+
+
+async def add_files(page, paths, timeout_ms):
+    inputs = page.locator('input[type="file"]')
+    if await inputs.count() == 1:
+        await inputs.set_input_files(paths, timeout=timeout_ms)
+    else:
+        attach = page.locator('[data-testid="composer-plus-btn"], #composer-plus-btn')
+        await attach.click(timeout=timeout_ms)
+        async with page.expect_file_chooser(timeout=timeout_ms) as event:
+            await page.get_by_role("menuitem", name=re.compile(
+                r"add photos|upload files|thêm ảnh|tải tệp", re.I
+            )).click(timeout=timeout_ms)
+        await (await event.value).set_files(paths, timeout=timeout_ms)
+    for path in paths:
+        label = page.get_by_text(path.name, exact=True).or_(
+            page.locator(f"[title={json.dumps(path.name, ensure_ascii=False)}]")
+        )
+        await label.first.wait_for(state="visible", timeout=timeout_ms)
+
+
+async def wait_for_reply(page, directory, state, timeout):
+    end = time.monotonic() + timeout
+    previous_text = ""
+    stable_since = time.monotonic()
+    while time.monotonic() < end:
+        if page.url != state.get("url"):
+            state["url"] = page.url
+            save_json(directory / "state.json", state)
+        if message := await quota_message(page):
+            raise RuntimeError(message)
+        assistant = page.locator(ASSISTANT).last
+        if await assistant.is_visible():
+            reply = (await assistant.inner_text(timeout=3000)).strip()
+            if reply != previous_text:
+                save(directory / "response.partial.txt", reply)
+                previous_text = reply
+                stable_since = time.monotonic()
+            turn = assistant.locator(
+                "xpath=ancestor::*[starts-with(@data-testid, 'conversation-turn-') or self::article][1]"
+            )
+            copy = turn.locator(COPY).first
+            # Turn controls can be hidden until hover, but are added when streaming ends.
+            if reply and await copy.count() and not await page.locator(STOP).first.is_visible():
+                if time.monotonic() - stable_since >= 2:
+                    parsed = response_json(reply)
+                    if not isinstance(parsed, dict):
+                        for block in await assistant.locator("pre code").all_text_contents():
+                            parsed = response_json(block)
+                            if isinstance(parsed, dict):
+                                break
+                    return reply, parsed
+            else:
+                stable_since = time.monotonic()
+        await asyncio.sleep(0.75)
+    raise RuntimeError("Hết thời gian chờ. Xem URL và bản phản hồi đang nhận trong thư mục job.")
+
+
+async def run_job(context, job, args, prompt, halt):
+    clip, manifest_path, manifest, sha = job
+    directory = output_dir(args.out, job, prompt)
+    directory.mkdir(parents=True, exist_ok=True)
+    state_path = directory / "state.json"
+    state = read(state_path) if state_path.exists() else None
+    if state and state["status"] == "complete" and (directory / "response.txt").is_file():
+        print(f"Đã có kết quả, bỏ qua {clip.name}", flush=True)
+        return
+    page = await context.new_page()
+    try:
+        if state:
+            url = state.get("url", "")
+            if not re.fullmatch(r"https://chatgpt\.com/(?:[^/?#]+/)*c/[^/?#]+/?", url):
+                raise RuntimeError("Lần gửi trước chưa rõ kết quả và chưa lưu được URL chat. Kiểm tra lịch sử ChatGPT trước khi chạy lại vào thư mục khác.")
+            await page.goto(url, wait_until="domcontentloaded", timeout=60_000)
+        else:
+            await page.goto(HOME_URL, wait_until="domcontentloaded", timeout=60_000)
+            if message := await quota_message(page):
+                raise RuntimeError(message)
+            composer = page.locator(COMPOSER)
+            await composer.wait_for(state="visible", timeout=30_000)
+            if await page.locator('[data-testid="login-button"]').first.is_visible():
+                raise RuntimeError("Chưa đăng nhập. Chạy lệnh login trước.")
+            # Fill first, so the upload gate is checked with both prompt and files present.
+            full_prompt = job_prompt(prompt, manifest, getattr(args, "vod_input_v1", False))
+            await composer.fill(full_prompt, timeout=30_000)
+            text_only = getattr(args, "text_only", False)
+            if not text_only:
+                paths = [clip, manifest_path] if manifest_path else [clip]
+                await add_files(page, paths, args.upload_timeout * 1000)
+            send = page.locator(SEND).first
+            await send.wait_for(state="visible", timeout=30_000)
+            await send.click(trial=True, timeout=args.upload_timeout * 1000)
+            if message := await quota_message(page):
+                raise RuntimeError(message)
+            if halt.is_set():
+                return
+            state = {
+                "status": "sending",
+                "job_id": manifest["job_id"] if manifest else None, "url": page.url,
+            }
+            if text_only:
+                state.update(prompt_file=clip.name, prompt_file_sha256=sha)
+            else:
+                state.update(clip=clip.name, media_sha256=sha)
+            save(directory / "prompt.txt", full_prompt)
+            save_json(state_path, state)
+            await send.click(timeout=10_000)
+            state.update(status="sent", url=page.url)
+            save_json(state_path, state)
+            print(f"Đã gửi {clip.name}", flush=True)
+
+        reply, parsed = await wait_for_reply(page, directory, state, args.timeout)
+        save(directory / "response.txt", reply)
+        if isinstance(parsed, dict):
+            save_json(directory / "response.json", parsed)
+        (directory / "response.partial.txt").unlink(missing_ok=True)
+        state.update(status="complete", url=page.url, parsed_json=isinstance(parsed, dict))
+        save_json(state_path, state)
+        print(f"Đã lưu {directory}", flush=True)
+    finally:
+        await page.close()
+
+
+async def run_batch(context, args, jobs, prompt):
+    queue = asyncio.Queue()
+    for job in jobs:
+        queue.put_nowait(job)
+    halt = asyncio.Event()
+    failures = []
+
+    async def worker():
+        while not halt.is_set():
+            try:
+                job = queue.get_nowait()
+            except asyncio.QueueEmpty:
+                return
+            try:
+                await run_job(context, job, args, prompt, halt)
+            except (BrowserError, RuntimeError) as error:
+                failures.append(job[0].name)
+                halt.set()
+                print(f"{job[0].name}: {error}", file=sys.stderr, flush=True)
+
+    await asyncio.gather(*(worker() for _ in range(min(args.parallel, len(jobs)))))
+    if failures:
+        print("Đã dừng giao job mới. Các job đã gửi có thể tiếp tục trả lời.", file=sys.stderr)
+    return int(bool(failures))
+
+
+def stitch(args, jobs, prompt):
+    summary = {"timeline": [], "events": [], "jobs": [], "seams": [], "unplaced": []}
+    for clip, _, manifest, sha in jobs:
+        key = manifest["job_id"]
+        start, end = manifest["core_start_ns"], manifest["core_end_ns"]
+        if summary["jobs"]:
+            summary["seams"].append({
+                "vod_ns": start, "left": summary["jobs"][-1]["job_id"],
+                "right": key, "status": "needs_review",
+            })
+        row = {"job_id": key, "core_start_ns": start, "core_end_ns": end, "status": "missing"}
+        summary["jobs"].append(row)
+        directory = output_dir(args.out, (clip, None, manifest, sha), prompt)
+        state_path = directory / "state.json"
+        result_path = directory / "response.json"
+        if not state_path.exists() or read(state_path)["status"] != "complete":
+            continue
+        if not result_path.exists():
+            row["status"] = "unparsed"
+            continue
+        response = read(result_path)
+        kinds = ("timeline", "events", "boundary_candidates")
+        if not all(isinstance(response.get(kind), list) for kind in kinds) or not isinstance(response.get("coverage"), dict):
+            row["status"] = "invalid_output"
+            continue
+        row.update(status="draft", coverage=response["coverage"])
+        ticks = manifest["source_pts_ticks"]
+        time_base = Fraction(*manifest["source_time_base"])
+        for kind in kinds:
+            for item in response[kind]:
+                frame = item.get("frame") if isinstance(item, dict) else None
+                if type(frame) is int and 0 <= frame < len(ticks):
+                    timestamp = manifest["source_origin_ns"] + round(ticks[frame] * time_base * 10**9)
+                    item = dict(item, vod_ns=timestamp, job_id=key)
+                    if kind != "boundary_candidates" and start <= timestamp < end:
+                        summary[kind].append(item)
+                        continue
+                    reason = "boundary_candidate" if kind == "boundary_candidates" else "out_of_core"
+                else:
+                    reason = "unresolved_frame"
+                summary["unplaced"].append({"job_id": key, "kind": kind, "reason": reason, "row": item})
+    for kind in ("timeline", "events"):
+        summary[kind].sort(key=lambda row: row["vod_ns"])
+    args.out.mkdir(parents=True, exist_ok=True)
+    path = args.out / "stitched-draft.json"
+    save_json(path, summary)
+    print(f"Đã lưu bản ghép chờ đối soát tại {path}")
+    return int(any(row["status"] != "draft" for row in summary["jobs"]))
+
+
+def parser():
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("--profile", type=Path, default=PROFILE)
+    cli.add_argument("--browser", type=Path, help="Đường dẫn Chrome/Chromium nếu không dùng Chrome cài sẵn")
+    commands = cli.add_subparsers(dest="action", required=True)
+    commands.add_parser("login", help="Mở Chrome để anh tự đăng nhập")
+    run = commands.add_parser("run", help="Gửi clip hoặc prompt vào chat mới")
+    source = run.add_mutually_exclusive_group(required=True)
+    source.add_argument("--clip", type=Path)
+    source.add_argument("--cuts", type=Path)
+    source.add_argument("--text-only", action="store_true", help="Chỉ gửi nội dung --prompt, không đính kèm clip")
+    run.add_argument("--parallel", type=int, default=3)
+    run.add_argument("--vod-input-v1", action="store_true", help="Yêu cầu đầu ra tft.vod.input.v1")
+    run.add_argument("--output-schema", type=Path, help="JSON Schema chính thức để đưa vào prompt VOD")
+    run.add_argument("--timeout", type=int, default=1800, help="Giây chờ mỗi câu trả lời")
+    run.add_argument("--upload-timeout", type=int, default=300, help="Giây chờ file tải lên")
+    merge = commands.add_parser("stitch", help="Ghép kết quả nháp theo PTS gốc")
+    merge.add_argument("--cuts", type=Path, required=True)
+    for action in (run, merge):
+        action.add_argument("--prompt", type=Path)
+        action.add_argument("--out", type=Path, required=True)
+    return cli
+
+
+async def browse(args, jobs, prompt):
+    args.profile.mkdir(parents=True, exist_ok=True)
+    async with async_playwright() as playwright:
+        executable = {"executable_path": str(args.browser.resolve())} if args.browser else {"channel": "chrome"}
+        context = await playwright.chromium.launch_persistent_context(
+            str(args.profile.resolve()), headless=False, **executable
+        )
+        try:
+            if args.action == "login":
+                page = context.pages[0] if context.pages else await context.new_page()
+                await page.goto(HOME_URL, wait_until="domcontentloaded", timeout=60_000)
+                await asyncio.to_thread(input, "Đăng nhập trong Chrome. Xong thì bấm Enter tại đây: ")
+                return 0
+            return await run_batch(context, args, jobs, prompt)
+        finally:
+            await context.close()
+
+
+def main():
+    cli = parser()
+    args = cli.parse_args()
+    try:
+        if args.action == "login":
+            return asyncio.run(browse(args, [], ""))
+        if args.action == "run" and min(args.parallel, args.timeout, args.upload_timeout) < 1:
+            cli.error("--parallel, --timeout và --upload-timeout phải lớn hơn 0")
+        if getattr(args, "text_only", False) and not args.prompt:
+            cli.error("--text-only cần đường dẫn --prompt")
+        output_schema = getattr(args, "output_schema", None)
+        if output_schema and not args.vod_input_v1:
+            cli.error("--output-schema cần --vod-input-v1")
+        custom_prompt = args.prompt.read_text(encoding="utf-8").strip() if args.prompt else None
+        if getattr(args, "vod_input_v1", False):
+            prompt = Path(__file__).with_name("vod-input-v1.prompt.txt").read_text(encoding="utf-8").strip()
+            if output_schema:
+                schema = read(output_schema)
+                prompt += "\n\nJSON Schema chính thức. Dùng file này để chốt kiểu và enum:\n" + json.dumps(schema, ensure_ascii=False)
+            if custom_prompt:
+                prompt += "\n\nYêu cầu bổ sung, giữ nguyên hợp đồng đầu ra:\n" + custom_prompt
+        else:
+            prompt = custom_prompt if custom_prompt is not None else DEFAULT_PROMPT
+        if not prompt:
+            cli.error("File prompt trống")
+        jobs = load_jobs(args)
+        if args.action == "stitch":
+            return stitch(args, jobs, prompt)
+        return asyncio.run(browse(args, jobs, prompt))
+    except (BrowserError, OSError, RuntimeError, ValueError, KeyError) as error:
+        print(error, file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
