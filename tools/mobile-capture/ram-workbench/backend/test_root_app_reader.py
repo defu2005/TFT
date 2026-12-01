@@ -96,7 +96,7 @@ class RootAppReaderTests(unittest.TestCase):
                "MAPS_END\nA 0\nD 0 61626364\nA 1\nE 1 read_failed\n"
                "A 2\nD 2 65666768\nDONE\n").encode()
         identity, payload, regions, _, reason, _ = decode_debug(
-            raw, nonce, "completed", package=PACKAGE, pid=42, ticks=17)
+            raw, nonce, "completed", package=PACKAGE, pid=42, ticks=17, attempt_all_mappings=True)
         self.assertTrue(identity["inventory_complete"])
         self.assertEqual(payload, b"abcdefgh")
         self.assertEqual(reason, "region_read_errors")
