@@ -113,7 +113,8 @@ def read_debug(pilot, remote, package, pid, ticks, identity, deadline, cancel, p
 
 
 def decode_debug(raw, snapshot_id, reason, *, package, pid, ticks, budget=DEFAULT_BUDGET,
-                 payload_file=None, progress=None, metadata_limit=STREAM_METADATA_LIMIT):
+                 payload_file=None, progress=None, metadata_limit=STREAM_METADATA_LIMIT,
+                 attempt_all_mappings=False):
     identity = dict(pid=pid, name=package, start_ticks=ticks, inventory_complete=False, reader="process_vm_readv")
     if ticks is None:
         return identity, b"", [], "", "target_unverified", False
@@ -153,7 +154,8 @@ def decode_debug(raw, snapshot_id, reason, *, package, pid, ticks, budget=DEFAUL
         regions.append(dict(start=first, end=last, permissions=permissions, pathname=name, size=end-start,
                             backing="file" if name.startswith(("/", "memfd:")) else "anonymous",
                             sharing="private" if permissions[3] == "p" else "shared",
-                            readable_flag=permissions.startswith("r"), eligible=True,
+                            readable_flag=permissions.startswith("r"),
+                            eligible=attempt_all_mappings or permissions.startswith("r"),
                             captured_bytes=0, payload_offset=None))
         line = next(lines, None)
     inventory = bool(regions and line == "MAPS_END")
