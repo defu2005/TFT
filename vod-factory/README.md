@@ -2,6 +2,8 @@
 
 **Tài liệu chung:** [Chuẩn dữ liệu Vision v1](docs/DATA-STANDARD.md) · [Runbook audit RC1](docs/RC1-RUNBOOK.md).
 
+**Công cụ quét bổ trợ:** [TFT VOD Frame Worker](skills/FRAME-WORKER.md) cho worker đã có clip và cần quét native frame, giữ PTS hoặc trích ảnh để đọc.
+
 **Tạm dừng mở rộng:** kiểm tra `intake-state.json` tại ref đang ghi trước khi đăng ký nguồn hoặc enqueue clip. Khi `paused`, không đăng ký, tải hay giao clip mới; chỉ kiểm toán và tiếp tục các job cũ.
 
 Pilot phân tích hậu trận/offline, GitHub là sổ điều phối duy nhất. Không backend, DB, dashboard hay MCP. Không lưu video hoặc link media mang token lên GitHub. Nhánh riêng `codex/tft-vod-factory` trong repo public TFT Coach; không ghi dữ liệu riêng tư, token, URL Library hoặc clip. Một nhánh điều phối, mỗi Dot có `worker_id` ổn định; các phiên ChatGPT do cùng Dot điều phối phải có ID khác nhau.
