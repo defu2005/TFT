@@ -1,0 +1,38 @@
+[
+  {
+    "domain": "view-mode",
+    "problem": "Planner overlay produces simultaneous false economy and board candidates on frame 181, despite unchanged visible gold/shop.",
+    "proposal": "Detect planner overlay and compare HUD values across overlay boundaries; do not treat brightness changes as purchases.",
+    "evidence_ids": [
+      "e-180",
+      "e-181"
+    ]
+  },
+  {
+    "domain": "board",
+    "problem": "Four small units visible but identities, stars and item strips not independently anchored; planner portraits are not live roster.",
+    "proposal": "Separate planner roster; crop live models and star badges; calibrate size/tint only on confirmed same-champion exemplars.",
+    "evidence_ids": [
+      "e-180",
+      "e-240"
+    ]
+  },
+  {
+    "domain": "tooltip",
+    "problem": "B-Side tooltip occludes left board; avatar and cursor motion triggers board candidates.",
+    "proposal": "Add tooltip ROI and mask avatar/cursor motion separately; keep raw scan and review transitions.",
+    "evidence_ids": [
+      "e-350",
+      "e-360"
+    ]
+  },
+  {
+    "domain": "timestamps",
+    "problem": "Bundled scanner calls clip PTS source_pts_us; original VOD ticks only exist in manifest.",
+    "proposal": "Accept manifest and emit canonical vod_ns directly after exact relative PTS validation.",
+    "evidence_ids": [
+      "e-180",
+      "e-181"
+    ]
+  }
+]

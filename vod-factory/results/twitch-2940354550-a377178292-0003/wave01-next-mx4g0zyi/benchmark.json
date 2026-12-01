@@ -1,0 +1,43 @@
+{
+  "decoded_frames": 600,
+  "decode_scan_s": 1.795349,
+  "semantic_review_s": null,
+  "wall_s": 101.49,
+  "measurement_notes": "Wall is elapsed from kit extraction manifest ctime to packaging start; excludes initial tool call and final ZIP validation. Scanner measured probe and scan. Semantic reasoning not independently timed. PTS exact relative match across all 600 frames. Native scan is pixel only.",
+  "accuracy": "not_measured",
+  "probe_s": 1.117408,
+  "core_frames": 240,
+  "semantic_review_frames": [
+    180,
+    181,
+    210,
+    240,
+    300,
+    301,
+    350,
+    360,
+    390,
+    403,
+    404,
+    405
+  ],
+  "core_candidate_regions": {
+    "stage": 7,
+    "gold": 3,
+    "level_xp": 3,
+    "odds": 2,
+    "shop": 2,
+    "slot1": 1,
+    "slot2": 29,
+    "slot3": 2,
+    "slot4": 2,
+    "slot5": 1,
+    "bench": 2,
+    "board": 78,
+    "traits": 49,
+    "item_rack": 2,
+    "lobby": 3,
+    "center_tooltips": 72
+  },
+  "candidate_frames_all": 312
+}

@@ -1,0 +1,86 @@
+[
+  {
+    "id": "e-180",
+    "frame": 180,
+    "vod_ns": 596000000000,
+    "asset": "frame-180.png",
+    "asset_sha256": "efa1750134466fa561f2524894feca05e7f94e78b9780a1a4de150ca2b198063"
+  },
+  {
+    "id": "e-181",
+    "frame": 181,
+    "vod_ns": 596017000000,
+    "asset": "frame-181.png",
+    "asset_sha256": "359269291c2a725d6f6ed0b176451027a7e5a0fd24e3de79551b637b2fc923bb"
+  },
+  {
+    "id": "e-210",
+    "frame": 210,
+    "vod_ns": 596500000000,
+    "asset": "frame-210.png",
+    "asset_sha256": "15cb9aec59a54c8070991a1abd6fbd1fb46551c528a26c9216eb6a4ee3e33124"
+  },
+  {
+    "id": "e-240",
+    "frame": 240,
+    "vod_ns": 597000000000,
+    "asset": "frame-240.png",
+    "asset_sha256": "971655aed2ac5b5444b5ccbf3eff027187f0aa64e7a92066f810aaec51425a70"
+  },
+  {
+    "id": "e-300",
+    "frame": 300,
+    "vod_ns": 598000000000,
+    "asset": "frame-300.png",
+    "asset_sha256": "0fdeeb1e5a9596b7b967595ecb51768da3f925ee0307d9ca76259aeb01f6fb92"
+  },
+  {
+    "id": "e-301",
+    "frame": 301,
+    "vod_ns": 598017000000,
+    "asset": "frame-301.png",
+    "asset_sha256": "675502aae62dfc5e7648e955b560714ec6df837cf3a7157fe034506f7f27c4b1"
+  },
+  {
+    "id": "e-350",
+    "frame": 350,
+    "vod_ns": 598833000000,
+    "asset": "frame-350.png",
+    "asset_sha256": "4aed5207354e1ad419bee2842429d357e3785822f566986d6156c3b60a022f4f"
+  },
+  {
+    "id": "e-360",
+    "frame": 360,
+    "vod_ns": 599000000000,
+    "asset": "frame-360.png",
+    "asset_sha256": "0fec28f808cc2aaea4d0dba5fcf4d47b09254d55f0fd57ecc784e3ad4873eb59"
+  },
+  {
+    "id": "e-390",
+    "frame": 390,
+    "vod_ns": 599500000000,
+    "asset": "frame-390.png",
+    "asset_sha256": "704b4e4d4b7a41ac8995f428ce0cfe2bcc7dde0527ca296d6e17675fb9eb8036"
+  },
+  {
+    "id": "e-403",
+    "frame": 403,
+    "vod_ns": 599717000000,
+    "asset": "frame-403.png",
+    "asset_sha256": "4527a35b49a2290ba022ab72bc1b431358d33bf7a5d2f2145de6443ca1dcd33a"
+  },
+  {
+    "id": "e-404",
+    "frame": 404,
+    "vod_ns": 599733000000,
+    "asset": "frame-404.png",
+    "asset_sha256": "8ea719edf56093d75e5a5a2e181dca7a50d6caa1c43fb6fce0239f518a7ac51b"
+  },
+  {
+    "id": "e-405",
+    "frame": 405,
+    "vod_ns": 599750000000,
+    "asset": "frame-405.png",
+    "asset_sha256": "6fd83f0c7fe9624f4f806894d8fa95cacd16651141b42e7e742c3c682c05f8ff"
+  }
+]

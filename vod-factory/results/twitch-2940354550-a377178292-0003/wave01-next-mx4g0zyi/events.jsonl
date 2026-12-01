@@ -1,0 +1,5 @@
+{"id": "event-planner-close", "frame": 181, "vod_ns": 596017000000, "status": "observed", "evidence_ids": ["e-180", "e-181"], "event_type": "planner_closed", "previous_frame": 180}
+{"id": "event-timer-240", "frame": 240, "vod_ns": 597000000000, "status": "observed", "evidence_ids": ["e-240"], "event_type": "timer_display_observation", "timer_s": 12}
+{"id": "event-timer-300", "frame": 300, "vod_ns": 598000000000, "status": "observed", "evidence_ids": ["e-300"], "event_type": "timer_display_observation", "timer_s": 11}
+{"id": "event-tooltip-visible", "frame": 360, "vod_ns": 599000000000, "status": "observed", "evidence_ids": ["e-350", "e-360"], "event_type": "b-side_tooltip_visible", "onset_interval_frames": [351, 360], "details": {"rounds_until_cashout": 4, "estimated_value_gold": 5, "next_reward_gold": 8, "consecutive_losses": 3, "bling_next_loss": 36}}
+{"id": "event-timer-360", "frame": 360, "vod_ns": 599000000000, "status": "observed", "evidence_ids": ["e-360"], "event_type": "timer_display_observation", "timer_s": 10}
