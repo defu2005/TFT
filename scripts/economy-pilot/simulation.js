@@ -15,6 +15,7 @@ export const PROFILE = {
   refreshCost: REROLL_COST,
   shopSize: 5,
   reserve: 30,
+  scenarioReserve: 30,
 }
 
 export function rngFor(seed, scenario, trial) {
@@ -65,7 +66,7 @@ export function makeScenario(seed, id, profile = PROFILE) {
   const xpRemaining = 1 + Math.floor(rng() * 12)
   const xpSpend = Math.ceil(xpRemaining / profile.xpPerBuy) * profile.xpCost
   // Reserve enough for the common opening purchases and the level option.
-  const gold = Math.max(30 + Math.floor(rng() * 31), profile.reserve + xpSpend + need * targetTier)
+  const gold = Math.max(30 + Math.floor(rng() * 31), profile.scenarioReserve + xpSpend + need * targetTier)
   const poolCopies = profile.poolCopies[targetTier]
   const available = poolPressure === "depleted" ? Math.floor(rng() * need) :
     poolPressure === "contested" ? need + Math.floor(rng() * 4) : poolCopies - need

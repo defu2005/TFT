@@ -11,6 +11,8 @@ const OPTIONS = {
   trials: { type: "string", default: "16" },
   "shard-size": { type: "string", default: "25" },
   seed: { type: "string", default: "20261201" },
+  reserve: { type: "string", default: "30" },
+  "scenario-reserve": { type: "string" },
   workers: { type: "string", default: "1" },
   from: { type: "string", default: "0" },
   to: { type: "string" },
@@ -58,15 +60,19 @@ function init(root, args) {
     shardSize: count(args["shard-size"], "shard-size", 1, 10_000),
     seed: count(args.seed, "seed", 0, 0xffffffff),
   }
+  const reserve = count(args.reserve, "reserve", 0, 60)
+  const scenarioReserve = count(args["scenario-reserve"] ?? reserve, "scenario reserve", reserve, 60)
   fs.mkdirSync(path.join(root, "shards"), { recursive: true })
   publish(path.join(root, "manifest.json"), {
-    schema: SCHEMA, ...settings, profile: PROFILE, implementation: implementation(),
+    schema: SCHEMA, ...settings, profile: { ...PROFILE, reserve, scenarioReserve }, implementation: implementation(),
   })
 }
 
 function loadRun(root) {
   const manifest = readJson(path.join(root, "manifest.json"))
-  if (manifest.schema !== SCHEMA || encode(manifest.profile) !== encode(PROFILE) ||
+  const reserve = count(manifest.profile.reserve, "reserve", 0, 60)
+  const scenarioReserve = count(manifest.profile.scenarioReserve, "scenario reserve", reserve, 60)
+  if (manifest.schema !== SCHEMA || encode(manifest.profile) !== encode({ ...PROFILE, reserve, scenarioReserve }) ||
       encode(manifest.implementation) !== encode(implementation())) {
     throw Error("manifest does not match this implementation or synthetic profile")
   }
@@ -100,7 +106,7 @@ function verifyShard(spec) {
 
 function runShards(root, from, to, stride) {
   const config = loadRun(root)
-  const { seed, trials } = config.manifest
+  const { seed, trials, profile } = config.manifest
   for (let index = from; index < to; index += stride) {
     const spec = shardSpec(root, config, index)
     if (fs.existsSync(spec.file)) {
@@ -108,7 +114,7 @@ function runShards(root, from, to, stride) {
       continue
     }
     const { start, end, fingerprint } = spec
-    const rows = Array.from({ length: end - start }, (_, offset) => runScenario(seed, start + offset, trials))
+    const rows = Array.from({ length: end - start }, (_, offset) => runScenario(seed, start + offset, trials, profile))
     publish(spec.file, { fingerprint, index, start, end, sha256: sha256(encode(rows)), rows })
   }
 }
@@ -174,11 +180,11 @@ function report(root, config) {
 async function main() {
   const [command, directory, ...parameters] = process.argv.slice(2)
   if (!directory || !["init", "run", "report", "summarize"].includes(command)) {
-    throw Error("usage: node scripts/economy-pilot/run.js init|run|report|summarize DIR [--scenarios N --trials N --shard-size N --seed N | --workers N --from I --to J]")
+    throw Error("usage: node scripts/economy-pilot/run.js init|run|report|summarize DIR [--scenarios N --trials N --shard-size N --seed N --reserve N --scenario-reserve N | --workers N --from I --to J]")
   }
   const { values: args } = parseArgs({ args: parameters, options: OPTIONS })
   const allowed = new Set({
-    init: ["scenarios", "trials", "shard-size", "seed"], run: ["workers", "from", "to"],
+    init: ["scenarios", "trials", "shard-size", "seed", "reserve", "scenario-reserve"], run: ["workers", "from", "to"],
     report: [], summarize: ["from", "to"],
   }[command])
   for (const argument of parameters.filter(value => value.startsWith("--"))) {

@@ -34,3 +34,16 @@ test("every generated arm respects the reserve and rerun order leaves results un
   }
   assert.deepEqual(runScenario(17, 27, 16), first)
 })
+
+test("a reserve sweep compares the same states with different spend limits", () => {
+  const low = { ...PROFILE, reserve: 20, scenarioReserve: 40 }
+  const high = { ...PROFILE, reserve: 40, scenarioReserve: 40 }
+  for (let id = 0; id < 150; id++) {
+    const scenario = makeScenario(17, id, low)
+    assert.deepEqual(makeScenario(17, id, high), scenario)
+    const lowerReserve = simulateArm(scenario, "roll", rngFor(17, id, 0), low)
+    const higherReserve = simulateArm(scenario, "roll", rngFor(17, id, 0), high)
+    assert.ok(lowerReserve.copies >= higherReserve.copies)
+    assert.ok(lowerReserve.gold <= higherReserve.gold && higherReserve.gold >= high.reserve)
+  }
+})
