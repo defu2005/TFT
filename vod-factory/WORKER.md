@@ -1,5 +1,7 @@
 # Worker handoff
 
+Tài liệu bên dưới áp dụng cho gói pilot cũ. Job audit dùng RC1 theo [chuẩn dữ liệu Vision v1](docs/DATA-STANDARD.md) và [runbook RC1](docs/RC1-RUNBOOK.md); không trộn hai định dạng đầu ra.
+
 Gói giao việc: job ID, worker ID, attempt ID, lease UTC, skill đã pin, MP4 hoặc đường dẫn được phép, manifest và danh sách phạm vi phải đọc. Với chat khác chưa có skill, gửi gói skill đã pin kèm clip; không giả định skill tự tải. Chat chỉ có ảnh không được báo cáo đã decode native FPS. Worker không có Git gửi lại gói kết quả cho coordinator; không tự ghi bằng UI.
 
 1. Xác minh `media_sha256`, kích thước, frame count, PTS; đọc `source_pts_ticks` theo **chỉ số frame cục bộ 0-based**. Công thức `vod_ns = source_origin_ns + round(tick*n/d*1e9)` với `[n,d]=source_time_base`. Kiểm shader/HUD theo đoạn. Dùng full frame + crop lossless, xem trước/sau chuyển trạng thái.
