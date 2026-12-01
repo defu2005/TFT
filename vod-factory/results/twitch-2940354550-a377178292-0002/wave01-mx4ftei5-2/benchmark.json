@@ -1,0 +1,12 @@
+{
+  "decoded_frames": 539,
+  "decode_scan_s": 1.611426,
+  "semantic_review_s": null,
+  "wall_s": null,
+  "measurement_notes": "Scanner measured probe and decode separately. End-to-end wall not instrumented from initial hash; wall_s is unavailable, see correction below. Vision review time not independently instrumented.",
+  "accuracy": "not_measured",
+  "probe_s": 1.034103,
+  "core_frames": 300,
+  "core_anchors": 5,
+  "candidate_frames_full_clip": 237
+}

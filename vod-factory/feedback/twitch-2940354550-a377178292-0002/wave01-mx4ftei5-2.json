@@ -1,0 +1,45 @@
+[
+  {
+    "domain": "planner",
+    "problem": "Full-screen modal causes many false economy/board pixel candidates; two frames of empty planner before roster appears.",
+    "proposal": "Gate board tracking by modal mask and classify roster render separately from buy/sell.",
+    "evidence_ids": [
+      "ev-124",
+      "ev-125",
+      "ev-126",
+      "ev-127"
+    ]
+  },
+  {
+    "domain": "unit_identity",
+    "problem": "Four visible models without readable identity or calibrated same-unit star upgrade; planner obscures board.",
+    "proposal": "Track screen coordinates on unobscured frames; calibrate hex and stars with independent exemplars; never use planner portraits as board labels.",
+    "evidence_ids": [
+      "ev-119",
+      "ev-179",
+      "ev-360"
+    ]
+  },
+  {
+    "domain": "tooltip",
+    "problem": "Short transient tooltips require adaptive review beyond 1 Hz.",
+    "proposal": "Use center ROI score spikes and before/after native-frame crops; tested on planner tooltip transitions.",
+    "evidence_ids": [
+      "ev-182",
+      "ev-184",
+      "ev-318",
+      "ev-329",
+      "ev-336"
+    ]
+  },
+  {
+    "domain": "timestamp",
+    "problem": "Skill scanner exports microseconds relative to remux; factory requires source ticks and canonical ns.",
+    "proposal": "Accept manifest input, emit source ticks and canonical ns, enforce half-open core boundary.",
+    "evidence_ids": [
+      "ev-59",
+      "ev-358",
+      "ev-359"
+    ]
+  }
+]

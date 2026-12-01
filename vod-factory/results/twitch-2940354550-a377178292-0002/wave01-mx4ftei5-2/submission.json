@@ -1,0 +1,18 @@
+{
+  "job_id": "twitch-2940354550-a377178292-0002",
+  "attempt_id": "wave01-mx4ftei5-2",
+  "worker_id": "chat-vision-2",
+  "skill_sha256": "809220b9cf1b484cd91b9a3d2c0be8d2a5f5c089dec6d600ac5dbf4e3f75b9b0",
+  "media_sha256": "6ebb6a8a010c26ec70410d2fb15bd9bdab98c6106cb9ae43837f5873b1d195c2",
+  "submitted_at": "2026-12-01T08:37:48.461Z",
+  "hashes": {
+    "timeline.jsonl": "71a95dc8573cf00fec9d19ec1970e6bd136a1970ec24c166980e0fb354278291",
+    "events.jsonl": "85304dbd12b9c3d7ab103bf20c048b099c41c9618b58ddbe0d2c2535f3c50344",
+    "evidence.json": "116d0f74868c3d95226ff3b122d5ab9706fca141c983246e902c5effcfe86d37",
+    "benchmark.json": "534b7f5c34c1f1f77a82b646bfa64cd2c0187115cbad621848e8266afac8754f",
+    "feedback.json": "f94955e0965f895219d900ad5a92fc55c38fa045b6b5d2c039fcca8bb98cba30"
+  },
+  "analysis_quality": "partial",
+  "validation": "archive SHA, JSONL/PTS integrity, 47 PNG digests and schema verified; independent semantic accuracy not measured",
+  "archive_sha256": "225801de764ca6d94e2d7d6910ad54f6e52506b9b0a2358c8c92915eb6a79a10"
+}
