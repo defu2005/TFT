@@ -10,6 +10,7 @@ from threading import Event, Lock, Thread
 import time
 import uuid
 
+from fixture_history import DEFAULT_LIMIT, archive_budget
 from mobile_pilot import PilotError
 from owned_archive import encode, snapshot_stats, write_snapshot
 from owned_reader import decode_stream, prepare, read_stream
@@ -51,7 +52,10 @@ def configuration(request):
 
 
 class OwnedJobs:
-    def __init__(self, output, pilot, binary, device_lock):
+    def __init__(self, output, pilot, binary, device_lock, *, history_limit=DEFAULT_LIMIT):
+        if type(history_limit) is not int or history_limit < 0:
+            raise ValueError("History limit must be a nonnegative integer")
+        self.history_limit = history_limit
         self.output = output
         self.output.mkdir(exist_ok=True)
         self.pilot = pilot
@@ -181,12 +185,14 @@ class OwnedJobs:
             if now >= end:
                 self._record("skipped", dict(sequence=slot + 1, reason="session_deadline"))
                 break
-            if shutil.disk_usage(folder).free < DISK_RESERVE or totals >= SESSION_LIMIT:
+            budget = archive_budget(self.output, SESSION_LIMIT - totals, self.history_limit)
+            self._update(storage=budget)
+            if shutil.disk_usage(folder).free < DISK_RESERVE or not budget["remaining_archive_bytes"]:
                 self._record("skipped", dict(sequence=slot + 1, reason="storage_limit"))
                 return ("PARTIAL" if last else "FAILED"), "storage_limit"
             try:
                 last = self._snapshot(pilot, remote, folder, slot + 1, min(end, now + maximum),
-                                      start, end, cancel, max_archive_bytes=SESSION_LIMIT - totals)
+                                      start, end, cancel, max_archive_bytes=budget["remaining_archive_bytes"])
             except OSError as exc:
                 if exc.errno not in {errno.ENOSPC, errno.EDQUOT, errno.EFBIG}:
                     raise
@@ -194,6 +200,9 @@ class OwnedJobs:
                 return ("PARTIAL" if last else "FAILED"), "storage_limit"
             totals += last["archive_bytes"]
             self._record("snapshots", last)
+            budget["history_archive_bytes"] += last["archive_bytes"]
+            budget["remaining_archive_bytes"] -= last["archive_bytes"]
+            self._update(storage=budget)
             if last["termination_reason"] in {"read_failed", "mapping_changed"}:
                 has_data = any(row["stats"]["captured_bytes"] for row in self.get()["snapshots"])
                 return ("PARTIAL" if has_data else "FAILED"), last["termination_reason"]
