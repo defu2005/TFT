@@ -1,10 +1,10 @@
 {
   "job_id": "twitch-2940354550-a377178292-0004",
   "source_id": "twitch/2940354550",
-  "status": "queued",
-  "worker_id": null,
-  "attempt_id": null,
-  "lease_until": null,
+  "status": "leased",
+  "worker_id": "chat-vision-6",
+  "attempt_id": "wave02-mx4g71yz-6",
+  "lease_until": "2026-12-01T12:41:34.907Z",
   "accepted_result": null,
   "skill_sha256": "809220b9cf1b484cd91b9a3d2c0be8d2a5f5c089dec6d600ac5dbf4e3f75b9b0"
 }
