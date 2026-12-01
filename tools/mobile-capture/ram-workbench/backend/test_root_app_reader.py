@@ -1,3 +1,4 @@
+from concurrent.futures import ThreadPoolExecutor, TimeoutError
 import errno
 from hashlib import sha256
 import json
@@ -7,7 +8,7 @@ import time
 from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from threading import Lock
+from threading import Event, Lock
 from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
@@ -129,6 +130,44 @@ class RootAppReaderTests(unittest.TestCase):
             self.assertFalse(jobs.revoke_root_app(device, 99, PACKAGE, "raw-revoke"))
             self.assertFalse(jobs.revoke_root_app(device, 11, "org.example.other", "raw-revoke"))
             self.assertTrue(jobs.revoke_root_app(device, 11, PACKAGE, "raw-revoke"))
+
+    def test_capture_start_waits_for_inflight_revocation(self):
+        with TemporaryDirectory() as folder, ThreadPoolExecutor(max_workers=2) as executor:
+            registry = Mock()
+            device_lock = Lock()
+            jobs = OwnedJobs(Path(folder), Mock(), None, device_lock,
+                             root_app_digest=DIGEST, root_app_registry=registry)
+            revoke_entered = Event()
+            finish_revoke = Event()
+            start_entered = Event()
+
+            def revoke(*_):
+                revoke_entered.set()
+                if not finish_revoke.wait(5):
+                    raise AssertionError("Revocation was not released.")
+                registry.reader_pins.side_effect = ValueError("capture authorization revoked")
+
+            def start():
+                start_entered.set()
+                return jobs.start(REQUEST)
+
+            registry.action.side_effect = revoke
+            registry.reader_pins.side_effect = AssertionError("Capture checked raw access before revocation finished.")
+            revoke_task = executor.submit(jobs.revoke_root_app, Mock(), 11, PACKAGE, "raw-revoke")
+            try:
+                self.assertTrue(revoke_entered.wait(5))
+                start_task = executor.submit(start)
+                self.assertTrue(start_entered.wait(5))
+                with self.assertRaises(TimeoutError):
+                    start_task.result(timeout=.15)
+                registry.reader_pins.assert_not_called()
+            finally:
+                finish_revoke.set()
+            revoke_task.result(timeout=5)
+            with self.assertRaisesRegex(ValueError, "capture authorization revoked"):
+                start_task.result(timeout=5)
+            self.assertIsNone(jobs.job)
+            self.assertFalse(device_lock.locked())
 
     def test_sparse_fixture_keeps_holes_unknown_in_hex_and_diff(self):
         with TemporaryDirectory() as temporary:

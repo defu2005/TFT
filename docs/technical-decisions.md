@@ -65,3 +65,8 @@
 ## 2026-12-01 — Đối chứng short read thực trên K40
 
 - Dùng một mapping file-backed hai trang với file chỉ dài một trang. Yêu cầu syscall qua ranh giới EOF để chủ động thu một prefix, sau đó đối chiếu byte, vùng thiếu và EFAULT. Fixture chỉ đọc bộ nhớ do chính nó tạo, build riêng bằng target NDK và không nằm trong danh sách triển khai reader mặc định. [Fixture](../tools/mobile-capture/ram-workbench/backend/test_short_read.c) · [Nghiệm thu](RAM_LAB_REMAINING.md#chốt-root-app-reader-theo-phạm-vi-kiểm-thử)
+
+## 2026-12-01 — Chốt nghiệm thu khi giữ cáp USB
+
+- Bỏ ca rút cáp vật lý theo xác nhận của người vận hành. Giữ quy trình trong README cho lượt kiểm thử riêng nếu cần. Kết quả adbd restart chỉ áp dụng cho đổi transport và xác minh registry. [Báo cáo](RAM_LAB_REMAINING.md#chốt-root-app-reader-theo-phạm-vi-kiểm-thử)
+- Bổ sung hồi quy cạnh tranh start/revoke. Chặn revoke tại thao tác lưu registry, thử start đồng thời rồi xác minh start bị từ chối sau khi thu hồi và khóa thiết bị được giải phóng. [Test](../tools/mobile-capture/ram-workbench/backend/test_root_app_reader.py)

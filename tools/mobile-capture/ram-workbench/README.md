@@ -418,7 +418,9 @@ Build target CMake short-read-test-arm64 từ cùng thư mục build NDK. Đẩy
 
 Fixture chủ động gửi một yêu cầu qua ranh giới hai trang của một VMA. Root App Reader V3 giữ yêu cầu trong từng trang. Unit test riêng kiểm các frame prefix và archive V4 có đoạn rời.
 
-## Nghiệm thu rút USB vật lý trong Full Capture
+## Nghiệm thu tùy chọn khi rút USB vật lý trong Full Capture
+
+Ca này nằm ngoài phạm vi chốt Root App Reader theo yêu cầu người vận hành. Chỉ chạy khi cần nghiệm thu khả năng phục hồi với USB vật lý.
 
 1. Mở Lab với helper V3 đã đối chiếu SHA-256 và một APK fixture đã được chủ sở hữu cho phép. Đăng ký, xác minh và cấp quyền thử. Ghi transport ID và PID/start ticks hiện tại.
 2. Chọn Full Readable → Continuous, đặt khoảng cách 20 giây và đủ ngân sách cho ít nhất ba nhịp. Để nhịp đầu công bố archive. Tải archive và ghi SHA-256 bằng Get-FileHash.
