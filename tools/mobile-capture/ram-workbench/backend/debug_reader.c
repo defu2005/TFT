@@ -215,6 +215,9 @@ static int capture(int proc, pid_t pid, const char *package, uint64_t expected, 
     if (page <= 0)
         return 74;
     size_t remaining = budget;
+#ifdef LAB_ROOT_APP_READER
+    enum { MAX_EINTR_RETRIES = 3 };
+#endif
     for (size_t index = 0; index < count && remaining; ++index) {
         struct region row = regions[index];
 #ifdef LAB_ROOT_APP_READER
@@ -239,10 +242,19 @@ static int capture(int proc, pid_t pid, const char *package, uint64_t expected, 
             unsigned char bytes[BLOCK];
             struct iovec local = {bytes, amount};
             struct iovec remote = {(void *)address, amount};
-            ssize_t got = process_vm_readv(pid, &local, 1, &remote, 1, 0);
-            int failure = errno;
-            if (!same_target(proc, package, expected))
-                return 75;
+            ssize_t got;
+            int failure;
+#ifdef LAB_ROOT_APP_READER
+            unsigned retries = 0;
+            do {
+#endif
+                got = process_vm_readv(pid, &local, 1, &remote, 1, 0);
+                failure = errno;
+                if (!same_target(proc, package, expected))
+                    return 75;
+#ifdef LAB_ROOT_APP_READER
+            } while (got < 0 && failure == EINTR && retries++ < MAX_EINTR_RETRIES);
+#endif
             if (got > 0 && (size_t)got <= amount) {
                 static const char hex[] = "0123456789abcdef";
                 char encoded[2 * BLOCK + 1];
@@ -263,15 +275,19 @@ static int capture(int proc, pid_t pid, const char *package, uint64_t expected, 
                 if (got < 0 && failure == ENOSYS)
                     return 78;
                 if (got < 0 && (failure == EACCES || failure == EPERM)) {
-                    if (full) {
-                        printf("E %zu permission_denied\n", index);
-                        fflush(stdout);
-                    }
+#ifdef LAB_ROOT_APP_READER
+                    printf("E %zu permission_denied\n", index);
+                    fflush(stdout);
+#endif
                     return 77;
                 }
                 if (got > 0)
                     continue;
+#ifdef LAB_ROOT_APP_READER
+                printf("E %zu %s\n", index, got < 0 && failure == EFAULT ? "mapping_fault" : "read_failed");
+#else
                 printf("E %zu read_failed\n", index);
+#endif
                 break;
             }
         }

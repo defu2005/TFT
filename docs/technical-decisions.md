@@ -46,3 +46,7 @@
 ## 2026-12-01 — Đăng ký kiểm thử từ danh mục APK
 
 - Cập nhật quyết định đăng ký Root App Reader phía trên. Dashboard lấy kích thước và SHA-256 base/split trên thiết bị khi người vận hành chọn package. Registry lưu xác nhận và bộ hash theo thiết bị, Android user và package. Chọn giữ bộ phê duyệt backend riêng để quyền chạy probe và raw không phụ thuộc vào thao tác ghi xác nhận. Giữ tương thích với registry cũ. [Registry](../tools/mobile-capture/ram-workbench/backend/root_app_registry.py) · [K40](RAM_LAB_REMAINING.md#review-apk-và-đăng-ký-không-cần-pin-package)
+
+## 2026-12-01 — Báo cáo lần thử đọc mapping của Root App Reader V3
+
+- Ghi marker lần thử và trạng thái EFAULT riêng trong stream. Đếm mapping từ frame thực nhận để phân biệt mapping đã thử, mapping chưa tới vì giới hạn và mapping đã nhận prefix trước khi quyền bị từ chối. Chọn retry EINTR hữu hạn và giữ kiểm tra danh tính sau từng syscall. Debug Reader tiếp tục giới hạn theo cờ đọc. [Native helper](../tools/mobile-capture/ram-workbench/backend/debug_reader.c) · [Decoder](../tools/mobile-capture/ram-workbench/backend/debug_reader.py) · [Nghiệm thu K40](RAM_LAB_REMAINING.md#nghiệm-thu-attempt-all-memory-mappings)

@@ -31,6 +31,10 @@ def snapshot_stats(regions, captured_bytes, *, inventory_complete=False):
                  readable_mappings=sum(row["permissions"].startswith("r") for row in regions),
                  eligible_mappings=eligible_mappings,
                  captured_mappings=captured_mappings,
+                 attempted_mappings=(sum(row["attempted"] for row in regions)
+                                     if regions and all("attempted" in row for row in regions) else None),
+                 denied_mappings=sum(row["reason"] == "permission_denied" and
+                                     row.get("attempted", row["status"] != "not_attempted") for row in regions),
                  eligible_mapping_coverage=captured_mappings / eligible_mappings if eligible_mappings else None,
                  partial_mappings=sum(row["status"] == "partial" for row in regions),
                  missing_mappings=sum(row["eligible"] and not row["captured_bytes"] for row in regions),

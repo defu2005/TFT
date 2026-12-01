@@ -12,7 +12,7 @@ from zlib import crc32
 from mobile_pilot import PilotError
 
 from debug_reader import decode_debug
-from owned_archive import COPY_CHUNK, inspect_snapshot, write_snapshot
+from owned_archive import COPY_CHUNK, inspect_snapshot, snapshot_stats, write_snapshot
 from owned_diff import diff_snapshots
 from owned_jobs import OwnedJobs, configuration
 from root_app_reader import RootAppReader, apk_pins, installed_apks, package_pins
@@ -94,7 +94,7 @@ class RootAppReaderTests(unittest.TestCase):
                "M 1000-1004 rw-p 0 00:00 0 [a]\n"
                "M 2000-2004 ---p 0 00:00 0 [protected]\n"
                "M 3000-3004 rw-p 0 00:00 0 [b]\n"
-               "MAPS_END\nA 0\nD 0 61626364\nA 1\nE 1 read_failed\n"
+               "MAPS_END\nA 0\nD 0 61626364\nA 1\nE 1 mapping_fault\n"
                "A 2\nD 2 65666768\nDONE\n").encode()
         identity, payload, regions, _, reason, _ = decode_debug(
             raw, nonce, "completed", package=PACKAGE, pid=42, ticks=17, attempt_all_mappings=True)
@@ -103,7 +103,25 @@ class RootAppReaderTests(unittest.TestCase):
         self.assertEqual(reason, "region_read_errors")
         self.assertEqual([row["eligible"] for row in regions], [True, True, True])
         self.assertEqual([row["readable_flag"] for row in regions], [True, False, True])
-        self.assertEqual([row["status"] for row in regions], ["captured", "read_failed", "captured"])
+        self.assertEqual([row["status"] for row in regions], ["captured", "mapping_fault", "captured"])
+
+    def test_mapping_accounting_distinguishes_partial_denial_from_unattempted_tail(self):
+        nonce = "e" * 32
+        raw = (f"EXTERNAL {nonce} 42 17\n"
+               "M 1000-1004 rw-p 0 00:00 0 [prefix]\n"
+               "M 2000-2004 ---p 0 00:00 0 [denied]\n"
+               "M 3000-3004 rw-p 0 00:00 0 [tail]\n"
+               "MAPS_END\nA 0\nD 0 6162\nD 0 6364\nA 1\nD 1 6566\nE 1 permission_denied\n").encode()
+        _, payload, regions, _, reason, _ = decode_debug(
+            raw, nonce, "permission_denied", package=PACKAGE, pid=42, ticks=17, attempt_all_mappings=True)
+        self.assertEqual(payload, b"abcdef")
+        self.assertEqual(reason, "permission_denied")
+        self.assertEqual([row["attempted"] for row in regions], [True, True, False])
+        self.assertEqual([row["status"] for row in regions], ["captured", "partial", "not_attempted"])
+        stats = snapshot_stats(regions, len(payload), inventory_complete=True)
+        self.assertEqual(stats["attempted_mappings"], 2)
+        self.assertEqual(stats["denied_mappings"], 1)
+        self.assertEqual(stats["total_mapped_byte_coverage"], 0.5)
 
     def test_pins_and_explicit_capture_confirmation(self):
         self.assertEqual(package_pins([f"{PACKAGE}={DIGEST}"]), {PACKAGE: DIGEST})

@@ -156,7 +156,7 @@ def decode_debug(raw, snapshot_id, reason, *, package, pid, ticks, budget=DEFAUL
                             sharing="private" if permissions[3] == "p" else "shared",
                             readable_flag=permissions.startswith("r"),
                             eligible=attempt_all_mappings or permissions.startswith("r"),
-                            captured_bytes=0, payload_offset=None))
+                            captured_bytes=0, payload_offset=None, attempted=False))
         line = next(lines, None)
     inventory = bool(regions and line == "MAPS_END")
     identity["inventory_complete"] = inventory
@@ -173,7 +173,7 @@ def decode_debug(raw, snapshot_id, reason, *, package, pid, ticks, budget=DEFAUL
                 if len(value) % 2 or int(frame[2]) != received_bytes or crc32(bytes.fromhex(value)) != int(frame[3], 16):
                     reason = "read_failed"
                     break
-            elif match := re.fullmatch(r"(A|D|E) ([0-9]{1,5})(?: ([0-9a-f]{2,8192}|read_failed|permission_denied))?", line):
+            elif match := re.fullmatch(r"(A|D|E) ([0-9]{1,5})(?: ([0-9a-f]{2,8192}|read_failed|permission_denied|mapping_fault))?", line):
                 operation, index, value = match[1], int(match[2]), match[3]
             else:
                 operation = None
@@ -199,14 +199,16 @@ def decode_debug(raw, snapshot_id, reason, *, package, pid, ticks, budget=DEFAUL
                 if value is not None or index == last_index:
                     reason = "read_failed"
                     break
+                row["attempted"] = True
                 last_index = index
                 continue
+            row["attempted"] = True
             last_index = index
-            if operation == "E" and value in {"read_failed", "permission_denied"} and row["captured_bytes"] < row["size"]:
+            if operation == "E" and value in {"read_failed", "permission_denied", "mapping_fault"} and row["captured_bytes"] < row["size"]:
                 errors[index] = value
                 continue
             if (operation != ("F" if payload_file is not None else "D") or not value
-                    or len(value) % 2 or value in {"read_failed", "permission_denied"}):
+                    or len(value) % 2 or value in {"read_failed", "permission_denied", "mapping_fault"}):
                 reason = "read_failed"
                 break
             block = bytes.fromhex(value)
@@ -242,7 +244,7 @@ def decode_debug(raw, snapshot_id, reason, *, package, pid, ticks, budget=DEFAUL
             detail = errors.get(index, reason) if inventory else "incomplete_inventory"
             state = ("partial" if row["captured_bytes"] else detail
                      if (index in errors or index == last_index) and
-                     detail in {"permission_denied", "unsupported", "timeout", "read_failed", "transport_lost"}
+                     detail in {"permission_denied", "unsupported", "timeout", "read_failed", "transport_lost", "mapping_fault"}
                      else "not_attempted")
         row.update(requested_bytes=requested, status=state, reason=detail)
     return identity, payload, regions, "\n".join(maps) + ("\n" if maps else ""), reason, False
