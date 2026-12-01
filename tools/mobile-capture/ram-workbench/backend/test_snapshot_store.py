@@ -91,6 +91,34 @@ class SnapshotStoreTests(unittest.TestCase):
         self.store.reconstruct("baseline", output)
         self.assertEqual(output.getvalue(), b"stable")
 
+    def test_database_quota_rolls_back_growth_and_preserves_baseline(self):
+        limit = 2 * CHUNK_BYTES
+        store = SnapshotStore(self.root / "limited", max_database_bytes=limit)
+        store.save("baseline", BytesIO(b"stable"), b"{}", 6)
+        payload = Random(74).randbytes(3 * CHUNK_BYTES)
+        with self.assertRaises(sqlite3.OperationalError) as raised:
+            store.save("too_large", BytesIO(payload), b"{}", len(payload))
+        self.assertEqual(raised.exception.sqlite_errorcode, sqlite3.SQLITE_FULL)
+        self.assertFalse(store.contains("too_large"))
+        status = store.status()
+        self.assertEqual(status["database_limit_bytes"], limit)
+        self.assertLessEqual(status["database_bytes"], limit)
+        reopened = SnapshotStore(store.root, max_database_bytes=limit)
+        restored = BytesIO()
+        reopened.reconstruct("baseline", restored)
+        self.assertEqual(restored.getvalue(), b"stable")
+
+    def test_lower_quota_does_not_delete_or_block_reading_existing_snapshots(self):
+        payload = Random(75).randbytes(2 * CHUNK_BYTES)
+        self.store.save("baseline", BytesIO(payload), b"{}", len(payload))
+        limited = SnapshotStore(self.store.root, max_database_bytes=CHUNK_BYTES)
+        with self.assertRaises(OSError):
+            limited.save("next", BytesIO(b"new"), b"{}", 3)
+        self.assertFalse(limited.contains("next"))
+        restored = BytesIO()
+        limited.reconstruct("baseline", restored)
+        self.assertEqual(restored.getvalue(), payload)
+
     def test_host_crash_preserves_previous_checkpoint(self):
         self.store.save("baseline", BytesIO(b"verified"), b"{}", 8)
         ready = self.root / "writer-ready"

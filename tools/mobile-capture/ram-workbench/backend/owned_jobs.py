@@ -27,6 +27,7 @@ MAX_SLOTS = 120
 DISK_RESERVE = 2 * 1024 * 1024
 SESSION_LIMIT = 64 * 1024 * 1024
 FULL_SESSION_LIMIT = 2 * MAX_FULL_PAYLOAD
+ROOT_TERMINAL_ACCESS = frozenset({"permission_denied", "unsupported", "process_changed", "target_unverified"})
 
 
 class CaptureBusy(Exception):
@@ -296,6 +297,8 @@ class OwnedJobs:
                     if cancel.is_set():
                         break
                     ticks, status = reader.probe(pid, config["start_ticks"][str(pid)])
+                    if status in ROOT_TERMINAL_ACCESS:
+                        ticks = None
                     if ticks is None:
                         reader.failures[pid] = status
                     targets.append((pid, ticks))
@@ -373,7 +376,7 @@ class OwnedJobs:
             self.clock = (start, end)
         totals = 0
         last = None
-        denied_pids = set()
+        blocked_pids = {}
         full = config.get("capture_scope") == "full"
         session_limit = config.get("session_bytes", FULL_SESSION_LIMIT if full else SESSION_LIMIT)
         reserve = config.get("disk_reserve_bytes", DISK_RESERVE)
@@ -402,8 +405,8 @@ class OwnedJobs:
                 if cancel.is_set():
                     break
                 pid, ticks = target or (None, None)
-                if root_app is not None and pid in denied_pids:
-                    self._record("skipped", dict(sequence=slot + 1, pid=pid, reason="permission_denied"))
+                if root_app is not None and pid in blocked_pids:
+                    self._record("skipped", dict(sequence=slot + 1, pid=pid, reason=blocked_pids[pid]))
                     continue
                 current = time.monotonic()
                 if target and current >= deadline:
@@ -440,8 +443,8 @@ class OwnedJobs:
                                       remaining_seconds=0, progress=None, active_pid=None)
                     self._write_session(folder, checkpoint)
                 self._record("snapshots", last)
-                if root_app is not None and last["termination_reason"] == "permission_denied":
-                    denied_pids.add(pid)
+                if root_app is not None and last["termination_reason"] in ROOT_TERMINAL_ACCESS:
+                    blocked_pids[pid] = last["termination_reason"]
                 if root_session is not None and root_session.broken:
                     has_data = any(row["stats"]["captured_bytes"] for row in self.get()["snapshots"])
                     if cancel.is_set():
@@ -451,6 +454,11 @@ class OwnedJobs:
                         target is None and last["termination_reason"] in {"read_failed", "mapping_changed"}):
                     has_data = any(row["stats"]["captured_bytes"] for row in self.get()["snapshots"])
                     return ("PARTIAL" if has_data else "FAILED"), last["termination_reason"]
+            if root_app is not None and targets and all(pid in blocked_pids for pid, _ in targets):
+                if cancel.is_set():
+                    return "CANCELLED", "cancelled"
+                has_data = any(row["stats"]["captured_bytes"] for row in self.get()["snapshots"])
+                return ("PARTIAL" if has_data else "FAILED"), next(iter(blocked_pids.values()))
         if continuous and time.monotonic() < end and not cancel.is_set():
             now = time.monotonic()
             self._update(state="WAITING", elapsed_seconds=now - start, remaining_seconds=end - now)

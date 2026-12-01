@@ -62,7 +62,11 @@ def _check(cancel, deadline):
 
 
 class SnapshotStore:
-    def __init__(self, root, *, reserve_bytes=MIN_FREE_BYTES, key=None):
+    def __init__(self, root, *, reserve_bytes=MIN_FREE_BYTES, key=None, max_database_bytes=None):
+        if max_database_bytes is not None and (
+                type(max_database_bytes) is not int or not CHUNK_BYTES <= max_database_bytes < 2**53):
+            raise ValueError("Incremental database limit must be at least 1 MiB and below 2**53 bytes.")
+        self.max_database_bytes = max_database_bytes
         self.root = Path(root)
         self.root.mkdir(mode=0o700, parents=True, exist_ok=True)
         if self.root.is_symlink() or (os.name == "posix" and
@@ -159,6 +163,19 @@ class SnapshotStore:
             raise ValueError("Snapshot manifest SHA-256 mismatch.")
         return metadata
 
+    def _apply_database_quota(self, db):
+        """Bound the main database file, including indexes and free pages, on each writer."""
+        if self.max_database_bytes is None:
+            return
+        page_size = db.execute("PRAGMA page_size").fetchone()[0]
+        page_limit = self.max_database_bytes // page_size
+        page_count = db.execute("PRAGMA page_count").fetchone()[0]
+        if page_count > page_limit:
+            raise OSError(errno.EFBIG, "Incremental database exceeds the configured size limit.")
+        actual_limit = db.execute(f"PRAGMA max_page_count={page_limit}").fetchone()[0]
+        if actual_limit > page_limit:
+            raise OSError(errno.EFBIG, "Could not enforce the incremental database size limit.")
+
     def save(self, snapshot_id, source, manifest, size, *, max_written=None, cancel=None, timeout=DEFAULT_TIMEOUT):
         """Commit a complete manifest and ordered chunk references in one transaction."""
         if type(size) is not int or not 0 <= size < 2**63:
@@ -174,6 +191,7 @@ class SnapshotStore:
         _check(cancel, deadline)
         with closing(self._connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
+            self._apply_database_quota(db)
             if shutil.disk_usage(self.root).free - len(metadata) < self.reserve_bytes:
                 raise OSError(errno.ENOSPC, "Incremental storage reserve reached.")
             db.execute("INSERT INTO snapshots (id, created_ns, manifest, manifest_digest, size, digest, manifest_size) VALUES (?, ?, ?, ?, ?, ?, ?)",
@@ -216,6 +234,9 @@ class SnapshotStore:
                           metadata_bytes=len(metadata), logical_metadata_bytes=len(manifest))
             db.execute("UPDATE snapshots SET digest=?, summary=? WHERE id=?",
                        (digest.digest(), json.dumps(report), snapshot_id))
+            if shutil.disk_usage(self.root).free < self.reserve_bytes:
+                raise OSError(errno.ENOSPC, "Incremental storage reserve reached before commit.")
+            _check(cancel, deadline)
         return report
 
     def read_chunk(self, db, digest, size):
@@ -265,7 +286,9 @@ class SnapshotStore:
             unique, compressed = db.execute(
                 "SELECT coalesce(sum(size),0), coalesce(sum(length(compressed)),0) FROM chunks").fetchone()
         return dict(snapshots=count, logical_bytes=logical, unique_bytes=unique, compressed_bytes=compressed,
-                    encrypted=self.cipher is not None, database_bytes=self.path.stat().st_size, free_bytes=shutil.disk_usage(self.root).free)
+                    encrypted=self.cipher is not None, database_bytes=self.path.stat().st_size,
+                    database_limit_bytes=self.max_database_bytes, reserve_bytes=self.reserve_bytes,
+                    free_bytes=shutil.disk_usage(self.root).free)
 
     def prune(self, snapshot_ids, *, cancel=None, timeout=DEFAULT_TIMEOUT):
         """Remove explicitly selected manifests and then collect unreachable chunks atomically."""

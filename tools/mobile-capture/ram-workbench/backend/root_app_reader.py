@@ -130,6 +130,8 @@ class RootAppReader:
         return (*self.command, str(self.uid), operation, str(pid), self.package, *map(str, args))
 
     def probe(self, pid, expected_ticks=None):
+        self.inventories.pop(pid, None)
+        ticks = None
         try:
             ticks = self.device.command("shell", "-T", *self._command(pid, "--identify"), timeout=5)
             if not ticks.isascii() or not ticks.isdecimal() or not 0 < int(ticks) < 2**64:
@@ -142,6 +144,8 @@ class RootAppReader:
         except (PilotError, OSError):
             return None, "target_unverified"
         except subprocess.TimeoutExpired:
+            if ticks is None:
+                return None, "target_unverified"
             try:
                 current = self.device.command("shell", "-T", *self._command(pid, "--identify"), timeout=5)
             except PilotError:
@@ -156,9 +160,12 @@ class RootAppReader:
                 self.inventories[pid] = dict(mappings=count, mapped_bytes=mapped, readable_bytes=readable)
                 return int(ticks), "readable"
             return int(ticks), "read_failed"
-        if result.returncode in {74, 76, 77, 78}:
-            # A one-byte probe is only a hint. Reconfirm process identity before
-            # allowing capture to make the authoritative per-mapping decision.
+        if result.returncode in {77, 78}:
+            # An explicit denial or unsupported reader is terminal, not advisory.
+            return None, EXIT_REASONS[result.returncode]
+        if result.returncode in {74, 76}:
+            # Only inconclusive probe results may be advisory for an authorized target.
+            # Reconfirm process identity before any subsequent capture.
             try:
                 current = self.device.command("shell", "-T", *self._command(pid, "--identify"), timeout=5)
             except PilotError:

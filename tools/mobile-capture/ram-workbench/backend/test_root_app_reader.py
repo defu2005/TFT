@@ -313,8 +313,8 @@ class RootAppReaderTests(unittest.TestCase):
         with patch("root_app_reader.scoped_device", return_value=device):
             reader = RootAppReader(None, 11, PACKAGE, {PACKAGE: DIGEST}, DIGEST)
         for code, expected, output in (
-                (77, (17, "permission_denied"), b""),
-                (78, (17, "unsupported"), b""),
+                (77, (None, "permission_denied"), b""),
+                (78, (None, "unsupported"), b""),
                 (74, (17, "read_failed"), b""),
                 (75, (None, "process_changed"), b""),
                 (0, (17, "readable"), b"readable 2 8192 4096")):
@@ -335,7 +335,8 @@ class RootAppReaderTests(unittest.TestCase):
                 folder = Path(temporary)
                 reader = Mock(device=SimpleNamespace(model="ares"), uid=10100, context="u:r:su:s0",
                               apk_digest=DIGEST, failures={})
-                reader.probe.side_effect = lambda pid, _: (17, "readable") if pid == 42 else (17, "permission_denied")
+                # Both probes succeed; PID 43 is denied during capture instead.
+                reader.probe.return_value = (17, "readable")
                 def capture(pid, ticks, nonce, *_):
                     if pid == 43:
                         return b"", "permission_denied"
@@ -366,6 +367,30 @@ class RootAppReaderTests(unittest.TestCase):
                     self.assertEqual(row["process"]["execution_uid"], 0)
                     self.assertEqual(row["termination_reason"],
                                      "timeout" if row["process"]["pid"] == 42 else "permission_denied")
+
+    def test_terminal_probe_never_calls_capture_or_waits_remaining_slots(self):
+        for reason in ("permission_denied", "unsupported"):
+            with self.subTest(reason=reason), TemporaryDirectory() as temporary:
+                reader = Mock(device=SimpleNamespace(model="ares"), uid=10100, context="u:r:su:s0",
+                              apk_digest=DIGEST, failures={})
+                # Even an inconsistent probe carrying ticks must fail closed.
+                reader.probe.return_value = (17, reason)
+                jobs = OwnedJobs(Path(temporary), reader.device, None, Lock(), root_app_digest=DIGEST,
+                                 root_app_pins={PACKAGE: DIGEST})
+                try:
+                    with patch("owned_jobs.RootAppReader", return_value=reader):
+                        job_id = jobs.start(dict(REQUEST, mode="continuous", duration_seconds=30,
+                                                 interval_seconds=10))["id"]
+                        jobs.worker.join(4)
+                        self.assertFalse(jobs.worker.is_alive())
+                    result = jobs.get(job_id)
+                    self.assertEqual((result["state"], result["reason"]), ("FAILED", reason))
+                    self.assertEqual(len(result["snapshots"]), 1)
+                    self.assertEqual(result["snapshots"][0]["stats"]["captured_bytes"], 0)
+                    reader.capture.assert_not_called()
+                    reader.capture_to.assert_not_called()
+                finally:
+                    jobs.close()
 
     def test_pid_reuse_fails_without_reading_and_storage_failure_is_terminal(self):
         with TemporaryDirectory() as temporary:

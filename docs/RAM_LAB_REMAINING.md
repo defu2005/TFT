@@ -331,3 +331,10 @@ Dữ liệu tổng hợp dùng pool 64 khối với nửa mỗi khối lặp, c�
 RSS đỉnh 91,29 MiB, gồm pool dữ liệu tổng hợp 64 MiB. Kho sau bốn snapshot chứa 29 GiB logic, 64 MiB payload duy nhất, 33.558.720 B khối nén và file SQLite 34,90 MiB. Tiết kiệm 99,88% theo kích thước file SQLite trên mẫu lặp này. Không ngoại suy tỷ lệ đó sang RAM thực tế. Kiểm kê xử lý các thay đổi có thể quan sát tại từng snapshot. Hai mapping trùng địa chỉ, thuộc tính và backing giữa hai thời điểm có thể không phân biệt được nếu VMA đã bị giải phóng rồi tạo lại ở giữa. Dữ liệu chưa đọc luôn được báo thiếu.
 
 Log ngoài Git trong %LOCALAPPDATA%/RAMLabTools gồm incremental-scale-v1.log, incremental-scale-final.log, incremental-k40-final.log và incremental-k40-reopen.log. Key thử và snapshot thực nằm ngoài repository.
+
+## Follow-up — Terminal access states and incremental database quota
+
+- IMPLEMENTED: Root App Reader treats explicit permission denial and unsupported access as terminal probe outcomes. The Dashboard and scheduler reject those targets. The scheduler does not retry terminal targets within the session and stops when none remain. The independent approval gate is unchanged.
+- IMPLEMENTED: Optional database file size quota for incremental storage, enforced with SQLite page limits in snapshot write transactions. Existing snapshots are not automatically deleted. The quota covers the main SQLite database only, not rollback journals, staging files or exported ZIPs. Existing capture size, duration and target limits remain unchanged.
+- Regression cases added for terminal probe results, early scheduler termination, database quota rollback and reading previously committed data after lowering the quota.
+- Verification status: source changes and regression cases added; full repository regression and Android device acceptance remain pending. This update does not establish full-process or unrestricted application memory access.

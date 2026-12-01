@@ -348,6 +348,8 @@ def main():
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--snapshot-store", type=Path, help="Private incremental snapshot directory outside the repository.")
     parser.add_argument("--snapshot-store-key", type=Path, help="Private 32-byte AES-256 key outside the repository.")
+    parser.add_argument("--snapshot-store-limit-mib", type=int,
+                        help="Optional maximum SQLite snapshot database size in MiB; no automatic history deletion.")
     parser.add_argument("--output", type=Path, default=local / "tft-capture-evidence/ram-workbench")
     parser.add_argument("--permission-probe", type=Path, default=local / "tft-capture-evidence/ram-workbench-tools/permission-probe-arm64")
     parser.add_argument("--debug-reader", type=Path, help="Trusted local ARM64 debug reader binary.")
@@ -392,8 +394,8 @@ def main():
         parser.error("--output must be outside the repository")
     output.mkdir(parents=True, exist_ok=True)
     store = None
-    if args.snapshot_store_key and not args.snapshot_store:
-        parser.error("--snapshot-store-key requires --snapshot-store")
+    if (args.snapshot_store_key or args.snapshot_store_limit_mib is not None) and not args.snapshot_store:
+        parser.error("Snapshot store key or limit requires --snapshot-store")
     if args.snapshot_store:
         location = args.snapshot_store.resolve()
         if location.is_relative_to(ROOT):
@@ -402,7 +404,9 @@ def main():
             if args.snapshot_store_key and args.snapshot_store_key.resolve().is_relative_to(ROOT):
                 raise ValueError("--snapshot-store-key must be outside the repository")
             key = read_key(args.snapshot_store_key) if args.snapshot_store_key else None
-            store = SnapshotStore(location, key=key)
+            limit = (args.snapshot_store_limit_mib * 1024**2
+                     if args.snapshot_store_limit_mib is not None else None)
+            store = SnapshotStore(location, key=key, max_database_bytes=limit)
         except (OSError, ValueError, RuntimeError, sqlite3.Error) as exc:
             parser.error(str(exc))
     with ThreadingHTTPServer(("127.0.0.1", args.port), Handler) as server:
