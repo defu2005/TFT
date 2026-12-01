@@ -2,6 +2,10 @@
   "source_id": "twitch/2929514250",
   "url": "https://www.twitch.tv/videos/2929514250",
   "collector_id": "dot-coordinator",
-  "status": "registered",
-  "recorded_at": "2026-12-01T08:26:35.200Z"
+  "status": "captured",
+  "recorded_at": "2026-12-01T08:26:35.200Z",
+  "capture_range_requested_s": [
+    1800,
+    1986
+  ]
 }

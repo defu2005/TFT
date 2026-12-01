@@ -2,6 +2,7 @@
   "source_id": "youtube/EruDldVOOO4",
   "url": "https://www.youtube.com/watch?v=EruDldVOOO4",
   "collector_id": "dot-coordinator",
-  "status": "registered",
-  "recorded_at": "2026-12-01T08:26:35.200Z"
+  "status": "blocked",
+  "recorded_at": "2026-12-01T08:26:35.200Z",
+  "blocker": "Acquisition returned HTTP 403 for media playlist; no local media or job."
 }
