@@ -447,7 +447,7 @@ class OwnedJobs:
 
             def decode(raw, reason):
                 return decode_debug(raw, snapshot_id, reason, package=package, pid=pid, ticks=ticks,
-                                    budget=byte_budget)
+                                    budget=byte_budget, attempt_all_mappings=root_app is not None)
 
         last_progress = began
 
@@ -492,7 +492,8 @@ class OwnedJobs:
             with wire.open("rb") as source, payload.open("wb") as sink:
                 identity, _, regions, maps, reason, verified = decode_debug(
                     source, snapshot_id, reason, package=package, pid=pid, ticks=ticks,
-                    budget=byte_budget, payload_file=sink, progress=streamed_progress, metadata_limit=metadata_limit)
+                    budget=byte_budget, payload_file=sink, progress=streamed_progress, metadata_limit=metadata_limit,
+                    attempt_all_mappings=root_app is not None)
             wire.unlink()
         elif ticks is None:
             raw, reason = b"", "target_unverified"
