@@ -13,6 +13,7 @@ import uuid
 from zipfile import BadZipFile
 
 from fixture_history import MIB, DEFAULT_LIMIT
+from fixture_session import snapshot_path
 from mobile_pilot import Pilot, PilotError
 from process_maps import inspect, processes
 from owned_archive import inspect_snapshot
@@ -87,36 +88,36 @@ class Handler(BaseHTTPRequestHandler):
                 else:
                     self.send_bytes(200, manifest.read_bytes(), "application/json", "session.json")
             elif match := OWNED_SNAPSHOT.fullmatch(route):
-                archive = self.server.owned.output / match[1] / f"{match[2]}.tftsnap"
-                if not archive.is_file():
-                    self.send_json({"error": "Không tìm thấy snapshot."}, 404)
-                elif match[3]:
-                    self.send_bytes(200, archive.read_bytes(), "application/zip", archive.name)
-                elif url.query:
-                    try:
-                        query = parse_qs(url.query, strict_parsing=True, max_num_fields=2)
-                        address, = query["address"]
-                        offset, = query["offset"]
-                        if not re.fullmatch(r"[a-f0-9]{1,16}", address) or not re.fullmatch(r"[0-9]{1,6}", offset):
-                            raise ValueError
-                        result = inspect_snapshot(archive, preview_limit=0, view=(int(address, 16), int(offset)))
-                        self.send_json({"view": result["view"], "verified": result["verified"]})
-                    except (ValueError, KeyError):
-                        self.send_json({"error": "Địa chỉ hoặc offset không hợp lệ."}, 400)
-                else:
-                    self.send_json(inspect_snapshot(archive))
+                directory = self.server.owned.output / match[1]
+                with snapshot_path(directory, match[2]) as archive:
+                    if archive is None:
+                        self.send_json({"error": "Không tìm thấy snapshot."}, 404)
+                    elif match[3]:
+                        self.send_bytes(200, archive.read_bytes(), "application/zip", archive.name)
+                    elif url.query:
+                        try:
+                            query = parse_qs(url.query, strict_parsing=True, max_num_fields=2)
+                            address, = query["address"]
+                            offset, = query["offset"]
+                            if not re.fullmatch(r"[a-f0-9]{1,16}", address) or not re.fullmatch(r"[0-9]{1,6}", offset):
+                                raise ValueError
+                            result = inspect_snapshot(archive, preview_limit=0, view=(int(address, 16), int(offset)))
+                            self.send_json({"view": result["view"], "verified": result["verified"]})
+                        except (ValueError, KeyError):
+                            self.send_json({"error": "Địa chỉ hoặc offset không hợp lệ."}, 400)
+                    else:
+                        self.send_json(inspect_snapshot(archive))
             elif match := OWNED_DIFF.fullmatch(route):
                 directory = self.server.owned.output / match[1]
-                left = directory / f"{match[2]}.tftsnap"
-                right = directory / f"{match[3]}.tftsnap"
-                if not left.is_file() or not right.is_file():
-                    self.send_json({"error": "Không tìm thấy snapshot để so sánh."}, 404)
-                else:
-                    diff = diff_snapshots(left, right)
-                    if match[4]:
-                        self.send_bytes(200, json.dumps(diff, indent=2).encode(), "application/json", "snapshot-diff.json")
+                with snapshot_path(directory, match[2]) as left, snapshot_path(directory, match[3]) as right:
+                    if left is None or right is None:
+                        self.send_json({"error": "Không tìm thấy snapshot để so sánh."}, 404)
                     else:
-                        self.send_json(diff)
+                        diff = diff_snapshots(left, right)
+                        if match[4]:
+                            self.send_bytes(200, json.dumps(diff, indent=2).encode(), "application/json", "snapshot-diff.json")
+                        else:
+                            self.send_json(diff)
             elif match := REPORT.fullmatch(route):
                 folder = self.server.output / match[1]
                 if not (folder / "report.json").is_file():
