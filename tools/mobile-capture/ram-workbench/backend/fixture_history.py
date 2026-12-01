@@ -6,6 +6,7 @@ import stat
 MIB = 1024 * 1024
 DEFAULT_LIMIT = 1024 * MIB
 SESSION = re.compile(r"[a-f0-9]{32}")
+DELTA = re.compile(r"[a-f0-9]{32}\.[a-f0-9]{32}\.delta")
 
 
 def history_bytes(root):
@@ -17,7 +18,7 @@ def history_bytes(root):
             if not stat.S_ISDIR(folder.lstat().st_mode):
                 continue
             for archive in folder.iterdir():
-                if archive.suffix != ".tftsnap":
+                if archive.suffix != ".tftsnap" and not DELTA.fullmatch(archive.name):
                     continue
                 try:
                     info = archive.lstat()
