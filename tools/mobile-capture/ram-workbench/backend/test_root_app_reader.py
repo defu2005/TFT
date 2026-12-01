@@ -1,4 +1,5 @@
 import errno
+import subprocess
 from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -142,6 +143,8 @@ class RootAppReaderTests(unittest.TestCase):
         with patch("root_app_reader.subprocess.run") as probe:
             self.assertEqual(reader.probe(42, 19), (None, "process_changed"))
             probe.assert_not_called()
+        with patch("root_app_reader.subprocess.run", side_effect=subprocess.TimeoutExpired("adb", 6)):
+            self.assertEqual(reader.probe(42), (17, "timeout"))
 
     def test_single_multiple_and_continuous_share_scheduler(self):
         for mode, pids in (("single", [42]), ("single", [42, 43]), ("continuous", [42, 43])):
