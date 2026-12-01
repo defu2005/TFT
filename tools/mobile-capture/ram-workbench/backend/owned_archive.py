@@ -6,11 +6,15 @@ import errno
 from hashlib import sha256
 from io import BytesIO
 import json
+import os
 import shutil
 import time
 from pathlib import Path
+from tempfile import mkstemp
 from types import SimpleNamespace
 from zipfile import BadZipFile, ZIP_STORED, ZipFile
+
+from fixture_session import snapshot_path
 
 MAX_METADATA = 32 * 1024 * 1024
 MAX_IMPORTED_PAYLOAD = 8 * 1024 * 1024
@@ -124,7 +128,7 @@ def validate_region_layout(regions, memory_size):
 
 
 def write_snapshot(path, manifest, payload, regions, maps, *, kind="owned_fixture", max_archive_bytes=None,
-                   store=None, cancel=None):
+                   store=None, cancel=None, disk_reserve=0):
     streamed = isinstance(payload, Path)
     sparse = any("captured_ranges" in row for row in regions)
     if sparse and not streamed:
@@ -166,9 +170,13 @@ def write_snapshot(path, manifest, payload, regions, maps, *, kind="owned_fixtur
         hashes["memory.bin"] = "0" * 64
     if max_archive_bytes is not None and length + sum(map(len, members.values())) + len(encode(hashes)) > max_archive_bytes:
         raise OSError(errno.EFBIG, "Snapshot exceeds remaining session storage.")
-    pending = path.with_suffix(".tmp")
+    if disk_reserve and shutil.disk_usage(path.parent).free < disk_reserve + length + sum(map(len, members.values())) + 8192:
+        raise OSError(errno.ENOSPC, "Snapshot would exhaust the free-space reserve.")
+    descriptor, temporary = mkstemp(prefix=".snapshot-", suffix=".tmp", dir=path.parent)
+    os.close(descriptor)
+    pending = Path(temporary)
     try:
-        with ZipFile(pending, "x", compression=ZIP_STORED) as archive:
+        with ZipFile(pending, "w", compression=ZIP_STORED) as archive:
             for name, data in members.items():
                 archive.writestr(name, data)
             if not streamed:
@@ -190,6 +198,8 @@ def write_snapshot(path, manifest, payload, regions, maps, *, kind="owned_fixtur
             archive.writestr("integrity.json", encode(hashes))
         if max_archive_bytes is not None and pending.stat().st_size > max_archive_bytes:
             raise OSError(errno.EFBIG, "Snapshot exceeds remaining session storage.")
+        if disk_reserve and shutil.disk_usage(path.parent).free < disk_reserve:
+            raise OSError(errno.ENOSPC, "Snapshot exhausted the free-space reserve.")
         opened = inspect_snapshot(pending, preview_limit=0)
         if not opened["verified"]:
             raise ValueError("Integrity check failed after writing the snapshot.")
@@ -224,34 +234,51 @@ class StoredArchive:
         return BytesIO(self.members[name])
 
 
+def snapshot_exists(path, store=None):
+    if path.is_file():
+        return True
+    if store is not None and store.contains(f"{path.parent.name}/{path.stem}"):
+        return True
+    return path.parent.is_dir() and any(path.parent.glob(f"{path.stem}.*.delta"))
+
+
 @contextmanager
 def open_snapshot(path, *, store=None):
-    if store is None or path.is_file():
+    if not isinstance(path, Path) or path.is_file():
         with ZipFile(path) as archive:
             yield archive
-    else:
+    elif store is not None and store.contains(f"{path.parent.name}/{path.stem}"):
         with store.open(f"{path.parent.name}/{path.stem}") as (metadata, payload):
             yield StoredArchive(metadata, payload)
+    elif snapshot_exists(path):
+        with snapshot_path(path.parent, path.stem) as restored:
+            if restored is None:
+                raise FileNotFoundError("Snapshot is absent.")
+            with ZipFile(restored) as archive:
+                yield archive
+    else:
+        raise FileNotFoundError("Snapshot is absent.")
 
 
 def export_snapshot(path, store, destination):
     """Reconstruct a portable ZIP without materializing its payload in host RAM."""
     deadline = time.monotonic() + 600
     with open_snapshot(path, store=store) as source, ZipFile(destination, "w", compression=ZIP_STORED) as archive:
-        required = source.payload.size + sum(len(data) for data in source.members.values()) + 65536
-        if shutil.disk_usage(store.root).free - required < store.reserve_bytes:
+        required = sum(source.getinfo(name).file_size for name in source.namelist()) + 65536
+        if store and shutil.disk_usage(store.root).free - required < store.reserve_bytes:
             raise OSError(errno.ENOSPC, "Not enough disk space for portable snapshot export.")
         for name in source.namelist():
             if name != "memory.bin":
                 archive.writestr(name, source.read(name))
-        with archive.open("memory.bin", "w", force_zip64=True) as member:
+        expected = json.loads(source.read("integrity.json"))["memory.bin"]
+        with source.open("memory.bin") as payload, archive.open("memory.bin", "w", force_zip64=True) as member:
             digest = sha256()
-            for block in iter(lambda: source.payload.read(COPY_CHUNK), b""):
+            for block in iter(lambda: payload.read(COPY_CHUNK), b""):
                 if time.monotonic() >= deadline:
                     raise TimeoutError("Portable snapshot export timed out.")
                 member.write(block)
                 digest.update(block)
-            if digest.digest() != source.payload.digest:
+            if digest.hexdigest() != expected:
                 raise ValueError("Reconstructed snapshot did not match SHA-256.")
 
 
