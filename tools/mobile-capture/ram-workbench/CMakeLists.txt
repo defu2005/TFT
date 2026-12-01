@@ -29,3 +29,5 @@ endif()
 
 # Standalone kernel regression. This target is never deployed as a reader.
 add_executable(short-read-test-arm64 EXCLUDE_FROM_ALL backend/test_short_read.c)
+
+add_executable(dynamic-fixture-test-arm64 EXCLUDE_FROM_ALL backend/test_dynamic_fixture.c)
