@@ -334,6 +334,7 @@ class OwnedJobs:
             self.clock = (start, end)
         totals = 0
         last = None
+        denied_pids = set()
         full = config.get("capture_scope") == "full"
         session_limit = config.get("session_bytes", FULL_SESSION_LIMIT if full else SESSION_LIMIT)
         reserve = config.get("disk_reserve_bytes", DISK_RESERVE)
@@ -361,6 +362,9 @@ class OwnedJobs:
                 if cancel.is_set():
                     break
                 pid, ticks = target or (None, None)
+                if root_app is not None and pid in denied_pids:
+                    self._record("skipped", dict(sequence=slot + 1, pid=pid, reason="permission_denied"))
+                    continue
                 current = time.monotonic()
                 if target and current >= deadline:
                     self._record("skipped", dict(sequence=slot + 1, pid=pid, reason="timeout"))
@@ -396,6 +400,8 @@ class OwnedJobs:
                                       remaining_seconds=0, progress=None, active_pid=None)
                     self._write_session(folder, checkpoint)
                 self._record("snapshots", last)
+                if root_app is not None and last["termination_reason"] == "permission_denied":
+                    denied_pids.add(pid)
                 if root_session is not None and root_session.broken:
                     has_data = any(row["stats"]["captured_bytes"] for row in self.get()["snapshots"])
                     if cancel.is_set():
