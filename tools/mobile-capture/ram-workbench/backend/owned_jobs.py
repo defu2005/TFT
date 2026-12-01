@@ -181,10 +181,17 @@ class OwnedJobs:
             if now >= end:
                 self._record("skipped", dict(sequence=slot + 1, reason="session_deadline"))
                 break
-            if shutil.disk_usage(folder).free < DISK_RESERVE or totals + DISK_RESERVE > SESSION_LIMIT:
+            if shutil.disk_usage(folder).free < DISK_RESERVE or totals >= SESSION_LIMIT:
                 self._record("skipped", dict(sequence=slot + 1, reason="storage_limit"))
                 return ("PARTIAL" if last else "FAILED"), "storage_limit"
-            last = self._snapshot(pilot, remote, folder, slot + 1, min(end, now + maximum), start, end, cancel)
+            try:
+                last = self._snapshot(pilot, remote, folder, slot + 1, min(end, now + maximum),
+                                      start, end, cancel, max_archive_bytes=SESSION_LIMIT - totals)
+            except OSError as exc:
+                if exc.errno not in {errno.ENOSPC, errno.EDQUOT, errno.EFBIG}:
+                    raise
+                self._record("skipped", dict(sequence=slot + 1, reason="storage_limit"))
+                return ("PARTIAL" if last else "FAILED"), "storage_limit"
             totals += last["archive_bytes"]
             self._record("snapshots", last)
             if last["termination_reason"] in {"read_failed", "mapping_changed"}:
@@ -204,7 +211,7 @@ class OwnedJobs:
             return "COMPLETED", "session_deadline" if continuous else "completed"
         return "PARTIAL", "session_deadline" if continuous else reports[0]["termination_reason"]
 
-    def _snapshot(self, pilot, remote, folder, sequence, deadline, start, end, cancel):
+    def _snapshot(self, pilot, remote, folder, sequence, deadline, start, end, cancel, *, max_archive_bytes=None):
         snapshot_id = uuid.uuid4().hex
         started_at = timestamp()
         began = time.monotonic()
@@ -232,6 +239,7 @@ class OwnedJobs:
                         status="complete" if reason == "completed" else "incomplete",
                         termination_reason=reason, fixture_verified=verified,
                         bytes_per_second=len(payload) / elapsed if elapsed else None)
-        report = write_snapshot(path, manifest, payload, regions, maps)
+        report = write_snapshot(path, manifest, payload, regions, maps,
+                                max_archive_bytes=max_archive_bytes, disk_reserve=DISK_RESERVE)
         report["archive_bytes"] = path.stat().st_size
         return report
