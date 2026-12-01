@@ -1,0 +1,10 @@
+{
+  "id": "chatgpt-06",
+  "from": 500,
+  "to": 600,
+  "status": "queued",
+  "worker": null,
+  "attempt": null,
+  "lease_until": null,
+  "file_slot": "725e2220eeb349f7990960f3f344e154"
+}

@@ -172,16 +172,68 @@ class Queue:
                                              for name, pair in group["pairedHit"].items()}
         return {"batch": self.batch, "fingerprint": self.fingerprint, "jobs": len(self.jobs), "groups": combined}
 
+    def file_paths(self, job):
+        name = ident(job["id"])
+        file = f"{ident(job['file_slot'])}.json"
+        return self.root / "file-claims" / name / file, self.root / "file-submissions" / name / file
+
+    def describe(self, job):
+        result = {**job, "claimable": job["status"] == "queued" or job["status"] == "leased" and not active(job)}
+        if "file_slot" not in job:
+            return result
+        claim, summary = self.file_paths(job)
+        result.update(mode="github-file", claim_path=str(claim.relative_to(self.workspace)),
+                      summary_path=str(summary.relative_to(self.workspace)))
+        if job["status"] == "queued" and claim.exists():
+            result.update(claimable=False, worker=read(claim).get("worker"),
+                          status="awaiting_review" if summary.exists() else "file_claimed")
+        return result
+
+    def accept_summary(self, job, path):
+        require(path.stat().st_size <= 64 * 1024, "summary exceeds 64 KiB")
+        summary = read(path)
+        self.verify_summary(job, summary)
+        if "file_slot" not in job:
+            require(active(job), "lease expired during validation")
+        digest = sha(canonical(summary))
+        receipt = self.root / "results" / job["id"] / f"{job['attempt']}.json"
+        require(not receipt.exists(), "receipt already exists")
+        self.write(receipt, {"job": job["id"], "worker": job["worker"], "attempt": job["attempt"],
+                             "summary": summary, "sha256": digest})
+        job.update(status="submitted", lease_until=None, receipt_sha256=digest)
+
+    def file_action(self, args, job):
+        require(job["status"] == "queued", "job is no longer open")
+        claim, summary = self.file_paths(job)
+        if args.command == "reset-file":
+            require(job["file_slot"] == args.slot, "file slot has changed")
+            job["file_slot"] = uuid.uuid4().hex
+            return
+        require(args.command == "accept-file", "use the GitHub file claim and summary paths for this job")
+        pending = read(claim)
+        require(set(pending) == {"worker"}, "claim must contain exactly a worker ID")
+        job.update(worker=ident(pending["worker"]), attempt=job["file_slot"])
+        self.accept_summary(job, summary)
+
     def act(self, args):
         if args.command == "list":
             return {"batch": self.batch, "head": self.head, "jobs": [
-                {**job, "claimable": job["status"] == "queued" or job["status"] == "leased" and not active(job)}
-                for job in self.jobs.values()]}
+                self.describe(job) for job in self.jobs.values()]}
         if args.command == "combine":
             return self.combine()
         job = self.jobs[args.job]
         if args.command == "inspect":
-            return job
+            return self.describe(job) if "file_slot" in job else job
+        if "file_slot" in job:
+            self.file_action(args, job)
+        else:
+            self.lease_action(args, job)
+        self.write(self.root / "jobs" / f"{args.job}.json", job)
+        commit = self.push(f"Compute {args.command} {self.batch}/{args.job}")
+        return {"commit": commit, "job": job}
+
+    def lease_action(self, args, job):
+        require(args.command in {"claim", "renew", "release", "submit"}, "this job requires a lease")
         if args.command == "claim":
             require(job["status"] in {"queued", "leased"} and not active(job), "job unavailable")
             job.update(status="leased", worker=args.worker, attempt=uuid.uuid4().hex)
@@ -194,19 +246,7 @@ class Queue:
         elif args.command == "release":
             job.update(status="queued", worker=None, attempt=None, lease_until=None)
         elif args.command == "submit":
-            require(args.summary.stat().st_size <= 64 * 1024, "summary exceeds 64 KiB")
-            summary = read(args.summary)
-            self.verify_summary(job, summary)
-            require(active(job), "lease expired during validation")
-            digest = sha(canonical(summary))
-            receipt = self.root / "results" / job["id"] / f"{job['attempt']}.json"
-            require(not receipt.exists(), "receipt already exists")
-            self.write(receipt, {"job": job["id"], "worker": job["worker"], "attempt": job["attempt"],
-                                 "summary": summary, "sha256": digest})
-            job.update(status="submitted", lease_until=None, receipt_sha256=digest)
-        self.write(self.root / "jobs" / f"{args.job}.json", job)
-        commit = self.push(f"Compute {args.command} {self.batch}/{args.job}")
-        return {"commit": commit, "job": job}
+            self.accept_summary(job, args.summary)
 
 
 def main():
@@ -216,6 +256,10 @@ def main():
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("list")
     sub.add_parser("combine")
+    sub.add_parser("accept-file").add_argument("job", type=ident)
+    reset = sub.add_parser("reset-file")
+    reset.add_argument("job", type=ident)
+    reset.add_argument("slot", type=ident)
     for command in ("inspect", "claim", "renew", "release", "submit"):
         p = sub.add_parser(command)
         p.add_argument("job", type=ident)

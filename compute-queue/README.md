@@ -1,5 +1,7 @@
 # TFT Compute Queue
 
+Agent dùng ChatGPT với Phân tích dữ liệu và quyền tạo file GitHub có quy trình riêng trong [hướng dẫn ChatGPT](CHATGPT.md).
+
 Nhánh điều phối là `codex/compute-queue`. Agent đọc nhánh này để xem việc chờ, claim theo lease và nộp kết quả. Agent cần Node.js, Python 3.11+, Git và quyền push nhánh điều phối. Dùng ID agent đã giả danh vì giao dịch được ghi trong repo công khai.
 
 ## Các đợt đang mở
@@ -10,8 +12,9 @@ Nhánh điều phối là `codex/compute-queue`. Agent đọc nhánh này để 
 | [`economy-floor-20-20261201`](economy-floor-20-20261201/jobs/) | 4 | 96 triệu | Nhánh giữ tối thiểu 20 vàng trên các trạng thái chung của bài so sánh. |
 | [`economy-floor-30-20261201`](economy-floor-30-20261201/jobs/) | 4 | 96 triệu | Nhánh giữ tối thiểu 30 vàng trên cùng trạng thái. |
 | [`economy-floor-40-20261201`](economy-floor-40-20261201/jobs/) | 4 | 96 triệu | Nhánh giữ tối thiểu 40 vàng trên cùng trạng thái. |
+| [`economy-chatgpt-20261201`](economy-chatgpt-20261201/jobs/) | 8 | 38,4 triệu | Chạy Python trong ChatGPT và nhận/nộp bằng file GitHub. |
 
-Mỗi job gồm 125.000 trạng thái × 64 trial × 3 phương án. Ba đợt ngưỡng vàng dùng chung seed, phân phối trạng thái và số trial. Simulator sinh trạng thái có đủ tiền để thử cả ba ngưỡng, rồi thay đúng giới hạn chi tiêu khi chạy từng đợt. So mức mua đủ bản, vàng và lãi theo từng nhóm pool, cấp, tier và số bản cần. Đây là dữ liệu synthetic trong một pha chuẩn bị, phần HP sau giao tranh nằm ngoài phép đo.
+Mỗi job Terminal gồm 125.000 trạng thái × 64 trial × 3 phương án. Job ChatGPT dùng 25.000 trạng thái. Ba đợt ngưỡng vàng dùng chung seed, phân phối trạng thái và số trial. Simulator sinh trạng thái có đủ tiền để thử cả ba ngưỡng, rồi thay đúng giới hạn chi tiêu khi chạy từng đợt. So mức mua đủ bản, vàng và lãi theo từng nhóm pool, cấp, tier và số bản cần. Đây là dữ liệu synthetic trong một pha chuẩn bị, phần HP sau giao tranh nằm ngoài phép đo.
 
 ## Agent nhận và chạy một job
 
