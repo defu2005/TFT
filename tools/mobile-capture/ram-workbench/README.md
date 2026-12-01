@@ -441,3 +441,7 @@ Ca này nằm ngoài phạm vi chốt Root App Reader theo yêu cầu người v
 3. Đến nhịp thứ hai, nhìn trạng thái CAPTURING rồi rút cáp USB trong khi helper đang đọc. Chờ job terminal. Ghi lý do transport_lost, trạng thái PARTIAL và snapshot đã công bố.
 4. Cắm lại. Quét thiết bị, xác minh registry và lấy transport ID, PID/start ticks mới trước khi chạy job tiếp theo. Kiểm adb forward --list và helper trên điện thoại. Tải lại archive cũ và đối chiếu SHA-256.
 5. Kiểm thư mục staging Full Capture. Lượt gián đoạn do host crash sẽ được dọn khi server khởi động sau khi staging đã ngừng cập nhật ít nhất một giờ. Lưu bằng chứng và log ngoài Git.
+
+## Kiến trúc và bàn giao tích hợp
+
+Xem API, định dạng, quota ZIP bằng --archive-history-limit-mib, phục hồi và cách chạy fixture dynamic. [Tài liệu tích hợp](../../../docs/RAM_LAB_INTEGRATION.md)

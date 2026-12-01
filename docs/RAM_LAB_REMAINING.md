@@ -338,3 +338,20 @@ Log ngoài Git trong %LOCALAPPDATA%/RAMLabTools gồm incremental-scale-v1.log, 
 - IMPLEMENTED: Optional database file size quota for incremental storage, enforced with SQLite page limits in snapshot write transactions. Existing snapshots are not automatically deleted. The quota covers the main SQLite database only, not rollback journals, staging files or exported ZIPs. Existing capture size, duration and target limits remain unchanged.
 - Regression cases added for terminal probe results, early scheduler termination, database quota rollback and reading previously committed data after lowering the quota.
 - Verification status: source changes and regression cases added; full repository regression and Android device acceptance remain pending. This update does not establish full-process or unrestricted application memory access.
+
+## Tích hợp Dynamic RAM Snapshot Lab
+
+Nhánh tích hợp bắt đầu từ a5b54965. Nhánh d024f59f cung cấp delta V2 và kế toán lịch sử ZIP. Dữ liệu thử và log ở %LOCALAPPDATA%/RAMLabTools ngoài Git.
+
+| Gate | Kết quả | Bằng chứng |
+|---|---|---|
+| A — Tích hợp | TESTED | Tương thích mở lại archive V1–V4, legacy fixture delta và kho CAS. Fixture delta, history và session được chạy lại trên WSL, đủ 21 ca gồm ca đọc và xuất qua đường archive hiện tại. |
+| B — Vòng đời trang | DEVICE_VERIFIED | Fixture ARM64 tự đọc trang của mình trên K40, 3 giai đoạn với 8.192 → 16.384 → 4.096 B thu được. Byte thiếu 16.384 → 8.192 → 12.288 B từ các trang bảo vệ, cộng 8.192 B địa chỉ đã giải phóng ở giai đoạn cuối nằm ngoài inventory đó. Mỗi snapshot được khôi phục và đối chiếu từng byte. |
+| C — Continuous và delta | PARTIAL | Job Dashboard cb6dd78822744e80a57a99a6559de1eb chạy 32 giây, 8 snapshot fixture đều xác minh, tổng 65.536 B payload và 264 B khối nén trong SQLite 102.400 B. Không tái sử dụng khối ở phiên fixture này vì payload đổi. App Lab qua Chromium ở baedc24708364e5682c80412c277aca2 tái sử dụng toàn bộ 262.144 B của snapshot thứ hai và khớp byte mẫu. Fixture dynamic độc lập giảm transcript ADB từ 57.415 B xuống 32.842 B (42,8%); thời gian 89/103 ms là một mẫu. Chưa nối protocol delta trên dây của fixture độc lập vào scheduler của Lab. |
+| D — Quota và phục hồi | TESTED | Quota phiên, SQLite và lịch sử ZIP thực thi khi ghi. Lịch sử chạm giới hạn vẫn giữ archive phiên cũ. Startup chỉ dọn staging nội bộ đã quá hạn. Suite chạy crash mô phỏng, đầy đĩa và file hỏng. Ca rút USB vật lý Full Capture tiếp tục ngoài lượt nghiệm thu theo chỉ dẫn trước đó. Chưa cắt điện phần cứng. |
+| E — Quyền, debug và profiling | DEVICE_VERIFIED | Chromium K40 giữ scope đã phê duyệt của app Lab, Debug Reader nhiều PID, Perfetto record/cancel, LLDB live và ELF/DWARF. ADB trở về UID 0 sau test và SELinux giữ Enforcing. Không còn ADB forward từ lượt thử. |
+| F — Regression | TESTED | WSL 155/155. Windows 150 pass và 5 skip native/symlink. Node 194/194. LLDB validator 9/9. NDK ARM64 build và Root Child native WSL đối chiếu 8.192 B. |
+
+Debug Reader K40 trong phiên 83d714272f8a46339a7251575caf2820 thu 25.165.824 B qua 6 snapshot, throughput 8,40 MB/s và latency p50/p95/p99 482/547/553 ms. Mapping kiểm kê 2.491 và 2.519 theo hai PID, snapshot bị giới hạn byte budget. Dung lượng archive là 34.577.084 B. Các số này thuộc Debug Reader, độc lập với phép đo giảm transfer fixture.
+
+Log gồm dynamic-fixture-acceptance.log, dynamic-fixture-continuous.log, dynamic-integration-legacy.log và incremental-k40-integration.log. [Kiến trúc, API và bàn giao](RAM_LAB_INTEGRATION.md)
