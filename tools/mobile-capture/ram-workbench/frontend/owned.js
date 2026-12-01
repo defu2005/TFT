@@ -186,6 +186,9 @@ async function ownedInspect() {
     const summary = manifest.status === "complete" ? "Đầy đủ phần đủ điều kiện" :
       `Chưa đầy đủ · ${ownedStates[manifest.termination_reason] || manifest.termination_reason}`;
     ownedElement("integrity").textContent = `${summary} · ${archive.verified ? "SHA-256 khớp" : "SHA-256 không khớp"}`;
+    if (report?.storage_mode === "delta") {
+      ownedElement("integrity").textContent += ` · Delta: ${ownedNumber.format(report.archive_bytes)} / ${ownedNumber.format(report.full_archive_bytes)} byte`;
+    }
     ownedElement("download").href = `${path}/download`;
     for (const [id, field] of [["permissions", "permissions"], ["result", "status"]]) {
       ownedOptions(ownedElement(id), [...new Set(archive.regions.map((row) => row[field]))].sort());
@@ -222,6 +225,7 @@ function ownedRender(job) {
   const clock = `${ownedNumber.format(job.elapsed_seconds)} giây · ${job.snapshots.length} snapshot · ${job.skipped.length} nhịp bỏ qua`;
   ownedElement("clock").textContent = active && job.remaining_seconds !== null ?
     `${clock} · còn ${ownedNumber.format(job.remaining_seconds)} giây` : clock;
+  if (job.storage) ownedElement("clock").textContent += ` · Lịch sử: ${ownedNumber.format(job.storage.history_archive_bytes / 1048576)} MiB`;
   const live = ownedElement("live");
   live.hidden = job.state !== "CAPTURING" || !job.progress;
   if (!live.hidden) ownedCounters(live, job.progress, job.progress.bytes_per_second, true);
@@ -364,7 +368,7 @@ ownedForm.addEventListener("submit", async (event) => {
   ownedElement("error").textContent = "";
   ownedElement("status").textContent = "Đang gửi yêu cầu chụp";
   try {
-    for (const key of Object.keys(config)) if (!["mode", "target"].includes(key)) config[key] = Number(config[key]);
+    for (const key of Object.keys(config)) if (!["mode", "target", "storage_mode"].includes(key)) config[key] = Number(config[key]);
     ownedRender((await ownedRequest("/api/owned", config)).job);
     void ownedRefresh();
   } catch (error) {
