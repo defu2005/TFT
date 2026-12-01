@@ -1,0 +1,357 @@
+{
+  "cases": [
+    {
+      "job_id": "twitch-2929514250-aa0ceb0383-0001",
+      "attempt_id": "wave02-mx4g71yz-4",
+      "transport": "archive_valid",
+      "worker_quality": "partial",
+      "audit_quality": "needs_semantic_review",
+      "completion_verified": false,
+      "native_frames_verified": 2160,
+      "scan_timestamp_audit": [
+        "exact_ticks"
+      ],
+      "timeline_rows": 30,
+      "timeline_statuses": {
+        "observed": 30
+      },
+      "event_rows": 9,
+      "verified_evidence_digests": 38,
+      "semantic_frame_ids_reported": null,
+      "reported_semantic_anchor_count": 30,
+      "verified_event_cluster_count": null,
+      "unreviewed_event_cluster_count": null,
+      "unknown_reason": "Legacy packages do not contain an exhaustive cluster registry, and PNG presence is not semantic review.",
+      "resume": {
+        "keep_verified_scan_and_evidence": true,
+        "phase": "deep_review",
+        "required_field_coverage": "tft.factory.vision.v1"
+      }
+    },
+    {
+      "job_id": "twitch-2940354550-a377178292-0005",
+      "attempt_id": "wave02-mx4g71yz-7",
+      "transport": "archive_valid",
+      "worker_quality": "partial",
+      "audit_quality": "needs_semantic_review",
+      "completion_verified": false,
+      "native_frames_verified": 2160,
+      "scan_timestamp_audit": [
+        "relative_us_legacy"
+      ],
+      "timeline_rows": 30,
+      "timeline_statuses": {
+        "observed": 30
+      },
+      "event_rows": 20,
+      "verified_evidence_digests": 45,
+      "semantic_frame_ids_reported": null,
+      "reported_semantic_anchor_count": 30,
+      "verified_event_cluster_count": null,
+      "unreviewed_event_cluster_count": null,
+      "unknown_reason": "Legacy packages do not contain an exhaustive cluster registry, and PNG presence is not semantic review.",
+      "resume": {
+        "keep_verified_scan_and_evidence": true,
+        "phase": "deep_review",
+        "required_field_coverage": "tft.factory.vision.v1"
+      }
+    },
+    {
+      "job_id": "twitch-2929514250-aa0ceb0383-0000",
+      "attempt_id": "wave01-mx4ftei5-1",
+      "transport": "archive_valid",
+      "worker_quality": "partial",
+      "audit_quality": "needs_semantic_review",
+      "completion_verified": false,
+      "native_frames_verified": 11160,
+      "scan_timestamp_audit": [
+        "exact_ticks"
+      ],
+      "timeline_rows": 180,
+      "timeline_statuses": {
+        "observed": 4,
+        "untested": 176
+      },
+      "event_rows": 3,
+      "verified_evidence_digests": 4,
+      "semantic_frame_ids_reported": null,
+      "reported_semantic_anchor_count": 4,
+      "verified_event_cluster_count": null,
+      "unreviewed_event_cluster_count": null,
+      "unknown_reason": "Legacy packages do not contain an exhaustive cluster registry, and PNG presence is not semantic review.",
+      "resume": {
+        "keep_verified_scan_and_evidence": true,
+        "phase": "deep_review",
+        "required_field_coverage": "tft.factory.vision.v1"
+      }
+    },
+    {
+      "job_id": "twitch-2940354550-a377178292-0003",
+      "attempt_id": "wave01-next-mx4g0zyi",
+      "transport": "archive_valid",
+      "worker_quality": "partial",
+      "audit_quality": "needs_semantic_review",
+      "completion_verified": false,
+      "native_frames_verified": 600,
+      "scan_timestamp_audit": [
+        "exact_ticks"
+      ],
+      "timeline_rows": 4,
+      "timeline_statuses": {
+        "observed": 4
+      },
+      "event_rows": 5,
+      "verified_evidence_digests": 12,
+      "semantic_frame_ids_reported": [
+        180,
+        181,
+        210,
+        240,
+        300,
+        301,
+        350,
+        360,
+        390,
+        403,
+        404,
+        405
+      ],
+      "reported_semantic_anchor_count": null,
+      "verified_event_cluster_count": null,
+      "unreviewed_event_cluster_count": null,
+      "unknown_reason": "Legacy packages do not contain an exhaustive cluster registry, and PNG presence is not semantic review.",
+      "resume": {
+        "keep_verified_scan_and_evidence": true,
+        "phase": "deep_review",
+        "required_field_coverage": "tft.factory.vision.v1"
+      }
+    },
+    {
+      "job_id": "twitch-2940354550-a377178292-0002",
+      "attempt_id": "wave01-mx4ftei5-2",
+      "transport": "archive_valid",
+      "worker_quality": "partial",
+      "audit_quality": "needs_semantic_review",
+      "completion_verified": false,
+      "native_frames_verified": 539,
+      "scan_timestamp_audit": [
+        "exact_ticks"
+      ],
+      "timeline_rows": 5,
+      "timeline_statuses": {
+        "observed": 5
+      },
+      "event_rows": 14,
+      "verified_evidence_digests": 47,
+      "semantic_frame_ids_reported": null,
+      "reported_semantic_anchor_count": null,
+      "verified_event_cluster_count": null,
+      "unreviewed_event_cluster_count": null,
+      "unknown_reason": "Legacy packages do not contain an exhaustive cluster registry, and PNG presence is not semantic review.",
+      "resume": {
+        "keep_verified_scan_and_evidence": true,
+        "phase": "deep_review",
+        "required_field_coverage": "tft.factory.vision.v1"
+      }
+    }
+  ],
+  "feedback": [
+    {
+      "source": "twitch-2929514250-aa0ceb0383-0001:1",
+      "domain": "shop",
+      "problem": "Offer slot replacement differs from all-slot round refresh and purchase animation; gold changes precede slot clear.",
+      "proposal": "Use per-slot ROI plus gold and bench; record separate onset and settled frame.",
+      "evidence_ids": [
+        "e-252",
+        "e-253",
+        "e-705",
+        "e-706",
+        "e-853",
+        "e-854"
+      ]
+    },
+    {
+      "source": "twitch-2929514250-aa0ceb0383-0001:2",
+      "domain": "board",
+      "problem": "Model identity, stars and hex calibration not completed; board disappears during round transition.",
+      "proposal": "Track unit ground points and badge crops on settled planning frames; do not treat transition as sale.",
+      "evidence_ids": [
+        "e-540",
+        "e-600",
+        "e-780",
+        "e-1800"
+      ]
+    },
+    {
+      "source": "twitch-2940354550-a377178292-0005:1",
+      "domain": "shop",
+      "problem": "Sell overlay hides shop; HUD dimming can trigger false gold candidates",
+      "proposal": "Gate ROI changes by overlay and verify exact digits plus shop and bench",
+      "evidence_ids": [
+        "e-960",
+        "e-1795",
+        "e-1796",
+        "e-1553",
+        "e-1554",
+        "e-1560"
+      ]
+    },
+    {
+      "source": "twitch-2940354550-a377178292-0005:2",
+      "domain": "scouting",
+      "problem": "Opponent traits can linger during camera return",
+      "proposal": "Require owner transition settling before assigning board traits",
+      "evidence_ids": [
+        "e-660",
+        "e-720",
+        "e-780"
+      ]
+    },
+    {
+      "source": "twitch-2940354550-a377178292-0005:3",
+      "domain": "unit_identity",
+      "problem": "Small models and effects do not resolve identities or stars",
+      "proposal": "Use selected unit panel exemplars and native crops, track individual units before scale comparisons",
+      "evidence_ids": [
+        "e-1380",
+        "e-1620",
+        "e-1680"
+      ]
+    },
+    {
+      "source": "twitch-2940354550-a377178292-0005:4",
+      "domain": "planner",
+      "problem": "Planner portraits are not live roster",
+      "proposal": "Separate planner view mode from board and bench",
+      "evidence_ids": [
+        "e-1800",
+        "e-1860",
+        "e-1920"
+      ]
+    },
+    {
+      "source": "twitch-2929514250-aa0ceb0383-0000:1",
+      "domain": "batching",
+      "problem": "Original single run stopped after 6403 contiguous rows; recovery succeeds with bounded batches.",
+      "proposal": "Checkpoint each 600-frame batch and verify showinfo PTS before committing; decode one overlap frame only for difference continuity.",
+      "evidence_ids": []
+    },
+    {
+      "source": "twitch-2929514250-aa0ceb0383-0000:2",
+      "domain": "board_ownership",
+      "problem": "Broadcast switches from carousel to Maris board to Baizhi board; no single self player established.",
+      "proposal": "Track broadcast owner separately from self and scouting; use player-specific HUD values, do not infer buy/sell from owner changes.",
+      "evidence_ids": [
+        "ev-180",
+        "ev-1800",
+        "ev-6420"
+      ]
+    },
+    {
+      "source": "twitch-2929514250-aa0ceb0383-0000:3",
+      "domain": "shop",
+      "problem": "Slot 5 can display a non-champion card; treating every slot as a champion corrupts labels.",
+      "proposal": "Add explicit non-champion card type and preserve its French text; verify separate item/card taxonomy.",
+      "evidence_ids": [
+        "ev-6420"
+      ]
+    },
+    {
+      "source": "twitch-2929514250-aa0ceb0383-0000:4",
+      "domain": "semantic_coverage",
+      "problem": "Full-frame pixel difference does not identify units, stars or casts; these were not tested in this recovery.",
+      "proposal": "Review unit body, badge, item strip, and consecutive cast frames in targeted native crops; no scale/tint accuracy claim without same-champion evidence.",
+      "evidence_ids": [
+        "ev-1800",
+        "ev-10800"
+      ]
+    },
+    {
+      "source": "twitch-2940354550-a377178292-0003:1",
+      "domain": "view-mode",
+      "problem": "Planner overlay produces simultaneous false economy and board candidates on frame 181, despite unchanged visible gold/shop.",
+      "proposal": "Detect planner overlay and compare HUD values across overlay boundaries; do not treat brightness changes as purchases.",
+      "evidence_ids": [
+        "e-180",
+        "e-181"
+      ]
+    },
+    {
+      "source": "twitch-2940354550-a377178292-0003:2",
+      "domain": "board",
+      "problem": "Four small units visible but identities, stars and item strips not independently anchored; planner portraits are not live roster.",
+      "proposal": "Separate planner roster; crop live models and star badges; calibrate size/tint only on confirmed same-champion exemplars.",
+      "evidence_ids": [
+        "e-180",
+        "e-240"
+      ]
+    },
+    {
+      "source": "twitch-2940354550-a377178292-0003:3",
+      "domain": "tooltip",
+      "problem": "B-Side tooltip occludes left board; avatar and cursor motion triggers board candidates.",
+      "proposal": "Add tooltip ROI and mask avatar/cursor motion separately; keep raw scan and review transitions.",
+      "evidence_ids": [
+        "e-350",
+        "e-360"
+      ]
+    },
+    {
+      "source": "twitch-2940354550-a377178292-0003:4",
+      "domain": "timestamps",
+      "problem": "Bundled scanner calls clip PTS source_pts_us; original VOD ticks only exist in manifest.",
+      "proposal": "Accept manifest and emit canonical vod_ns directly after exact relative PTS validation.",
+      "evidence_ids": [
+        "e-180",
+        "e-181"
+      ]
+    },
+    {
+      "source": "twitch-2940354550-a377178292-0002:1",
+      "domain": "planner",
+      "problem": "Full-screen modal causes many false economy/board pixel candidates; two frames of empty planner before roster appears.",
+      "proposal": "Gate board tracking by modal mask and classify roster render separately from buy/sell.",
+      "evidence_ids": [
+        "ev-124",
+        "ev-125",
+        "ev-126",
+        "ev-127"
+      ]
+    },
+    {
+      "source": "twitch-2940354550-a377178292-0002:2",
+      "domain": "unit_identity",
+      "problem": "Four visible models without readable identity or calibrated same-unit star upgrade; planner obscures board.",
+      "proposal": "Track screen coordinates on unobscured frames; calibrate hex and stars with independent exemplars; never use planner portraits as board labels.",
+      "evidence_ids": [
+        "ev-119",
+        "ev-179",
+        "ev-360"
+      ]
+    },
+    {
+      "source": "twitch-2940354550-a377178292-0002:3",
+      "domain": "tooltip",
+      "problem": "Short transient tooltips require adaptive review beyond 1 Hz.",
+      "proposal": "Use center ROI score spikes and before/after native-frame crops; tested on planner tooltip transitions.",
+      "evidence_ids": [
+        "ev-182",
+        "ev-184",
+        "ev-318",
+        "ev-329",
+        "ev-336"
+      ]
+    },
+    {
+      "source": "twitch-2940354550-a377178292-0002:4",
+      "domain": "timestamp",
+      "problem": "Skill scanner exports microseconds relative to remux; factory requires source ticks and canonical ns.",
+      "proposal": "Accept manifest input, emit source ticks and canonical ns, enforce half-open core boundary.",
+      "evidence_ids": [
+        "ev-59",
+        "ev-358",
+        "ev-359"
+      ]
+    }
+  ]
+}

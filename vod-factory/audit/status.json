@@ -1,0 +1,14 @@
+{
+ "scope":"seven dispatched jobs only",
+ "intake_expansion":"paused",
+ "analysis_completion_verified":0,
+ "checkpoints":[
+  {"job_id":"twitch-2929514250-aa0ceb0383-0000","attempt_id":"wave01-mx4ftei5-1","audit":"needs_semantic_review","resume_vod_seconds":[1803,1818]},
+  {"job_id":"twitch-2940354550-a377178292-0002","attempt_id":"wave01-mx4ftei5-2","audit":"needs_semantic_review","resume_vod_seconds":[591,596]},
+  {"job_id":"twitch-2940354550-a377178292-0003","attempt_id":"wave01-next-mx4g0zyi","audit":"needs_semantic_review","resume_vod_seconds":[596,600]},
+  {"job_id":"twitch-2929514250-aa0ceb0383-0001","attempt_id":"wave02-mx4g71yz-4","audit":"needs_semantic_review","resume_vod_seconds":[1983,1993]},
+  {"job_id":"twitch-2929514250-aa0ceb0383-0002","attempt_id":"wave02-mx4g71yz-5","audit":"worker_recovery","resume_vod_seconds":[2013,2018]},
+  {"job_id":"twitch-2940354550-a377178292-0004","attempt_id":"wave02-mx4g71yz-6","audit":"worker_recovery","resume_vod_seconds":[640,645]},
+  {"job_id":"twitch-2940354550-a377178292-0005","attempt_id":"wave02-mx4g71yz-7","audit":"needs_semantic_review","resume_vod_seconds":[670,680]}
+ ]
+}

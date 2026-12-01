@@ -1,0 +1,19 @@
+{
+  "native_frames": 2402,
+  "resume_matches_fresh": true,
+  "exact_pts_ticks_match": true,
+  "spot_checks": {
+    "600": 10.0,
+    "613": 10.217,
+    "622": 10.367,
+    "1205": 20.083,
+    "1723": 28.717,
+    "2055": 34.25,
+    "2080": 34.667,
+    "2113": 35.217,
+    "2388": 39.8
+  },
+  "known_purchase_proposals": 3,
+  "false_positive_control": "All four Team Planner transitions also trigger naive gold+shop pixel thresholds. Do not classify these as purchases; require view/slot/bench confirmation.",
+  "validator_result": "mechanical proposals and timing only; no semantic measured by scanner"
+}
