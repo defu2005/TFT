@@ -19,6 +19,7 @@ enum { MAX_REGIONS = 12000, DEFAULT_BUDGET = 256 * 1024, MAX_BUDGET = 4 * 1024 *
 struct region {
     uintptr_t start;
     uintptr_t end;
+    bool readable;
 };
 
 static struct region *regions;
@@ -180,6 +181,7 @@ static int capture(int proc, pid_t pid, const char *package, uint64_t expected, 
             fclose(maps);
             return 74;
         }
+        row.readable = permissions[0] == 'r';
         if (count == region_capacity) {
             size_t capacity = region_capacity ? region_capacity * 2 : 128;
             if (capacity > MAX_REGIONS)
@@ -215,7 +217,12 @@ static int capture(int proc, pid_t pid, const char *package, uint64_t expected, 
     size_t remaining = budget;
     for (size_t index = 0; index < count && remaining; ++index) {
         struct region row = regions[index];
+#ifdef LAB_ROOT_APP_READER
         /* Try every mapping. /proc/PID/maps permissions are hints, not a read result. */
+#else
+        if (!row.readable)
+            continue;
+#endif
         printf("A %zu\n", index);
         fflush(stdout);
         for (uintptr_t address = row.start; address < row.end && remaining;) {
