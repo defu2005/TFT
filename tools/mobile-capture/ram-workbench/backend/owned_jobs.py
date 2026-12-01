@@ -12,7 +12,8 @@ import uuid
 
 from fixture_history import DEFAULT_LIMIT, archive_budget
 from mobile_pilot import PilotError
-from owned_archive import encode, snapshot_stats, write_snapshot
+from owned_archive import encode, snapshot_stats
+from fixture_session import write_fixture_snapshot
 from owned_reader import decode_stream, prepare, read_stream
 
 MAX_SLOTS = 120
@@ -36,8 +37,11 @@ def configuration(request):
     if mode == "continuous":
         limits.update(duration_seconds=(0.1, 3600), interval_seconds=(0.1, 3600))
     required = set(limits) | {"mode"}
-    if not required <= request.keys() <= required | {"device_id", "target"}:
+    if not required <= request.keys() <= required | {"device_id", "target", "storage_mode"}:
         raise ValueError("Thông số capture không hợp lệ.")
+    storage_mode = request.get("storage_mode", "full")
+    if storage_mode not in ("full", "incremental") or (storage_mode == "incremental" and mode != "continuous"):
+        raise ValueError("Lưu delta chỉ khả dụng trong phiên chụp lặp.")
     if request.get("target", "permission_probe") != "permission_probe":
         raise ValueError("Hãy chọn tiến trình mẫu của Lab.")
     if "device_id" in request and (type(request["device_id"]) is not int or not 1 <= request["device_id"] <= 4294967295):
@@ -169,6 +173,8 @@ class OwnedJobs:
             self.clock = (start, end)
         totals = 0
         last = None
+        baseline_id = None
+        incremental = config.get("storage_mode") == "incremental"
         for slot in range(math.ceil(duration / interval)):
             scheduled = start + slot * interval
             now = time.monotonic()
@@ -192,13 +198,16 @@ class OwnedJobs:
                 return ("PARTIAL" if last else "FAILED"), "storage_limit"
             try:
                 last = self._snapshot(pilot, remote, folder, slot + 1, min(end, now + maximum),
-                                      start, end, cancel, max_archive_bytes=budget["remaining_archive_bytes"])
+                                      start, end, cancel, max_archive_bytes=budget["remaining_archive_bytes"],
+                                      baseline_id=baseline_id if incremental else None)
             except OSError as exc:
                 if exc.errno not in {errno.ENOSPC, errno.EDQUOT, errno.EFBIG}:
                     raise
                 self._record("skipped", dict(sequence=slot + 1, reason="storage_limit"))
                 return ("PARTIAL" if last else "FAILED"), "storage_limit"
             totals += last["archive_bytes"]
+            if incremental and last["storage_mode"] == "full":
+                baseline_id = last["id"]
             self._record("snapshots", last)
             budget["history_archive_bytes"] += last["archive_bytes"]
             budget["remaining_archive_bytes"] -= last["archive_bytes"]
@@ -220,7 +229,8 @@ class OwnedJobs:
             return "COMPLETED", "session_deadline" if continuous else "completed"
         return "PARTIAL", "session_deadline" if continuous else reports[0]["termination_reason"]
 
-    def _snapshot(self, pilot, remote, folder, sequence, deadline, start, end, cancel, *, max_archive_bytes=None):
+    def _snapshot(self, pilot, remote, folder, sequence, deadline, start, end, cancel, *,
+                  max_archive_bytes=None, baseline_id=None):
         snapshot_id = uuid.uuid4().hex
         started_at = timestamp()
         began = time.monotonic()
@@ -241,14 +251,12 @@ class OwnedJobs:
         raw, reason = read_stream(pilot, remote, snapshot_id, sequence, deadline, cancel, progress)
         identity, payload, regions, maps, reason, verified = decode_stream(raw, snapshot_id, sequence, reason)
         self._update(state="FINALIZING", progress=None)
-        path = folder / f"{snapshot_id}.tftsnap"
         elapsed = time.monotonic() - began
         manifest = dict(id=snapshot_id, session_id=folder.name, sequence=sequence, device=self.pilot.model,
                         process=identity, started_at=started_at, finished_at=timestamp(), duration_seconds=elapsed,
                         status="complete" if reason == "completed" else "incomplete",
                         termination_reason=reason, fixture_verified=verified,
                         bytes_per_second=len(payload) / elapsed if elapsed else None)
-        report = write_snapshot(path, manifest, payload, regions, maps,
-                                max_archive_bytes=max_archive_bytes, disk_reserve=DISK_RESERVE)
-        report["archive_bytes"] = path.stat().st_size
-        return report
+        return write_fixture_snapshot(folder, snapshot_id, manifest, payload, regions, maps,
+                                      baseline_id=baseline_id, max_archive_bytes=max_archive_bytes,
+                                      disk_reserve=DISK_RESERVE)
