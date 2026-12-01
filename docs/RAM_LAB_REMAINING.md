@@ -286,3 +286,19 @@ Redmi K40 Gaming ARM64, ADB UID 0, SELinux Enforcing. Chromium 156. NDK r27d bui
 
 
 Evidence ở các thư mục evidence-root-v3-final-revocation/v2, evidence-root-v3-final-release-pass/v2 và evidence-root-v3-final-recovery/v2. Các log root-v3-final-revocation.log, root-v3-final-release-pass.log, root-v3-final-recovery.log, root-v3-final-denial.log, root-v3-final-apk-lifecycle.log và root-v3-final-legacy.log nằm ngoài repo.
+
+## Chốt Root App Reader theo phạm vi kiểm thử
+
+| Gate | Trạng thái | Bằng chứng và giới hạn |
+|---|---|---|
+| P0 — Coverage có dữ liệu chuẩn | DEVICE_VERIFIED | Hai PID của Lab, mỗi vùng mẫu 3.145.728 B. Đã thử cả vùng mẫu, 3.141.632 B/PID khớp từng byte, 4.096 B/PID trả EFAULT, 0 B trong vùng mẫu chưa thử. Toàn tiến trình vẫn giới hạn budget 8 MiB/PID và có mapping chưa thử. Phiên 324ea669316f454e8255728524d24555. |
+| P1 — Archive rời và lỗi VMA | PARTIAL | V4 fixture ghi hai đoạn trong cùng mapping và khoảng giữa chính xác. Chromium mở Hex tại 1006, Diff so 4 byte, đổi 1, còn 4 byte không biết. Unit tests kiểm tương thích V3 và từ chối đoạn chồng. Native V3 giữ prefix và dừng VMA khi EFAULT. Short read được kiểm bằng frame fixture. Ca K40 tự đổi quyền trang ở 102ff000 khi Full đang đọc. Helper trả mã 76 và decoder phân loại mapping_changed. Đã nhận 33.554.432 B qua CRC, kiểm kê ban đầu 2.506 mapping. |
+| P2 — Mixed PID kernel denial | DEVICE_VERIFIED | Phiên 9f1902eab96a46daa49f7824a08eaa90 trên hai PID Lab. Harness giảm capability ptrace chỉ cho PID B, không đổi SELinux. PID B trả permission_denied, 0 B và bị bỏ qua ở nhịp 2. PID A có 2 archive qua SHA-256 và đối chiếu mẫu. Hash archive công bố đầu tiên giữ nguyên. Phiên PARTIAL. |
+| P3 — USB vật lý | BLOCKED | Cần người thao tác rút cáp tại nhịp CAPTURING. Quy trình trong README. Ca adbd restart chỉ xác minh transport và registry. |
+| P4 — Process restart | DEVICE_VERIFIED | Phiên 324ea669316f454e8255728524d24555 lưu 2 archive, process cũ thoát và trả process_changed ở nhịp 2. Quét lại thấy PID/ticks mới và thu hai archive mới trong 0b096c8f90a7431481861a2d5513c527. SHA-256 archive cũ giữ nguyên. PID reuse xác minh bằng test start ticks sai và Diff từ chối sai identity. |
+| P5 — Authorization | DEVICE_VERIFIED | Phê duyệt backend bắt buộc cho capture. Regression từ chối đăng ký tự cấp raw và từ chối quyền registry cũ nếu bỏ phê duyệt máy chủ. Chromium K40 kiểm cả hai lớp trước ca restart và mixed PID. Lượt trước đã kiểm thu hồi trong phiên, UID và APK update. |
+| P6 — Regression | TESTED | Python WSL 117/117, Windows 114 pass và 3 skip, Node 194/194, LLDB validator 9/9, Archive V1/V2/V3 và V4 fixture. Chromium K40 kiểm Debug Reader continuous 21ebde78dd5f4168bd60c993a8838dd3, LLDB live e80e2bab632f41ebb6bf7ef7f44c25f7, Perfetto record/cancel và ELF/DWARF. Native WSL Root Child đối chiếu 8.192 B. |
+| P7 — Helper cuối | DEVICE_VERIFIED | Clean build NDK ARM64 cho cả bốn helper. K40 giữ root-app-reader-v3 cùng SHA-256 8572a95551c90811208ef02902672c413dc56f6900d8982d80794273caf00f85. ADB UID 0, SELinux Enforcing. |
+| P8 — Tài liệu | DONE | README cập nhật phạm vi, build, quyền, archive, thu hồi và quy trình rút USB. Bảng này ghi rõ evidence và ca còn thiếu. |
+
+Evidence dưới %LOCALAPPDATA%/RAMLabTools. Log root-v3-restart-owned.log, root-v3-mixed-owned.log, root-v4-sparse-ui.log, root-v3-completion-mapping-change.log và root-v3-completion-legacy.log. Ca Debug Reader regression đạt 6,76 MB/s, latency p50/p95/p99 617/665/670 ms, 6 snapshot, 0 nhịp bỏ lỡ. Đây là số đo Debug Reader.

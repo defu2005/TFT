@@ -56,3 +56,8 @@
 - Kiểm tính nhất quán của địa chỉ mapping, payload liên tục, thống kê và khoảng thiếu khi mở Archive V3. Tính riêng số byte thuộc mapping chưa bắt đầu và độ phủ toàn inventory. Giữ format prefix hiện hành vì Hex và Diff dựa trên payload liên tục theo mapping. [Archive](../tools/mobile-capture/ram-workbench/backend/owned_archive.py)
 - Dùng đường hủy job hiện có khi thu hồi quyền của đúng thiết bị và package. Serialize với tạo job để phiên kế tiếp phải qua kiểm registry mới. Cho phép route thu hồi hoạt động khi scheduler giữ khóa capture. [Job Manager](../tools/mobile-capture/ram-workbench/backend/owned_jobs.py) · [HTTP](../tools/mobile-capture/ram-workbench/backend/server.py)
 - Truyền SHA-256 của inventory APK trong một đối số shell. Phương án cũ truyền cả đầu ra nhiều dòng của Package Manager. Vẫn kiểm toàn bộ đường dẫn và hash riêng từng base/split. [Root App Reader](../tools/mobile-capture/ram-workbench/backend/root_app_reader.py) · [Nghiệm thu](RAM_LAB_REMAINING.md#nghiệm-thu-cuối-root-app-reader-v3)
+
+## 2026-12-01 — Phê duyệt máy chủ và đoạn rời trong archive
+
+- Khôi phục phê duyệt APK trên máy chủ như điều kiện bắt buộc cho raw probe/capture. Giữ đăng ký metadata không cần cấu hình. Chọn kiểm bộ base/split và yêu cầu quyết định riêng trong registry để cấu hình hoặc thao tác UI đơn lẻ không mở quyền đọc. [Registry](../tools/mobile-capture/ram-workbench/backend/root_app_registry.py)
+- Dùng Archive V4 cho fixture có nhiều đoạn rời vì V3 chỉ có payload prefix mỗi mapping. Giữ đường đọc V1–V3 và đối chiếu địa chỉ giao nhau trong Diff. Native V3 tiếp tục xuất format hiện tại và tôn trọng lỗi kernel. [Archive](../tools/mobile-capture/ram-workbench/backend/owned_archive.py) · [Diff](../tools/mobile-capture/ram-workbench/backend/owned_diff.py)

@@ -130,6 +130,56 @@ class RootAppReaderTests(unittest.TestCase):
             self.assertFalse(jobs.revoke_root_app(device, 11, "org.example.other", "raw-revoke"))
             self.assertTrue(jobs.revoke_root_app(device, 11, PACKAGE, "raw-revoke"))
 
+    def test_sparse_fixture_keeps_holes_unknown_in_hex_and_diff(self):
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            manifest = dict(session_id="same", status="incomplete",
+                            process=dict(name=PACKAGE, pid=42, start_ticks=17, inventory_complete=True))
+            region = dict(start="1000", end="1008", size=8, pathname="[sample]", permissions="rw-p",
+                          backing="anonymous", sharing="private", eligible=True, attempted=True,
+                          captured_bytes=4, requested_bytes=8, payload_offset=0, status="partial",
+                          reason="mapping_fault")
+            maps = "1000-1008 rw-p 0 00:00 0 [sample]"
+            ranges = [{"offset": 0, "payload_offset": 0, "bytes": 2},
+                      {"offset": 6, "payload_offset": 2, "bytes": 2}]
+            payload = root / "memory.bin"
+            original, comparison, legacy = [root / name for name in ("one.zip", "two.zip", "legacy.zip")]
+            payload.write_bytes(b"abXY")
+            write_snapshot(original, manifest, payload, [dict(region, captured_ranges=ranges)], maps,
+                           kind="root_app_process")
+            opened = inspect_snapshot(original, view=(0x1006, 0))
+            self.assertTrue(opened["verified"])
+            self.assertEqual(opened["manifest"]["format_version"], 4)
+            self.assertEqual(opened["view"]["hex"], "58 59")
+            self.assertEqual(opened["missing_ranges"],
+                             [dict(start="1002", end="1006", bytes=4, reason="mapping_fault")])
+            with self.assertRaisesRegex(ValueError, "outside captured data"):
+                inspect_snapshot(original, view=(0x1000, 2))
+            with self.assertRaisesRegex(ValueError, "outside captured data"):
+                inspect_snapshot(original, view=(0x1002, 0))
+
+            payload.write_bytes(b"abXZ")
+            write_snapshot(comparison, manifest, payload, [dict(region, captured_ranges=ranges)], maps,
+                           kind="root_app_process")
+            sparse = diff_snapshots(original, comparison)
+            self.assertEqual(sparse["totals"], dict(compared_bytes=4, changed_bytes=1, unknown_bytes=4))
+            self.assertEqual(sparse["buffers"][0]["changed_ranges"], [dict(offset=7, bytes=1)])
+
+            payload.write_bytes(b"abCD")
+            write_snapshot(legacy, manifest, payload, [region], maps, kind="root_app_process")
+            self.assertEqual(inspect_snapshot(legacy)["manifest"]["format_version"], 3)
+            self.assertEqual(diff_snapshots(legacy, original)["totals"],
+                             dict(compared_bytes=2, changed_bytes=0, unknown_bytes=6))
+            wrong_identity = dict(manifest, process=dict(manifest["process"], start_ticks=18))
+            write_snapshot(legacy, wrong_identity, payload, [region], maps, kind="root_app_process")
+            with self.assertRaisesRegex(ValueError, "same root application process"):
+                diff_snapshots(legacy, original)
+
+            overlapping = [ranges[0], {"offset": 1, "payload_offset": 2, "bytes": 2}]
+            with self.assertRaisesRegex(ValueError, "payload range"):
+                write_snapshot(root / "invalid.zip", manifest, payload,
+                               [dict(region, captured_ranges=overlapping)], maps, kind="root_app_process")
+
     def test_startup_removes_only_inactive_full_capture_staging(self):
         with TemporaryDirectory() as temporary:
             output = Path(temporary)

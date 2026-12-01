@@ -7,14 +7,14 @@ from pathlib import Path
 import re
 from zipfile import BadZipFile, ZipFile
 
-from owned_archive import COPY_CHUNK, inspect_snapshot
+from owned_archive import COPY_CHUNK, inspect_snapshot, payload_ranges
 
 
 def load(path):
     inspected = inspect_snapshot(path, preview_limit=0)
     manifest = inspected["manifest"]
-    if not inspected["verified"] or manifest["format_version"] not in (2, 3):
-        raise ValueError("Diff requires a verified V2 or V3 archive.")
+    if not inspected["verified"] or manifest["format_version"] not in (2, 3, 4):
+        raise ValueError("Diff requires a verified V2 or later archive.")
     with ZipFile(path) as archive:
         offsets = {}
         for line in archive.read("maps.txt").decode().splitlines():
@@ -46,6 +46,20 @@ def differing_ranges(first, second, start_a, start_b, count):
                 pending_start = None
     if pending_start is not None:
         yield pending_start, count - pending_start
+
+
+def overlapping_payload(first, second):
+    left, right = iter(payload_ranges(first)), iter(payload_ranges(second))
+    a, b = next(left, None), next(right, None)
+    while a and b:
+        end_a, end_b = a[0] + a[2], b[0] + b[2]
+        start, end = max(a[0], b[0]), min(end_a, end_b)
+        if start < end:
+            yield start, a[1] + start - a[0], b[1] + start - b[0], end - start
+        if end_a <= end_b:
+            a = next(left, None)
+        if end_b <= end_a:
+            b = next(right, None)
 
 
 def mapping_keys(rows, offsets, same_invocation, use_addresses=False):
@@ -130,19 +144,17 @@ def compare(left, left_rows, old_offsets, old_bytes, right, right_rows, new_offs
             mapping_changes.append(dict(status="changed", left=first, right=second))
         if key[0] not in {"buffer", "addressed"}:
             continue
-        compared = min(first["captured_bytes"], second["captured_bytes"])
-        start_a, start_b = first["payload_offset"], second["payload_offset"]
-        changes = differing_ranges(old_bytes, new_bytes, start_a, start_b, compared) if compared else ()
+        compared = changed_bytes = ranges_omitted = 0
         ranges = []
-        changed_bytes = 0
-        ranges_omitted = 0
-        for start, length in changes:
-            changed_bytes += length
-            if not use_addresses or range_budget > 0:
-                ranges.append(dict(offset=start, bytes=length))
-                range_budget -= 1
-            else:
-                ranges_omitted += 1
+        for relative, start_a, start_b, length in overlapping_payload(first, second):
+            compared += length
+            for start, count in differing_ranges(old_bytes, new_bytes, start_a, start_b, length):
+                changed_bytes += count
+                if not use_addresses or range_budget > 0:
+                    ranges.append(dict(offset=relative + start, bytes=count))
+                    range_budget -= 1
+                else:
+                    ranges_omitted += 1
         buffer = dict(buffer=first["permissions"] if use_addresses else key[1],
                       left_start=first["start"], right_start=second["start"], compared_bytes=compared,
                       changed_bytes=changed_bytes, unknown_bytes=max(first["size"], second["size"]) - compared,

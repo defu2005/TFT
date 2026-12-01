@@ -171,8 +171,9 @@ function ownedControls() {
   ownedElement("root-filter").disabled = locked;
   ownedElement("root-registration-consent").disabled = locked;
   const rawConsent = ownedElement("root-raw-consent");
-  rawConsent.disabled = locked || !rootApp || !registeredVerified || !!details?.reason;
-  ownedElement("root-raw-authorize").disabled = locked || !registeredVerified || !!details?.reason ||
+  const rawEligible = registeredVerified && details.matches_approval && !details.reason;
+  rawConsent.disabled = locked || !rootApp || !rawEligible;
+  ownedElement("root-raw-authorize").disabled = locked || !rawEligible ||
     details?.raw_reader_authorized === true || !rawConsent.checked;
   ownedElement("root-raw-revoke").disabled = ownedScanning || ownedPending || !rootApp || !samePackage ||
     details?.access !== "NOT_PROBED";
@@ -506,14 +507,13 @@ async function ownedRootAction(action) {
     const reasons = {system_app: "Ứng dụng hệ thống", shared_uid: "UID dùng chung",
       uid_outside_app_range: "UID ngoài phạm vi hỗ trợ", uid_unavailable: "Chưa xác minh được UID",
       raw_reader_authorization_required: "Chưa cho phép Lab thử kernel access",
-      reader_approval_missing: "Thiếu cấu hình legacy cho Root App Reader."};
+      reader_approval_missing: "Cần phê duyệt APK độc lập trên máy chủ."};
     ownedElement("root-details").textContent = [
       row.package, row.system ? "Hệ thống" : "Bên thứ ba", `Android user ${row.user ?? "—"} · UID ${row.uid ?? "—"}`,
       `Phiên bản ${row.version_name ?? "—"} (${row.version_code ?? "—"})`, `${row.apk_count} APK`,
       row.discovery, row.review, row.registration ?? "Chưa đăng ký", row.verification, row.access,
-      row.raw_reader_authorized ? "Đã cấp quyền thử trong registry" :
-        row.access === "NOT_PROBED" ? "Được phép thử qua cấu hình legacy" : "Chưa cho phép Lab thử kernel access",
-      reasons[row.reason], row.access_reason === "raw_reader_authorization_required" ?
+      row.raw_reader_authorized ? "Đã cấp quyền thử trong registry" : "Chưa cho phép Lab thử kernel access",
+      reasons[row.reason], reasons[row.access_reason], row.access_reason === "raw_reader_authorization_required" ?
         "Cần cấp quyền thử riêng trong Lab trước khi probe PID" : "", "Chứng chỉ ký chưa có dữ liệu"
     ].filter(Boolean).join(" · ");
     for (const apk of row.apks ?? []) {
@@ -742,7 +742,21 @@ function ownedFilter() {
     ].filter(Boolean).join(" · ");
     const address = `${row.start}–${row.end}`;
     const cell = element.insertCell();
-    if (row.preview) {
+    if (row.captured_ranges?.length) {
+      cell.append(document.createTextNode(address));
+      const spans = document.createElement("select");
+      spans.setAttribute("aria-label", "Các đoạn đã thu");
+      spans.add(new Option("Hex…", ""));
+      for (const span of row.captured_ranges) {
+        const start = BigInt("0x" + row.start) + BigInt(span.offset);
+        spans.add(new Option(start.toString(16) + " · " + ownedNumber.format(span.bytes) + " B", start.toString(16)));
+      }
+      spans.addEventListener("change", () => {
+        if (spans.value) void ownedHexPage(spans.value, 0);
+        spans.value = "";
+      });
+      cell.append(spans);
+    } else if (row.preview) {
       const button = document.createElement("button");
       button.type = "button";
       button.textContent = address;

@@ -271,7 +271,7 @@ Build target `root-app-reader-arm64` bằng CMake và NDK. Với cơ chế root 
 python -B tools/mobile-capture/ram-workbench/backend/server.py --root-app-sha256 '<SHA-256 của helper ARM64>'
 ~~~
 
-Các tùy chọn `--root-app-package` và `--root-app-approvals <file-ngoài-repo>` chỉ còn là cơ chế tương thích cho các cấu hình raw-reader cũ. Ứng dụng mới không cần khai báo package trên command line hoặc file approval. Sau khi đăng ký APK trong Dashboard, chọn **Cho phép Lab thử đọc RAM** để lưu một quyền thử riêng theo thiết bị, user và package. Đây là quyền chính sách của RAM Snapshot Lab để backend được phép thực hiện probe; nó **không cấp quyền Android, không thay đổi SELinux và không đảm bảo kernel cho phép đọc**. Có thể thu hồi bằng **Thu hồi quyền thử đọc**.
+Metadata và đăng ký package trong Dashboard không cần cấu hình riêng. Để cho phép đọc raw, người vận hành xác nhận phạm vi bằng hồ sơ của chủ sở hữu hoặc đơn vị có thẩm quyền. Quản trị viên ghi bộ digest đã đối chiếu vào cấu hình backend qua --root-app-package hoặc --root-app-approvals với tệp ngoài repo. Base và từng split phải khớp toàn bộ. SHA-256 gắn phê duyệt với bản APK đang cài. Sau đó người vận hành chọn **Cho phép Lab thử đọc RAM** trên Dashboard. Backend yêu cầu cả phê duyệt máy chủ và xác nhận riêng trong registry. Nút **Thu hồi quyền thử đọc** dừng job tương ứng. Kernel tiếp tục quyết định quyền đọc thực tế.
 
 Khi quyền thử trong Lab đã được lưu, Root App Reader xác minh lại UID, APK SHA-256 và process identity. Probe một byte chỉ là gợi ý: nếu probe trả `readable`, `read_failed`, `permission_denied`, `unsupported` hoặc `timeout` nhưng PID vẫn được xác minh đúng start ticks, PID vẫn có thể chọn để capture. Không dùng kết quả probe để chặn PID. Native reader thử từng mapping, kể cả mapping không có cờ `r`. Nếu một mapping trả lỗi vùng như `EFAULT`, ghi `read_failed`/partial cho mapping đó rồi tiếp tục mapping kế tiếp. Nếu syscall trả `EPERM` hoặc `EACCES` ở cấp truy cập process, dừng PID ngay và ghi `permission_denied`; trong continuous capture không thử lại PID đó ở các nhịp sau, nhưng các PID khác vẫn tiếp tục. Không thử vượt kernel hoặc SELinux. Xác nhận quyền chụp riêng trước mỗi job single hoặc continuous, tối đa tám PID mỗi nhịp. Shared UID, isolated UID và package ngoài phạm vi hỗ trợ vẫn bị từ chối. Sau khi process khởi động lại hoặc USB đổi transport, quét lại và chọn PID mới.
 
@@ -281,7 +281,7 @@ Khi quyền thử trong Lab đã được lưu, Root App Reader xác minh lại 
 
 Inspector đếm các mapping mà helper đã bắt đầu thử đọc. Một mapping trả EFAULT được ghi riêng, kể cả mapping không có cờ đọc. Nếu kernel trả EPERM hoặc EACCES, helper dừng PID, giữ prefix đã nhận và ghi quyền bị từ chối. Các mapping phía sau được đánh dấu chưa thử. EINTR được thử lại tối đa ba lần sau khi đối chiếu danh tính tiến trình. Short read tiếp tục từ byte kế tiếp trong cùng mapping.
 
-Archive V3 biểu diễn từng mapping bằng một prefix liên tục và phần đuôi thiếu. Short read có byte dương tiếp tục từ offset kế tiếp. EFAULT dừng mapping hiện tại và chuyển sang mapping khác. Dữ liệu có thể đọc ở địa chỉ cao hơn trong cùng mapping sau EFAULT chưa được đo. Inspector đối chiếu các khoảng thiếu và tổng byte với bảng mapping và file payload.
+Native helper xuất Archive V3, mỗi mapping có một prefix liên tục và phần đuôi thiếu. Short read có byte dương tiếp tục từ offset kế tiếp. EFAULT dừng mapping hiện tại và chuyển sang mapping khác. Archive V4 hỗ trợ fixture có nhiều đoạn trong cùng mapping bằng captured_ranges chứa offset ảo, offset payload và số byte. Inspector mở Hex theo từng đoạn. Diff chỉ so phần địa chỉ có byte ở cả hai archive. Lab tiếp tục mở V1/V2/V3. Native reader hiện vẫn xuất V3.
 
 **Quick Capture** giữ cap 4 MiB/PID và 64 MiB ZIP/phiên. **Full Readable Capture** lưu Archive V3, mặc định 64 MiB/PID và 256 MiB ZIP/phiên, với trần tương ứng 1 GiB và 2 GiB. Dashboard cho cấu hình thời gian, metadata và dung lượng đĩa dự phòng. Số byte có cờ đọc là inventory tại lúc kiểm, quyền đọc được quyết định trong từng lần đọc.
 
@@ -410,3 +410,12 @@ TFT_TEST_PROBE="$scratch/permission-probe" python3 -B -m unittest discover -s "$
 ~~~
 
 Record the commit SHA and skipped tests. This does not replace the Android NDK build and authorized K40 device acceptance. The offline tool runner limits stdout to 1 MiB, stderr to 64 KiB and execution to 60 seconds; over-limit tool output is an explicit error, not a truncated successful report.
+
+
+## Nghiệm thu rút USB vật lý trong Full Capture
+
+1. Mở Lab với helper V3 đã đối chiếu SHA-256 và một APK fixture đã được chủ sở hữu cho phép. Đăng ký, xác minh và cấp quyền thử. Ghi transport ID và PID/start ticks hiện tại.
+2. Chọn Full Readable → Continuous, đặt khoảng cách 20 giây và đủ ngân sách cho ít nhất ba nhịp. Để nhịp đầu công bố archive. Tải archive và ghi SHA-256 bằng Get-FileHash.
+3. Đến nhịp thứ hai, nhìn trạng thái CAPTURING rồi rút cáp USB trong khi helper đang đọc. Chờ job terminal. Ghi lý do transport_lost, trạng thái PARTIAL và snapshot đã công bố.
+4. Cắm lại. Quét thiết bị, xác minh registry và lấy transport ID, PID/start ticks mới trước khi chạy job tiếp theo. Kiểm adb forward --list và helper trên điện thoại. Tải lại archive cũ và đối chiếu SHA-256.
+5. Kiểm thư mục staging Full Capture. Lượt gián đoạn do host crash sẽ được dọn khi server khởi động sau khi staging đã ngừng cập nhật ít nhất một giờ. Lưu bằng chứng và log ngoài Git.

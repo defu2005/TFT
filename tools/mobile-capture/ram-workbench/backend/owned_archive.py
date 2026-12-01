@@ -1,4 +1,4 @@
-"""Write snapshot archives and inspect V1, V2, and V3 offline."""
+"""Write snapshot archives and inspect snapshot formats offline."""
 import argparse
 from collections import Counter
 import errno
@@ -62,17 +62,38 @@ def stream_digest(stream):
     return digest.hexdigest()
 
 
+def payload_ranges(row):
+    if "captured_ranges" in row:
+        ranges = row["captured_ranges"]
+        if not isinstance(ranges, list):
+            raise ValueError("Invalid sparse snapshot ranges.")
+        return [(item["offset"], item["payload_offset"], item["bytes"]) for item in ranges]
+    return [(0, row["payload_offset"], row["captured_bytes"])] if row["captured_bytes"] else []
+
+
 def missing_ranges(regions):
-    return [
-        {"start": format(int(row["start"], 16) + row["captured_bytes"], "x"),
-         "end": row["end"], "bytes": row["requested_bytes"] - row["captured_bytes"],
-         "reason": row["reason"]}
-        for row in regions if row["requested_bytes"] > row["captured_bytes"]
-    ]
+    missing = []
+    for row in regions:
+        if row["captured_bytes"] == row["requested_bytes"]:
+            continue
+        start = int(row["start"], 16)
+        cursor = 0
+        for offset, _, size in payload_ranges(row):
+            if offset > cursor:
+                missing.append(dict(start=format(start + cursor, "x"), end=format(start + offset, "x"),
+                                    bytes=offset - cursor, reason=row["reason"]))
+            cursor = offset + size
+        if row["requested_bytes"] > cursor:
+            missing.append(dict(start=format(start + cursor, "x"), end=row["end"],
+                                bytes=row["requested_bytes"] - cursor, reason=row["reason"]))
+    return missing
 
 
 def write_snapshot(path, manifest, payload, regions, maps, *, kind="owned_fixture", max_archive_bytes=None):
     streamed = isinstance(payload, Path)
+    sparse = any("captured_ranges" in row for row in regions)
+    if sparse and not streamed:
+        raise ValueError("Sparse snapshots require a packed payload file.")
     length = payload.stat().st_size if streamed else len(payload)
     if streamed and (kind != "root_app_process" or length > MAX_FULL_PAYLOAD):
         raise ValueError("Unsupported V3 snapshot payload.")
@@ -82,7 +103,7 @@ def write_snapshot(path, manifest, payload, regions, maps, *, kind="owned_fixtur
         raise ValueError("Snapshot byte accounting does not match the payload.")
     if manifest.get("status") == "complete" and (missing or not length):
         raise ValueError("Complete snapshots require all requested bytes.")
-    manifest = dict(manifest, format="tft-ram-snapshot", format_version=3 if streamed else 2, kind=kind,
+    manifest = dict(manifest, format="tft-ram-snapshot", format_version=4 if sparse else 3 if streamed else 2, kind=kind,
                     memory_file="memory.bin", stats=stats)
     members = {
         "manifest.json": encode(manifest), "maps.txt": maps.encode("utf-8"),
@@ -142,18 +163,18 @@ def inspect_snapshot(path, *, preview_limit=32, view=None):
 
         manifest = read_json("manifest.json")
         version = manifest.get("format_version")
-        if manifest.get("format") != "tft-ram-snapshot" or type(version) is not int or version not in (1, 2, 3):
+        if manifest.get("format") != "tft-ram-snapshot" or type(version) is not int or version not in (1, 2, 3, 4):
             raise ValueError("Unsupported snapshot format.")
 
         memory_size = archive.getinfo("memory.bin").file_size
-        if version in (2, 3):
+        if version in (2, 3, 4):
             members = {"manifest.json", "memory.bin", "maps.txt", "regions.json",
                        "missing_ranges.json", "capture_stats.json"}
             hashes = read_json("integrity.json")
             limit = {"owned_fixture": 2 * 65536, "imported_memory": MAX_IMPORTED_PAYLOAD,
                      "debug_process": MAX_DEBUG_PAYLOAD, "root_app_process": MAX_DEBUG_PAYLOAD,
                      "root_owned_child": 4096}.get(manifest.get("kind"))
-            if version == 3:
+            if version in (3, 4):
                 limit = MAX_FULL_PAYLOAD if (manifest.get("kind") == "root_app_process" and
                                               archive.getinfo("memory.bin").compress_type == ZIP_STORED) else None
             if (set(hashes) != members or set(names) != members | {"integrity.json"}
@@ -166,9 +187,9 @@ def inspect_snapshot(path, *, preview_limit=32, view=None):
                     verified &= stream_digest(member) == hashes[name]
             regions = read_json("regions.json")
             missing = read_json("missing_ranges.json")
-            preview_ranges = [(row, row["payload_offset"], row["captured_bytes"]) for row in regions
-                              if row["captured_bytes"]]
-            if version == 3:
+            if version != 4 and any("captured_ranges" in row for row in regions):
+                raise ValueError("Sparse ranges require Archive V4.")
+            if version in (3, 4):
                 cursor = 0
                 end = 0
                 for row in regions:
@@ -180,12 +201,19 @@ def inspect_snapshot(path, *, preview_limit=32, view=None):
                             or ("attempted" in row and type(row["attempted"]) is not bool)
                             or (got and row.get("attempted") is False)
                             or (row["status"] == "captured" and (not got or got != requested))):
-                        raise ValueError("Invalid V3 mapping coverage.")
+                        raise ValueError("Invalid snapshot mapping coverage.")
                     end = last
-                for _, offset, size in preview_ranges:
-                    if type(size) is not int or size <= 0 or type(offset) is not int or offset != cursor:
-                        raise ValueError("Invalid V3 snapshot payload range.")
-                    cursor += size
+                    virtual_end = accounted = 0
+                    for offset, payload_offset, length in payload_ranges(row):
+                        if (type(offset) is not int or type(payload_offset) is not int or type(length) is not int
+                                or not virtual_end <= offset < offset + length <= requested
+                                or payload_offset != cursor):
+                            raise ValueError("Invalid snapshot payload range.")
+                        cursor += length
+                        accounted += length
+                        virtual_end = offset + length
+                    if accounted != got:
+                        raise ValueError("Invalid snapshot mapping byte accounting.")
                 stats = manifest["stats"]
                 expected_stats = snapshot_stats(regions, memory_size,
                                                 inventory_complete=manifest.get("process", {}).get("inventory_complete", False))
@@ -195,7 +223,9 @@ def inspect_snapshot(path, *, preview_limit=32, view=None):
                         or any(key not in stats for key in ("captured_bytes", "eligible_bytes", "total_mappings"))
                         or ((manifest.get("status") == "complete" or manifest.get("capture_result") == "FULL_READABLE")
                             and (missing or not cursor or not expected_stats["inventory_complete"]))):
-                    raise ValueError("Invalid V3 snapshot byte accounting.")
+                    raise ValueError("Invalid snapshot byte accounting.")
+            preview_ranges = [(row, relative, offset, size) for row in regions
+                              for relative, offset, size in payload_ranges(row)]
         else:
             if manifest.get("kind") != "process_full" or memory_size != manifest.get("bytes"):
                 raise ValueError("Unsupported V1 archive layout.")
@@ -212,7 +242,7 @@ def inspect_snapshot(path, *, preview_limit=32, view=None):
                 actual = segment["bytes"]
                 row = by_index[segment["mapping_index"]]
                 if actual and "preview" not in row:
-                    preview_ranges.append((row, segment["file_offset"], actual))
+                    preview_ranges.append((row, 0, segment["file_offset"], actual))
                     row["preview"] = ""
                 if actual < segment["requested_bytes"]:
                     start = int(segment["address"], 16)
@@ -223,11 +253,11 @@ def inspect_snapshot(path, *, preview_limit=32, view=None):
         if verified and (preview_limit or view):
             with archive.open("memory.bin") as memory:
                 if view:
-                    if version not in (2, 3):
-                        raise ValueError("Region paging requires a V2 or V3 archive.")
+                    if version not in (2, 3, 4):
+                        raise ValueError("Region paging requires Archive V2 or later.")
                     address, skip = view
-                    selection = next(((row, offset, size) for row, offset, size in preview_ranges
-                                      if int(row["start"], 16) == address), None)
+                    selection = next(((row, offset, size) for row, relative, offset, size in preview_ranges
+                                      if int(row["start"], 16) + relative == address), None)
                     if not selection or not 0 <= skip < selection[2]:
                         raise ValueError("Offset is outside captured data.")
                     _, offset, size = selection
@@ -236,10 +266,12 @@ def inspect_snapshot(path, *, preview_limit=32, view=None):
                     memory.seek(offset + skip)
                     block = memory.read(min(256, size - skip))
                     hex_view = dict(start=format(address + skip, "x"), offset=skip, total=size, hex=block.hex(" "))
-                for row, offset, size in sorted(preview_ranges, key=lambda sample: sample[1]):
+                previewed = set()
+                for row, _, offset, size in sorted(preview_ranges, key=lambda sample: sample[2]):
                     if type(offset) is not int or type(size) is not int or not 0 <= offset < offset + size <= memory_size:
                         raise ValueError("Invalid snapshot payload range.")
-                    if preview_limit:
+                    if preview_limit and id(row) not in previewed:
+                        previewed.add(id(row))
                         memory.seek(offset)
                         row["preview"] = memory.read(min(size, preview_limit)).hex(" ")
         return dict(manifest=manifest, regions=regions, missing_ranges=missing, verified=verified, view=hex_view)

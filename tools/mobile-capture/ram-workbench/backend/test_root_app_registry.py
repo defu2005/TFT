@@ -64,6 +64,8 @@ class RootAppRegistryTests(unittest.TestCase):
             self.assertEqual(registration["verification"], "VERIFIED")
             self.assertTrue(registration["operator_confirmed"])
             self.assertEqual(registration["access"], "NOT_AUTHORIZED")
+            with self.assertRaisesRegex(ValueError, "phê duyệt APK độc lập"):
+                unapproved.action(device, PKG, "raw-authorize", True, metadata["apk_hashes"])
             with patch("root_app_registry.scoped_device", return_value=device):
                 with self.assertRaises(ValueError):
                     RootAppRegistry(unapproved.path, {}).reader_pins(None, 71, PKG)
@@ -79,6 +81,7 @@ class RootAppRegistryTests(unittest.TestCase):
                 registry.action(device, "org.example.unknown", "register", True, hashes)
             self.assertFalse(path.exists())
             registry.action(device, PKG, "register", True, hashes)
+            registry.action(device, PKG, "raw-authorize", True, hashes)
             restarted = RootAppRegistry(path, pins)
             for selected in (device, Device("another")):
                 with patch("root_app_registry.scoped_device", return_value=selected):
@@ -103,7 +106,7 @@ class RootAppRegistryTests(unittest.TestCase):
     def test_raw_reader_authorization_is_separate_from_registration_and_kernel_probe(self):
         with TemporaryDirectory() as folder:
             path = Path(folder) / "registry.json"
-            registry = RootAppRegistry(path, {})
+            registry = RootAppRegistry(path, {PKG: f'{BASE},split_en.apk:{SPLIT}'})
             device = Device()
 
             review = registry.action(device, PKG, "details")
@@ -122,6 +125,12 @@ class RootAppRegistryTests(unittest.TestCase):
             self.assertTrue(authorized["raw_reader_authorized"])
             self.assertEqual(authorized["access"], "NOT_PROBED")
             self.assertEqual(authorized["verification"], "VERIFIED")
+            restarted_without_approval = RootAppRegistry(path, {})
+            self.assertFalse(restarted_without_approval.action(device, PKG, "details")["raw_reader_authorized"])
+            with patch("root_app_registry.scoped_device", return_value=device):
+                with self.assertRaisesRegex(ValueError, "phê duyệt APK độc lập"):
+                    restarted_without_approval.reader_pins(None, 71, PKG)
+
 
             with patch("root_app_registry.scoped_device", return_value=device):
                 pins, uid = registry.reader_pins(None, 71, PKG)
@@ -148,7 +157,7 @@ class RootAppRegistryTests(unittest.TestCase):
     def test_apk_change_revokes_raw_reader_authorization(self):
         with TemporaryDirectory() as folder:
             path = Path(folder) / "registry.json"
-            registry = RootAppRegistry(path, {})
+            registry = RootAppRegistry(path, {PKG: f'{BASE},split_en.apk:{SPLIT}'})
             device = Device()
             review = registry.action(device, PKG, "details")
             registry.action(device, PKG, "register", True, review["apk_hashes"])
