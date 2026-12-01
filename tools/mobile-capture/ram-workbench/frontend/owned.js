@@ -556,6 +556,12 @@ async function ownedLoadDebugTargets() {
         row.memory_access === "unsupported_uid" ? "UNSUPPORTED · UID khác package" :
         row.start_ticks != null && row.memory_access === "permission_denied" ?
           "Probe byte mẫu bị từ chối · vẫn thử từng mapping" :
+        row.start_ticks != null && row.memory_access === "read_failed" ?
+          "Probe byte mẫu không thành công · vẫn thử từng mapping" :
+        row.start_ticks != null && row.memory_access === "timeout" ?
+          "Probe byte mẫu quá hạn · vẫn thử từng mapping" :
+        row.start_ticks != null && row.memory_access === "unsupported" ?
+          "Probe API không hỗ trợ · vẫn thử khi chụp" :
         row.start_ticks != null ? `${ownedStates[row.memory_access] || row.memory_access} · vẫn thử khi chụp` :
         (ownedStates[row.memory_access] || row.memory_access)) : "";
       const option = new Option(`${row.name} · PID ${row.pid}${status ? " · " + status : ""}`, row.pid);
