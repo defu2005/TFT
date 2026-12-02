@@ -1,0 +1,135 @@
+{
+  "media_file": "xp.ts",
+  "source_fps": "60/1",
+  "vod_interval_ns": [
+    1062700000000,
+    1082700000000
+  ],
+  "profile": "scripts/hud-campaign/setsuko-2947013412-set19-holdout.json",
+  "calibration_frames": [
+    0,
+    288,
+    294
+  ],
+  "holdout_frames": [
+    330,
+    348,
+    354,
+    360,
+    366,
+    378,
+    396,
+    408,
+    414,
+    426,
+    432,
+    438,
+    456,
+    480,
+    486,
+    492
+  ],
+  "bench_target_slot": 8,
+  "bench_labels": [
+    {
+      "frame": 330,
+      "evidence_id": "frame-0330",
+      "target_status": "empty",
+      "visible_free_slots": [
+        8
+      ]
+    },
+    {
+      "frame": 348,
+      "evidence_id": "frame-0348",
+      "target_status": "obscured",
+      "visible_free_slots": []
+    },
+    {
+      "frame": 354,
+      "evidence_id": "frame-0354",
+      "target_status": "obscured",
+      "visible_free_slots": []
+    },
+    {
+      "frame": 360,
+      "evidence_id": "frame-0360",
+      "target_status": "obscured",
+      "visible_free_slots": []
+    },
+    {
+      "frame": 366,
+      "evidence_id": "frame-0366",
+      "target_status": "obscured",
+      "visible_free_slots": []
+    },
+    {
+      "frame": 378,
+      "evidence_id": "frame-0378",
+      "target_status": "obscured",
+      "visible_free_slots": []
+    },
+    {
+      "frame": 396,
+      "evidence_id": "frame-0396",
+      "target_status": "obscured",
+      "visible_free_slots": []
+    },
+    {
+      "frame": 408,
+      "evidence_id": "frame-0408",
+      "target_status": "obscured",
+      "visible_free_slots": []
+    },
+    {
+      "frame": 414,
+      "evidence_id": "frame-0414",
+      "target_status": "obscured",
+      "visible_free_slots": []
+    },
+    {
+      "frame": 426,
+      "evidence_id": "frame-0426",
+      "target_status": "obscured",
+      "visible_free_slots": []
+    },
+    {
+      "frame": 432,
+      "evidence_id": "frame-0432",
+      "target_status": "obscured",
+      "visible_free_slots": []
+    },
+    {
+      "frame": 438,
+      "evidence_id": "frame-0438",
+      "target_status": "obscured",
+      "visible_free_slots": []
+    },
+    {
+      "frame": 456,
+      "evidence_id": "frame-0456",
+      "target_status": "obscured",
+      "visible_free_slots": []
+    },
+    {
+      "frame": 480,
+      "evidence_id": "frame-0480",
+      "target_status": "obscured",
+      "visible_free_slots": []
+    },
+    {
+      "frame": 486,
+      "evidence_id": "frame-0486",
+      "target_status": "obscured",
+      "visible_free_slots": []
+    },
+    {
+      "frame": 492,
+      "evidence_id": "frame-0492",
+      "target_status": "empty",
+      "visible_free_slots": [
+        8
+      ]
+    }
+  ]
+}
