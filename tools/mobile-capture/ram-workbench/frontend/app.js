@@ -259,3 +259,26 @@ get("connect-phone").addEventListener("click", async () => {
     button.disabled = false;
   }
 });
+
+const phoneActions = get("phone-actions");
+phoneActions.addEventListener("click", async event => {
+  const button = event.target.closest("button[data-action]");
+  if (!button || phoneActions.getAttribute("aria-busy") === "true") return;
+  const status = get("phone-status");
+  const label = button.textContent;
+  phoneActions.setAttribute("aria-busy", "true");
+  status.classList.remove("error");
+  status.textContent = `Đang gửi «${label}»…`;
+  try {
+    await api("/api/phone/action", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: button.dataset.action }),
+    });
+    status.textContent = `Đã gửi «${label}».`;
+  } catch (error) {
+    status.textContent = error.message;
+    status.classList.add("error");
+  } finally {
+    phoneActions.removeAttribute("aria-busy");
+  }
+});

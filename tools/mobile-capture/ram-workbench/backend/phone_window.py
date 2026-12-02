@@ -4,9 +4,34 @@ from pathlib import Path
 import shutil
 import subprocess
 
-from mobile_pilot import PilotError
+from mobile_pilot import Pilot, PilotError
 
 TITLE = "K40-Home"
+PHONE_ACTIONS = {
+    "power": ("input", "keyevent", "KEYCODE_POWER"),
+    "power-menu": ("input", "keyevent", "--longpress", "KEYCODE_POWER"),
+    "wake": ("input", "keyevent", "KEYCODE_WAKEUP"),
+    "volume-up": ("input", "keyevent", "KEYCODE_VOLUME_UP"),
+    "volume-down": ("input", "keyevent", "KEYCODE_VOLUME_DOWN"),
+    "volume-mute": ("input", "keyevent", "KEYCODE_VOLUME_MUTE"),
+    "home": ("input", "keyevent", "KEYCODE_HOME"),
+    "back": ("input", "keyevent", "KEYCODE_BACK"),
+    "recent": ("input", "keyevent", "KEYCODE_APP_SWITCH"),
+    "notifications": ("cmd", "statusbar", "expand-notifications"),
+    "quick-settings": ("cmd", "statusbar", "expand-settings"),
+}
+
+
+def send_phone_action(pilot, action):
+    if not isinstance(action, str) or action not in PHONE_ACTIONS:
+        raise ValueError("Nút điều khiển không được hỗ trợ.")
+    # Resolve through USB, then send only to that device serial.
+    serial = pilot.command("get-serialno", timeout=5)
+    if not serial:
+        raise PilotError("Không tìm thấy điện thoại qua USB.")
+    device = Pilot(pilot.adb, pilot.model, ("-s", serial))
+    device.check_device()
+    device.command("shell", *PHONE_ACTIONS[action], timeout=5)
 
 
 def default_scrcpy(local: Path):

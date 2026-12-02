@@ -19,7 +19,7 @@ from owned_diff import diff_snapshots
 from owned_jobs import CaptureBusy, OwnedJobs
 from owned_reader import device_catalog
 from permission_probe import capture_permissions
-from phone_window import PhoneWindow, default_scrcpy
+from phone_window import PhoneWindow, default_scrcpy, send_phone_action
 
 ROOT = Path(__file__).resolve().parents[4]
 FRONTEND = Path(__file__).resolve().parents[1] / "frontend"
@@ -137,13 +137,15 @@ class Handler(BaseHTTPRequestHandler):
         job_match = OWNED_JOB.fullmatch(self.path)
         cancelling = bool(job_match and job_match[2] == "/cancel")
         owned = self.path == OWNED or cancelling
-        if self.path not in ("/api/runs", "/api/process-maps", "/api/phone/connect") and not owned:
+        phone_action = self.path == "/api/phone/action"
+        if self.path not in ("/api/runs", "/api/process-maps", "/api/phone/connect") and not owned and not phone_action:
             self.send_json({"error": "Không tìm thấy đường dẫn."}, 404)
             return
         if self.headers.get("Origin") != f"http://{self.server.host}" or self.headers.get_content_type() != "application/json":
             self.send_json({"error": "Yêu cầu cần đến từ giao diện cục bộ."}, 403)
             return
-        if not owned and not self.server.capture_lock.acquire(blocking=False):
+        lock = self.server.capture_lock if not owned and not phone_action else None
+        if lock is not None and not lock.acquire(blocking=False):
             self.send_json({"error": "Đang có một lần đo chạy."}, 409)
             return
         try:
@@ -164,6 +166,10 @@ class Handler(BaseHTTPRequestHandler):
                 return
             if self.path == "/api/phone/connect":
                 self.send_json(self.server.phone.connect(self.server.pilot))
+                return
+            if phone_action:
+                send_phone_action(self.server.pilot, request.get("action"))
+                self.send_json({"ok": True})
                 return
             if self.path == "/api/process-maps":
                 self.send_json(inspect(self.server.pilot, request.get("pid"), request.get("name")))
@@ -195,8 +201,8 @@ class Handler(BaseHTTPRequestHandler):
         except OSError:
             self.send_json({"error": "Không lưu được bằng chứng cục bộ."}, 500)
         finally:
-            if not owned:
-                self.server.capture_lock.release()
+            if lock is not None:
+                lock.release()
 
 
 def main():

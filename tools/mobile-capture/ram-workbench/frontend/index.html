@@ -15,6 +15,22 @@
       <div><h1>RAM Snapshot Lab</h1><p>Đo và xác minh snapshot bộ đệm tổng hợp trên Android qua USB.</p></div>
       <div class="phone-controls">
         <div class="connection"><span id="device" role="status">Đang dò USB…</span><button id="refresh" type="button">Dò lại</button><button id="connect-phone" type="button">Kết nối điện thoại</button></div>
+        <details>
+          <summary>Nút điều khiển Android</summary>
+          <div id="phone-actions" role="group" aria-label="Nút điều khiển Android">
+            <button type="button" data-action="power">Nguồn</button>
+            <button type="button" data-action="wake">Đánh thức</button>
+            <button type="button" data-action="power-menu">Menu nguồn</button>
+            <button type="button" data-action="volume-down">Giảm âm lượng</button>
+            <button type="button" data-action="volume-up">Tăng âm lượng</button>
+            <button type="button" data-action="volume-mute">Tắt/bật tiếng</button>
+            <button type="button" data-action="back">Quay lại</button>
+            <button type="button" data-action="home">Home</button>
+            <button type="button" data-action="recent">Ứng dụng gần đây</button>
+            <button type="button" data-action="notifications">Thông báo</button>
+            <button type="button" data-action="quick-settings">Cài đặt nhanh</button>
+          </div>
+        </details>
         <p id="phone-status" role="status" aria-live="polite"></p>
       </div>
     </header>

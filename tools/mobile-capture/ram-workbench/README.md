@@ -12,6 +12,8 @@ python -B tools/mobile-capture/ram-workbench/backend/server.py
 
 Mở <http://127.0.0.1:8765/>. Kết nối một K40 Gaming (`ares`) qua USB đã cấp quyền gỡ lỗi. Dùng `--adb` nếu ADB ở vị trí khác, `--model` để đặt mã thiết bị Android, hoặc `--port` nếu cổng mặc định đang dùng. Snapshot và báo cáo mặc định nằm trong `%LOCALAPPDATA%/tft-capture-evidence/ram-workbench`. Có thể truyền `--output` tới một thư mục ngoài repo.
 
+Để khởi động lại, dừng phiên snapshot đang chạy trong dashboard. Trong terminal đang chạy server, nhấn `Ctrl+C`, chạy lại lệnh Python ở trên, rồi tải lại dashboard.
+
 ## Chọn và kiểm tra vùng
 
 - **Mã mẫu** gồm 8 byte đầu. **Dữ liệu tổng hợp** bắt đầu ở byte 8. **Toàn bộ bộ đệm** dài 65.536 byte.
@@ -53,6 +55,10 @@ So sánh shell và root dựa trên UID trong khối kết quả hoặc lịch s
 Bấm **Kết nối điện thoại** để mở cửa sổ scrcpy **K40-Home** trên màn hình Windows. Bấm chuột trái để chạm, kéo để vuốt và gõ trong ô nhập bằng bàn phím laptop. Nút tái sử dụng cửa sổ do phiên server hiện tại đã mở. Với K40 tháo màn, Lab dùng cấu hình đã kiểm chứng gồm tắt đầu ra panel, hiển thị phần mềm và giới hạn luồng ở 1.280 pixel theo cạnh dài.
 
 Lab tìm scrcpy trong bộ portable đã cài hoặc trong PATH. Có thể chỉ định executable bằng `--scrcpy`. Nhật ký scrcpy nằm cạnh các báo cáo trong thư mục dữ liệu cục bộ.
+
+Mở **Nút điều khiển Android** trong dashboard để gửi lệnh Nguồn, Đánh thức, Menu nguồn, âm lượng, Home, Quay lại, Ứng dụng gần đây, Thông báo và Cài đặt nhanh. Menu nguồn dùng thao tác giữ phím nguồn, nên hành vi tùy cài đặt Android. ADB cần Android đang chạy với USB debugging đã được cấp quyền. Các nút gạt vai K40 và tổ hợp lúc bật máy cần thao tác trên thiết bị.
+
+Trong cửa sổ scrcpy trên Windows, dùng `Alt trái+V` để dán, `Alt trái+R` để xoay, `F11` để bật hoặc tắt toàn màn hình và giữ `Ctrl` khi kéo chuột để thu phóng bằng hai ngón. Nhấn `Alt trái+O` để tắt panel trong khi vẫn chiếu hình, hoặc `Alt trái+Shift+O` để bật panel.
 
 ## Kết quả kiểm chứng trên K40
 

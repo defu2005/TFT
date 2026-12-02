@@ -65,10 +65,22 @@ Khảo sát quyền truy cập bộ nhớ của tiến trình `TFTClient-Win64-S
    ```bash
    python scripts/probe-ram.py --interactive
    ```
-   - Nhập số vàng hiện tại trên màn hình -> script quét lần 1.
-   - Thay đổi số vàng trong game -> nhập giá trị mới -> script lọc ra địa chỉ chính xác.
-   - Lưu địa chỉ vào `captures/ram-offsets.json`.
-3. **Khởi động nguồn dữ liệu RAM**:
+   - Nhập tên trường (`gold`, `hp`, `level` hoặc `stage`) rồi giá trị hiện tại trên màn hình -> quét lần 1 cho trường đó.
+   - Đổi giá trị đó trong game -> nhập lại tên trường và giá trị mới -> lọc ra địa chỉ chính xác.
+   - Khi còn đúng một địa chỉ, lưu `<trường>_addr` vào `captures/ram-offsets.json` kèm `pid` và `process_create_time`. Ứng viên lưu ở `captures/ram-candidates.json`; xóa bằng `--reset`.
+   - Khi lọc còn 2–8 địa chỉ, lưu `<trường>_addrs`. Giá trị chỉ được dùng khi mọi địa chỉ cùng đọc ra một số; nếu không đồng ý thì là `null`. Hai địa chỉ đồng ý vẫn có thể cùng sai (đã thấy trên tiến trình giả), nên cần đối chiếu với màn hình.
+   - Trường vượt 50 000 ứng viên không được ghi ra file (vẫn giữ trong phiên hiện tại).
+   - Mặc định mọi trường là int32. Nếu game lưu trường đó dạng float32, thêm `--float-fields hp,level` (danh sách tên trường, phân tách bằng dấu phẩy). Kiểu được ghi vào `<trường>_enc`; đổi kiểu giữa chừng thì quét lại trường đó. Float32 chỉ nhận số nguyên; số lẻ là `null`.
+   - Không mở/đọc được tiến trình (chưa chạy, sai PID, thiếu quyền) thì in đúng một dòng và thoát mã 1.
+   - `--live` chỉ phát một trường sau khi thấy ít nhất 2 giá trị khác nhau trong phiên đó (lần gắn PID hiện tại). Trước đó trường là `null` với lý do `unconfirmed`. Mỗi lần gắn vào tiến trình mới thì đếm lại. Lý do từng trường nằm trong `captures/ram-state.json` ở khoá `reasons` (`unconfirmed`, `out-of-range`, `disagree`, `unreadable`, `no-offset`; `null` là được phát). `ramSource` không đưa khoá này vào engine.
+   - Trước khi quét hoặc chạy live, `python scripts/probe-ram.py --check` kiểm tra: số vùng quét được, đọc thử vài vùng, và trạng thái từng trường (giá trị hiện đọc có hợp lệ không). Thoát 1 nếu không mở được, không đọc được, offset cũ, hoặc trường đã khóa sẽ ghi null.
+   - Offset gắn với một lần chạy game. Nếu game khởi động lại, live reader báo `offsets-stale` và không đọc giá trị cũ; cần quét lại. Nếu chưa có offset nào, báo `no-offsets`.
+   - Giá trị ngoài khoảng hợp lệ (gold 0–1000, hp 0–100, level 1–10, stage 1–7) được ghi là `null`, không phải số mặc định.
+3. **Kiểm thử probe (không cần game)**:
+   ```bash
+   python scripts/test_probe_ram.py -v
+   ```
+4. **Khởi động nguồn dữ liệu RAM**:
    - Terminal 1 (RAM Reader daemon):
      ```bash
      python scripts/probe-ram.py --live
