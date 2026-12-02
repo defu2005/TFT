@@ -53,6 +53,13 @@ class ReplayBenchmarkTests(unittest.TestCase):
     def test_matching_active_suggestion(self):
         self.assertTrue(self.score([suggestion(40, 50)])["activeMatch"])
 
+    def test_xp_scores_price_and_activity_without_a_shop_slot(self):
+        purchase = {**event(), "type": "buy_xp", "details": {"price": {"status": "observed", "value": 4}}}
+        row = {**suggestion(40, 50), "action": "xp", "goldCost": 4}
+        result = bench.score_action([row], purchase, lambda pts: pts - 1000)
+        self.assertEqual(result["expected"], {"action": "xp", "goldCost": 4})
+        self.assertTrue(result["activeMatch"])
+
     def test_missing_and_truncated_logs_do_not_score_as_zero(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "run.jsonl"

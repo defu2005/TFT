@@ -58,3 +58,18 @@ Ví dụ chỉ cấu hình bộ chấm và không tự bật hỗ trợ XP trong
 ```sh
 python3 -m unittest discover -s scripts -p 'test_set19_replay_benchmark.py'
 ```
+
+## Kết quả trên bốn clip gốc
+
+Đo tuần tự trên cùng môi trường Cloud, ở 10 Hz, cùng media và cấu hình. Bản nền `0a1220d` dùng mã replay trước sửa freshness. Bản đo `fb30983` dùng runtime `487185c`. Mỗi ca dưới đây đã kiểm tra SHA-256, time base và PTS.
+
+| Ca | Kết quả bản đo | p95 bản nền (ms) | p95 bản đo (ms) |
+| --- | --- | ---: | ---: |
+| Mua Varus | Gợi ý đúng ô 1 giá 1 vàng, thu hồi do tooltip che bench trước giao dịch | 65 | 64 |
+| Roll miễn phí | Gợi ý 0 vàng còn hiệu lực ở giao dịch, thu hồi sau 16 ms | 65 | 67 |
+| Roll trả phí, 3 lượt | Gợi ý 2 vàng còn hiệu lực cả ba lượt, thu hồi sau 17 ms | 57 / 59 / 71 | 62 / 76 / 58 |
+| Scarra | 3/3 refresh, 6/6 cặp che/hiện cùng phiên bản, 0 báo đổi trong đoạn đứng yên | — | — |
+
+Bản nền phát một gợi ý cũ ở lượt roll trả phí thứ nhất và thứ ba. Bản đo có 0 gợi ý cũ ở cả ba lượt. Tổng cộng nhận đủ 900/900 mẫu OCR ở mỗi bản, bao gồm cả mẫu bị detector loại. Chênh lệch p95 dao động theo lượt. Phép đo chỉ kết luận trên mốc có nhãn và không đặt ngưỡng cứng cho độ trễ.
+
+Kiểm thử đạt 225 Node, 10 Rust và 34 Python, gồm 13 test benchmark. Năm test Python Set 18 bỏ qua vì thiếu bộ ảnh. Log và báo cáo đầy đủ lưu ngoài Git tại `/workspace/scratch/set19-benchmark-runs/`.
