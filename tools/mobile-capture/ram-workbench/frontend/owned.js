@@ -91,6 +91,12 @@ const ownedIsRootChild = () => ownedOperation.value === "root-owned";
 const ownedIsPerfetto = () => ownedOperation.value === "perfetto";
 const ownedIsDiagnostic = () => ["root", "shell"].includes(ownedOperation.value);
 
+function canAuthorizeRootAppReader(details, selectedPackage) {
+  return Boolean(details && details.package === selectedPackage &&
+    details.registration === "REGISTERED" && details.verification === "VERIFIED" &&
+    details.review === "REVIEWED" && details.matches_approval && !details.reason);
+}
+
 function ownedAccessSummary() {
   if (!ownedReaderAccess) return "Chưa có kết quả kiểm tra quyền trên thiết bị USB.";
   const {adb, device, modes} = ownedReaderAccess;
@@ -215,12 +221,10 @@ function ownedControls() {
   ownedElement("root-verify").disabled = locked || !ownedPackage.value;
   ownedElement("root-unregister").disabled = locked || !details?.registration || details.package !== ownedPackage.value;
   const samePackage = details?.package === ownedPackage.value;
-  const registeredVerified = samePackage && details?.registration === "REGISTERED" &&
-    details?.verification === "VERIFIED" && details?.review === "REVIEWED";
   ownedElement("root-filter").disabled = locked;
   ownedElement("root-registration-consent").disabled = locked;
   const rawConsent = ownedElement("root-raw-consent");
-  const rawEligible = registeredVerified && details.matches_approval && !details.reason;
+  const rawEligible = canAuthorizeRootAppReader(details, ownedPackage.value);
   rawConsent.disabled = locked || !rootApp || !rawEligible;
   ownedElement("root-raw-authorize").disabled = locked || !rawEligible ||
     details?.raw_reader_authorized === true || !rawConsent.checked;
