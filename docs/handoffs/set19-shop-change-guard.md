@@ -20,7 +20,7 @@ For 10 Hz on a 60 fps source, use `--stride 6`. The Rust detector decodes the so
 
 - Rust unit tests: 2 passed. The synthetic stationary case toggles a small cursor/glow patch for 8 frames with 0 false detections; a persistent change confined to one shop slot is detected on its second frame.
 - Version gate regression: 1 passed. OCR captured before a change and returned after detection is rejected; a sample captured after the change is accepted.
-- Synthetic FFmpeg integration: 120 frames at 60 fps. A two-pulse cursor/glow segment produced 0 false change events (0 potential false invalidations); the intended change in slot 3 produced 1 event at PTS 1017 (time base 1/1000). Rust process wall time on a separate 10,000-frame protocol run was 0.0196 s (0.0116 s user, 0.0077 s system).
+- Synthetic FFmpeg integration: 120 frames at 60 fps. A two-pulse cursor/glow segment produced 0 false change events (0 potential false invalidations); the intended change in slot 3 started at PTS 1000 and produced 1 event at PTS 1017 (17 ms detection delay, time base 1/1000). The blank synthetic HUD had no active suggestion, so it does not measure withdrawal latency. Rust process wall time on a separate 10,000-frame protocol run was 0.0196 s (0.0116 s user, 0.0077 s system).
 - `npm test`: 211 passed, 0 failed.
 - `python3 -m unittest discover -s scripts -p 'test_set19_hud.py' -v`: 2 passed.
 - Release build and `py_compile` passed.
