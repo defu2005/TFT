@@ -2,8 +2,8 @@
   "id": "floor-40-02",
   "from": 500,
   "to": 1000,
-  "status": "queued",
-  "worker": null,
-  "attempt": null,
-  "lease_until": null
+  "status": "leased",
+  "worker": "codex-worker-20261202",
+  "attempt": "dcbd17e85d1149649909319c787208cd",
+  "lease_until": "2026-12-02T07:49:09.810743+00:00"
 }
