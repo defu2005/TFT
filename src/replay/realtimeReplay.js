@@ -138,7 +138,9 @@ function decideSnapshot(input, config, prepared, snapshot) {
     const priority = Object.hasOwn(priorities, id) ? priorities[id] : 0
     const price = read(slot.price)
     const cost = read(slot.cost_tier)
-    if (!integer(price) || !integer(cost, 1) || cost > profile.maxCost || !board || !bench) {
+    const completeOffer = integer(price) && integer(cost, 1) && cost <= profile.maxCost
+    if (!completeOffer) completeShop = false
+    if (!completeOffer || !board || !bench) {
       if (priority) unclearTarget = true
       return null
     }
