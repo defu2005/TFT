@@ -2,8 +2,8 @@
   "id": "economy-02",
   "from": 500,
   "to": 1000,
-  "status": "queued",
-  "worker": null,
-  "attempt": null,
-  "lease_until": null
+  "status": "leased",
+  "worker": "codex-worker-20261202",
+  "attempt": "96bd6e0f6c0740b58e83f4a3a056e55c",
+  "lease_until": "2026-12-02T07:51:48.223070+00:00"
 }
