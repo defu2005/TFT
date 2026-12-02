@@ -132,7 +132,8 @@ function decideSnapshot(input, config, prepared, snapshot) {
   const bench = player && completeRoster(self.bench, read, player, true)
   const roster = board && bench ? [...board, ...bench.filter(Boolean)] : null
   const identitiesComplete = roster?.every(unit => unit.id !== null)
-  const canBoundPurchase = roster && !identitiesComplete && bench.includes(null) && Object.keys(priorities).length === 1
+  const singlePriority = Object.keys(priorities).length === 1
+  const canBoundPurchase = roster && !identitiesComplete && bench.includes(null) && singlePriority
   let unclearTarget = false
   let completeShop = true
   const shop = self.shop.map(reading => {
@@ -165,7 +166,12 @@ function decideSnapshot(input, config, prepared, snapshot) {
   const rollGoldCost = input.data_kind === "synthetic" && self.reroll_price === undefined
     ? REROLL_COST : read(self.reroll_price)
   const supportedRollPrice = rollGoldCost === 0 || rollGoldCost === REROLL_COST
-  const target = completeShop && identitiesComplete && supportedRollPrice && candidate?.mode === "ordinary" && priority &&
+  // A configured roll scenario can rely on observed bench capacity. It models
+  // the supplied target and pool without inferring the rest of the lineup.
+  const benchSpaceOnly = candidate?.rosterMode === "bench_space_only"
+  const rollRosterReady = benchSpaceOnly ? singlePriority && bench?.includes(null)
+    : candidate?.rosterMode === undefined && identitiesComplete
+  const target = completeShop && rollRosterReady && supportedRollPrice && candidate?.mode === "ordinary" && priority &&
     integer(candidate.cost, 1) && candidate.cost <= profile.maxCost && integer(candidate.copiesLeft, 1) &&
     candidate.copiesLeft <= profile.poolCopies[candidate.cost] && integer(candidate.champsAtCost, 1) &&
     candidate.champsAtCost <= profile.champsPerCost[candidate.cost]
@@ -191,8 +197,10 @@ function decideSnapshot(input, config, prepared, snapshot) {
   }
   if (action === "roll") {
     const { needs } = trace.find(item => item.action === "roll")
+    const assumptions = { ordinaryShop: true, remainingCopies: target.copiesLeft, championsAtTier: target.champsAtCost }
+    if (benchSpaceOnly) assumptions.rosterMode = candidate.rosterMode
     return { ...context, goldCost: rollGoldCost, goldFloor: needs - rollGoldCost, targetId: target.id,
-      assumptions: { ordinaryShop: true, remainingCopies: target.copiesLeft, championsAtTier: target.champsAtCost },
+      assumptions,
       reason: "one_refresh_then_reassess" }
   }
   if (action === "xp") {
