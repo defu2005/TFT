@@ -49,5 +49,5 @@ Unit test detector có 0 phát hiện nhầm trên cursor nhỏ, vệt sáng r�
 
 - Rust: 4 đạt.
 - `npm test`: 211 đạt, 0 lỗi.
-- `PYTHONPATH=scripts python3 -m unittest -v test_set19_hud test_hud_ocr`: 21 đạt, 5 bỏ qua do thiếu `TFT_SET18_ART_ZIP` cho các bài kiểm tra ảnh Set 18.
+- `PYTHONPATH=scripts python3 -m unittest -v test_set19_hud test_hud_ocr`: 16 đạt, 5 bỏ qua (21 tổng) do thiếu `TFT_SET18_ART_ZIP` cho các bài kiểm tra ảnh Set 18.
 - VOD thật, chất lượng gợi ý theo giao dịch đã gắn nhãn, false invalidation trên VOD và độ trễ thu hồi đang hiệu lực chưa đo được.
