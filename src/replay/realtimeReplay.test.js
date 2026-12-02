@@ -133,6 +133,38 @@ test("a full bench allows a purchase that completes an upgrade", async () => {
   assert.equal(buy.unitId, "carry")
 })
 
+const unreadableUnit = (stars, slot = 0) => ({
+  track_id: `bench-${slot}`, kind: observed("champion"), stars: observed(stars),
+  identity: { status: "ambiguous", value: null, evidence_ids: [], reason: "unclear model" },
+  position: observed({ zone: "bench", slot }),
+})
+
+test("buys with an unreadable identity when the bench has space and nine copies are impossible", async () => {
+  const input = recording()
+  input.snapshots[0].self.bench.value.units = [unreadableUnit(2)]
+  const [buy] = await collect(input)
+  assert.equal(buy.action, "buy")
+  assert.equal(buy.slot, 1)
+  assert.equal(buy.goldCost, 2)
+})
+
+test("abstains when unreadable identities could already represent nine copies", async () => {
+  const input = recording()
+  input.snapshots[0].self.bench.value.units = [unreadableUnit(3)]
+  const [hold] = await collect(input)
+  assert.equal(hold.reason, "shop_target_unclear")
+})
+
+test("an unreadable identity on a full bench cannot establish room for a buy", async () => {
+  const input = recording()
+  input.snapshots[0].self.bench.value.units = Array.from({ length: 9 }, (_, slot) => ({
+    ...unreadableUnit(1, slot),
+    ...(slot < 8 ? { identity: observed({ id: slot < 2 ? "carry" : `other-${slot}` }) } : {}),
+  }))
+  const [hold] = await collect(input)
+  assert.equal(hold.reason, "shop_target_unclear")
+})
+
 test("a reroll clears the buy and an old shop reading cannot reissue it", async () => {
   const input = recording()
   const next = structuredClone(input.snapshots[0])

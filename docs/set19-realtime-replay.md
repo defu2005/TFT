@@ -16,10 +16,20 @@ node scripts/replay-set19-realtime.js --input input.json --config config.json --
 
 - `input.json` theo [schema đầu vào VOD](vod-input-schema.md). Set, patch, view, phase và trạng thái kinh tế cần có chứng cứ. Đối chiếu file với media và schema ở khâu chuẩn bị trước khi phát.
 - `config.json` cần `set: "19"`, `patch`, `dataKind` khớp input, `profile` theo định dạng `profileFile.js` với bảng odds, pool, số tướng theo bậc và một mục patch trùng khớp. Lấy mẫu hình dạng từ `config` trong `src/data/fixtures/set19-replay.demo.json`.
-- `priorities` là ánh xạ ID tướng sang điểm ưu tiên do người review chọn. Mua cần giá mua nhìn thấy, bậc shop, ID và board/bench đã đọc đủ. Giá và bậc độc lập.
+- `priorities` là ánh xạ ID tướng sang điểm ưu tiên do người review chọn. Mua cần giá, bậc, ID tướng trong shop và kiểm kê đầy đủ board/bench. Khi cấu hình chỉ ưu tiên một tướng, replay có thể mua dù vài quân đang sở hữu chưa rõ danh tính, nếu đã đọc đủ sao, bench còn chỗ và tổng số bản tối đa của tướng đó vẫn dưới 9. Số bản chưa rõ danh tính không được tính vào điểm chiến thuật. Giá và bậc độc lập.
 - `rollContext` là ánh xạ ID snapshot sang giả định roll cụ thể của mốc. Trường `mode: "ordinary"` chỉ dùng khi cấu hình đang kiểm tra shop thường. `copiesLeft` và `champsAtCost` là giả định của người review, hiện rõ trong đầu ra. Shop có ô hoặc offer chưa xác định sẽ bỏ gợi ý roll. Cơ chế Unlockables vẫn cần được mô hình hóa.
 - Mua XP dùng lượng XP còn thiếu đã quan sát. Ở patch 19.1, cấp 7 cần thấy ngưỡng 60 XP. Cấp khuyên mua do heuristic hiện tại của engine chọn.
 - `suggestion` thay gợi ý trước và có `validUntilMediaMs`, theo đồng hồ clip. `invalidate` thu hồi gợi ý khi hết hạn hoặc có event thay đổi trạng thái. `abstain` thay gợi ý cũ và giải thích trường dữ liệu hoặc hành động chưa đủ điều kiện. Mặc định một gợi ý có tuổi tối đa 250 ms theo đồng hồ clip.
 - Engine chỉ nhận snapshot hiện tại và bằng chứng đúng frame. Bằng chứng xác minh set/patch có thể đến từ tham chiếu hoặc frame đã xuất hiện. Sự kiện đã gắn nhãn dùng mốc nhìn thấy để thu hồi, chỉ mang loại thay đổi và timestamp vào replay. Nhãn mua thật và kết quả sau hành động nằm ngoài dữ liệu engine chấm.
 
-Mốc kế tiếp là đo từ frame đọc bằng chứng tới gợi ý trên một clip rolldown Set 19 thật. Cần video gốc, nhãn đúng PTS và cấu hình đã đối chiếu để đo độ phủ và độ trễ toàn tuyến. Demo hiện đo thời điểm phát JSONL từ chú thích có sẵn.
+## Ca mua Varus từ VOD thật
+
+```bash
+node scripts/replay-set19-realtime.js \
+  --input src/data/fixtures/set19-live-varus/input.json \
+  --config src/data/fixtures/set19-live-varus/config.json
+```
+
+Đoạn Un33d Set 19 patch 19.1, stage 1-4. Mốc VOD theo playlist là khoảng 09:40–09:50. Snapshot frame 500 có 3 quân trên board, 5 quân trên bench, cả 8 quân đều 1 sao. Config ưu tiên Varus để kiểm chứng đường mua, với bảng odds giới hạn đến cấp 3.
+
+Replay gợi ý mua Varus ô 1 giá 1 vàng tại 8.333 ms theo đồng hồ clip, và thu hồi khi tooltip che bench tại 8.566 ms. Giao dịch thật xuất hiện ở frame 554 tại 9.233 ms, sau khi gợi ý cũ đã bị thu hồi. Fixture dùng nhãn thủ công. Các mốc này kiểm tra đường phát gợi ý và thu hồi, còn độ trễ đọc hình trực tiếp và chất lượng chiến thuật cần phép đo riêng. Clip và ảnh kiểm chứng lưu ngoài Git. [VOD gốc](https://www.twitch.tv/videos/2946880569?t=9m40s)
