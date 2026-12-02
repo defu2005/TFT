@@ -2,6 +2,8 @@ export class ShopVersionGate {
   #version = 0
   #changes = []
   #active = null
+  #covered = false
+  #visibleFromPts = -Infinity
 
   observe({ shopVersion, pts }) {
     if (!Number.isInteger(shopVersion) || !Number.isFinite(pts) || shopVersion <= this.#version) {
@@ -15,13 +17,28 @@ export class ShopVersionGate {
   }
 
   activate(suggestion) {
-    if (suggestion.shopVersion !== this.#version) throw new Error("cannot activate a suggestion for a stale shop")
+    if (this.#covered || suggestion.shopVersion !== this.#version) {
+      throw new Error("cannot activate a suggestion for a covered or stale shop")
+    }
     this.#active = suggestion
   }
 
   clearActive() { this.#active = null }
 
   get active() { return this.#active }
+
+  cover() {
+    this.#covered = true
+    const invalidated = this.#active
+    this.clearActive()
+    return invalidated
+  }
+
+  reveal(pts) {
+    if (!this.#covered || !Number.isFinite(pts)) throw new Error("invalid shop reveal")
+    this.#covered = false
+    this.#visibleFromPts = pts
+  }
 
   versionAt(pts) {
     let version = 0
@@ -33,7 +50,14 @@ export class ShopVersionGate {
   }
 
   accepts(capturedAtPts) {
-    return this.versionAt(capturedAtPts) === this.#version
+    return this.rejectionReason(capturedAtPts) === null
+  }
+
+  rejectionReason(capturedAtPts) {
+    if (this.#covered) return "shop_covered"
+    if (capturedAtPts < this.#visibleFromPts) return "before_shop_reopened"
+    if (this.versionAt(capturedAtPts) !== this.#version) return "shop_version_changed"
+    return null
   }
 
   get current() { return this.#version }

@@ -44,12 +44,12 @@ const change = {
   arrivesAt: 150, shopVersion: 1, slot: 3, timeBase: [1, 1000],
 }
 
-async function replay(startupMs, samples) {
+async function replay(startupMs, samples, detectorEvents = [change]) {
   const emitted = []
   const maxAgeMs = 1000
   await replayHud({
     ocr: worker(startupMs, samples),
-    detector: worker(0, [change]),
+    detector: worker(0, detectorEvents),
     decide: createHudRollDecider(config, { assumeBenchSpace: true, maxAgeMs }),
     maxAgeMs,
     emit: record => emitted.push(record),
@@ -88,4 +88,47 @@ test("delayed pre-change OCR cannot republish a withdrawn suggestion", { timeout
   assert.equal(dropped.currentShopVersion, 1)
   assert.equal(next.at.frame, 18)
   assert.equal(next.shopVersion, 1)
+})
+
+const cover = {
+  type: "shopCovered", reason: "shop_panel_occluded", pts: 90150, frame: 9,
+  mediaTimeMs: 150, arrivesAt: 150, timeBase: [1, 1000],
+}
+const reveal = {
+  type: "shopVisible", pts: 90300, frame: 18, mediaTimeMs: 300,
+  arrivesAt: 300, timeBase: [1, 1000],
+}
+
+test("covering the same shop withdraws the suggestion and requires newly captured OCR", {
+  timeout: 5000,
+}, async () => {
+  const samples = [sample(0, 0, 0), sample(4, 80, 210), sample(7, 120, 360),
+    sample(13, 220, 380), sample(20, 340, 430)]
+  const rows = await replay(0, samples, [cover, reveal])
+  assert.equal(rows.filter(row => row.type === "shopChange").length, 0)
+  const withdrawal = rows.find(row => row.reason === "shop_covered" && row.type === "invalidate")
+  assert.equal(withdrawal.suggestionFrame, 0)
+  assert.equal(withdrawal.at.pts, 90150)
+  assert.equal(withdrawal.occlusionReason, "shop_panel_occluded")
+  assert.equal(rows.find(row => row.type === "shopCovered").shopVersion, 0)
+  assert.equal(rows.find(row => row.type === "shopVisible").shopVersion, 0)
+  assert.deepEqual(rows.filter(row => row.type === "staleOcrDropped").map(row => [row.frame, row.reason]), [
+    [4, "shop_covered"], [7, "before_shop_reopened"], [13, "before_shop_reopened"],
+  ])
+  assert.deepEqual(rows.filter(row => row.type === "suggestion").map(row => [row.at.frame, row.shopVersion]),
+    [[0, 0], [20, 0]])
+})
+
+test("a different shop changes version once before replay resumes", { timeout: 5000 }, async () => {
+  const changedOnReveal = { ...reveal, type: "shopChange", shopVersion: 1, slot: 3, reopened: true }
+  const rows = await replay(0, [sample(0, 0, 0), sample(7, 120, 360), sample(20, 340, 430)],
+    [cover, changedOnReveal])
+  const changes = rows.filter(row => row.type === "shopChange")
+  assert.deepEqual(changes.map(row => [row.pts, row.shopVersion]), [[90300, 1]])
+  const opened = rows.find(row => row.type === "shopVisible")
+  assert.equal(opened.shopVersion, 1)
+  assert.ok(rows.indexOf(opened) > rows.indexOf(changes[0]))
+  assert.equal(rows.find(row => row.type === "staleOcrDropped").frame, 7)
+  assert.deepEqual(rows.filter(row => row.type === "suggestion").map(row => [row.at.frame, row.shopVersion]),
+    [[0, 0], [20, 1]])
 })

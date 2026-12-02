@@ -25,7 +25,44 @@ export async function replayHud({ ocr, detector, decide, maxAgeMs, emit }) {
         timeBase: imageChange.timeBase, mediaTimeMs: imageChange.mediaTimeMs },
       mediaTimeMs, shopVersion: imageChange?.shopVersion ?? active.shopVersion,
       changedSlot: imageChange?.slot, detectedAtMs: imageChange?.detectedAtMs,
+      occlusionReason: reason === "shop_covered" ? imageChange.reason : undefined,
       ...timing(), suggestionFrame: active.frame })
+  }
+
+  function logDetectorEvent(event) {
+    emit({ ...event, shopVersion: versionGate.current, observedAtMs: Date.now(), ...timing() })
+  }
+
+  function receiveDetectorEvent(event) {
+    if (!Number.isFinite(event.pts) || !Number.isFinite(event.mediaTimeMs) ||
+        !Number.isFinite(event.detectedAtMs) || event.detectedAtMs < playbackStartMs + event.mediaTimeMs) {
+      throw Error("invalid or early shop detector event")
+    }
+    switch (event.type) {
+      case "shopCovered": {
+        const active = versionGate.cover()
+        invalidate("shop_covered", undefined, event.mediaTimeMs, event, active)
+        logDetectorEvent(event)
+        break
+      }
+      case "shopVisible":
+        versionGate.reveal(event.pts)
+        logDetectorEvent(event)
+        break
+      case "shopChange": {
+        const active = versionGate.observe(event)
+        invalidate("shop_changed", undefined, event.mediaTimeMs, event, active)
+        logDetectorEvent(event)
+        if (event.reopened) {
+          versionGate.reveal(event.pts)
+          const { frame, pts, timeBase, mediaTimeMs, detectedAtMs } = event
+          logDetectorEvent({ type: "shopVisible", frame, pts, timeBase, mediaTimeMs, detectedAtMs })
+        }
+        break
+      }
+      default:
+        throw Error(`unknown shop detector event: ${event.type}`)
+    }
   }
 
   function receive(worker, record) {
@@ -48,19 +85,14 @@ export async function replayHud({ ocr, detector, decide, maxAgeMs, emit }) {
     }
     if (playbackStartMs === null) throw Error("replay output arrived before both workers were ready")
     if (worker === detector) {
-      const change = record
-      if (change.type !== "shopChange" || change.detectedAtMs < playbackStartMs + change.mediaTimeMs) {
-        throw Error("invalid or early shop detector event")
-      }
-      const active = versionGate.observe(change)
-      invalidate("shop_changed", undefined, change.mediaTimeMs, change, active)
-      emit({ ...change, observedAtMs: Date.now(), ...timing() })
+      receiveDetectorEvent(record)
       return
     }
     const hud = record
     const captureVersion = versionGate.versionAt(hud.pts)
-    if (captureVersion !== versionGate.current) {
-      emit({ type: "staleOcrDropped", frame: hud.frame, pts: hud.pts, capturedShopVersion: captureVersion,
+    const rejectionReason = versionGate.rejectionReason(hud.pts)
+    if (rejectionReason) {
+      emit({ type: "staleOcrDropped", reason: rejectionReason, frame: hud.frame, pts: hud.pts, capturedShopVersion: captureVersion,
         currentShopVersion: versionGate.current, mediaTimeMs: hud.mediaTimeMs, droppedFrames: hud.droppedFrames, ...timing() })
       return
     }
