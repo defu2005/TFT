@@ -1,32 +1,53 @@
-# Set 19 shop change guard handoff
+# Bàn giao: thu hồi gợi ý khi shop đổi
 
-Branch: `codex/set19-shop-change-guard`, based on `codex/set19-realtime-replay` at `ded9fbd`.
+- Nhánh `codex/set19-shop-change-guard`, dựa trên `codex/set19-realtime-replay` từ `ded9fbd` trở đi.
+- Bộ dò Rust so shop ở mỗi frame nguồn; replay OCR tiếp tục chạy ở stride riêng. Trên VOD 60 fps, `--stride 15` cho 4 Hz, `--stride 6` cho 10 Hz. So sánh ảnh dùng mẫu xám 16×16 mỗi ô, chuẩn hóa thứ hạng mức sáng trong từng ô, ngưỡng đổi ít nhất 38% điểm ảnh ở mức 28 cùng sai khác trung bình 20, giữ tín hiệu qua hai frame.
+- Khi detector xác nhận đổi, `shopChange` ghi frame, PTS, time base, version, ô đổi và thời điểm nhận. Nếu đang có gợi ý, dòng `invalidate` kèm `imageAt` cùng frame/PTS/time base, PTS media, `detectedAtMs` và thời điểm phát JSONL. Mỗi HUD OCR được gán version theo PTS lúc chụp; kết quả từ version cũ thành `staleOcrDropped`.
+- Không đổi schema `tft.vod.input.v1` hay luật quyết định của engine.
 
-## Build and replay
+## Lệnh chạy
 
-Install the stable Rust toolchain, then install the existing Node dependencies with `npm ci`. The replay also needs Python 3, Pillow, FFmpeg, FFprobe, and Tesseract, as before.
+Yêu cầu Rust stable, Python 3, Pillow, FFmpeg, FFprobe và Tesseract. Build detector một lần:
 
 ```bash
+cargo test --locked --manifest-path rust/shop-change/Cargo.toml
 cargo build --release --locked --manifest-path rust/shop-change/Cargo.toml
+```
+
+Chạy replay 4 Hz và 10 Hz trên clip đã cắt từ VOD:
+
+```bash
 node scripts/replay-set19-hud.js --video /path/to/clip.mp4 \
   --profile scripts/hud-campaign/un33d-2946880569-1080p.json \
   --config src/data/fixtures/set19-live-roll/config.json \
   --planning-clip --assume-bench-space --stride 15 > hud-replay-4hz.jsonl
+
+node scripts/replay-set19-hud.js --video /path/to/clip.mp4 \
+  --profile scripts/hud-campaign/un33d-2946880569-1080p.json \
+  --config src/data/fixtures/set19-live-roll/config.json \
+  --planning-clip --assume-bench-space --stride 6 > hud-replay-10hz.jsonl
 ```
 
-For 10 Hz on a 60 fps source, use `--stride 6`. The Rust detector decodes the source at its original frame cadence and starts one long-lived process per clip. `shopChange` records contain the source PTS, shop version, changed slot, and detection time. Its paired `invalidate` record contains that PTS and `emittedAtMs`, the time the replay actually wrote the withdrawal. OCR results carry the version determined from their source PTS; `staleOcrDropped` records explain rejected results.
+## Đo trước/sau
 
-## Verification on this cloud machine
+VOD Un33d `2946880569` quanh 30:25 không có trong workspace. HTTPS tới Twitch bị proxy chặn với `403 CONNECT tunnel failed`; fixture `set19-live-roll` chỉ có `input.json` và `config.json`, không có clip hoặc ảnh. Vì vậy số dưới đây là từ video kiểm soát 10 giây, 1920×1080, 60 fps tạo trong `/tmp`, không phải VOD thật. Các nhãn của clip tổng hợp được dùng sau lượt chạy để tính sự kiện nhầm. Clip có shop đứng yên 0–5 s, con trỏ trên một ô 2–3 s, vệt sáng tăng độ sáng toàn shop 4–5 s, rồi bốn ô đổi ở 5 s. Cả bốn lượt chạy theo PTS ở tốc độ 1×.
 
-- Rust unit tests: 2 passed. The synthetic stationary case toggles a small cursor/glow patch for 8 frames with 0 false detections; a persistent change confined to one shop slot is detected on its second frame.
-- Version gate regression: 1 passed. OCR captured before a change and returned after detection is rejected; a sample captured after the change is accepted.
-- Synthetic FFmpeg integration: 120 frames at 60 fps. A two-pulse cursor/glow segment produced 0 false change events (0 potential false invalidations); the intended change in slot 3 started at PTS 1000 and produced 1 event at PTS 1017 (17 ms detection delay, time base 1/1000). The blank synthetic HUD had no active suggestion, so it does not measure withdrawal latency. Rust process wall time on a separate 10,000-frame protocol run was 0.0196 s (0.0116 s user, 0.0077 s system).
-- `npm test`: 211 passed, 0 failed.
-- `python3 -m unittest discover -s scripts -p 'test_set19_hud.py' -v`: 2 passed.
-- Release build and `py_compile` passed.
+| OCR | Mã | Mẫu chụp / OCR chấp nhận | Kết quả cũ bị loại | Mẫu bị rơi | OCR p50/p95 (ms) | Ảnh tới kết quả OCR p50/p95 (ms) | Đổi shop / nhầm lúc shop đứng yên |
+|---|---|---:|---:|---:|---:|---:|---:|
+| 4 Hz | Trước (`ded9fbd`) | 40 / 40 | 0 | 0 | 13,0 / 39,3 | 13,3 / 39,3 | Không có detector |
+| 4 Hz | Sau | 40 / 39 | 1 | 0 | 11,8 / 48,7 | 12,8 / 48,8 | 1 ở 5,017 s; 0 nhầm |
+| 10 Hz | Trước (`ded9fbd`) | 100 / 100 | 0 | 0 | 13,3 / 41,7 | 12,9 / 41,9 | Không có detector |
+| 10 Hz | Sau | 100 / 96 | 4 | 0 | 12,1 / 41,6 | 12,8 / 41,8 | 1 ở 5,017 s; 0 nhầm |
 
-## VOD benchmark status
+Detector đọc 600 frame/10 giây ở 60 Hz. Thay đổi tổng hợp bắt đầu ở 5,000 s; tín hiệu được xác nhận tại frame 301, PTS 77056, time base 1/15360 (5,017 s), trễ 16,7 ms. Các bản ghi OCR cũ bị loại là những request chụp tại PTS 72192, 73728, 75264 và 76800 khi version còn 0. Thời gian chạy toàn lượt là 11,14 s ở 4 Hz và 11,05 s ở 10 Hz, tính cả khởi tạo.
 
-The source VOD clip for Twitch `2946880569` around 30:25 is not present in the Cloud workspace. The original Cloud checkout also contained no MP4/MKV files. Therefore no same-clip before/after comparison was run at 4 Hz or 10 Hz, and no transaction-label scoring was performed here. Pending measurements: late stale suggestions, PTS-to-withdrawal latency, real-clip false invalidations, OCR samples dropped, and Rust CPU during full replay. The synthetic counts above are regression checks, not estimates of real-game false-positive rate. The existing VOD transaction labels remain in `src/data/fixtures/set19-live-roll/input.json` for replay scoring when the clip is supplied.
+Ảnh tổng hợp không chứa HUD có thể đọc được nên không phát gợi ý thật; số lần thu hồi đang hiệu lực trong lượt video là 0, và độ trễ thu hồi gợi ý thật chưa đo. Test version gate mô phỏng đúng thứ tự OCR chụp trước PTS đổi nhưng trả về sau đó: đường cũ sẽ chấp nhận một kết quả shop cũ, đường mới loại nó và không phát gợi ý cũ lại. Dòng thu hồi thực tế ghi PTS ảnh cùng thời điểm JSONL phát để đo độ trễ khi có gợi ý đang hiện.
 
-The image threshold is currently fixed at 38% of a slot's 16×16 grayscale samples changing by at least 28 levels, with mean absolute change at least 20, sustained across two source frames. It catches a full-slot refresh in the synthetic case and ignores small pointer/glow patches; varied in-game effects and compression still need VOD validation.
+Unit test detector có 0 phát hiện nhầm trên cursor nhỏ, vệt sáng rộng di chuyển giữa các ô và thay đổi sáng/contrast đều; một ô shop đổi bền được nhận sau hai frame. Đây là kiểm tra tổng hợp, không phải tỷ lệ nhầm trên VOD. Hiệu ứng rộng giữ nguyên cùng một ô, chuyển cảnh và nén hình vẫn cần đối chiếu bằng clip gốc.
+
+## Kiểm thử
+
+- Rust: 4 đạt.
+- `npm test`: 211 đạt, 0 lỗi.
+- `PYTHONPATH=scripts python3 -m unittest -v test_set19_hud test_hud_ocr`: 21 đạt, 5 bỏ qua do thiếu `TFT_SET18_ART_ZIP` cho các bài kiểm tra ảnh Set 18.
+- VOD thật, chất lượng gợi ý theo giao dịch đã gắn nhãn, false invalidation trên VOD và độ trễ thu hồi đang hiệu lực chưa đo được.

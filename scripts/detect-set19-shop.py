@@ -52,7 +52,7 @@ def main():
     wall_start = time.monotonic()
     pattern = re.compile(rb"showinfo.*\bn:\s*(\d+)\s+pts:\s*(-?\d+)")
     try:
-        for source_pts in pts:
+        for frame, source_pts in enumerate(pts):
             raw = decoder.stdout.read(nbytes)
             if len(raw) != nbytes:
                 raise RuntimeError(f"decoder ended before source PTS {source_pts}")
@@ -75,7 +75,7 @@ def main():
             rust.stdin.flush()
             result = json.loads(rust.stdout.readline())
             if result["type"] == "shopChange":
-                print(json.dumps({**result, "mediaTimeMs": media_ms,
+                print(json.dumps({**result, "frame": frame, "timeBase": list(time_base), "mediaTimeMs": media_ms,
                                   "detectedAtMs": time.time_ns() / 1_000_000}), flush=True)
         if decoder.stdout.read(1) or decoder.wait():
             raise RuntimeError("decoder output did not match probed frame list")

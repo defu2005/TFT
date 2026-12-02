@@ -58,12 +58,16 @@ async function main() {
   let expiry = null
   let playbackStartMs = null
   const versionGate = new ShopVersionGate()
-  const mediaNow = () => Date.now() - playbackStartMs
-  function invalidate(reason, at, mediaTimeMs) {
+  const mediaNow = () => playbackStartMs === null ? null : Date.now() - playbackStartMs
+  function invalidate(reason, at, mediaTimeMs, imageChange = null) {
     if (!active) return
     clearTimeout(expiry)
-    emit({ type: "invalidate", reason, at, mediaTimeMs, emittedAtMs: Date.now(), emittedAtMediaMs: mediaNow(),
-      suggestionFrame: active.frame })
+    emit({ type: "invalidate", reason, at: imageChange ? { frame: imageChange.frame, pts: imageChange.pts } : at,
+      imageAt: imageChange && { frame: imageChange.frame, pts: imageChange.pts,
+        timeBase: imageChange.timeBase, mediaTimeMs: imageChange.mediaTimeMs },
+      mediaTimeMs, shopVersion: imageChange?.shopVersion ?? active.shopVersion,
+      changedSlot: imageChange?.slot, detectedAtMs: imageChange?.detectedAtMs,
+      emittedAtMs: Date.now(), emittedAtMediaMs: mediaNow(), suggestionFrame: active.frame })
     active = null
     versionGate.clearActive()
   }
@@ -73,8 +77,9 @@ async function main() {
       if (source === 1) {
         const change = JSON.parse(line)
         versionGate.observe(change)
-        invalidate("shop_changed", undefined, change.mediaTimeMs)
-        emit({ type: "shopChange", shopVersion: versionGate.current, pts: change.pts, mediaTimeMs: change.mediaTimeMs,
+        invalidate("shop_changed", undefined, change.mediaTimeMs, change)
+        emit({ type: "shopChange", shopVersion: versionGate.current, frame: change.frame, pts: change.pts,
+          timeBase: change.timeBase, mediaTimeMs: change.mediaTimeMs,
           detectedAtMs: change.detectedAtMs, observedAtMs: Date.now(), slot: change.slot })
         continue
       }
