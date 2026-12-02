@@ -1,0 +1,210 @@
+{
+  "media_file": "shop.ts",
+  "source_fps": "60/1",
+  "vod_interval_ns": [
+    732116000000,
+    752116000000
+  ],
+  "profile": "scripts/hud-campaign/k3soju-2947165302-set19-holdout.json",
+  "calibration_frames": [
+    240,
+    347,
+    348
+  ],
+  "holdout_frames": [
+    318,
+    390,
+    396,
+    402,
+    492,
+    498,
+    528,
+    534,
+    540,
+    558,
+    576,
+    618,
+    654,
+    732,
+    780,
+    798,
+    870,
+    990,
+    1080,
+    1134
+  ],
+  "bench_target_slot": 2,
+  "bench_labels": [
+    {
+      "frame": 318,
+      "evidence_id": "frame-0318",
+      "target_status": "empty",
+      "visible_free_slots": [
+        2
+      ]
+    },
+    {
+      "frame": 348,
+      "evidence_id": "frame-0348",
+      "target_status": "empty",
+      "visible_free_slots": [
+        2
+      ]
+    },
+    {
+      "frame": 390,
+      "evidence_id": "frame-0390",
+      "target_status": "empty",
+      "visible_free_slots": [
+        2
+      ]
+    },
+    {
+      "frame": 396,
+      "evidence_id": "frame-0396",
+      "target_status": "empty",
+      "visible_free_slots": [
+        2
+      ]
+    },
+    {
+      "frame": 402,
+      "evidence_id": "frame-0402",
+      "target_status": "empty",
+      "visible_free_slots": [
+        2
+      ]
+    },
+    {
+      "frame": 492,
+      "evidence_id": "frame-0492",
+      "target_status": "empty",
+      "visible_free_slots": [
+        2
+      ]
+    },
+    {
+      "frame": 498,
+      "evidence_id": "frame-0498",
+      "target_status": "empty",
+      "visible_free_slots": [
+        2
+      ]
+    },
+    {
+      "frame": 528,
+      "evidence_id": "frame-0528",
+      "target_status": "empty",
+      "visible_free_slots": [
+        2
+      ]
+    },
+    {
+      "frame": 534,
+      "evidence_id": "frame-0534",
+      "target_status": "empty",
+      "visible_free_slots": [
+        2
+      ]
+    },
+    {
+      "frame": 540,
+      "evidence_id": "frame-0540",
+      "target_status": "occupied",
+      "visible_free_slots": [
+        9
+      ]
+    },
+    {
+      "frame": 558,
+      "evidence_id": "frame-0558",
+      "target_status": "occupied",
+      "visible_free_slots": [
+        9
+      ]
+    },
+    {
+      "frame": 576,
+      "evidence_id": "frame-0576",
+      "target_status": "occupied",
+      "visible_free_slots": [
+        9
+      ]
+    },
+    {
+      "frame": 618,
+      "evidence_id": "frame-0618",
+      "target_status": "occupied",
+      "visible_free_slots": [
+        9
+      ]
+    },
+    {
+      "frame": 654,
+      "evidence_id": "frame-0654",
+      "target_status": "occupied",
+      "visible_free_slots": [
+        9
+      ]
+    },
+    {
+      "frame": 732,
+      "evidence_id": "frame-0732",
+      "target_status": "occupied",
+      "visible_free_slots": [
+        9
+      ]
+    },
+    {
+      "frame": 780,
+      "evidence_id": "frame-0780",
+      "target_status": "occupied",
+      "visible_free_slots": [
+        9
+      ]
+    },
+    {
+      "frame": 798,
+      "evidence_id": "frame-0798",
+      "target_status": "occupied",
+      "visible_free_slots": [
+        9
+      ]
+    },
+    {
+      "frame": 870,
+      "evidence_id": "frame-0870",
+      "target_status": "occupied",
+      "visible_free_slots": [
+        9
+      ]
+    },
+    {
+      "frame": 990,
+      "evidence_id": "frame-0990",
+      "target_status": "occupied",
+      "visible_free_slots": [
+        9
+      ]
+    },
+    {
+      "frame": 1080,
+      "evidence_id": "frame-1080",
+      "target_status": "occupied",
+      "visible_free_slots": [
+        9
+      ]
+    },
+    {
+      "frame": 1134,
+      "evidence_id": "frame-1134",
+      "target_status": "occupied",
+      "visible_free_slots": [
+        9
+      ]
+    }
+  ],
+  "calibration_events": [
+    "reroll-0348"
+  ]
+}
