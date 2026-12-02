@@ -1,0 +1,30 @@
+import fs from "node:fs/promises"
+import { parseArgs } from "node:util"
+import { replayRealtime } from "../src/replay/realtimeReplay.js"
+
+const load = async path => JSON.parse(await fs.readFile(path, "utf8"))
+
+async function main() {
+  const { values } = parseArgs({ options: {
+    demo: { type: "boolean" },
+    input: { type: "string" },
+    config: { type: "string" },
+    speed: { type: "string", default: "1" },
+    "max-age-ms": { type: "string", default: "250" },
+  } })
+  const { demo, input, config } = values
+  if (demo ? input || config : !input || !config) {
+    throw Error("usage: node scripts/replay-set19-realtime.js --demo | --input INPUT.json --config CONFIG.json [--speed 1] [--max-age-ms 250]")
+  }
+  const fixture = demo
+    ? await load(new URL("../src/data/fixtures/set19-replay.demo.json", import.meta.url))
+    : { input: await load(input), config: await load(config) }
+  await replayRealtime(fixture.input, fixture.config, event => process.stdout.write(JSON.stringify(event) + "\n"), {
+    speed: Number(values.speed), maxAgeMs: Number(values["max-age-ms"]),
+  })
+}
+
+main().catch(error => {
+  console.error(error.message)
+  process.exitCode = 1
+})
