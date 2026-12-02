@@ -4,7 +4,7 @@ Tập chấm gồm hai đoạn 1080p60 lấy từ Twitch HLS. Un33d kéo dài 19
 
 Mỗi khoảng có biên nửa mở theo frame nguồn và PTS gốc. Ảnh cách khoảng 2 giây dùng để tìm lớp và tìm biên, sau đó xem lại các mốc quan trọng ở FPS nguồn. Các khoảng dài ghi nhãn theo cảnh và mốc đã đối chiếu, với khả năng bỏ sót che khuất ngắn giữa các mốc lấy mẫu. Các vùng chưa chấm giữ ngoài danh sách. `unknown` giữ riêng cho góc nhìn chưa xác định. Frame trong `calibration_frames` nằm ngoài tập chấm. Các JSON này chỉ dùng ngoài đường replay. [Un33d](un33d.json) · [k3soju](k3soju.json)
 
-Ở Un33d, frame 502 còn scene trống cuối round 3-7. Frame 503 hiện shop và chỉ báo số tướng của round 4-1. Frame 2048 có vệt xanh đầu tiên của portal đi qua chỉ báo. Frame 10961 là sân mình kèm shop. Frame 10962 hiện nút quay về và nền sân đen trong lúc đổi cảnh. Frame 10964 hiện sân đối thủ. Thời điểm thu hồi scouting tính từ frame 10962. k3soju bổ sung ca Team Planner và lúc camera giao tranh đi sang arena cùng kiểu nhưng tinh thể cyan đổi bên. Tập scouting có nhãn hiện đến từ Un33d.
+Ở Un33d, frame 502 còn scene trống cuối round 3-7. Frame 503 hiện shop và chỉ báo số tướng của round 4-1. Crop gốc cho thấy frame 2045 có vệt xanh đầu tiên của portal đi qua chỉ báo. Frame 10961 là sân mình kèm shop. Frame 10962 hiện nút quay về và nền sân đen trong lúc đổi cảnh. Frame 10964 hiện sân đối thủ. Thời điểm thu hồi scouting tính từ frame 10962. k3soju bổ sung ca Team Planner và lúc camera giao tranh đi sang arena cùng kiểu nhưng tinh thể cyan đổi bên. Tập scouting có nhãn hiện đến từ Un33d.
 
 ## Khôi phục và kiểm tra
 

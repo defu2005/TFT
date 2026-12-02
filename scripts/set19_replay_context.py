@@ -1,10 +1,31 @@
 """Classify only context with current visible evidence from one source frame."""
+from math import ceil
+
+from PIL import ImageChops
+
 from hud_ocr import pixel_box
 from hud_set19 import decode_signature, matches_signature
 
 
 POSITIVE = ("capacity", "arena", "controls")
 NEGATIVE = ("scouting", "combat", "transition", "occluded")
+PORTAL_RED = [255 if value < 65 else 0 for value in range(256)]
+PORTAL_GREEN = [255 if value < 140 else 0 for value in range(256)]
+PORTAL_BLUE = [255 if value > 155 else 0 for value in range(256)]
+
+
+def blue_portal_matches(region):
+    red, green, blue = region.convert("RGB").split()
+    blue_ring = ImageChops.multiply(red.point(PORTAL_RED), green.point(PORTAL_GREEN))
+    blue_ring = ImageChops.multiply(blue_ring, blue.point(PORTAL_BLUE))
+    return blue_ring.histogram()[255] >= ceil(region.width * region.height * .0003)
+
+
+def anchor_matches(region, signatures, error, correlation):
+    if signatures is None:
+        return blue_portal_matches(region)
+    return any(matches_signature(region, signature, max_error=error, min_correlation=correlation)
+               for signature in signatures)
 
 
 class ReplayContext:
@@ -20,10 +41,14 @@ class ReplayContext:
                 if len(normalized) != 4 or not all(0 <= value <= 1 for value in normalized):
                     raise ValueError(f"invalid replay context box: {name}")
                 box = pixel_box(normalized, frame_size)
+                if box[2] - box[0] < 8 or box[3] - box[1] < 8:
+                    raise ValueError(f"replay context box is too small: {name}")
+                if name == "transition" and entry.get("blue_portal") is True:
+                    anchors.append((box, None, None, None))
+                    continue
                 signatures = tuple(map(decode_signature, entry["signatures"]))
                 error, correlation = entry["max_error"], entry["min_correlation"]
-                if (box[2] - box[0] < 8 or box[3] - box[1] < 8 or not signatures
-                        or not 0 < error <= 255 or not 0 < correlation <= 1):
+                if not signatures or not 0 < error <= 255 or not 0 < correlation <= 1:
                     raise ValueError(f"invalid replay context anchor: {name}")
                 anchors.append((box, signatures, error, correlation))
             self.groups[name] = anchors
@@ -36,9 +61,8 @@ class ReplayContext:
         regions = {box: crop(box) for box in self.boxes}
         matches = []
         for name, anchors in self.groups.items():
-            if all(any(matches_signature(regions[box], signature, max_error=error,
-                                         min_correlation=correlation)
-                       for signature in signatures) for box, signatures, error, correlation in anchors):
+            if all(anchor_matches(regions[box], signatures, error, correlation)
+                   for box, signatures, error, correlation in anchors):
                 matches.append(name)
 
         view = "unknown"

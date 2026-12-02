@@ -76,6 +76,21 @@ class ReplayContextTest(unittest.TestCase):
         result = self.reader.observe(transition.crop)
         self.assertEqual((result["phase"], result["eligible"]), ("transition", False))
 
+    def test_small_blue_portal_blocks_even_when_the_capacity_marker_still_matches(self):
+        profile = {
+            "capacity": [anchor(LEFT, HORIZONTAL)],
+            "arena": [anchor(MIDDLE, VERTICAL)],
+            "controls": [anchor(RIGHT, CHECKER)],
+            "transition": [{"box": [0, .5, 8 / 24, 1], "blue_portal": True}],
+        }
+        reader = ReplayContext(profile, (24, 16))
+        own_planning = frame((LEFT, HORIZONTAL), *self.own_view).convert("RGB")
+        reader.observe(own_planning.crop)
+        self.assertTrue(reader.observe(own_planning.crop)["eligible"])
+        own_planning.putpixel((3, 11), (25, 75, 250))
+        result = reader.observe(own_planning.crop)
+        self.assertEqual((result["phase"], result["eligible"]), ("transition", False))
+
     def test_profile_absence_and_misaligned_arena_fail_closed(self):
         self.assertFalse(ReplayContext(None, (24, 16)).observe(frame().crop)["eligible"])
         wrong_arena = frame((LEFT, HORIZONTAL), (MIDDLE, CHECKER), (RIGHT, CHECKER))

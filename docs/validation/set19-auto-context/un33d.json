@@ -108,18 +108,18 @@
     },
     {
       "start_frame": 2040,
-      "end_frame": 2048,
+      "end_frame": 2045,
       "start_pts": 3728033000,
-      "end_pts": 3728166000,
+      "end_pts": 3728116000,
       "phase": "planning",
       "view": "self",
       "round": "4-1",
       "evidence": "Team-size marker is unobstructed before the portal."
     },
     {
-      "start_frame": 2048,
+      "start_frame": 2045,
       "end_frame": 2151,
-      "start_pts": 3728166000,
+      "start_pts": 3728116000,
       "end_pts": 3729883000,
       "phase": "transition",
       "view": "self",
