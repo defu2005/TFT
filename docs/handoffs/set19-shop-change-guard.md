@@ -1,8 +1,9 @@
 # Bàn giao: thu hồi gợi ý khi shop đổi
 
 - Nhánh `codex/set19-shop-change-guard`, dựa trên `codex/set19-realtime-replay` từ `ded9fbd` trở đi.
-- Bộ dò Rust so shop ở mỗi frame nguồn; replay OCR tiếp tục chạy ở stride riêng. Trên VOD 60 fps, `--stride 15` cho 4 Hz, `--stride 6` cho 10 Hz. So sánh ảnh dùng mẫu xám 16×16 mỗi ô, chuẩn hóa thứ hạng mức sáng trong từng ô, ngưỡng đổi ít nhất 38% điểm ảnh ở mức 28 cùng sai khác trung bình 20, giữ tín hiệu qua hai frame.
-- Khi detector xác nhận đổi, `shopChange` ghi frame, PTS, time base, version, ô đổi và thời điểm nhận. Nếu đang có gợi ý, dòng `invalidate` kèm `imageAt` cùng frame/PTS/time base, PTS media, `detectedAtMs` và thời điểm phát JSONL. Mỗi HUD OCR được gán version theo PTS lúc chụp; kết quả từ version cũ thành `staleOcrDropped`.
+- Node đợi Python/Tesseract hoàn tất chuẩn bị và Rust đọc frame nền rồi cấp một mốc `playbackStartMs` cho cả hai tiến trình. Hai tiến trình kiểm tra cùng PTS đầu và time base trước khi bắt đầu. Mỗi tiến trình phát theo hạn tính từ PTS gốc. Dòng `playbackStart` ghi mốc này, còn `emittedAtMediaMs` ghi thời điểm phát tương đối trên cùng đồng hồ.
+- Detector xử lý từng frame nguồn. Mỗi ô dùng crop mở rộng theo chiều dọc, ảnh xám 16×16 và chuẩn hóa thứ hạng mức sáng. Khi nghi ngờ đổi, detector so hình sau khi căn dọc, sử dụng vùng chồng lấp để giảm ảnh hưởng của nền lộ ra khi thẻ dịch chuyển. Xác nhận nhiều ô đổi sau hai frame. Nếu chỉ một ô khác, đợi chín frame liên tiếp để loại animation thẻ rời crop rồi trở lại.
+- `shopChange` ghi frame, PTS, time base, version, ô đổi và thời điểm detector xác nhận. Nếu đang có gợi ý, `invalidate` ghi thêm dấu thời gian phát JSONL và frame của gợi ý bị thu hồi. Kết quả OCR từ PTS trước phiên bản shop hiện tại bị loại bằng `staleOcrDropped` trước khi chấm gợi ý.
 - Không đổi schema `tft.vod.input.v1` hay luật quyết định của engine.
 
 ## Lệnh chạy
@@ -28,9 +29,24 @@ node scripts/replay-set19-hud.js --video /path/to/clip.mp4 \
   --planning-clip --assume-bench-space --stride 6 > hud-replay-10hz.jsonl
 ```
 
-## Đo trước/sau
+## Chạy lại trên VOD Un33d
 
-VOD Un33d `2946880569` quanh 30:25 không có trong workspace. HTTPS tới Twitch bị proxy chặn với `403 CONNECT tunnel failed`; fixture `set19-live-roll` chỉ có `input.json` và `config.json`, không có clip hoặc ảnh. Vì vậy số dưới đây là từ video kiểm soát 10 giây, 1920×1080, 60 fps tạo trong `/tmp`, không phải VOD thật. Các nhãn của clip tổng hợp được dùng sau lượt chạy để tính sự kiện nhầm. Clip có shop đứng yên 0–5 s, con trỏ trên một ô 2–3 s, vệt sáng tăng độ sáng toàn shop 4–5 s, rồi bốn ô đổi ở 5 s. Cả bốn lượt chạy theo PTS ở tốc độ 1×.
+Đo ở tốc độ 1× trên segment gốc 30:20–30:30 của Twitch VOD `2946880569`, 1920×1080, 60 fps, 600 frame. SHA-256 của clip là `1c6041d9bb725c67e9de35997e16c70f75cd7c217c931012f867c8518304db6d`, khớp fixture `set19-live-roll`. Stream video có PTS đầu 1884033000, time base 1/1000000. Nhãn reroll có sẵn ở frame 308, PTS 1889166000, tương ứng 5.133 ms từ đầu clip. Nhãn dùng để chấm sau replay.
+
+| OCR | Phát gợi ý frame 300 (ms) | Thu hồi khi roll (ms) | Trễ so với frame 308 | Gợi ý cũ đến muộn tại roll / cả clip | Báo đổi nhầm | OCR cũ bị loại / mẫu rơi do quá nhịp |
+|---|---:|---:|---:|---:|---:|---:|
+| 4 Hz | 5.056 | 5.150 | +17 ms | 0 / 0 | 4 | 2 / 0 |
+| 10 Hz | 5.066 | 5.150 | +17 ms | 0 / 1 | 4 | 7 / 0 |
+
+Mỗi nhịp có 10 báo đổi, tất cả từ đúng thời điểm frame trở đi. So ảnh quanh từng báo đổi cho thấy sáu thay đổi nội dung tại các frame 73, 189, 224, 308, 361 và 455. Bốn báo nhầm ở 526, 537, 554 và 565 là hai lần bảng bán quân che shop rồi mở lại. Chúng thu hồi một gợi ý ở 4 Hz và hai gợi ý ở 10 Hz. Kiểm tra các frame 346–356 cho thấy Jax nhô lên rồi xuất hiện lại, với 0 báo đổi trong đoạn này ở cả hai nhịp. Khi Jax thật sự rời ô tại frame 361, detector xác nhận ở 369, trễ 134 ms theo PTS. Ca Briar mất khỏi một ô ghi nhận trễ 133 ms (189 → 197).
+
+Gợi ý cũ được tính khi PTS ảnh nằm trước mốc shop đổi và dấu thời gian phát từ mốc đó trở đi. Gợi ý muộn duy nhất ở 10 Hz dùng ảnh frame 186, phát ở 3.159 ms, sau khi ô Briar trống ở 3.150 ms và trước lần xác nhận ở 3.283 ms. Ở cú roll được gắn nhãn, OCR 10 Hz đã loại mẫu frame 306. Gợi ý từ frame trước phiên bản đã xác nhận không xuất hiện lại sau lệnh thu hồi. Thời gian chạy cả lượt gồm chuẩn bị lần lượt là 13,58 s và 13,04 s trên Cloud.
+
+## Số đo tổng hợp trước lần sửa đồng hồ
+
+Các kết quả dưới đây thuộc phiên bản trước lần dùng chung mốc playback.
+
+Video kiểm soát dài 10 giây, 1920×1080, 60 fps. Các nhãn của clip tổng hợp được dùng sau lượt chạy để tính sự kiện nhầm. Clip có shop đứng yên 0–5 s, con trỏ trên một ô 2–3 s, vệt sáng tăng độ sáng toàn shop 4–5 s, rồi bốn ô đổi ở 5 s. Cả bốn lượt chạy theo PTS ở tốc độ 1×.
 
 | OCR | Mã | Mẫu chụp / OCR chấp nhận | Kết quả cũ bị loại | Mẫu bị rơi | OCR p50/p95 (ms) | Ảnh tới kết quả OCR p50/p95 (ms) | Đổi shop / nhầm lúc shop đứng yên |
 |---|---|---:|---:|---:|---:|---:|---:|
@@ -47,7 +63,6 @@ Unit test detector có 0 phát hiện nhầm trên cursor nhỏ, vệt sáng r�
 
 ## Kiểm thử
 
-- Rust: 4 đạt.
-- `npm test`: 211 đạt, 0 lỗi.
-- `PYTHONPATH=scripts python3 -m unittest -v test_set19_hud test_hud_ocr`: 21 đạt, 5 bỏ qua do thiếu `TFT_SET18_ART_ZIP` cho các bài kiểm tra ảnh Set 18.
-- VOD thật, chất lượng gợi ý theo giao dịch đã gắn nhãn, false invalidation trên VOD và độ trễ thu hồi đang hiệu lực chưa đo được.
+- `cargo test --locked --manifest-path rust/shop-change/Cargo.toml` chạy 7 test. Có các ca thẻ nhô rồi hạ xuống, thẻ rời crop một lúc, một ô thực sự đổi và nhiều ô đổi.
+- `npm test` chạy 213 test. Hai test gọi luồng replay với tiến trình mô phỏng để kiểm tra OCR khởi động chậm và OCR trả muộn sau khi gợi ý cũ đã được thu hồi.
+- Sau khi build bản release, chạy `PYTHONPATH=scripts python3 -m unittest -v test_set19_replay_sync test_set19_hud test_hud_ocr`. Kết quả 17 đạt trong 22 test, 5 ca cần `TFT_SET18_ART_ZIP` được bỏ qua. Test video dùng FFmpeg và Rust thật với PTS đầu 2000, tạo thẻ dịch dọc rồi thay nội dung đúng một ô.

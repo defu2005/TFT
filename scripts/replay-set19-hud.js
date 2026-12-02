@@ -6,17 +6,107 @@ import { parseArgs } from "node:util"
 import { createHudRollDecider } from "../src/replay/realtimeReplay.js"
 import { ShopVersionGate } from "../src/replay/shopVersion.js"
 
-const emit = record => process.stdout.write(JSON.stringify(record) + "\n")
+export async function replayHud({ ocr, detector, decide, maxAgeMs, emit }) {
+  const ready = new Map()
+  let playbackStartMs = null
+  let expiry = null
+  const versionGate = new ShopVersionGate()
+  const timing = () => {
+    const emittedAtMs = Date.now()
+    return { emittedAtMs, emittedAtMediaMs: emittedAtMs - playbackStartMs }
+  }
 
-async function* mergeLines(streams) {
-  const iterators = streams.map(stream => createInterface({ input: stream, crlfDelay: Infinity })[Symbol.asyncIterator]())
-  const pending = new Map(iterators.map((iterator, index) => [index, iterator.next()]))
-  while (pending.size) {
-    const result = await Promise.race([...pending].map(async ([index, promise]) => ({ index, result: await promise })))
-    if (result.result.done) pending.delete(result.index)
-    else {
-      pending.set(result.index, iterators[result.index].next())
-      yield { source: result.index, line: result.result.value }
+  function invalidate(reason, at, mediaTimeMs, imageChange, active = versionGate.active) {
+    if (!active) return
+    clearTimeout(expiry)
+    versionGate.clearActive()
+    emit({ type: "invalidate", reason, at: imageChange ? { frame: imageChange.frame, pts: imageChange.pts } : at,
+      imageAt: imageChange && { frame: imageChange.frame, pts: imageChange.pts,
+        timeBase: imageChange.timeBase, mediaTimeMs: imageChange.mediaTimeMs },
+      mediaTimeMs, shopVersion: imageChange?.shopVersion ?? active.shopVersion,
+      changedSlot: imageChange?.slot, detectedAtMs: imageChange?.detectedAtMs,
+      ...timing(), suggestionFrame: active.frame })
+  }
+
+  function receive(worker, record) {
+    if (record.type === "ready") {
+      if (ready.has(worker)) throw Error("duplicate replay readiness")
+      ready.set(worker, record)
+      if (ready.size === 2) {
+        const a = ready.get(ocr)
+        const b = ready.get(detector)
+        if (a.firstPts !== b.firstPts || a.timeBase[0] !== b.timeBase[0] || a.timeBase[1] !== b.timeBase[1]) {
+          throw Error("OCR and shop detector disagree on the source clock")
+        }
+        playbackStartMs = Date.now() + 25
+        emit({ type: "playbackStart", playbackStartMs, firstPts: a.firstPts, timeBase: a.timeBase })
+        const start = JSON.stringify({ playbackStartMs }) + "\n"
+        ocr.stdin.end(start)
+        detector.stdin.end(start)
+      }
+      return
+    }
+    if (playbackStartMs === null) throw Error("replay output arrived before both workers were ready")
+    if (worker === detector) {
+      const change = record
+      if (change.type !== "shopChange" || change.detectedAtMs < playbackStartMs + change.mediaTimeMs) {
+        throw Error("invalid or early shop detector event")
+      }
+      const active = versionGate.observe(change)
+      invalidate("shop_changed", undefined, change.mediaTimeMs, change, active)
+      emit({ ...change, observedAtMs: Date.now(), ...timing() })
+      return
+    }
+    const hud = record
+    const captureVersion = versionGate.versionAt(hud.pts)
+    if (captureVersion !== versionGate.current) {
+      emit({ type: "staleOcrDropped", frame: hud.frame, pts: hud.pts, capturedShopVersion: captureVersion,
+        currentShopVersion: versionGate.current, mediaTimeMs: hud.mediaTimeMs, droppedFrames: hud.droppedFrames, ...timing() })
+      return
+    }
+    emit({ type: "hud", ...hud, capturedShopVersion: captureVersion })
+    const result = decide(hud)
+    const shop = JSON.stringify([captureVersion, hud.stage, hud.round, hud.gold, hud.level, hud.shopSlots])
+    if (versionGate.active?.shop !== shop) invalidate("state_changed", result.at, result.mediaTimeMs)
+    if (result.type === "abstain") {
+      invalidate("hud_cannot_refresh_state", result.at, result.mediaTimeMs)
+    } else {
+      clearTimeout(expiry)
+      versionGate.activate({ shop, frame: hud.frame, shopVersion: captureVersion })
+      expiry = setTimeout(() => invalidate("state_expired", undefined, result.validUntilMediaMs),
+        Math.max(0, Math.ceil(hud.scheduledAtMs + maxAgeMs - Date.now())))
+    }
+    emit({ ...result, shopVersion: captureVersion, ...timing() })
+  }
+
+  function consume(worker, name) {
+    const lines = createInterface({ input: worker.stdout, crlfDelay: Infinity })
+    return new Promise((resolve, reject) => {
+      worker.once("error", reject)
+      worker.stdin.on("error", reject)
+      lines.on("error", reject)
+      lines.on("line", line => {
+        try {
+          receive(worker, JSON.parse(line))
+        } catch (error) {
+          lines.close()
+          reject(error)
+        }
+      })
+      worker.once("close", (code, signal) => {
+        if (code !== 0) reject(Error(`${name} ended with ${signal ?? code}`))
+        else if (playbackStartMs === null) reject(Error(`${name} ended before playback started`))
+        else resolve()
+      })
+    }).finally(() => lines.close())
+  }
+
+  try {
+    await Promise.all([consume(ocr, "HUD reader"), consume(detector, "shop detector")])
+  } finally {
+    invalidate("stream_ended")
+    for (const worker of [ocr, detector]) {
+      if (worker.exitCode === null && worker.signalCode === null) worker.kill()
     }
   }
 }
@@ -40,84 +130,19 @@ async function main() {
     assumeBenchSpace: values["assume-bench-space"], maxAgeMs,
   })
   const script = fileURLToPath(new URL("./read-set19-vod-hud.py", import.meta.url))
-  const ocr = spawn("python3", [script, "--video", video, "--profile", profile, "--stride", stride], {
-    stdio: ["ignore", "pipe", "inherit"],
+  const ocr = spawn("python3", [script, "--video", video, "--profile", profile, "--stride", stride, "--sync-playback"], {
+    stdio: ["pipe", "pipe", "inherit"],
     env: { OMP_THREAD_LIMIT: "1", ...process.env },
   })
   const detector = spawn("python3", [fileURLToPath(new URL("./detect-set19-shop.py", import.meta.url)),
-    "--video", video, "--profile", profile], { stdio: ["ignore", "pipe", "inherit"] })
-  const exit = new Promise(resolve => {
-    ocr.once("error", error => resolve(error))
-    ocr.once("close", (code, signal) => resolve(code === 0 ? null : Error(`HUD reader ended with ${signal ?? code}`)))
-  })
-  const detectorExit = new Promise(resolve => {
-    detector.once("error", error => resolve(error))
-    detector.once("close", (code, signal) => resolve(code === 0 ? null : Error(`shop detector ended with ${signal ?? code}`)))
-  })
-  let active = null
-  let expiry = null
-  let playbackStartMs = null
-  const versionGate = new ShopVersionGate()
-  const mediaNow = () => playbackStartMs === null ? null : Date.now() - playbackStartMs
-  function invalidate(reason, at, mediaTimeMs, imageChange = null) {
-    if (!active) return
-    clearTimeout(expiry)
-    emit({ type: "invalidate", reason, at: imageChange ? { frame: imageChange.frame, pts: imageChange.pts } : at,
-      imageAt: imageChange && { frame: imageChange.frame, pts: imageChange.pts,
-        timeBase: imageChange.timeBase, mediaTimeMs: imageChange.mediaTimeMs },
-      mediaTimeMs, shopVersion: imageChange?.shopVersion ?? active.shopVersion,
-      changedSlot: imageChange?.slot, detectedAtMs: imageChange?.detectedAtMs,
-      emittedAtMs: Date.now(), emittedAtMediaMs: mediaNow(), suggestionFrame: active.frame })
-    active = null
-    versionGate.clearActive()
-  }
-
-  try {
-    for await (const { source, line } of mergeLines([ocr.stdout, detector.stdout])) {
-      if (source === 1) {
-        const change = JSON.parse(line)
-        versionGate.observe(change)
-        invalidate("shop_changed", undefined, change.mediaTimeMs, change)
-        emit({ type: "shopChange", shopVersion: versionGate.current, frame: change.frame, pts: change.pts,
-          timeBase: change.timeBase, mediaTimeMs: change.mediaTimeMs,
-          detectedAtMs: change.detectedAtMs, observedAtMs: Date.now(), slot: change.slot })
-        continue
-      }
-      const hud = JSON.parse(line)
-      playbackStartMs ??= hud.scheduledAtMs - hud.mediaTimeMs
-      const captureVersion = versionGate.versionAt(hud.pts)
-      if (!versionGate.accepts(hud.pts)) {
-        emit({ type: "staleOcrDropped", frame: hud.frame, pts: hud.pts, capturedShopVersion: captureVersion,
-          currentShopVersion: versionGate.current, mediaTimeMs: hud.mediaTimeMs, emittedAtMs: Date.now() })
-        continue
-      }
-      emit({ type: "hud", ...hud, capturedShopVersion: captureVersion })
-      const result = decide(hud)
-      const shop = JSON.stringify([captureVersion, hud.stage, hud.round, hud.gold, hud.level, hud.shopSlots])
-      if (active?.shop !== shop) invalidate("state_changed", result.at, result.mediaTimeMs)
-      if (result.type === "abstain") {
-        invalidate("hud_cannot_refresh_state", result.at, result.mediaTimeMs)
-      } else {
-        clearTimeout(expiry)
-        active = { shop, frame: hud.frame, shopVersion: captureVersion }
-        versionGate.activate(active)
-        expiry = setTimeout(() => invalidate("state_expired", undefined, result.validUntilMediaMs),
-          Math.max(0, Math.ceil(hud.scheduledAtMs + maxAgeMs - Date.now())))
-      }
-      emit({ ...result, shopVersion: captureVersion, emittedAtMediaMs: mediaNow() })
-    }
-    const error = await exit
-    if (error) throw error
-    const shopError = await detectorExit
-    if (shopError) throw shopError
-  } finally {
-    invalidate("stream_ended")
-    if (ocr.exitCode === null) ocr.kill()
-    if (detector.exitCode === null) detector.kill()
-  }
+    "--video", video, "--profile", profile, "--sync-playback"], { stdio: ["pipe", "pipe", "inherit"] })
+  await replayHud({ ocr, detector, decide, maxAgeMs,
+    emit: record => process.stdout.write(JSON.stringify(record) + "\n") })
 }
 
-main().catch(error => {
-  console.error(error.message)
-  process.exitCode = 1
-})
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  main().catch(error => {
+    console.error(error.message)
+    process.exitCode = 1
+  })
+}

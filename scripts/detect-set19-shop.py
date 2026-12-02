@@ -5,10 +5,12 @@ import argparse
 import json
 import re
 import subprocess
-import time
 from pathlib import Path
 
 from PIL import Image
+
+from hud_ocr import load_profile, pixel_box
+from set19_replay_clock import playback_start, wait_until, wall_ms
 
 
 def probe_video(filename):
@@ -26,16 +28,21 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--video", required=True)
     parser.add_argument("--profile", required=True)
+    parser.add_argument("--sync-playback", action="store_true")
     args = parser.parse_args()
-    with open(args.profile, encoding="utf8") as source:
-        profile = json.load(source)
+    profile = load_profile(args.profile)
     size, time_base, pts = probe_video(args.video)
     numerator, denominator = time_base
-    lefts = [round(box[0] * size[0]) for box in profile["shop"]]
-    tops = [round(box[1] * size[1]) for box in profile["shop"]]
-    rights = [round(box[2] * size[0]) for box in profile["shop"]]
-    bottoms = [round(box[3] * size[1]) for box in profile["shop"]]
-    left, top, right, bottom = min(lefts), min(tops), max(rights), max(bottoms)
+    boxes = []
+    for box in profile["shop"]:
+        x1, y1, x2, y2 = pixel_box(box, size)
+        # Keep the label in view when its card lifts above the OCR crop.
+        margin = (y2 - y1) // 2
+        boxes.append((x1, max(0, y1 - 3 * (y2 - y1)), x2, min(size[1], y2 + margin)))
+    left = min(box[0] for box in boxes)
+    top = min(box[1] for box in boxes)
+    right = max(box[2] for box in boxes)
+    bottom = max(box[3] for box in boxes)
     width, height = right - left, bottom - top
     command = ["ffmpeg", "-nostdin", "-hide_banner", "-nostats", "-loglevel", "info",
                "-xerror", "-copyts", "-threads", "2", "-noautorotate", "-i", args.video,
@@ -49,7 +56,6 @@ def main():
     decoder = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     nbytes = width * height * 3
     time_base_ms = numerator * 1000 / denominator
-    wall_start = time.monotonic()
     pattern = re.compile(rb"showinfo.*\bn:\s*(\d+)\s+pts:\s*(-?\d+)")
     try:
         for frame, source_pts in enumerate(pts):
@@ -57,26 +63,30 @@ def main():
             if len(raw) != nbytes:
                 raise RuntimeError(f"decoder ended before source PTS {source_pts}")
             actual_pts = None
-            while actual_pts is None:
-                line = decoder.stderr.readline()
+            for line in decoder.stderr:
                 match = pattern.search(line)
                 if match:
                     actual_pts = int(match.group(2))
+                    break
             if actual_pts != source_pts:
                 raise RuntimeError(f"decoded PTS {actual_pts} does not match probe PTS {source_pts}")
             media_ms = (source_pts - pts[0]) * time_base_ms
-            time.sleep(max(0, wall_start + media_ms / 1000 - time.monotonic()))
             image = Image.frombytes("RGB", (width, height), raw)
             pixels = bytearray()
-            for x1, y1, x2, y2 in zip(lefts, tops, rights, bottoms):
+            for x1, y1, x2, y2 in boxes:
                 crop = image.crop((x1 - left, y1 - top, x2 - left, y2 - top))
                 pixels.extend(crop.resize((16, 16), Image.Resampling.BOX).convert("L").tobytes())
+            if frame > 0:
+                wait_until(start_ms + media_ms)
             rust.stdin.write(source_pts.to_bytes(8, "little", signed=True) + pixels)
             rust.stdin.flush()
             result = json.loads(rust.stdout.readline())
+            if frame == 0:
+                # Rust has consumed the baseline and both decoders can now be ready.
+                start_ms = playback_start(args.sync_playback, pts[0], time_base)
             if result["type"] == "shopChange":
                 print(json.dumps({**result, "frame": frame, "timeBase": list(time_base), "mediaTimeMs": media_ms,
-                                  "detectedAtMs": time.time_ns() / 1_000_000}), flush=True)
+                                  "detectedAtMs": wall_ms()}), flush=True)
         if decoder.stdout.read(1) or decoder.wait():
             raise RuntimeError("decoder output did not match probed frame list")
     finally:

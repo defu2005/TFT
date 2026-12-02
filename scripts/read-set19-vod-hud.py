@@ -11,6 +11,7 @@ import time
 from PIL import Image
 
 from hud_set19 import Set19HudReader
+from set19_replay_clock import playback_start, wait_until, wall_ms
 
 
 def probe_video(filename):
@@ -38,7 +39,7 @@ def read_verified_frame(decoder, nbytes, expected_pts):
     raise ValueError("decoder did not report the frame PTS")
 
 
-def video_records(reader, filename, stride):
+def video_records(reader, filename, stride, sync=False):
     size, (numerator, denominator), pts = probe_video(filename)
     (left, top, right, bottom), boxes = reader.video_crops(size)
     hud_size = right - left, bottom - top
@@ -63,16 +64,16 @@ def video_records(reader, filename, stride):
         try:
             reader.prepare_for_video()
             pending.result()
-            started = time.monotonic()
-            wall_started_ms = time.time_ns() / 1_000_000
+            startup_ms = (time.monotonic() - startup) * 1000
+            wall_started_ms = playback_start(sync, pts[0], (numerator, denominator))
             for i, (index, offset) in enumerate(zip(frames, media_ms)):
-                scheduled = started + offset / 1000
-                time.sleep(max(0, scheduled - time.monotonic()))
+                scheduled = wall_started_ms + offset
+                wait_until(scheduled)
                 raw = pending.result()
                 has_next = i + 1 < len(frames)
                 if has_next:
                     pending = fetch(i + 1)
-                    if time.monotonic() >= started + media_ms[i + 1] / 1000:
+                    if wall_ms() >= wall_started_ms + media_ms[i + 1]:
                         dropped += 1
                         continue
                 recognize_started = time.monotonic()
@@ -80,9 +81,9 @@ def video_records(reader, filename, stride):
                 yield {
                     **hud, "set": 19, "patch": reader.patch, "frame": index, "pts": pts[index],
                     "timeBase": [numerator, denominator], "mediaTimeMs": offset,
-                    "scheduledAtMs": wall_started_ms + offset,
+                    "scheduledAtMs": scheduled,
                     "recognitionLatencyMs": (time.monotonic() - recognize_started) * 1000,
-                    "startupMs": (started - startup) * 1000, "droppedFrames": dropped,
+                    "startupMs": startup_ms, "droppedFrames": dropped,
                 }
             if decoder.stdout.read(1) or decoder.wait():
                 raise ValueError("decoder output does not match the sampled frame list")
@@ -96,12 +97,13 @@ def main():
     parser.add_argument("--video", required=True)
     parser.add_argument("--profile", required=True)
     parser.add_argument("--stride", type=int, default=15, help="read every Nth original frame")
+    parser.add_argument("--sync-playback", action="store_true")
     args = parser.parse_args()
     if args.stride < 1:
         parser.error("--stride must be positive")
     reader = Set19HudReader(args.profile)
     try:
-        for record in video_records(reader, args.video, args.stride):
+        for record in video_records(reader, args.video, args.stride, args.sync_playback):
             print(json.dumps(record, allow_nan=False), flush=True)
     finally:
         reader.close()
