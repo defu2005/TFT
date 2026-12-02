@@ -101,6 +101,10 @@ node scripts/replay-set19-hud.js --video /path/to/un33d-xp.mp4 \
 
 Đường này chạy 1× theo PTS của video, không đọc nhãn giao dịch trong lúc quyết định. Config mặc định giữ 20 vàng sau khi tính đủ các lượt XP tới cấp kế tiếp; mức này là heuristic thử nghiệm, không phải chiến lược đã tối ưu. `--level-up-reserve-gold` có thể ghi đè mức dự trữ. Khi OCR thấy tooltip che HUD, mẫu không làm mới trạng thái và gợi ý đang hoạt động bị thu hồi. Kết quả mang PTS của ảnh nguồn để đối chiếu sau replay.
 
+### Chạy chung mua, roll và XP
+
+`--combined-pilot` dùng cùng luồng ảnh và bỏ qua hành động không đủ bằng chứng. Cấu hình khai báo thứ tự hành động và khoảng planning theo PTS hoặc người chạy xác nhận một clip planning bằng `--planning-clip`. Xem [cấu hình và phép đo trên clip Un33d](handoffs/set19-combined-pilot.md).
+
 ### Từ video đến gợi ý roll ở tốc độ 1×
 
 ```bash

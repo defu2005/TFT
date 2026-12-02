@@ -1,9 +1,10 @@
 import { spawn } from "node:child_process"
 import fs from "node:fs/promises"
+import { dirname, resolve } from "node:path"
 import { createInterface } from "node:readline"
 import { fileURLToPath } from "node:url"
 import { parseArgs } from "node:util"
-import { createHudRollDecider, createHudXpDecider } from "../src/replay/realtimeReplay.js"
+import { createHudCombinedDecider, createHudRollDecider, createHudXpDecider } from "../src/replay/realtimeReplay.js"
 import { ShopVersionGate } from "../src/replay/shopVersion.js"
 
 export async function replayHud({ ocr, detector, decide, maxAgeMs, emit, now = Date.now }) {
@@ -228,6 +229,11 @@ export async function replayHud({ ocr, detector, decide, maxAgeMs, emit, now = D
   }
 
   function publishHud(hud, result, received) {
+    const validUntilMs = hud.scheduledAtMs + (result.validUntilMediaMs - hud.mediaTimeMs)
+    if (result.type === "suggestion" && now() >= validUntilMs) {
+      const { at, snapshotId, mediaTimeMs } = result
+      result = { type: "abstain", reason: "state_expired_before_emit", at, snapshotId, mediaTimeMs, validUntilMediaMs: null }
+    }
     const captureVersion = versionGate.versionAt(hud.pts)
     emit({ type: "hud", ...hud, ...(detector && { capturedShopVersion: captureVersion, ...received }) })
     const shop = JSON.stringify([captureVersion, hud.stage, hud.round, hud.gold, hud.level, hud.xp,
@@ -239,7 +245,7 @@ export async function replayHud({ ocr, detector, decide, maxAgeMs, emit, now = D
       clearTimeout(expiry)
       versionGate.activate({ shop, frame: hud.frame, shopVersion: captureVersion })
       expiry = setTimeout(() => invalidate("state_expired", undefined, result.validUntilMediaMs),
-        Math.max(0, Math.ceil(hud.scheduledAtMs + maxAgeMs - now())))
+        Math.max(0, Math.ceil(validUntilMs - now())))
     }
     emit({ ...result, ...(detector && { shopVersion: captureVersion, ...received }), ...timing() })
     lastPublishedPts = Math.max(lastPublishedPts ?? hud.pts, hud.pts)
@@ -302,25 +308,38 @@ async function main() {
     "max-age-ms": { type: "string", default: "250" },
     "level-up-reserve-gold": { type: "string" },
     "xp-pilot": { type: "boolean", default: false },
+    "combined-pilot": { type: "boolean", default: false },
     "planning-clip": { type: "boolean" },
     "assume-bench-space": { type: "boolean" },
     "rust-shop-guard": { type: "boolean", default: false },
   } })
-  const { video, profile, config, stride, "xp-pilot": xpPilot } = values
-  const useRust = xpPilot || values["rust-shop-guard"]
-  if (!video || !profile || !config || !values["planning-clip"]) {
-    throw Error("usage: node scripts/replay-set19-hud.js --video CLIP --profile PROFILE --config CONFIG --planning-clip [--xp-pilot] [--level-up-reserve-gold GOLD] [--assume-bench-space] [--stride N] [--max-age-ms MS] [--rust-shop-guard]")
+  const { video, profile, config, stride, "xp-pilot": xpPilot, "combined-pilot": combinedPilot } = values
+  const useRust = combinedPilot || xpPilot || values["rust-shop-guard"]
+  if (!video || !profile || !config || (xpPilot && combinedPilot)) {
+    throw Error("usage: node scripts/replay-set19-hud.js --video CLIP --profile PROFILE --config CONFIG [--planning-clip] [--xp-pilot | --combined-pilot] [--level-up-reserve-gold GOLD] [--assume-bench-space] [--stride N] [--max-age-ms MS] [--rust-shop-guard]")
   }
   const maxAgeMs = Number(values["max-age-ms"])
-  const replayConfig = JSON.parse(await fs.readFile(config, "utf8"))
+  const readJson = async path => JSON.parse(await fs.readFile(path, "utf8"))
+  const replayConfig = await readJson(config)
+  if (!values["planning-clip"] && !(combinedPilot && replayConfig.planningWindows?.length)) {
+    throw Error("confirm a self-view planning clip with --planning-clip or configure combined planning windows")
+  }
+  if (combinedPilot) {
+    for (const action of ["buy", "roll", "xp"]) {
+      if (typeof replayConfig[action] === "string") {
+        replayConfig[action] = await readJson(resolve(dirname(config), replayConfig[action]))
+      }
+    }
+  }
   const reserve = values["level-up-reserve-gold"]
   if (reserve !== undefined) {
     if (!/^\d+$/.test(reserve)) throw Error("--level-up-reserve-gold must be a non-negative integer")
-    replayConfig.levelUpReserveGold = Number(reserve)
+    const economyConfig = combinedPilot ? replayConfig.xp : replayConfig
+    if (economyConfig) economyConfig.levelUpReserveGold = Number(reserve)
   }
-  const decide = xpPilot
-    ? createHudXpDecider(replayConfig, { maxAgeMs })
-    : createHudRollDecider(replayConfig, { assumeBenchSpace: values["assume-bench-space"], maxAgeMs })
+  const options = { assumeBenchSpace: values["assume-bench-space"], maxAgeMs }
+  const decide = combinedPilot ? createHudCombinedDecider(replayConfig, options)
+    : xpPilot ? createHudXpDecider(replayConfig, options) : createHudRollDecider(replayConfig, options)
   const script = fileURLToPath(new URL("./read-set19-vod-hud.py", import.meta.url))
   const readerArgs = [script, "--video", video, "--profile", profile, "--stride", stride]
   if (useRust) readerArgs.push("--sync-playback")
@@ -330,7 +349,8 @@ async function main() {
   })
   const detector = useRust ? spawn("python3", [fileURLToPath(new URL("./detect-set19-shop.py", import.meta.url)),
     "--video", video, "--profile", profile, "--sync-playback",
-    ...(xpPilot ? ["--track-economy"] : replayConfig.purchaseMode === "visible_bench" ? ["--track-bench"] : [])],
+    ...(combinedPilot || xpPilot ? ["--track-economy"] : []),
+    ...(combinedPilot || replayConfig.purchaseMode === "visible_bench" ? ["--track-bench"] : [])],
     { stdio: ["pipe", "pipe", "inherit"] }) : undefined
   await replayHud({ ocr, detector, decide, maxAgeMs,
     emit: record => process.stdout.write(JSON.stringify(record) + "\n") })
