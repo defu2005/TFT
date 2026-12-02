@@ -56,6 +56,14 @@ test("an observation tied to a later frame cannot drive an earlier recommendatio
   assert.equal(output[0].reason, "economy_unobserved")
 })
 
+test("an unreadable HP observation stays unknown through replay", async () => {
+  const input = recording()
+  input.snapshots[0].self.hp = { status: "obscured", value: null, evidence_ids: [], reason: "covered" }
+  const [result] = await collect(input)
+  assert.equal(result.type, "abstain")
+  assert.equal(result.reason, "economy_unobserved")
+})
+
 test("pacing derives elapsed milliseconds from original PTS and a fixed clock", async () => {
   const waits = []
   let clock = 50
