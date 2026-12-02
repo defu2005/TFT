@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from PIL import Image
+from PIL import Image, ImageDraw
 
 from hud_ocr import HudReader, pixel_box
 from hud_set19 import Set19HudReader, parse_fields
@@ -96,6 +96,31 @@ class Set19HudTests(unittest.TestCase):
                     tile = Image.frombytes("L", (8, 8), pixels)
                     image.paste(tile.resize((right - left, bottom - top), Image.Resampling.NEAREST), (left, top))
                     self.assertEqual(reader.read(image)["shopSlots"][2], expected)
+
+    def test_far_lift_clears_only_its_plausible_vacancy(self):
+        root = Path(__file__).resolve().parent
+        reader = Set19HudReader(root / "hud-campaign/k3soju-2947165302-set19-holdout.json")
+        self.addCleanup(reader.close)
+        size = (1920, 1080)
+        bought = Image.new("L", size, 20)
+        for slot in (0, 2):
+            left, top, right, bottom = pixel_box(reader.empty_boxes[slot], size)
+            icon = Image.frombytes("L", (8, 8), reader.empty_signature)
+            bought.paste(icon.resize((right - left, bottom - top), Image.Resampling.NEAREST), (left, top))
+        lifted = bought.copy()
+        # A detached title bar above and to the right of slot three leaves
+        # its icon unchanged and partially overlaps the occupied slot four.
+        ImageDraw.Draw(lifted).rectangle((1099, 866, 1290, 899), fill=52, outline=135, width=2)
+        hidden = bought.copy()
+        ImageDraw.Draw(hidden).line((1099, 899, 1290, 899), fill=135, width=2)
+        empty = {"kind": "empty"}
+        offer = {"id": "karthus", "cost": 2, "price": 2}
+        with patch.object(HudReader, "read_crops", return_value={
+            "hudDetected": True, "shopSlots": [None, offer, None, offer, offer],
+        }):
+            self.assertEqual(reader.read(lifted)["shopSlots"], [empty, offer, None, offer, offer])
+            self.assertEqual(reader.read(bought)["shopSlots"], [empty, offer, empty, offer, offer])
+            self.assertEqual(reader.read(hidden)["shopSlots"], [empty, offer, empty, offer, offer])
 
     def test_reads_free_roll_and_rejects_conflicting_or_obscured_fields(self):
         self.assertEqual(parse_fields([
