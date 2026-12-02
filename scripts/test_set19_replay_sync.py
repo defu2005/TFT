@@ -75,6 +75,25 @@ class Set19ReplaySyncTests(unittest.TestCase):
             self.assertEqual([row["benchFreeSlot"] for row in events], [4] * 9 + [None] * 4 + [4] * 12)
             self.assertTrue(all(row["type"] == "shopProgress" for row in events))
 
+    def test_context_is_reported_at_every_source_pts_even_without_a_profile(self):
+        with tempfile.TemporaryDirectory() as directory:
+            clip, profile = make_clip(Path(directory), replace=False)
+            command = [sys.executable, str(ROOT / "scripts/detect-set19-shop.py"), "--video", str(clip),
+                       "--profile", str(profile), "--sync-playback", "--track-context"]
+            with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as detector:
+                self.assertTrue(select.select([detector.stdout], [], [], 5)[0])
+                ready = json.loads(detector.stdout.readline())
+                start = time.time_ns() // 1_000_000 + 25
+                output, _ = detector.communicate(json.dumps({"playbackStartMs": start}) + "\n", timeout=5)
+                self.assertEqual(detector.returncode, 0)
+            self.assertEqual(ready["firstPts"], 2000)
+            events = [json.loads(line) for line in output.splitlines()]
+            self.assertEqual([event["pts"] for event in events], list(range(2000, 3250, 50)))
+            for event in events:
+                self.assertEqual(event["context"], {"phase": "unknown", "view": "unknown",
+                                                    "eligible": False, "reason": "profile_missing", "evidence": []})
+                self.assertGreaterEqual(event["detectedAtMs"], start + event["mediaTimeMs"])
+
     def test_detector_waits_for_start_and_differentiates_lift_from_one_slot_change(self):
         with tempfile.TemporaryDirectory() as directory:
             clip, profile = make_clip(Path(directory))
