@@ -2,8 +2,9 @@
   "id": "floor-20-01",
   "from": 0,
   "to": 500,
-  "status": "leased",
+  "status": "submitted",
   "worker": "codex-worker-20261202",
   "attempt": "2f8d095896d044b9b05e27db19c9dd71",
-  "lease_until": "2026-12-02T07:38:17.221128+00:00"
+  "lease_until": null,
+  "receipt_sha256": "b4bdf46765cd1e5ee1155ddeab3a2435f92b858afe02c8a7cf43423b602586f3"
 }
