@@ -3,7 +3,7 @@
 - Nhánh `codex/set19-realtime-replay`
 - Agent Codex
 - Ngày 2026-12-02
-- Trạng thái đã kiểm chứng hành động trên dữ liệu tổng hợp. Chờ fixture VOD Set 19 thật để tích hợp.
+- Trạng thái replay 1× đã nhận VOD thật và phát tín hiệu thu hồi đúng frame mua. Còn thiếu ca đủ dữ liệu để phát gợi ý mua từ VOD thật.
 
 ## Kết quả kiểm thử
 
@@ -20,7 +20,11 @@ Giữ điểm chiến thuật hiện tại làm mốc. Engine dùng cấp mục 
 
 Job VOD dùng schema `tft.vod.input.v1`, giữ PTS gốc và làm trên nhánh riêng. Nhánh này cung cấp đường chạy replay và các ca tổng hợp. Khi có clip thật, cần đối chiếu patch, hồ sơ odds, độ phủ bằng chứng theo frame và gợi ý phát ra tại đúng thời điểm quan sát. Nhãn hành động streamer dùng khi đánh giá, tách khỏi trạng thái đưa vào engine.
 
-Ca ứng viên đầu tiên là [Kiyoon, Twitch VOD 2940354550, 10:00–10:40](https://www.twitch.tv/videos/2940354550?t=10m00s). Báo cáo VOD Factory ghi ba lần mua trong khoảng 10:10–10:10.367, theo thời điểm nhìn thấy thay đổi. Repo giữ manifest và nhãn, còn clip gốc và ảnh bằng chứng nằm ngoài Git. Workspace hiện không tải trực tiếp được từ Twitch hoặc YouTube do proxy trả 403. Cần clip gốc hoặc một file gameplay Set 19 có thể đọc được để đối chiếu bench, board, shop và timestamp trước khi tạo fixture thật. Nếu dùng clip PBE, ghi patch theo bằng chứng của clip.
+- [Kiyoon PBE, Twitch 2940354550, 10:00–10:40](https://www.twitch.tv/videos/2940354550?t=10m00s). Đã tải clip, quét 2.402 frame và kiểm tra ba giao dịch Qiyana, Lux, Katarina. Replay 1× phát ba tín hiệu thu hồi. Build PBE chưa xác minh nên không phát gợi ý.
+- [Un33d live, Twitch 2946880569, khoảng 09:40–09:50](https://www.twitch.tv/videos/2946880569?t=9m40s). Settings lúc khoảng 09:00 trong cùng trận hiển thị `rls-19.1.0.6056524.Set19.S`. Quét đủ 600 frame 1080p60 của segment. Stage 1-4, frame 553 nhìn thấy Varus ở ô 1 với giá 1 vàng. Ở frame 554 (PTS 653266000, time base 1/1000000), ô trống đi, vàng giảm 2 → 1 và một Varus xuất hiện trên bench. Mốc theo playlist xấp xỉ 09:49,233.
+- Replay 1× với fixture Un33d và config 19.1 bỏ qua hai snapshot trước mua với `shop_target_unclear` vì thiếu danh tính hoặc sao của quân, và tooltip che bench ngay trước giao dịch. Phát `invalidate` ở frame 554. Config đặt ưu tiên Varus để thử đường mua, chỉ gồm các cấp 1–3 và không đánh giá chiến thuật roll. Bản fixture, log và ảnh nằm ngoài Git trong `/workspace/scratch/tft-set19-live.7sguVg/`.
+
+Ca tiếp theo cần một snapshot đủ roster, gồm danh tính và sao của từng quân trên board/bench và vị trí bench. Với tuổi gợi ý mặc định 250 ms, chọn snapshot còn đủ bằng chứng trong cửa sổ này trước khi shop đổi để kiểm chứng thu hồi một gợi ý đang hiệu lực.
 
 ```bash
 node scripts/replay-set19-realtime.js --input input.json --config config.json
