@@ -12,13 +12,15 @@ FIELD_NAMES = ("hp", "stage_round", "xp", "reroll_price")
 SIGNATURE_SIZE = (8, 8)
 
 
-def matches_signature(region, signature, *, max_error, min_correlation):
+def matches_signature(region, signature, *, max_error, min_correlation, max_tile_error=None):
     if min(region.size) < 2:
         return False
     pixels = ImageOps.grayscale(region).resize(SIGNATURE_SIZE, Image.Resampling.BOX).tobytes()
-    mean_error = sum(abs(a - b) for a, b in zip(pixels, signature)) / len(signature)
+    errors = [abs(a - b) for a, b in zip(pixels, signature)]
+    mean_error = sum(errors) / len(signature)
     # Dark overlays can have the right brightness but lack the icon's shape.
     return (mean_error <= max_error and max(pixels) - min(pixels) >= 6
+            and (max_tile_error is None or max(errors) <= max_tile_error)
             and correlation(pixels, signature) >= min_correlation)
 
 
@@ -109,8 +111,10 @@ class Set19HudReader(HudReader):
         if self.empty_boxes:
             slots = []
             for slot, box in zip(hud["shopSlots"], boxes[field_end:shop_end], strict=True):
+                # A lifted card can overlap just an icon's edge, leaving the
+                # aggregate match close even though part of the slot is obscured.
                 if slot is None and matches_signature(image.crop(box), self.empty_signature,
-                                                      max_error=4, min_correlation=0.25):
+                                                      max_error=4, min_correlation=0.25, max_tile_error=12):
                     slot = {"kind": "empty"}
                 slots.append(slot)
             hud = {**hud, "shopSlots": slots}

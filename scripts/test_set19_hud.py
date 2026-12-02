@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 from PIL import Image
 
-from hud_ocr import HudReader
+from hud_ocr import HudReader, pixel_box
 from hud_set19 import Set19HudReader, parse_fields
 
 
@@ -71,6 +71,31 @@ class Set19HudTests(unittest.TestCase):
                     self.assertEqual(reader.read(image)["shopSlots"], output["shopSlots"])
             finally:
                 reader.close()
+
+    def test_lifted_card_overlap_keeps_slot_unknown(self):
+        # The 8x8 grayscale crops record the same icon with Kai'Sa lifted
+        # across its top edge and then with the slot empty after purchase.
+        lifted = bytes.fromhex(
+            "09090909101d1f2009090909090909090a0a0a0e100b0a0a0a0a0c13140f0a0a"
+            "0a0a0d0d100e0b0a0a0a0f0f0e120b0a0a0a0b0e0c0d0a0a090a0a0a0a0a0909"
+        )
+        purchased = bytes.fromhex(
+            "090909090909090909090909090909090a0a0a0e100b0a0a0a0a0d1314100a0a"
+            "0a0a0e0d100f0b0a0a0a0f0f0e120b0a0a0a0b0e0c0d0a0a090a0a0a0a0a0909"
+        )
+        root = Path(__file__).resolve().parent
+        reader = Set19HudReader(root / "hud-campaign/k3soju-2947165302-set19-holdout.json")
+        self.addCleanup(reader.close)
+        size = (1920, 1080)
+        left, top, right, bottom = pixel_box(reader.empty_boxes[2], size)
+        output = {"hudDetected": True, "shopSlots": [None] * 5}
+        with patch.object(HudReader, "read_crops", return_value=output):
+            for label, pixels, expected in (("lifted", lifted, None), ("purchased", purchased, {"kind": "empty"})):
+                with self.subTest(label=label):
+                    image = Image.new("L", size)
+                    tile = Image.frombytes("L", (8, 8), pixels)
+                    image.paste(tile.resize((right - left, bottom - top), Image.Resampling.NEAREST), (left, top))
+                    self.assertEqual(reader.read(image)["shopSlots"][2], expected)
 
     def test_reads_free_roll_and_rejects_conflicting_or_obscured_fields(self):
         self.assertEqual(parse_fields([

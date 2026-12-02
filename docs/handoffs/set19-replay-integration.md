@@ -24,7 +24,7 @@ OMP_THREAD_LIMIT=1 node scripts/replay-set19-hud.js \
 | 536 | 3702966000 | 534 | +15 ms |
 | 567 | 3703483000 | 564 | Cùng mili giây theo đồng hồ log |
 
-Detector hiện kiểm tra thay đổi shop. Giao dịch XP có thể giữ nguyên shop, nên kết quả OCR ảnh cũ vẫn lọt trước khi mẫu HUD mới báo thay đổi. Cần xử lý trước khi duyệt đường XP về độ mới của gợi ý. Phép đo trên ảnh xác minh trận hai. Trận một vẫn cần kiểm tra trực tiếp từ video.
+Ở bản tích hợp ban đầu, detector chỉ kiểm tra thay đổi shop. Giao dịch XP giữ nguyên shop khiến OCR ảnh cũ có thể lọt trước khi mẫu HUD mới về. Xem mục sửa gợi ý XP dưới đây để đối chiếu kết quả sau sửa.
 
 ## Kiểm định dữ liệu và hồi quy
 
@@ -33,3 +33,29 @@ Hai fixture Setsuko và k3soju qua kiểm tra Draft 2020-12 trên nhánh tích h
 Kiểm thử trên nhánh tích hợp đạt 229 Node và 34 Python. Năm test Python Set 18 bỏ qua vì thiếu bộ ảnh. Bản Rust release build thành công.
 
 Benchmark bốn ca cũ đều đạt trên nhánh tích hợp: mua Varus, roll 2 vàng, roll 0 vàng và detector Scarra. Báo cáo chuẩn nằm ở `/workspace/scratch/set19-integration-check/classic/`, cùng trace và tóm tắt XP ở thư mục cha.
+
+## Sửa gợi ý XP cũ sau tích hợp
+
+Bộ dò đồng bộ đọc vùng ảnh vàng, cấp và XP ở mỗi frame nguồn khi bật `--xp-pilot`. Khi một vùng thay đổi đủ lớn, Node thu hồi gợi ý và từ chối OCR có PTS trước frame thay đổi. Tín hiệu hình ảnh chỉ đánh dấu mốc mất hiệu lực. Giá trị vàng/cấp/XP vẫn đến từ OCR. Có thể có tín hiệu khi HUD bị che hoặc có hiệu ứng hình ảnh, vì vậy các ca này ưu tiên thu hồi và chờ bằng chứng mới.
+
+Khôi phục thêm clip trận một ở VOD 25:40–25:50, SHA-256 `629d00d628648a4ce3b2cb4eeaa2e7c00b4b178d1def286ddae52f40913c5e98`. Dùng profile `un33d-2946880569-game1-xp-1080p.json` và fixture `set19-live-xp` khi chấm. Lệnh phía trên vẫn dùng được cho trận hai. Cờ `--xp-pilot` tự bật detector và cần bản Rust release.
+
+| Clip | Lượt đo | Giao dịch có gợi ý mới sau lần mua trước | Gợi ý từ ảnh cũ phát tại hoặc sau giao dịch | p95 ảnh → gợi ý |
+| --- | ---: | ---: | ---: | ---: |
+| Un33d trận một | 1 | 11/11 | 0 | 71 ms |
+| Un33d trận hai | 1 | 7/7 | 0 | 112 ms |
+| Un33d trận hai | 2 | 7/7 | 0 | 54 ms |
+
+Ở trận hai, mẫu frame 534 và 564 từng lọt qua đã được loại với lý do `economy_changed`. Khi thu hồi trùng mili giây với giao dịch, bộ chấm tính gợi ý đã hết hiệu lực tại mốc đó. Chỉ số gợi ý mới trước giao dịch trong bảng giúp đối chiếu riêng khả năng phát gợi ý kịp thời. Kết quả áp dụng cho các giao dịch đã gắn nhãn của hai clip.
+
+## Sửa ô trống giả khi thẻ tướng bị nhấc
+
+Bộ đọc ô trống kiểm thêm độ lệch cục bộ của từng ô con trong chữ ký 8×8. Một góc bị thẻ lấn có thể vẫn đạt điểm khớp toàn ảnh, nên trường hợp này giữ trạng thái chưa đọc được.
+
+Trên holdout k3soju đã khóa nhãn, số ô có tướng bị nhận nhầm thành trống giảm từ 1/91 xuống 0/91. Ô trống thật giữ 9/9 và shop đầy đủ giữ 14/19. Mẫu frame 396 (PTS 72067410) trả trạng thái chưa đọc được. Frame 397 đọc lại Kai’Sa và frame 401 nhận ô trống sau giao dịch. Độ bao phủ trạng thái ô thay đổi từ 98/100 xuống 97/100 vì mẫu thẻ bị nhấc được giữ chưa biết.
+
+Một biến thể còn tồn tại khi thẻ rời hẳn vùng chữ ký. Ở frame 531, Miss Fortune bị nhấc ra ngoài vùng kiểm tra và nền ô khớp với ô trống thật. Ca này cần quan sát vùng rộng hơn hoặc đối chiếu theo thời gian.
+
+Setsuko giữ 80/80 kiểu ô đúng và 16/16 shop đầy đủ. Cả hai lượt holdout nhận đủ 200/200 mẫu. Benchmark hồi quy sau sửa đạt roll 0 vàng, roll 2 vàng và Scarra. Ca mua Varus trong lượt chạy cùng các phép đo khác phát một OCR cũ sau khi tooltip che bench. Hai lượt Varus chạy riêng đều đạt. Tín hiệu che bench vẫn dựa vào OCR, nên đây là trường hợp còn cần theo dõi.
+
+Sau hai thay đổi, kiểm thử đạt 230 Node, 10 Rust và 36 Python. Năm test Python Set 18 bỏ qua vì thiếu bộ ảnh.
