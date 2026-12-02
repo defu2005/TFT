@@ -83,4 +83,36 @@ OMP_THREAD_LIMIT=1 python3 scripts/hud-reader.py --video /path/to/rollout182.mp4
 
 Profile này hiệu chỉnh tọa độ cho VOD Un33d 1080p. Sáu ảnh đã gắn nhãn trong hai trận cho kết quả đúng vàng 6/6 và cấp 6/6. Replay clip roll dài 10 giây ở 4 Hz xử lý đủ 40 mẫu. P95 đầu-cuối sau mẫu đầu là 79,98 ms, 0/39 mẫu vượt 250 ms, mẫu đầu mất 285,04 ms. Đây là độ trễ bộ đọc trên Cloud và một clip. Nhịp lấy mẫu 250 ms còn tạo thêm khoảng chờ đến lượt lấy mẫu tiếp theo.
 
-Đầu ra shop vẫn phụ thuộc danh mục Set 18. Ở frame 300, OCR thô đọc đúng năm tên nhưng trả Draven bậc 5 thay vì bậc 3. Tên thô cũng có lỗi, như `Tari¢c` ở frame 308. Chưa dùng đầu ra OCR này để tạo snapshot replay. Cần danh mục Set 19 theo patch, đọc thêm HP, XP, giá nút roll và kiểm tra trên một VOD ngoài nhóm dùng hiệu chỉnh.
+Bộ đọc mặc định dùng danh mục Set 18. Ở frame 300, OCR thô đọc đúng năm tên nhưng đường mặc định gán Draven bậc 5. Dùng đường chạy thử Set 19 bên dưới cho clip này.
+
+### Từ video đến gợi ý roll ở tốc độ 1×
+
+```bash
+node scripts/replay-set19-hud.js --video /path/to/rollout182.mp4 \
+  --profile scripts/hud-campaign/un33d-2946880569-1080p.json \
+  --config src/data/fixtures/set19-live-roll/config.json \
+  --planning-clip --assume-bench-space --stride 15 > hud-replay.jsonl
+```
+
+`--planning-clip` xác nhận đoạn đã chọn đang ở góc nhìn của chính người chơi trong pha chuẩn bị. `--assume-bench-space` cho phép thử gợi ý khi người chạy đã kiểm tra bench còn chỗ. Nếu thiếu cờ này, đường thử bỏ qua roll. Mục tiêu và các tham số pool đến từ config. File nhãn sự kiện dùng riêng để đối chiếu sau khi chạy.
+
+Bộ đọc lấy mẫu từng N frame gốc và kiểm tra PTS FFmpeg theo dữ liệu FFprobe. Ở nguồn 60 fps, `--stride 15` tương đương 4 Hz. Kết quả gồm bản ghi `hud`, gợi ý hoặc lý do bỏ qua, và mốc thu hồi. `mediaTimeMs` trên gợi ý là thời điểm ảnh xuất hiện. `emittedAtMediaMs` ghi thời điểm chương trình thực sự phát kết quả theo đồng hồ replay. Gợi ý hết hạn sau 250 ms mặc định tính từ frame và có thể bị thu hồi sớm hơn khi HUD đọc được một thay đổi.
+
+Danh mục patch 19.1 gồm 94 mục. Tên trùng như hai biến thể Akali cần thêm bằng chứng ngoài tên. Bậc tướng lấy từ danh mục và giá mua lấy từ ảnh. Chữ số 0 trên nút roll được giữ nguyên. Ô shop thiếu bằng chứng giữ `null`. Adapter hỗ trợ `empty` khi nguồn xác nhận ô trống, còn bộ OCR thử nghiệm hiện chưa nhận diện trạng thái này. [Danh mục Riot Data Dragon](https://ddragon.leagueoflegends.com/cdn/16.23.1/data/en_US/tft-champion.json)
+
+Phép thử này dùng profile một VOD và chỉ phát gợi ý roll. Bench, góc nhìn và pha chưa được nhận diện tự động. Chưa có phép đo trên cửa sổ game hoặc VOD của người chơi khác.
+
+### Kết quả trên clip roll 10 giây
+
+Đối chiếu `emittedAtMediaMs` với giao dịch ở 5.133 ms theo PTS. Gợi ý đến muộn là gợi ý tính từ frame trước giao dịch nhưng phát sau mốc này. Độ trễ thu hồi tính từ giao dịch đến lúc gợi ý của shop cũ thực sự bị xóa. Các lượt chạy dùng tuổi gợi ý 250 ms.
+
+| Nhịp lấy mẫu | Số mẫu / bỏ | P95 khung đến kết quả | Gợi ý gần nhất trước giao dịch | Gợi ý shop cũ đến muộn | Xóa gợi ý shop cũ |
+|---|---:|---:|---:|---:|---:|
+| 4 Hz | 40 / 0 | 63,5 ms | 86,5 ms trước | 0 | 117,5 ms sau |
+| 7,5 Hz | 75 / 0 | 58,4 ms | 19,6 ms trước | 0 | 121,4 ms sau |
+| 10 Hz | 100 / 0 | 64,7 ms | 86,3 ms trước | 1 | 121,7 ms sau |
+| 15 Hz | 150 / 0 | 61,2 ms | 21,8 ms trước | 0 | 44,2 ms sau |
+
+Các giá trị lấy từ một lượt mỗi nhịp trên Cloud. Lượt 15 Hz độc lập mất khoảng 252 ms khởi động trước đồng hồ replay. Lượt 15 Hz khác có p95 121,0 ms trong lúc chạy kiểm thử. Ở hai snapshot có nhãn, frame 300 và 308, lượt 15 Hz đọc đúng cả vàng, HP, cấp, XP, stage, round, giá roll và đủ ID, bậc, giá ở 10/10 ô shop. Kiểm tra ảnh riêng ở trận thứ hai đọc đúng nút roll 0 vàng. Các ROI HP của trận thứ hai vẫn cần hiệu chỉnh.
+
+Ở 10 Hz, frame 306 xuất hiện trước giao dịch khoảng 33 ms. Kết quả frame đó đến muộn 15,7 ms, trong giới hạn tuổi hiện tại. Để xóa cảnh báo kịp hơn, cần kiểm tra shop đổi trực tiếp từ hình ảnh giữa các lượt OCR và bỏ kết quả đang chờ của shop cũ.

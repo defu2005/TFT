@@ -29,6 +29,7 @@ DESKTOP_PROFILE = {
     "level_labels": ["Lvl", "Level", "Cấp", "LvI"],
 }
 CATALOG = Path(__file__).resolve().parents[1] / "src/data/set18-hud.json"
+SET19_CATALOG = CATALOG.with_name("set19-hud.json")
 ROW_HEIGHT = 78
 ROW_WIDTH = 440
 LEVEL_AGREEMENT_CONFIDENCE = 25
@@ -233,17 +234,26 @@ def gold_card_price_tiles(region):
 
 
 class HudReader:
-    def __init__(self, profile=None, language="eng", tesseract="tesseract", min_confidence=60):
+    def __init__(self, profile=None, language="eng", tesseract="tesseract", min_confidence=60, *, set_number=18):
+        if set_number not in (18, 19):
+            raise ValueError("unsupported HUD set")
         self.profile = load_profile(profile)
+        catalog = SET19_CATALOG if set_number == 19 else CATALOG
+        data = json.loads(catalog.read_text(encoding="utf-8"))
+        names = [normalize(champion["name"]) for champion in data["champions"]]
+        occurrences = Counter(names)
+        self.roster = {
+            name: {"id": champion["id"], "cost": champion["cost"]}
+            for name, champion in zip(names, data["champions"])
+            if occurrences[name] == 1
+        }
+        self.patch = data.get("patch")
         self.language = language
         self.tesseract = tesseract
         self.native = native_reader(language, tesseract)
         self.min_confidence = min_confidence
         self.retries = ThreadPoolExecutor(max_workers=2)
         self.price_cache = OrderedDict()
-        data = json.loads(CATALOG.read_text(encoding="utf-8"))
-        self.roster = {normalize(c["name"]): {"id": c["id"], "cost": c["cost"]}
-                       for c in data["champions"]}
         self.shop_options = {normalize(option["name"]): option for option in data.get("shopOptions", [])}
         for alias, name in self.profile.get("aliases", {}).items():
             canonical = normalize(name)

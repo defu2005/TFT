@@ -1,0 +1,666 @@
+{
+  "set": 19,
+  "patch": "19.1",
+  "source": "https://ddragon.leagueoflegends.com/cdn/16.23.1/data/en_US/tft-champion.json",
+  "sourceSha256": "5e9aa4d7fe12e1f52f3bf35579ef90ec450e8618c9895cb1beae350ccbdfaf12",
+  "champions": [
+    {
+      "id": "elise",
+      "name": "Elise",
+      "riotId": "DA_Elise19",
+      "cost": 1,
+      "basePrice": 1
+    },
+    {
+      "id": "gnar",
+      "name": "Gnar",
+      "riotId": "DA_Gnar19",
+      "cost": 1,
+      "basePrice": 1
+    },
+    {
+      "id": "katarina",
+      "name": "Katarina",
+      "riotId": "DA_Katarina19",
+      "cost": 1,
+      "basePrice": 1
+    },
+    {
+      "id": "kayn",
+      "name": "Kayn",
+      "riotId": "DA_Kayn19",
+      "cost": 1,
+      "basePrice": 1
+    },
+    {
+      "id": "kennen",
+      "name": "Kennen",
+      "riotId": "DA_Kennen19",
+      "cost": 1,
+      "basePrice": 1
+    },
+    {
+      "id": "kobuko",
+      "name": "Kobuko",
+      "riotId": "DA_Kobuko19",
+      "cost": 1,
+      "basePrice": 1
+    },
+    {
+      "id": "lillia",
+      "name": "Lillia",
+      "riotId": "DA_Lillia19",
+      "cost": 1,
+      "basePrice": 1
+    },
+    {
+      "id": "neeko",
+      "name": "Neeko",
+      "riotId": "DA_Neeko19",
+      "cost": 1,
+      "basePrice": 1
+    },
+    {
+      "id": "olaf",
+      "name": "Olaf",
+      "riotId": "DA_Olaf19",
+      "cost": 1,
+      "basePrice": 1
+    },
+    {
+      "id": "sett",
+      "name": "Sett",
+      "riotId": "DA_Sett19",
+      "cost": 1,
+      "basePrice": 1
+    },
+    {
+      "id": "taric",
+      "name": "Taric",
+      "riotId": "DA_Taric19",
+      "cost": 1,
+      "basePrice": 1
+    },
+    {
+      "id": "varus",
+      "name": "Varus",
+      "riotId": "DA_Varus19",
+      "cost": 1,
+      "basePrice": 1
+    },
+    {
+      "id": "yunara",
+      "name": "Yunara",
+      "riotId": "DA_Yunara19",
+      "cost": 1,
+      "basePrice": 1
+    },
+    {
+      "id": "ziggs",
+      "name": "Ziggs",
+      "riotId": "DA_Ziggs19",
+      "cost": 1,
+      "basePrice": 1
+    },
+    {
+      "id": "zoe",
+      "name": "Zoe",
+      "riotId": "DA_Zoe19",
+      "cost": 1,
+      "basePrice": 1
+    },
+    {
+      "id": "annie",
+      "name": "Annie",
+      "riotId": "DA_Annie19",
+      "cost": 2,
+      "basePrice": 2
+    },
+    {
+      "id": "ashe",
+      "name": "Ashe",
+      "riotId": "DA_Ashe19",
+      "cost": 2,
+      "basePrice": 2
+    },
+    {
+      "id": "camille",
+      "name": "Camille",
+      "riotId": "DA_Camille19",
+      "cost": 2,
+      "basePrice": 2
+    },
+    {
+      "id": "ezreal",
+      "name": "Ezreal",
+      "riotId": "DA_Ezreal19",
+      "cost": 2,
+      "basePrice": 2
+    },
+    {
+      "id": "gragas",
+      "name": "Gragas",
+      "riotId": "DA_Gragas19",
+      "cost": 2,
+      "basePrice": 2
+    },
+    {
+      "id": "illaoi",
+      "name": "Illaoi",
+      "riotId": "DA_Illaoi19",
+      "cost": 2,
+      "basePrice": 2
+    },
+    {
+      "id": "jax",
+      "name": "Jax",
+      "riotId": "DA_Jax19",
+      "cost": 2,
+      "basePrice": 2
+    },
+    {
+      "id": "karthus",
+      "name": "Karthus",
+      "riotId": "DA_Karthus19",
+      "cost": 2,
+      "basePrice": 2
+    },
+    {
+      "id": "lucian",
+      "name": "Lucian",
+      "riotId": "DA_Lucian19",
+      "cost": 2,
+      "basePrice": 2
+    },
+    {
+      "id": "lulu",
+      "name": "Lulu",
+      "riotId": "DA_Lulu19",
+      "cost": 2,
+      "basePrice": 2
+    },
+    {
+      "id": "lux",
+      "name": "Lux",
+      "riotId": "DA_Lux19",
+      "cost": 2,
+      "basePrice": 2
+    },
+    {
+      "id": "nasus",
+      "name": "Nasus",
+      "riotId": "DA_Nasus19",
+      "cost": 2,
+      "basePrice": 2
+    },
+    {
+      "id": "qiyana",
+      "name": "Qiyana",
+      "riotId": "DA_Qiyana19",
+      "cost": 2,
+      "basePrice": 2
+    },
+    {
+      "id": "renata-glasc",
+      "name": "Renata Glasc",
+      "riotId": "DA_RenataGlasc19",
+      "cost": 2,
+      "basePrice": 2
+    },
+    {
+      "id": "renekton",
+      "name": "Renekton",
+      "riotId": "DA_Renekton19",
+      "cost": 2,
+      "basePrice": 2
+    },
+    {
+      "id": "samira",
+      "name": "Samira",
+      "riotId": "DA_Samira19",
+      "cost": 2,
+      "basePrice": 2
+    },
+    {
+      "id": "seraphine",
+      "name": "Seraphine",
+      "riotId": "DA_Seraphine19_Indie",
+      "cost": 2,
+      "basePrice": 2
+    },
+    {
+      "id": "tristana",
+      "name": "Tristana",
+      "riotId": "DA_Tristana19",
+      "cost": 2,
+      "basePrice": 2
+    },
+    {
+      "id": "amumu",
+      "name": "Amumu",
+      "riotId": "DA_Amumu19",
+      "cost": 3,
+      "basePrice": 3
+    },
+    {
+      "id": "bard",
+      "name": "Bard",
+      "riotId": "DA_Bard19",
+      "cost": 3,
+      "basePrice": 3
+    },
+    {
+      "id": "braum",
+      "name": "Braum",
+      "riotId": "DA_Braum19",
+      "cost": 3,
+      "basePrice": 3
+    },
+    {
+      "id": "briar",
+      "name": "Briar",
+      "riotId": "DA_Briar19",
+      "cost": 3,
+      "basePrice": 3
+    },
+    {
+      "id": "draven",
+      "name": "Draven",
+      "riotId": "DA_Draven19",
+      "cost": 3,
+      "basePrice": 3
+    },
+    {
+      "id": "ekko",
+      "name": "Ekko",
+      "riotId": "DA_Ekko19",
+      "cost": 3,
+      "basePrice": 3
+    },
+    {
+      "id": "evelynn",
+      "name": "Evelynn",
+      "riotId": "DA_Evelynn19",
+      "cost": 3,
+      "basePrice": 3
+    },
+    {
+      "id": "galio",
+      "name": "Galio",
+      "riotId": "DA_Galio19",
+      "cost": 3,
+      "basePrice": 3
+    },
+    {
+      "id": "k'sante",
+      "name": "K'Sante",
+      "riotId": "DA_KSante19",
+      "cost": 3,
+      "basePrice": 3
+    },
+    {
+      "id": "kai'sa",
+      "name": "Kai'Sa",
+      "riotId": "DA_Kaisa19",
+      "cost": 3,
+      "basePrice": 3
+    },
+    {
+      "id": "malzahar",
+      "name": "Malzahar",
+      "riotId": "DA_Malzahar19",
+      "cost": 3,
+      "basePrice": 3
+    },
+    {
+      "id": "senna",
+      "name": "Senna",
+      "riotId": "DA_Senna19",
+      "cost": 3,
+      "basePrice": 3
+    },
+    {
+      "id": "swain",
+      "name": "Swain",
+      "riotId": "DA_Swain19",
+      "cost": 3,
+      "basePrice": 3
+    },
+    {
+      "id": "syndra",
+      "name": "Syndra",
+      "riotId": "DA_Syndra19",
+      "cost": 3,
+      "basePrice": 3
+    },
+    {
+      "id": "tibbers",
+      "name": "Tibbers",
+      "riotId": "DA_Tibbers19",
+      "cost": 3,
+      "basePrice": 3
+    },
+    {
+      "id": "viego",
+      "name": "Viego",
+      "riotId": "DA_Viego19",
+      "cost": 3,
+      "basePrice": 3
+    },
+    {
+      "id": "ahri",
+      "name": "Ahri",
+      "riotId": "DA_19_Ahri",
+      "cost": 4,
+      "basePrice": 4
+    },
+    {
+      "id": "alistar",
+      "name": "Alistar",
+      "riotId": "DA_Alistar19",
+      "cost": 4,
+      "basePrice": 4
+    },
+    {
+      "id": "alune",
+      "name": "Alune",
+      "riotId": "DA_Alune19",
+      "cost": 4,
+      "basePrice": 4
+    },
+    {
+      "id": "aurora",
+      "name": "Aurora",
+      "riotId": "DA_Aurora19",
+      "cost": 4,
+      "basePrice": 4
+    },
+    {
+      "id": "garen",
+      "name": "Garen",
+      "riotId": "DA_Garen19",
+      "cost": 4,
+      "basePrice": 4
+    },
+    {
+      "id": "graves",
+      "name": "Graves",
+      "riotId": "DA_Graves19",
+      "cost": 4,
+      "basePrice": 4
+    },
+    {
+      "id": "jhin",
+      "name": "Jhin",
+      "riotId": "DA_Jhin19",
+      "cost": 4,
+      "basePrice": 4
+    },
+    {
+      "id": "jinx",
+      "name": "Jinx",
+      "riotId": "DA_Jinx19",
+      "cost": 4,
+      "basePrice": 4
+    },
+    {
+      "id": "kayle",
+      "name": "Kayle",
+      "riotId": "DA_Kayle19",
+      "cost": 4,
+      "basePrice": 4
+    },
+    {
+      "id": "leona",
+      "name": "Leona",
+      "riotId": "DA_Leona19",
+      "cost": 4,
+      "basePrice": 4
+    },
+    {
+      "id": "locke",
+      "name": "Locke",
+      "riotId": "DA_Locke19",
+      "cost": 4,
+      "basePrice": 4
+    },
+    {
+      "id": "mel",
+      "name": "Mel",
+      "riotId": "DA_Mel19",
+      "cost": 4,
+      "basePrice": 4
+    },
+    {
+      "id": "shyvana",
+      "name": "Shyvana",
+      "riotId": "DA_Shyvana19",
+      "cost": 4,
+      "basePrice": 4
+    },
+    {
+      "id": "thresh",
+      "name": "Thresh",
+      "riotId": "DA_Thresh19",
+      "cost": 4,
+      "basePrice": 4
+    },
+    {
+      "id": "vayne",
+      "name": "Vayne",
+      "riotId": "DA_Vayne19",
+      "cost": 4,
+      "basePrice": 4
+    },
+    {
+      "id": "wukong",
+      "name": "Wukong",
+      "riotId": "DA_Wukong19",
+      "cost": 4,
+      "basePrice": 4
+    },
+    {
+      "id": "xayah",
+      "name": "Xayah",
+      "riotId": "DA_Xayah19",
+      "cost": 4,
+      "basePrice": 4
+    },
+    {
+      "id": "yasuo",
+      "name": "Yasuo",
+      "riotId": "DA_Yasuo19",
+      "cost": 4,
+      "basePrice": 4
+    },
+    {
+      "id": "yone",
+      "name": "Yone",
+      "riotId": "DA_Yone19",
+      "cost": 4,
+      "basePrice": 4
+    },
+    {
+      "id": "yorick",
+      "name": "Yorick",
+      "riotId": "DA_Yorick19",
+      "cost": 4,
+      "basePrice": 4
+    },
+    {
+      "id": "yuumi",
+      "name": "Yuumi",
+      "riotId": "DA_Yuumi19",
+      "cost": 4,
+      "basePrice": 4
+    },
+    {
+      "id": "zac",
+      "name": "Zac",
+      "riotId": "DA_Zac19",
+      "cost": 4,
+      "basePrice": 4
+    },
+    {
+      "id": "akali-kda",
+      "name": "Akali",
+      "riotId": "DA_AkaliKDA19",
+      "cost": 5,
+      "basePrice": 5
+    },
+    {
+      "id": "akali-true-damage",
+      "name": "Akali",
+      "riotId": "DA_Akali_TrueDamage19",
+      "cost": 5,
+      "basePrice": 5
+    },
+    {
+      "id": "aphelios",
+      "name": "Aphelios",
+      "riotId": "DA_Aphelios19",
+      "cost": 5,
+      "basePrice": 5
+    },
+    {
+      "id": "baron-nashor",
+      "name": "Baron Nashor",
+      "riotId": "DA_BaronNashor19",
+      "cost": 5,
+      "basePrice": 7
+    },
+    {
+      "id": "dr-mundo",
+      "name": "Dr. Mundo",
+      "riotId": "DA_DrMundo19",
+      "cost": 5,
+      "basePrice": 5
+    },
+    {
+      "id": "gwen",
+      "name": "Gwen",
+      "riotId": "DA_Gwen19",
+      "cost": 5,
+      "basePrice": 5
+    },
+    {
+      "id": "janna",
+      "name": "Janna",
+      "riotId": "DA_Janna19",
+      "cost": 5,
+      "basePrice": 5
+    },
+    {
+      "id": "lee-sin",
+      "name": "Lee Sin",
+      "riotId": "DA_LeeSin19",
+      "cost": 5,
+      "basePrice": 5
+    },
+    {
+      "id": "miss-fortune",
+      "name": "Miss Fortune",
+      "riotId": "DA_MissFortune19",
+      "cost": 5,
+      "basePrice": 5
+    },
+    {
+      "id": "mordekaiser",
+      "name": "Mordekaiser",
+      "riotId": "DA_Mordekaiser19",
+      "cost": 5,
+      "basePrice": 5
+    },
+    {
+      "id": "nidalee",
+      "name": "Nidalee",
+      "riotId": "DA_Nidalee19",
+      "cost": 5,
+      "basePrice": 5
+    },
+    {
+      "id": "nunu-willump",
+      "name": "Nunu & Willump",
+      "riotId": "DA_Nunu19",
+      "cost": 5,
+      "basePrice": 5
+    },
+    {
+      "id": "pyke",
+      "name": "Pyke",
+      "riotId": "DA_Pyke19",
+      "cost": 5,
+      "basePrice": 5
+    },
+    {
+      "id": "rakan",
+      "name": "Rakan",
+      "riotId": "DA_Rakan19",
+      "cost": 5,
+      "basePrice": 7
+    },
+    {
+      "id": "rell",
+      "name": "Rell",
+      "riotId": "DA_Rell19",
+      "cost": 5,
+      "basePrice": 5
+    },
+    {
+      "id": "smeech",
+      "name": "Smeech",
+      "riotId": "DA_Smeech19",
+      "cost": 5,
+      "basePrice": 7
+    },
+    {
+      "id": "sona",
+      "name": "Sona",
+      "riotId": "DA_Sona19",
+      "cost": 5,
+      "basePrice": 7
+    },
+    {
+      "id": "taliyah",
+      "name": "Taliyah",
+      "riotId": "DA_Taliyah19",
+      "cost": 5,
+      "basePrice": 5
+    },
+    {
+      "id": "teemo",
+      "name": "Teemo",
+      "riotId": "DA_Teemo19",
+      "cost": 5,
+      "basePrice": 5
+    },
+    {
+      "id": "twisted-fate",
+      "name": "Twisted Fate",
+      "riotId": "DA_TwistedFate19",
+      "cost": 5,
+      "basePrice": 5
+    },
+    {
+      "id": "vi",
+      "name": "Vi",
+      "riotId": "DA_Vi19",
+      "cost": 5,
+      "basePrice": 5
+    },
+    {
+      "id": "vladimir",
+      "name": "Vladimir",
+      "riotId": "DA_Vladimir19",
+      "cost": 5,
+      "basePrice": 5
+    },
+    {
+      "id": "zeri",
+      "name": "Zeri",
+      "riotId": "DA_Zeri19",
+      "cost": 5,
+      "basePrice": 5
+    }
+  ]
+}
