@@ -24,9 +24,9 @@ function recording() {
   return input
 }
 
-async function collect(input, options = {}) {
+async function collect(input, options = {}, replayConfig = config) {
   const output = []
-  await replayRealtime(input, config, entry => output.push(entry), { speed: 0, ...options })
+  await replayRealtime(input, replayConfig, entry => output.push(entry), { speed: 0, ...options })
   return output
 }
 
@@ -93,4 +93,80 @@ test("roll with a frame-local ordinary shop assumption only suggests one refresh
   assert.equal(output[0].action, "roll")
   assert.equal(output[0].goldCost, 2)
   assert.equal(output[0].goldFloor, 10)
+})
+
+test("buys the observed slot only when gold covers its price", async () => {
+  const input = recording()
+  const { self } = input.snapshots[0]
+  self.shop = [...self.shop.slice(1), self.shop[0]]
+  self.gold = observed(2)
+  const [buy] = await collect(input)
+  assert.equal(buy.action, "buy")
+  assert.equal(buy.slot, 5)
+  self.gold = observed(1)
+  const [hold] = await collect(input)
+  assert.equal(hold.type, "abstain")
+})
+
+test("a full bench allows a purchase that completes an upgrade", async () => {
+  const input = recording()
+  const { self } = input.snapshots[0]
+  const units = Array.from({ length: 9 }, (_, slot) => ({
+    track_id: `unit-${slot}`, kind: observed("champion"), stars: observed(1),
+    identity: observed({ id: `other-${slot}` }), position: observed({ zone: "bench", slot }),
+  }))
+  self.bench.value.units = units
+  const [hold] = await collect(input)
+  assert.equal(hold.type, "abstain")
+  units[0].identity = observed({ id: "carry" })
+  units[1].identity = observed({ id: "carry" })
+  const [buy] = await collect(input)
+  assert.equal(buy.action, "buy")
+  assert.equal(buy.unitId, "carry")
+})
+
+test("a reroll clears the buy and an old shop reading cannot reissue it", async () => {
+  const input = recording()
+  const next = structuredClone(input.snapshots[0])
+  const nextFrame = input.evidence[1]
+  next.id = "snapshot-61"
+  next.at = nextFrame.at
+  for (const field of [next.view, next.phase, next.stage, next.self.gold, next.self.level, next.self.hp]) {
+    field.evidence_ids = [nextFrame.id]
+  }
+  input.snapshots.push(next)
+  input.events[0].type = "reroll"
+  const output = await collect(input)
+  assert.deepEqual(output.map(event => event.type), ["suggestion", "invalidate", "abstain"])
+  assert.equal(output[1].reason, "reroll")
+})
+
+test("an unreadable offer blocks a roll even when its champion is outside the line", async () => {
+  const input = recording()
+  const snapshot = input.snapshots[0]
+  const offer = snapshot.self.shop[0].value
+  offer.identity = observed({ id: "other" })
+  snapshot.self.shop = [observed(offer), ...Array.from({ length: 4 }, () => observed({ kind: "empty" }))]
+  const replayConfig = { ...config, rollContext: {
+    [snapshot.id]: { id: "carry", cost: 1, copiesLeft: 28, champsAtCost: 2, mode: "ordinary" },
+  } }
+  const [roll] = await collect(input, {}, replayConfig)
+  assert.equal(roll.action, "roll")
+
+  offer.price = { status: "obscured", value: null, evidence_ids: [], reason: "covered" }
+  const [hold] = await collect(input, {}, replayConfig)
+  assert.equal(hold.type, "abstain")
+})
+
+test("rejects the old level 7 XP threshold even when the engine wants to level", async () => {
+  const input = recording()
+  const snapshot = input.snapshots[0]
+  snapshot.stage = observed(4)
+  snapshot.self.level = observed(7)
+  snapshot.self.gold = observed(54)
+  snapshot.self.xp = observed({ current: 52, needed: 56 })
+  snapshot.self.shop = Array.from({ length: 5 }, () => observed({ kind: "empty" }))
+  const [hold] = await collect(input)
+  assert.equal(hold.type, "abstain")
+  assert.equal(hold.reason, "xp_unconfirmed")
 })
