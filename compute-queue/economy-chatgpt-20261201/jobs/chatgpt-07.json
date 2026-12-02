@@ -2,9 +2,10 @@
   "id": "chatgpt-07",
   "from": 600,
   "to": 700,
-  "status": "queued",
-  "worker": null,
-  "attempt": null,
+  "status": "submitted",
+  "worker": "chat-de-economy-20261201-01",
+  "attempt": "c937d7cb4c544f3b8522aa4c0aa075a0",
   "lease_until": null,
-  "file_slot": "c937d7cb4c544f3b8522aa4c0aa075a0"
+  "file_slot": "c937d7cb4c544f3b8522aa4c0aa075a0",
+  "receipt_sha256": "ad6cbd8b2d6fdb4ec1067e9d963f6bc1c1685c261e82cc4a8245da8d844c8f24"
 }
