@@ -29,7 +29,22 @@ node scripts/replay-set19-hud.js --video /path/to/clip.mp4 \
   --planning-clip --assume-bench-space --stride 6 > hud-replay-10hz.jsonl
 ```
 
-## Chạy lại trên VOD Un33d
+## Phân biệt bảng bán quân với đổi shop
+
+Rust nhận diện bảng bán quân qua nền tối cùng mức sáng phủ ít nhất 90% mỗi vùng trong cả năm ô. Khi thấy bảng, detector ghi `shopCovered` với lý do `shop_panel_occluded` và giữ ảnh shop đã xác nhận. Replay thu hồi gợi ý với lý do `shop_covered` và chặn OCR trong thời gian che. Khi shop hiện lại, detector đối chiếu với ảnh đã giữ. Cùng nội dung thì chỉ ghi `shopVisible`. Nội dung khác phải qua ngưỡng xác nhận hiện tại rồi mới ghi một `shopChange`, tăng phiên bản và ghi `shopVisible` ở cùng frame. Chỉ OCR chụp từ PTS `shopVisible` trở đi mới được dùng. Các lần bỏ ghi `staleOcrDropped` kèm lý do `shop_covered`, `before_shop_reopened` hoặc `shop_version_changed`.
+
+Chạy lại hai lệnh ở trên trên đúng segment 30:20–30:30 (SHA-256 bên dưới). Cả hai nhịp thấy bảng bán quân tại frame 525 và 553, rồi thấy shop cũ lại ở frame 536 và 564. Phiên bản vẫn là 6 qua cả hai lần. Đối chiếu từng báo đổi với các frame đã kiểm tra của clip. Sáu báo đổi đều là thay đổi nội dung. Bốn báo nhầm ở bản trước không còn, và đoạn hover Jax vẫn có 0 báo nhầm.
+
+| OCR | Phát gợi ý frame 300 | Thu hồi khi roll | Trễ từ frame roll 308 | Lần che / báo đổi nhầm | Trễ thu hồi do che (hai lần) | OCR bỏ vì che / đổi nội dung |
+|---|---:|---:|---:|---:|---:|---:|
+| 4 Hz | 5.065 ms | 5.150 ms | +17 ms | 2 / 0 | 0 / 0 ms | 2 / 1 |
+| 10 Hz | 5.060 ms | 5.150 ms | +17 ms | 2 / 0 | 0 / 5 ms | 5 / 4 |
+
+Mỗi nhịp rơi 0 mẫu do quá nhịp. Tại cú roll, cả hai lượt phát gợi ý trước giao dịch và không phát lại gợi ý cũ sau thu hồi. Mẫu frame 306 ở 10 Hz trả về sau thu hồi và bị loại. Trong cả clip vẫn có một gợi ý cũ ở 10 Hz trước khi detector xác nhận ô Briar đã đổi (frame 186, phát tại 3.154 ms, sau mốc 3.150 ms). Ở 10 Hz, mẫu frame 522 và 552 chụp trước khi che bị loại khi trả về trong lúc che, còn mẫu frame 534 chụp lúc che bị loại khi trả về sau khi mở. Ca nội dung đổi trong lúc che và OCR chụp trước khi che nhưng trả về sau khi mở cùng nội dung được kiểm tra bằng dữ liệu tổng hợp. Nhận diện vùng che đã được đo trên bảng bán quân tối của profile này. Các lớp che khác màu hoặc chỉ che một phần chưa được kiểm chứng.
+
+Kiểm thử lần này dùng `cargo test --locked --manifest-path rust/shop-change/Cargo.toml` (10 đạt), `npm test` (215 đạt) và `PYTHONPATH=scripts python3 -m unittest -v test_set19_replay_sync test_set19_hud test_hud_ocr` (18 đạt, 5 bỏ qua vì thiếu `TFT_SET18_ART_ZIP`). Các test FFmpeg và Rust dùng bản release build theo lệnh ở trên.
+
+## Số đo VOD trước khi phân biệt bảng bán quân
 
 Đo ở tốc độ 1× trên segment gốc 30:20–30:30 của Twitch VOD `2946880569`, 1920×1080, 60 fps, 600 frame. SHA-256 của clip là `1c6041d9bb725c67e9de35997e16c70f75cd7c217c931012f867c8518304db6d`, khớp fixture `set19-live-roll`. Stream video có PTS đầu 1884033000, time base 1/1000000. Nhãn reroll có sẵn ở frame 308, PTS 1889166000, tương ứng 5.133 ms từ đầu clip. Nhãn dùng để chấm sau replay.
 
@@ -61,7 +76,7 @@ Detector đọc 600 frame/10 giây ở 60 Hz. Thay đổi tổng hợp bắt đ�
 
 Unit test detector có 0 phát hiện nhầm trên cursor nhỏ, vệt sáng rộng di chuyển giữa các ô và thay đổi sáng/contrast đều; một ô shop đổi bền được nhận sau hai frame. Đây là kiểm tra tổng hợp, không phải tỷ lệ nhầm trên VOD. Hiệu ứng rộng giữ nguyên cùng một ô, chuyển cảnh và nén hình vẫn cần đối chiếu bằng clip gốc.
 
-## Kiểm thử
+## Kiểm thử trước khi phân biệt bảng bán quân
 
 - `cargo test --locked --manifest-path rust/shop-change/Cargo.toml` chạy 7 test. Có các ca thẻ nhô rồi hạ xuống, thẻ rời crop một lúc, một ô thực sự đổi và nhiều ô đổi.
 - `npm test` chạy 213 test. Hai test gọi luồng replay với tiến trình mô phỏng để kiểm tra OCR khởi động chậm và OCR trả muộn sau khi gợi ý cũ đã được thu hồi.
