@@ -38,11 +38,11 @@ export function decide(state, out, trace = null, rules, profile) {
   // Unknown gold or level (HUD reader) is not a zero: no buy, roll or xp is decided on a coerced number.
   const goldKnown = state.hudGoldUnknown !== true
   const levelKnown = state.hudLevelUnknown !== true
-  const hp = state.hp | 0
+  const hp = state.hp
   const stage = state.stage | 0
   const shop = state.shop
   const target = state.target
-  const urgent = hp <= 30
+  const urgent = Number.isInteger(hp) && hp >= 0 && hp <= 30
   const freeRolls = state.freeRolls > 0 ? state.freeRolls | 0 : 0
   const reserve = urgent ? 0 : r.keepInterest ? 50 : 10
   const rollNeeds = freeRolls > 0 ? 0 : REROLL_COST + reserve
