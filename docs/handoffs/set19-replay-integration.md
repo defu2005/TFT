@@ -59,3 +59,28 @@ Một biến thể còn tồn tại khi thẻ rời hẳn vùng chữ ký. Ở f
 Setsuko giữ 80/80 kiểu ô đúng và 16/16 shop đầy đủ. Cả hai lượt holdout nhận đủ 200/200 mẫu. Benchmark hồi quy sau sửa đạt roll 0 vàng, roll 2 vàng và Scarra. Ca mua Varus trong lượt chạy cùng các phép đo khác phát một OCR cũ sau khi tooltip che bench. Hai lượt Varus chạy riêng đều đạt. Tín hiệu che bench vẫn dựa vào OCR, nên đây là trường hợp còn cần theo dõi.
 
 Sau hai thay đổi, kiểm thử đạt 230 Node, 10 Rust và 36 Python. Năm test Python Set 18 bỏ qua vì thiếu bộ ảnh.
+
+## Bench theo frame nguồn và thẻ bị kéo khỏi ô
+
+Với cấu hình `purchaseMode: "visible_bench"` và `--rust-shop-guard`, worker detector kiểm chữ ký ô bench ở mỗi frame nguồn. Khi không còn thấy ô trống, replay thu hồi gợi ý mua và loại OCR từ trước mốc mất bằng chứng. Khi ô hiện lại, replay cần mẫu OCR mới và kết quả ô trống khớp giữa hai đường. Các sự kiện `benchVisibilityChange` giữ PTS nguồn và độc lập với phiên bản shop.
+
+Trên ba lượt Varus 1× ở 10 Hz, cả ba phát gợi ý trước tooltip, thu hồi ở frame 514 (PTS `652599000`) sau lần lượt 0, 1 và 0 ms, và có 0 gợi ý cũ phát từ mốc che. p95 từ ảnh đến gợi ý là 91, 72 và 61 ms. Dùng lệnh chạy Varus ở [bàn giao bộ đọc shop](../set19-shop-reader.md), hoặc chạy benchmark `--repeat 3 buy`.
+
+Profile k3soju có thêm vùng tìm viền tên thẻ bị kéo. Khi viền thẻ cho thấy một ô nguồn chưa đọc được, bộ đọc giữ ô đó ở trạng thái chưa biết dù biểu tượng ô trống hiện rõ. Với Miss Fortune, frame 531 (PTS `72269910`) nay trả chưa đọc được, frame 532 đọc lại tướng, frame 535 báo ô trống sau mua. Ca tương tự với Zac ở frame 1071 được chặn, và ô được đọc trống sau mua ở frame 1076. Thẻ ngoài vùng tìm hoặc không còn viền đủ rõ vẫn nằm ngoài khả năng của phép kiểm này.
+
+Bộ chấm holdout k3soju vẫn nhận đúng 9/9 ô trống thật, 0/91 ô có tướng bị báo trống và 14/19 shop đầy đủ. Lượt chạy 10 Hz nhận 199/200 mẫu và giữ đủ cả 20 snapshot có nhãn. Mẫu bị bỏ không có nhãn.
+
+## Độ bao phủ HUD trên đoạn 70 giây
+
+Dùng VOD Un33d `2946880569` ở 1:00:30–1:01:40, ghép phần khởi tạo MP4 với bảy fragment HLS 1080p60. SHA-256 là `966e6be248f496032eb5154c4281e0e184d38dc451b1b6d6cd8ea5333f6a980b`. Nguồn có 4.200 frame và time base 1/1.000.000. Replay HUD 1× ở stride 6 nhận 700/700 mẫu, không bỏ mẫu và p95 nhận dạng 64,45 ms. Bộ đọc báo 84 mẫu round 3-7 và 616 mẫu round 4-1.
+
+```sh
+OMP_THREAD_LIMIT=1 python3 scripts/read-set19-vod-hud.py \
+  --video "$UN33D_GAME2_70S" \
+  --profile scripts/hud-campaign/un33d-2946880569-game2-1080p.json \
+  --stride 6 > game2-70s-hud.jsonl
+```
+
+Có 584/700 mẫu đủ các trường kinh tế và XP, 161/700 mẫu đủ kinh tế, shop và giá roll, và 0/700 mẫu có quan sát bench do profile này chưa cấu hình ô bench. Đây là độ bao phủ trường OCR, chưa chấm chính xác theo nhãn. Đoạn dài có nhiều pha. Cần nhận diện pha và góc nhìn, cùng profile bench cho sân này, trước khi dùng đoạn đó để chấm gợi ý mua, roll và XP trong một luồng.
+
+Kiểm thử sau cả hai thay đổi đạt 231 Node, 10 Rust và 37 Python. Năm test Set 18 bỏ qua vì thiếu bộ ảnh. Benchmark roll 2 vàng, roll 0 vàng và Scarra đều đạt.
