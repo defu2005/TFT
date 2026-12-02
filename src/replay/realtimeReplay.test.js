@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import fs from "node:fs"
 import test from "node:test"
-import { replayRealtime } from "./realtimeReplay.js"
+import { createHudXpDecider, replayRealtime } from "./realtimeReplay.js"
 
 const baseline = JSON.parse(fs.readFileSync(new URL("../data/fixtures/vod-input-v1.example.json", import.meta.url)))
 const observed = (value, id = "frame-60") => ({ status: "observed", value, evidence_ids: [id], reason: null })
@@ -86,6 +86,39 @@ test("leveling budget rounds the XP gap up and keeps the entire reserve", async 
   snapshot.self.gold = observed(80)
   snapshot.self.xp = { status: "obscured", value: null, evidence_ids: [], reason: "covered" }
   assert.equal((await collect(input, {}, replayConfig))[0].type, "abstain")
+})
+
+test("HUD XP pilot reports one purchase and the full next-level budget", () => {
+  const replayConfig = JSON.parse(fs.readFileSync(new URL("../data/fixtures/set19-live-xp/hud-config.json", import.meta.url)))
+  const decide = createHudXpDecider(replayConfig, { now: () => 1000 })
+  const hud = { set: 19, patch: "19.1", hudDetected: true, frame: 10, pts: 1000, mediaTimeMs: 0,
+    scheduledAtMs: 1000, gold: 28, hp: 80, level: 7, stage: 4, round: 1,
+    xp: { current: 52, needed: 60 }, shopSlots: Array(5).fill(null) }
+  const suggestion = decide(hud)
+  assert.equal(suggestion.action, "xp")
+  assert.equal(suggestion.goldCost, 4)
+  assert.equal(suggestion.xpRemaining, 8)
+  assert.equal(suggestion.xpPurchasesToLevel, 2)
+  assert.equal(suggestion.goldToNextLevel, 8)
+  assert.equal(suggestion.goldAfterLevel, 20)
+  assert.equal(suggestion.levelUpReserveGold, 20)
+  assert.equal(suggestion.validUntilMediaMs, 250)
+})
+
+test("HUD XP pilot explains missing, inconsistent, stale and underfunded observations", () => {
+  const replayConfig = JSON.parse(fs.readFileSync(new URL("../data/fixtures/set19-live-xp/hud-config.json", import.meta.url)))
+  const decide = createHudXpDecider(replayConfig, { now: () => 1000, maxAgeMs: 250 })
+  const hud = { set: 19, patch: "19.1", hudDetected: true, frame: 10, pts: 1000, mediaTimeMs: 0,
+    scheduledAtMs: 1000, gold: 28, hp: 80, level: 7, stage: 4, round: 1,
+    xp: { current: 52, needed: 60 }, shopSlots: Array(5).fill(null) }
+  assert.equal(decide({ ...hud, xp: null }).reason, "xp_unobserved")
+  assert.equal(decide({ ...hud, xp: { current: 60, needed: 60 } }).reason, "xp_inconsistent")
+  assert.equal(decide({ ...hud, xp: { current: 61, needed: 60 } }).reason, "xp_inconsistent")
+  assert.equal(decide({ ...hud, xp: { current: 52, needed: 56 } }).reason, "xp_threshold_mismatch")
+  assert.equal(decide({ ...hud, level: 8, xp: { current: 0, needed: 60 } }).reason, "xp_threshold_mismatch")
+  assert.equal(decide({ ...hud, gold: 27 }).reason, "insufficient_level_budget")
+  assert.equal(decide({ ...hud, gold: 3 }).reason, "insufficient_gold_for_one_purchase")
+  assert.equal(decide({ ...hud, scheduledAtMs: 700 }).reason, "state_expired_before_emit")
 })
 
 test("uses the visible price, and invalidates a buy when the recorded action appears", async () => {
@@ -312,5 +345,19 @@ test("rejects the old level 7 XP threshold even when the engine wants to level",
   snapshot.self.shop = Array.from({ length: 5 }, () => observed({ kind: "empty" }))
   const [hold] = await collect(input)
   assert.equal(hold.type, "abstain")
-  assert.equal(hold.reason, "xp_unconfirmed")
+  assert.equal(hold.reason, "xp_threshold_mismatch")
+})
+
+test("rejects a stale previous-level threshold after the observed level changes", async () => {
+  const input = recording()
+  const snapshot = input.snapshots[0]
+  snapshot.stage = observed(6)
+  snapshot.self.level = observed(8)
+  snapshot.self.gold = observed(80)
+  snapshot.self.xp = observed({ current: 2, needed: 60 })
+  snapshot.self.shop = Array.from({ length: 5 }, () => observed({ kind: "empty" }))
+  const replayConfig = { ...config, xpThresholdsByLevel: { 7: 60, 8: 68 } }
+  const [hold] = await collect(input, {}, replayConfig)
+  assert.equal(hold.type, "abstain")
+  assert.equal(hold.reason, "xp_threshold_mismatch")
 })

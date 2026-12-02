@@ -26,7 +26,13 @@ function prepareConfig(config) {
   if (levelUpReserveGold !== undefined && !integer(levelUpReserveGold)) {
     throw Error("levelUpReserveGold must be a non-negative safe integer")
   }
-  return { profile, priorities, levelUpReserveGold }
+  const xpThresholdsByLevel = config.xpThresholdsByLevel ?? {}
+  if (!xpThresholdsByLevel || typeof xpThresholdsByLevel !== "object" || Array.isArray(xpThresholdsByLevel) ||
+      Object.entries(xpThresholdsByLevel).some(([level, xp]) => !/^\d+$/.test(level) ||
+        !integer(Number(level), 1) || !integer(xp, 1))) {
+    throw Error("xpThresholdsByLevel must map positive player levels to positive XP thresholds")
+  }
+  return { profile, priorities, levelUpReserveGold, xpThresholdsByLevel }
 }
 
 function prepare(input, config) {
@@ -111,7 +117,7 @@ function completeRoster(reading, read, owner, isBench) {
 }
 
 function decideSnapshot(input, config, prepared, snapshot, pilot = null) {
-  const { profile, priorities, evidence, levelUpReserveGold } = prepared
+  const { profile, priorities, evidence, levelUpReserveGold, xpThresholdsByLevel } = prepared
   const { at, self } = snapshot
   const proof = new Set()
   const read = (reading, meta = false) => {
@@ -186,7 +192,12 @@ function decideSnapshot(input, config, prepared, snapshot, pilot = null) {
         champsAtCost: candidate.champsAtCost, priority } : null
   const xp = read(self.xp)
   const safeXp = integer(xp?.current) && integer(xp?.needed, 1) && xp.current < xp.needed &&
+    (xpThresholdsByLevel[level] === undefined || xp.needed === xpThresholdsByLevel[level]) &&
     (config.patch !== "19.1" || level !== 7 || xp.needed === 60)
+  const xpInvalidReason = !xp ? "xp_unobserved"
+    : !integer(xp.current) || !integer(xp.needed, 1) || xp.current >= xp.needed ? "xp_inconsistent"
+      : xpThresholdsByLevel[level] !== undefined && xp.needed !== xpThresholdsByLevel[level] ? "xp_threshold_mismatch"
+        : config.patch === "19.1" && level === 7 && xp.needed !== 60 ? "xp_threshold_mismatch" : null
   const xpRemaining = safeXp ? xp.needed - xp.current : null
   const xpPurchasesToLevel = safeXp ? Math.ceil(xpRemaining / XP_PER_PURCHASE) : null
   const goldToNextLevel = safeXp ? xpPurchasesToLevel * BUY_XP_COST : null
@@ -220,12 +231,68 @@ function decideSnapshot(input, config, prepared, snapshot, pilot = null) {
       reason: "one_refresh_then_reassess" }
   }
   if (action === "xp") {
-    if (!safeXp) return skip("xp_unconfirmed")
-    const suggestion = { ...context, goldCost: BUY_XP_COST, xpRemaining, reason: "one_xp_purchase_then_reassess" }
-    if (levelUpReserveGold === undefined) return suggestion
-    return { ...suggestion, xpPurchasesToLevel, goldToNextLevel, goldAfterLevel: gold - goldToNextLevel, levelUpReserveGold }
+    if (!safeXp) return skip(xpInvalidReason ?? "xp_unconfirmed")
+    const suggestion = { ...context, goldCost: BUY_XP_COST, xpRemaining, xpPurchasesToLevel,
+      goldToNextLevel, goldAfterLevel: gold - goldToNextLevel, reason: "one_xp_purchase_then_reassess" }
+    return levelUpReserveGold === undefined ? suggestion : { ...suggestion, levelUpReserveGold }
   }
   return skip("no_supported_action")
+}
+
+// XP pilot: the caller confirms that the selected clip is a self-view planning segment.
+// Match/patch come from the pinned config; all economy fields remain frame-local HUD reads.
+export function createHudXpDecider(config, { now = Date.now, maxAgeMs = 250 } = {}) {
+  const settings = prepareConfig(config)
+  if (config.dataKind !== "vod" || Object.keys(settings.priorities).length !== 0 ||
+      Object.keys(config.rollContext ?? {}).length !== 0 || !positive(maxAgeMs)) {
+    throw Error("HUD XP pilot requires a VOD configuration without buy or roll targets")
+  }
+  return hud => {
+    const at = { frame: hud.frame, pts: hud.pts }
+    const context = { at, mediaTimeMs: hud.mediaTimeMs, snapshotId: `hud-${at.frame}` }
+    const abstain = reason => ({ ...context, type: "abstain", reason, validUntilMediaMs: null })
+    if (hud.set !== 19 || hud.patch !== config.patch) return abstain("patch_unconfirmed")
+    if (!hud.hudDetected || !integer(at.frame) || !Number.isSafeInteger(at.pts) ||
+        !Number.isFinite(hud.mediaTimeMs) || !Number.isFinite(hud.scheduledAtMs) ||
+        !integer(hud.round, 1) || hud.round > 7 || !integer(hud.stage, 1) ||
+        !integer(hud.gold) || !integer(hud.level, 1) || !integer(hud.hp) || !Array.isArray(hud.shopSlots)) {
+      return abstain("hud_unobserved")
+    }
+    const xp = hud.xp
+    if (!xp || !integer(xp.current) || !integer(xp.needed, 1) || xp.current >= xp.needed) {
+      return abstain(xp ? "xp_inconsistent" : "xp_unobserved")
+    }
+    const expected = settings.xpThresholdsByLevel[hud.level]
+    if ((expected !== undefined && xp.needed !== expected) ||
+        config.patch === "19.1" && hud.level === 7 && xp.needed !== 60) {
+      return abstain("xp_threshold_mismatch")
+    }
+    const xpRemaining = xp.needed - xp.current
+    const xpPurchasesToLevel = Math.ceil(xpRemaining / XP_PER_PURCHASE)
+    const goldToNextLevel = xpPurchasesToLevel * BUY_XP_COST
+    if (hud.gold < BUY_XP_COST) return abstain("insufficient_gold_for_one_purchase")
+    if (settings.levelUpReserveGold !== undefined &&
+        hud.gold < goldToNextLevel + settings.levelUpReserveGold) return abstain("insufficient_level_budget")
+
+    const id = `hud-${at.frame}`
+    const evidence = new Map([[id, { kind: "frame", at }], ["configured-catalog", { kind: "reference" }]])
+    const observed = value => ({ status: "observed", value, evidence_ids: [id] })
+    const catalog = value => ({ status: "observed", value, evidence_ids: ["configured-catalog"] })
+    const shop = hud.shopSlots.map(slot => !slot ? null : slot.kind === "empty" ? observed({ kind: "empty" })
+      : observed({ kind: "champion", identity: observed({ id: slot.id }),
+        cost_tier: observed(slot.cost), price: observed(slot.price) }))
+    const input = { data_kind: "vod", match: { set: catalog("19"), patch: catalog(config.patch) } }
+    const snapshot = { id, at, stage: observed(hud.stage), phase: observed("planning"), view: observed("self"),
+      self: { gold: observed(hud.gold), level: observed(hud.level), hp: observed(hud.hp), xp: observed(xp),
+        reroll_price: observed(hud.rerollPrice), shop } }
+    const result = decideSnapshot(input, config, { ...settings, evidence }, snapshot,
+      { target: null, assumeBenchSpace: false })
+    const lagMs = Math.max(0, now() - hud.scheduledAtMs)
+    if (lagMs >= maxAgeMs) return { ...abstain("state_expired_before_emit"), lagMs }
+    if (result.action !== "xp") return { ...abstain(result.reason ?? "no_supported_action"), lagMs }
+    return { ...context, ...result, assumptions: { phase: "planning", view: "self", patchSource: "configured_catalog" },
+      lagMs, validUntilMediaMs: hud.mediaTimeMs + maxAgeMs }
+  }
 }
 
 // This adapter accepts a clip selected by the caller as self-view planning.

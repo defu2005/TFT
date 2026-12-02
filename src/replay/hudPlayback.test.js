@@ -5,9 +5,10 @@ import { readFileSync } from "node:fs"
 import { PassThrough } from "node:stream"
 import test from "node:test"
 import { replayHud } from "../../scripts/replay-set19-hud.js"
-import { createHudRollDecider } from "./realtimeReplay.js"
+import { createHudRollDecider, createHudXpDecider } from "./realtimeReplay.js"
 
 const config = JSON.parse(readFileSync(new URL("../data/fixtures/set19-live-roll/config.json", import.meta.url)))
+const xpConfig = JSON.parse(readFileSync(new URL("../data/fixtures/set19-live-xp/hud-config.json", import.meta.url)))
 const hud = {
   set: 19, patch: "19.1", hudDetected: true, gold: 49, hp: 82, level: 8, stage: 4, round: 5,
   xp: { current: 8, needed: 68 }, rerollPrice: 2,
@@ -56,13 +57,14 @@ function controlledWorker() {
   return worker
 }
 
-function controlledReplay(maxAgeMs = 250, decisionDelayMs = 0) {
+function controlledReplay(maxAgeMs = 250, decisionDelayMs = 0, makeDecider = null) {
   const ocr = controlledWorker()
   const detector = controlledWorker()
   const rows = []
   let clock = Date.now()
   const now = () => clock
-  const decide = createHudRollDecider(config, { assumeBenchSpace: true, maxAgeMs, now })
+  const decide = makeDecider ? makeDecider(now)
+    : createHudRollDecider(config, { assumeBenchSpace: true, maxAgeMs, now })
   const done = replayHud({ ocr, detector, maxAgeMs, now,
     decide(hud) {
       clock += decisionDelayMs
@@ -75,9 +77,9 @@ function controlledReplay(maxAgeMs = 250, decisionDelayMs = 0) {
   const start = rows[0].playbackStartMs
   return {
     ocr, detector, rows, done,
-    ocrAt(frame, mediaTimeMs, arrival) {
+    ocrAt(frame, mediaTimeMs, arrival, updates = {}) {
       clock = start + arrival
-      ocr.send({ ...sample(frame, mediaTimeMs), scheduledAtMs: start + mediaTimeMs })
+      ocr.send({ ...sample(frame, mediaTimeMs), ...updates, scheduledAtMs: start + mediaTimeMs })
     },
     shopAt(frame, mediaTimeMs, nextMediaTimeMs, options = {}) {
       const { arrival = mediaTimeMs, ...event } = options
@@ -87,6 +89,28 @@ function controlledReplay(maxAgeMs = 250, decisionDelayMs = 0) {
     },
   }
 }
+
+test("XP changes withdraw the suggestion and delayed older OCR cannot restore it", async () => {
+  const replay = controlledReplay(250, 0,
+    now => createHudXpDecider(xpConfig, { maxAgeMs: 250, now }))
+  const originalNow = replay.ocrAt
+  replay.shopAt(0, 0, 17)
+  originalNow(0, 0, 4, { level: 7, stage: 4, gold: 28, xp: { current: 56, needed: 60 } })
+  assert.equal(replay.rows.find(row => row.type === "suggestion")?.action, "xp", JSON.stringify(replay.rows))
+  replay.shopAt(1, 17, 34)
+  originalNow(1, 17, 22, { hudDetected: false, xp: null })
+  replay.shopAt(2, 34, 51)
+  originalNow(2, 34, 38, { level: 8, stage: 4, gold: 24, xp: { current: 0, needed: 68 } })
+  originalNow(0, 0, 52, { level: 7, stage: 4, gold: 28, xp: { current: 56, needed: 60 } })
+  replay.shopAt(3, 51, null)
+  replay.ocr.finish()
+  replay.detector.finish()
+  await replay.done
+  assert.equal(replay.rows.find(row => row.type === "invalidate")?.reason, "state_changed")
+  assert.ok(replay.rows.some(row => row.type === "abstain" && row.reason === "hud_unobserved"))
+  assert.deepEqual(replay.rows.filter(row => row.type === "suggestion").map(row => row.at.frame), [0])
+  assert.equal(replay.rows.find(row => row.type === "staleOcrDropped")?.reason, "older_hud_after_newer_state")
+})
 
 test("old OCR arriving after the change frame waits even before the detector reports suspicion", async () => {
   const replay = controlledReplay()
