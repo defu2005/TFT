@@ -87,13 +87,14 @@ function completeRoster(reading, read, owner, isBench) {
     }
     const id = read(unit.identity)?.id
     const star = read(unit.stars)
-    if (typeof id !== "string" || !id || !integer(star, 1) || star > 3) return null
-    if (!isBench) result.push({ id, star })
+    if (!integer(star, 1) || star > 3) return null
+    const entry = { id: typeof id === "string" && id ? id : null, star }
+    if (!isBench) result.push(entry)
     else {
       const position = read(unit.position)
       if (position?.zone !== "bench" || !integer(position.slot) || position.slot >= result.length ||
           result[position.slot] !== null) return null
-      result[position.slot] = { id, star }
+      result[position.slot] = entry
     }
   }
   return result
@@ -125,6 +126,9 @@ function decideSnapshot(input, config, prepared, snapshot) {
   const player = input.match.pov_player_id
   const board = player && completeRoster(self.board, read, player, false)
   const bench = player && completeRoster(self.bench, read, player, true)
+  const roster = board && bench ? [...board, ...bench.filter(Boolean)] : null
+  const identitiesComplete = roster?.every(unit => unit.id !== null)
+  const canBoundPurchase = roster && !identitiesComplete && bench.includes(null) && Object.keys(priorities).length === 1
   let unclearTarget = false
   let completeShop = true
   const shop = self.shop.map(reading => {
@@ -140,7 +144,11 @@ function decideSnapshot(input, config, prepared, snapshot) {
     const cost = read(slot.cost_tier)
     const completeOffer = integer(price) && integer(cost, 1) && cost <= profile.maxCost
     if (!completeOffer) completeShop = false
-    if (!completeOffer || !board || !bench) {
+    // Count every unidentified unit as the target for the legality bound. The
+    // engine still scores only identified copies and never uses this for roll.
+    const canBuy = identitiesComplete || canBoundPurchase && roster.reduce((copies, unit) =>
+      unit.id === null || unit.id === id ? copies + 3 ** (unit.star - 1) : copies, 0) < 9
+    if (!completeOffer || !canBuy) {
       if (priority) unclearTarget = true
       return null
     }
@@ -150,7 +158,7 @@ function decideSnapshot(input, config, prepared, snapshot) {
   const targets = config.rollContext ?? {}
   const candidate = Object.hasOwn(targets, snapshot.id) ? targets[snapshot.id] : null
   const priority = candidate && Object.hasOwn(priorities, candidate.id) ? priorities[candidate.id] : 0
-  const target = completeShop && board && bench && candidate?.mode === "ordinary" && priority &&
+  const target = completeShop && identitiesComplete && candidate?.mode === "ordinary" && priority &&
     integer(candidate.cost, 1) && candidate.cost <= profile.maxCost && integer(candidate.copiesLeft, 1) &&
     candidate.copiesLeft <= profile.poolCopies[candidate.cost] && integer(candidate.champsAtCost, 1) &&
     candidate.champsAtCost <= profile.champsPerCost[candidate.cost]
@@ -166,7 +174,7 @@ function decideSnapshot(input, config, prepared, snapshot) {
   if (action === "buy") {
     const unit = shop[result.slot]
     return { ...context, slot: result.slot + 1, unitId: unit.id, goldCost: unit.price,
-      reason: "observed_shop_and_configured_line" }
+      reason: identitiesComplete ? "observed_shop_and_configured_line" : "purchase_legal_with_unidentified_units" }
   }
   if (action === "roll") {
     const { needs } = trace.find(item => item.action === "roll")

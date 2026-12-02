@@ -3,11 +3,11 @@
 - Nhánh `codex/set19-realtime-replay`
 - Agent Codex
 - Ngày 2026-12-02
-- Trạng thái replay 1× đã nhận VOD thật và phát tín hiệu thu hồi đúng frame mua. Còn thiếu ca đủ dữ liệu để phát gợi ý mua từ VOD thật.
+- Trạng thái replay 1× đã gợi ý mua Varus ô 1 giá 1 vàng trên VOD thật và thu hồi khi tooltip che bench.
 
 ## Kết quả kiểm thử
 
-- `npm test` đạt 195/195. Các ca replay kiểm tra đúng ô mua và ngưỡng vàng, nâng sao khi bench đầy, thu hồi gợi ý khi shop đổi, chặn roll khi giá một offer chưa đọc được và ngưỡng 60 XP ở cấp 7 patch 19.1.
+- `npm test` đạt 198/198. Bổ sung ca mua với danh tính roster chưa đầy đủ, chặn mua khi có thể đủ 9 bản và chặn mua khi bench đầy mà danh tính còn thiếu. Bộ cũ kiểm tra đúng ô mua và ngưỡng vàng, nâng sao khi bench đầy, thu hồi gợi ý khi shop đổi, chặn roll khi giá một offer chưa đọc được và ngưỡng 60 XP ở cấp 7 patch 19.1.
 - Ca HP chưa đọc được tái hiện lỗi trên `3c76e17`: engine coi `null` là 0, bỏ mức dự trữ vàng và gợi ý roll ở 10 vàng. Engine hiện chỉ áp dụng chế độ roll khẩn cấp với HP đọc được. Replay bỏ qua snapshot thiếu HP với lý do `economy_unobserved`.
 - Ca giá chưa đọc được tái hiện lỗi trên `a921abf`. Offer bị bỏ khỏi shop khi đưa vào engine nhưng shop vẫn được đánh dấu là đã đọc đủ. Replay hiện chỉ cho phép roll khi toàn bộ shop đã đọc đủ. Ca này dùng giả định shop thường.
 - `node scripts/replay-set19-realtime.js --demo` chạy 1×. Ba snapshot tổng hợp phát lần lượt mua, roll và mua XP. `npm run bench` hoàn thành 200.000 quyết định trên dữ liệu mô phỏng.
@@ -22,9 +22,9 @@ Job VOD dùng schema `tft.vod.input.v1`, giữ PTS gốc và làm trên nhánh r
 
 - [Kiyoon PBE, Twitch 2940354550, 10:00–10:40](https://www.twitch.tv/videos/2940354550?t=10m00s). Đã tải clip, quét 2.402 frame và kiểm tra ba giao dịch Qiyana, Lux, Katarina. Replay 1× phát ba tín hiệu thu hồi. Build PBE chưa xác minh nên không phát gợi ý.
 - [Un33d live, Twitch 2946880569, khoảng 09:40–09:50](https://www.twitch.tv/videos/2946880569?t=9m40s). Settings lúc khoảng 09:00 trong cùng trận hiển thị `rls-19.1.0.6056524.Set19.S`. Quét đủ 600 frame 1080p60 của segment. Stage 1-4, frame 553 nhìn thấy Varus ở ô 1 với giá 1 vàng. Ở frame 554 (PTS 653266000, time base 1/1000000), ô trống đi, vàng giảm 2 → 1 và một Varus xuất hiện trên bench. Mốc theo playlist xấp xỉ 09:49,233.
-- Replay 1× với fixture Un33d và config 19.1 bỏ qua hai snapshot trước mua với `shop_target_unclear` vì thiếu danh tính hoặc sao của quân, và tooltip che bench ngay trước giao dịch. Phát `invalidate` ở frame 554. Config đặt ưu tiên Varus để thử đường mua, chỉ gồm các cấp 1–3 và không đánh giá chiến thuật roll. Bản fixture, log và ảnh nằm ngoài Git trong `/workspace/scratch/tft-set19-live.7sguVg/`.
+- [Fixture Un33d](../../src/data/fixtures/set19-live-varus/input.json) có bằng chứng 8 quân 1 sao ở frame 500. Với bench còn chỗ, tổng tối đa dưới 9 bản ngay cả khi mọi quân chưa xác định đều là Varus. Replay 1× gợi ý mua ở frame 500, thu hồi ở frame 514 khi tooltip hiện sau 233 ms, rồi phát tín hiệu `buy` ở frame 554. Config đặt ưu tiên Varus để thử đường mua và chỉ có odds cấp 1–3. Clip, log và ảnh nằm ngoài Git trong `/workspace/scratch/tft-set19-live.7sguVg/`.
 
-Ca tiếp theo cần một snapshot đủ roster, gồm danh tính và sao của từng quân trên board/bench và vị trí bench. Với tuổi gợi ý mặc định 250 ms, chọn snapshot còn đủ bằng chứng trong cửa sổ này trước khi shop đổi để kiểm chứng thu hồi một gợi ý đang hiệu lực.
+Ca tiếp theo cần thấy đủ board và bench trong 250 ms trước lần mua, để kiểm chứng một gợi ý đang hiệu lực bị thu hồi bởi chính giao dịch mua. Ca roll và XP vẫn cần dữ liệu thật riêng.
 
 ```bash
 node scripts/replay-set19-realtime.js --input input.json --config config.json
