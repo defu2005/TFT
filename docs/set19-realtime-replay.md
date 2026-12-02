@@ -90,11 +90,14 @@ Bộ đọc mặc định dùng danh mục Set 18. Ở frame 300, OCR thô đọ
 ### Thử mua XP từ ảnh HUD
 
 ```bash
+cargo build --release --locked --manifest-path rust/shop-change/Cargo.toml
 node scripts/replay-set19-hud.js --video /path/to/un33d-xp.mp4 \
-  --profile scripts/hud-campaign/un33d-2946880569-1080p.json \
+  --profile scripts/hud-campaign/un33d-2946880569-game1-xp-1080p.json \
   --config src/data/fixtures/set19-live-xp/hud-config.json \
-  --planning-clip --xp-pilot --stride 15 > xp-hud-replay.jsonl
+  --planning-clip --xp-pilot --stride 6 > xp-hud-replay.jsonl
 ```
+
+`--xp-pilot` bật bộ dò đồng bộ theo frame gốc. Thay đổi ảnh trong vùng vàng, cấp hoặc XP thu hồi gợi ý đang hiện và loại mẫu OCR từ trước mốc đó. Xem [đối chiếu hai clip Un33d](handoffs/set19-replay-integration.md).
 
 Đường này chạy 1× theo PTS của video, không đọc nhãn giao dịch trong lúc quyết định. Config mặc định giữ 20 vàng sau khi tính đủ các lượt XP tới cấp kế tiếp; mức này là heuristic thử nghiệm, không phải chiến lược đã tối ưu. `--level-up-reserve-gold` có thể ghi đè mức dự trữ. Khi OCR thấy tooltip che HUD, mẫu không làm mới trạng thái và gợi ý đang hoạt động bị thu hồi. Kết quả mang PTS của ảnh nguồn để đối chiếu sau replay.
 

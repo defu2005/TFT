@@ -112,6 +112,29 @@ test("XP changes withdraw the suggestion and delayed older OCR cannot restore it
   assert.equal(replay.rows.find(row => row.type === "staleOcrDropped")?.reason, "older_hud_after_newer_state")
 })
 
+test("a visual economy change blocks old XP OCR even when the shop stays the same", async () => {
+  const { ocr, detector, rows, done, ocrAt, shopAt } = controlledReplay(250, 0,
+    now => createHudXpDecider(xpConfig, { maxAgeMs: 250, now }))
+  const economy = { level: 7, stage: 4, gold: 48, xp: { current: 48, needed: 60 } }
+  try {
+    shopAt(0, 0, 17)
+    ocrAt(0, 0, 4, economy)
+    shopAt(1, 17, 34)
+    ocrAt(1, 17, 35, economy)
+    shopAt(2, 34, 51, { economyChanged: true, arrival: 36 })
+    ocrAt(2, 34, 40, { ...economy, gold: 44, xp: { current: 52, needed: 60 } })
+    shopAt(3, 51, null)
+  } finally {
+    ocr.finish()
+    detector.finish()
+    await done
+  }
+  assert.deepEqual(rows.filter(row => row.type === "suggestion").map(row => row.at.frame), [0, 2])
+  assert.equal(rows.find(row => row.type === "invalidate")?.reason, "economy_changed")
+  assert.equal(rows.find(row => row.type === "staleOcrDropped")?.reason, "economy_changed")
+  assert.ok(rows.filter(row => row.type === "suggestion").every(row => row.shopVersion === 0))
+})
+
 test("old OCR arriving after the change frame waits even before the detector reports suspicion", async () => {
   const replay = controlledReplay()
   try {

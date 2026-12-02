@@ -7,7 +7,7 @@ import re
 import subprocess
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageChops
 
 from hud_ocr import load_profile, pixel_box
 from set19_replay_clock import playback_start, wait_until, wall_ms
@@ -29,6 +29,7 @@ def main():
     parser.add_argument("--video", required=True)
     parser.add_argument("--profile", required=True)
     parser.add_argument("--sync-playback", action="store_true")
+    parser.add_argument("--track-economy", action="store_true", help="track visual gold, level and XP changes")
     args = parser.parse_args()
     profile = load_profile(args.profile)
     size, time_base, pts = probe_video(args.video)
@@ -39,10 +40,20 @@ def main():
         # Keep the label in view when its card lifts above the OCR crop.
         margin = (y2 - y1) // 2
         boxes.append((x1, max(0, y1 - 3 * (y2 - y1)), x2, min(size[1], y2 + margin)))
-    left = min(box[0] for box in boxes)
-    top = min(box[1] for box in boxes)
-    right = max(box[2] for box in boxes)
-    bottom = max(box[3] for box in boxes)
+    economy_boxes = []
+    if args.track_economy:
+        if not args.sync_playback or "xp" not in profile:
+            parser.error("--track-economy requires synchronized playback and an XP crop in the profile")
+        view_x, view_y, view_right, view_bottom = pixel_box(profile["viewport"], size)
+        viewport_size = view_right - view_x, view_bottom - view_y
+        for field in ("gold", "level", "xp"):
+            x1, y1, x2, y2 = pixel_box(profile[field], viewport_size)
+            economy_boxes.append((x1 + view_x, y1 + view_y, x2 + view_x, y2 + view_y))
+    crops = boxes + economy_boxes
+    left = min(box[0] for box in crops)
+    top = min(box[1] for box in crops)
+    right = max(box[2] for box in crops)
+    bottom = max(box[3] for box in crops)
     width, height = right - left, bottom - top
     command = ["ffmpeg", "-nostdin", "-hide_banner", "-nostats", "-loglevel", "info",
                "-xerror", "-copyts", "-threads", "2", "-noautorotate", "-i", args.video,
@@ -57,6 +68,7 @@ def main():
     nbytes = width * height * 3
     time_base_ms = numerator * 1000 / denominator
     pattern = re.compile(rb"showinfo.*\bn:\s*(\d+)\s+pts:\s*(-?\d+)")
+    previous_economy = []
     try:
         for frame, source_pts in enumerate(pts):
             raw = decoder.stdout.read(nbytes)
@@ -96,6 +108,16 @@ def main():
                         result["type"] = "shopProgress"
                     result.update(pts=source_pts, nextMediaTimeMs=next_media_ms,
                                   pendingChange=result.get("pendingChange", False))
+                    if economy_boxes:
+                        economy = [image.crop((x1-left, y1-top, x2-left, y2-top)).convert("L")
+                                   for x1, y1, x2, y2 in economy_boxes]
+                        # Ignore small codec fluctuations. A material change in any of
+                        # the HUD crops makes earlier OCR unsafe for an XP decision.
+                        result["economyChanged"] = any(
+                            sum(ImageChops.difference(before, after).histogram()[35:])
+                            >= max(4, after.width * after.height * .02)
+                            for before, after in zip(previous_economy, economy))
+                        previous_economy = economy
                 print(json.dumps({**result, "frame": frame, "timeBase": list(time_base), "mediaTimeMs": media_ms,
                                   "detectedAtMs": wall_ms()}), flush=True)
         if decoder.stdout.read(1) or decoder.wait():

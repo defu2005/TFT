@@ -17,6 +17,7 @@ export async function replayHud({ ocr, detector, decide, maxAgeMs, emit, now = D
   let peerTimeout = null
   let stopping = false
   let lastPublishedPts = null
+  let economyChangePts = null
   const versionGate = new ShopVersionGate()
   let rejectPeer
   const peerStopped = new Promise((_, reject) => { rejectPeer = reject })
@@ -79,6 +80,11 @@ export async function replayHud({ ocr, detector, decide, maxAgeMs, emit, now = D
       default:
         throw Error(`unknown shop detector event: ${event.type}`)
     }
+    if (event.economyChanged === true) {
+      economyChangePts = event.pts
+      invalidate("economy_changed", undefined, event.mediaTimeMs, event)
+      logDetectorEvent({ ...event, type: "economyChange" })
+    }
     progress = event
     drainPending()
     watchPeer()
@@ -128,6 +134,7 @@ export async function replayHud({ ocr, detector, decide, maxAgeMs, emit, now = D
         continue
       }
       const rejection = versionGate.rejectionReason(hud.pts)
+        ?? (economyChangePts !== null && hud.pts < economyChangePts ? "economy_changed" : null)
       if (rejection || now() >= hud.scheduledAtMs + maxAgeMs) {
         pending.splice(i, 1)
         dropOcr(entry, rejection ?? "state_expired_before_emit")
@@ -287,7 +294,8 @@ async function main() {
     "assume-bench-space": { type: "boolean" },
     "rust-shop-guard": { type: "boolean", default: false },
   } })
-  const { video, profile, config, stride, "rust-shop-guard": useRust } = values
+  const { video, profile, config, stride, "xp-pilot": xpPilot } = values
+  const useRust = xpPilot || values["rust-shop-guard"]
   if (!video || !profile || !config || !values["planning-clip"]) {
     throw Error("usage: node scripts/replay-set19-hud.js --video CLIP --profile PROFILE --config CONFIG --planning-clip [--xp-pilot] [--level-up-reserve-gold GOLD] [--assume-bench-space] [--stride N] [--max-age-ms MS] [--rust-shop-guard]")
   }
@@ -298,7 +306,7 @@ async function main() {
     if (!/^\d+$/.test(reserve)) throw Error("--level-up-reserve-gold must be a non-negative integer")
     replayConfig.levelUpReserveGold = Number(reserve)
   }
-  const decide = values["xp-pilot"]
+  const decide = xpPilot
     ? createHudXpDecider(replayConfig, { maxAgeMs })
     : createHudRollDecider(replayConfig, { assumeBenchSpace: values["assume-bench-space"], maxAgeMs })
   const script = fileURLToPath(new URL("./read-set19-vod-hud.py", import.meta.url))
@@ -309,7 +317,8 @@ async function main() {
     env: { OMP_THREAD_LIMIT: "1", ...process.env },
   })
   const detector = useRust ? spawn("python3", [fileURLToPath(new URL("./detect-set19-shop.py", import.meta.url)),
-    "--video", video, "--profile", profile, "--sync-playback"], { stdio: ["pipe", "pipe", "inherit"] }) : undefined
+    "--video", video, "--profile", profile, "--sync-playback", ...(xpPilot ? ["--track-economy"] : [])],
+    { stdio: ["pipe", "pipe", "inherit"] }) : undefined
   await replayHud({ ocr, detector, decide, maxAgeMs,
     emit: record => process.stdout.write(JSON.stringify(record) + "\n") })
 }

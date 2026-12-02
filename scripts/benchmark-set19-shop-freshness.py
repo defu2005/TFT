@@ -388,7 +388,7 @@ def summarize(path, case=None, *, pts=None, stride=None):
             withdrawal = next((row for row in rows if row["type"] == "invalidate"
                                and row.get("suggestionFrame") == scored.get("lastPreEventSuggestion", {}).get("at", {}).get("frame")
                                and threshold <= row["emittedAtMediaMs"] < threshold + 250
-                               and row["reason"] in {"state_changed", "hud_cannot_refresh_state"}), None)
+                               and row["reason"] in {"economy_changed", "state_changed", "hud_cannot_refresh_state"}), None)
         if withdrawal:
             scored["withdrawal"] = {key: withdrawal.get(key) for key in ("at", "reason", "emittedAtMediaMs", "suggestionFrame")}
             scored["withdrawal"]["delayMs"] = round(withdrawal["emittedAtMediaMs"] - threshold, 3)
