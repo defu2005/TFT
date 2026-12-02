@@ -2,9 +2,10 @@
   "id": "chatgpt-05",
   "from": 400,
   "to": 500,
-  "status": "queued",
-  "worker": null,
-  "attempt": null,
+  "status": "submitted",
+  "worker": "chatgpt-agent-20261202-1343",
+  "attempt": "f5b068d0cef04ab5a9e3bc25c94c7545",
   "lease_until": null,
-  "file_slot": "f5b068d0cef04ab5a9e3bc25c94c7545"
+  "file_slot": "f5b068d0cef04ab5a9e3bc25c94c7545",
+  "receipt_sha256": "d8dc1773088f7fd37a64155d65b0896a8c9eefec00298dd8e612206a9d42138c"
 }
