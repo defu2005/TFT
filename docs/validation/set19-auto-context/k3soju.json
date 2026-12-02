@@ -1,0 +1,146 @@
+{
+  "source": {
+    "streamer": "k3soju",
+    "vod_url": "https://www.twitch.tv/videos/2947165302",
+    "media_sha256": "7452997b3ac3278a1e53563d2507f2d9fb02e697dd33f2eb5ee7eb092202949f",
+    "stream_index": 1,
+    "width": 1920,
+    "height": 1080,
+    "time_base": [
+      1,
+      90000
+    ],
+    "first_pts": 68726970,
+    "frame_count": 6722
+  },
+  "media_file": "k3soju-long.ts",
+  "vod_interval_ns": [
+    701600000000,
+    813633000000
+  ],
+  "source_fps": "60/1",
+  "calibration_frames": [
+    {
+      "frame": 0,
+      "pts": 68726970
+    },
+    {
+      "frame": 1080,
+      "pts": 70346970
+    },
+    {
+      "frame": 1840,
+      "pts": 71486910
+    },
+    {
+      "frame": 3060,
+      "pts": 73316970
+    },
+    {
+      "frame": 5400,
+      "pts": 76826970
+    }
+  ],
+  "intervals": [
+    {
+      "start_frame": 120,
+      "end_frame": 601,
+      "start_pts": 68906970,
+      "end_pts": 69628410,
+      "phase": "combat",
+      "view": "self",
+      "round": "4-1",
+      "evidence": "Combat on the streamer arena with cyan crystals at left."
+    },
+    {
+      "start_frame": 850,
+      "end_frame": 865,
+      "start_pts": 70001910,
+      "end_pts": 70024410,
+      "phase": "occluded",
+      "view": "self",
+      "round": "4-2",
+      "evidence": "Opening animation shows Choose One and three augment cards."
+    },
+    {
+      "start_frame": 960,
+      "end_frame": 1061,
+      "start_pts": 70166970,
+      "end_pts": 70318440,
+      "phase": "occluded",
+      "view": "self",
+      "round": "4-2",
+      "evidence": "Choose One obscures board and shop."
+    },
+    {
+      "start_frame": 1800,
+      "end_frame": 1821,
+      "start_pts": 71426970,
+      "end_pts": 71458470,
+      "phase": "planning",
+      "view": "self",
+      "round": "4-2",
+      "evidence": "Own team-size marker and visible shop."
+    },
+    {
+      "start_frame": 2040,
+      "end_frame": 2281,
+      "start_pts": 71786970,
+      "end_pts": 72148410,
+      "phase": "planning",
+      "view": "self",
+      "round": "4-2",
+      "evidence": "Own arena and shop visible during shopping. Minor tooltips handled separately by HUD guard."
+    },
+    {
+      "start_frame": 3600,
+      "end_frame": 3601,
+      "start_pts": 74126970,
+      "end_pts": 74128410,
+      "phase": "occluded",
+      "view": "self",
+      "round": "4-2",
+      "evidence": "Dragged unit obscures shop with Sell for 3g."
+    },
+    {
+      "start_frame": 4200,
+      "end_frame": 4561,
+      "start_pts": 75026970,
+      "end_pts": 75568410,
+      "phase": "combat",
+      "view": "unknown",
+      "round": "4-2",
+      "evidence": "Combat banner and attacks. The cyan crystals of the destination arena are on the right."
+    },
+    {
+      "start_frame": 5880,
+      "end_frame": 6001,
+      "start_pts": 77546970,
+      "end_pts": 77728410,
+      "phase": "occluded",
+      "view": "unknown",
+      "round": "4-2",
+      "evidence": "Team Planner covers the board and darkens the shop."
+    },
+    {
+      "start_frame": 6480,
+      "end_frame": 6481,
+      "start_pts": 78446970,
+      "end_pts": 78448410,
+      "phase": "transition",
+      "view": "unknown",
+      "round": "4-2",
+      "evidence": "Blue portal over the center as the encounter ends."
+    },
+    {
+      "start_frame": 6720,
+      "end_frame": 6721,
+      "start_pts": 78806970,
+      "end_pts": 78808410,
+      "phase": "planning",
+      "view": "self",
+      "round": "4-3",
+      "evidence": "Own arena and team-size marker return after the round update."
+    }
+  ]
+}

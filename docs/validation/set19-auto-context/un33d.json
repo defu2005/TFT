@@ -1,0 +1,240 @@
+{
+  "source": {
+    "streamer": "un33d",
+    "vod_url": "https://www.twitch.tv/videos/2946880569",
+    "media_sha256": "99f2faa8ea101de64ada8ef8760b3d8c9b8d9c34a71578450f98e09497a2706d",
+    "stream_index": 1,
+    "width": 1920,
+    "height": 1080,
+    "time_base": [
+      1,
+      1000000
+    ],
+    "first_pts": 3694033000,
+    "frame_count": 11400
+  },
+  "media_file": "un33d-long.mp4",
+  "vod_interval_ns": [
+    3630000000000,
+    3820000000000
+  ],
+  "source_fps": "60/1",
+  "calibration_frames": [
+    {
+      "frame": 0,
+      "pts": 3694033000
+    },
+    {
+      "frame": 515,
+      "pts": 3702616000
+    },
+    {
+      "frame": 720,
+      "pts": 3706033000
+    },
+    {
+      "frame": 1920,
+      "pts": 3726033000
+    },
+    {
+      "frame": 2160,
+      "pts": 3730033000
+    },
+    {
+      "frame": 2400,
+      "pts": 3734033000
+    },
+    {
+      "frame": 2520,
+      "pts": 3736033000
+    },
+    {
+      "frame": 5160,
+      "pts": 3780033000
+    },
+    {
+      "frame": 5400,
+      "pts": 3784033000
+    },
+    {
+      "frame": 6600,
+      "pts": 3804033000
+    },
+    {
+      "frame": 11040,
+      "pts": 3878033000
+    }
+  ],
+  "intervals": [
+    {
+      "start_frame": 120,
+      "end_frame": 241,
+      "start_pts": 3696033000,
+      "end_pts": 3698049000,
+      "phase": "combat",
+      "view": "self",
+      "round": "3-7",
+      "evidence": "Neutral units, damage and movement on the streamer arena."
+    },
+    {
+      "start_frame": 490,
+      "end_frame": 503,
+      "start_pts": 3702199000,
+      "end_pts": 3702416000,
+      "phase": "transition",
+      "view": "self",
+      "round": "3-7",
+      "evidence": "Empty arena after the encounter, with the old shop and no team-size marker."
+    },
+    {
+      "start_frame": 503,
+      "end_frame": 514,
+      "start_pts": 3702416000,
+      "end_pts": 3702599000,
+      "phase": "planning",
+      "view": "self",
+      "round": "4-1",
+      "evidence": "Stage and shop update together and the own team-size marker appears."
+    },
+    {
+      "start_frame": 530,
+      "end_frame": 697,
+      "start_pts": 3702866000,
+      "end_pts": 3705649000,
+      "phase": "planning",
+      "view": "self",
+      "round": "4-1",
+      "evidence": "Team-size marker and own shop during purchases and rerolls."
+    },
+    {
+      "start_frame": 2040,
+      "end_frame": 2048,
+      "start_pts": 3728033000,
+      "end_pts": 3728166000,
+      "phase": "planning",
+      "view": "self",
+      "round": "4-1",
+      "evidence": "Team-size marker is unobstructed before the portal."
+    },
+    {
+      "start_frame": 2048,
+      "end_frame": 2151,
+      "start_pts": 3728166000,
+      "end_pts": 3729883000,
+      "phase": "transition",
+      "view": "self",
+      "round": "4-1",
+      "evidence": "Blue portal starts covering the team-size count."
+    },
+    {
+      "start_frame": 2640,
+      "end_frame": 3961,
+      "start_pts": 3738033000,
+      "end_pts": 3760049000,
+      "phase": "combat",
+      "view": "unknown",
+      "round": "4-1",
+      "evidence": "Units trade attacks on the orange arena. The camera follows the encounter."
+    },
+    {
+      "start_frame": 5270,
+      "end_frame": 5281,
+      "start_pts": 3781866000,
+      "end_pts": 3782049000,
+      "phase": "occluded",
+      "view": "self",
+      "round": "4-2",
+      "evidence": "Three augment cards cover the board and replace the shop."
+    },
+    {
+      "start_frame": 6410,
+      "end_frame": 6427,
+      "start_pts": 3800866000,
+      "end_pts": 3801149000,
+      "phase": "occluded",
+      "view": "self",
+      "round": "4-2",
+      "evidence": "The chosen augment card is still fading over the middle of the arena."
+    },
+    {
+      "start_frame": 6440,
+      "end_frame": 6571,
+      "start_pts": 3801366000,
+      "end_pts": 3803549000,
+      "phase": "planning",
+      "view": "self",
+      "round": "4-2",
+      "evidence": "Own shop and team-size marker are visible after the augment choice."
+    },
+    {
+      "start_frame": 6640,
+      "end_frame": 6681,
+      "start_pts": 3804699000,
+      "end_pts": 3805383000,
+      "phase": "occluded",
+      "view": "self",
+      "round": "4-2",
+      "evidence": "Dragged unit replaces shop with Sell for 3g."
+    },
+    {
+      "start_frame": 9600,
+      "end_frame": 10201,
+      "start_pts": 3854033000,
+      "end_pts": 3864049000,
+      "phase": "combat",
+      "view": "self",
+      "round": "4-2",
+      "evidence": "Units trade attacks on the streamer arena and combat results appear."
+    },
+    {
+      "start_frame": 10320,
+      "end_frame": 10441,
+      "start_pts": 3866033000,
+      "end_pts": 3868049000,
+      "phase": "transition",
+      "view": "self",
+      "round": null,
+      "evidence": "Blue portal covers the marker while the stage and shop switch to 4-3."
+    },
+    {
+      "start_frame": 10470,
+      "end_frame": 10962,
+      "start_pts": 3868533000,
+      "end_pts": 3876733000,
+      "phase": "planning",
+      "view": "self",
+      "round": "4-3",
+      "evidence": "Own arena and shop are visible before the first scouting jump."
+    },
+    {
+      "start_frame": 10962,
+      "end_frame": 10964,
+      "start_pts": 3876733000,
+      "end_pts": 3876766000,
+      "phase": "transition",
+      "view": "unknown",
+      "round": "4-3",
+      "evidence": "Opposing arena loads with a black center. The return button has replaced the shop."
+    },
+    {
+      "start_frame": 10964,
+      "end_frame": 10978,
+      "start_pts": 3876766000,
+      "end_pts": 3876999000,
+      "phase": "planning",
+      "view": "scouting",
+      "round": "4-3",
+      "evidence": "Opposing units show red health bars and the return button remains visible."
+    },
+    {
+      "start_frame": 11000,
+      "end_frame": 11001,
+      "start_pts": 3877366000,
+      "end_pts": 3877383000,
+      "phase": "planning",
+      "view": "scouting",
+      "round": "4-3",
+      "evidence": "Another opposing arena and the same return button."
+    }
+  ]
+}
