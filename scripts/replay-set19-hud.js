@@ -6,13 +6,21 @@ import { parseArgs } from "node:util"
 import { createHudRollDecider } from "../src/replay/realtimeReplay.js"
 import { ShopVersionGate } from "../src/replay/shopVersion.js"
 
-export async function replayHud({ ocr, detector, decide, maxAgeMs, emit }) {
+export async function replayHud({ ocr, detector, decide, maxAgeMs, emit, now = Date.now }) {
   const ready = new Map()
+  const finished = new Set()
+  const pending = []
   let playbackStartMs = null
+  let progress = null
   let expiry = null
+  let pendingExpiry = null
+  let peerTimeout = null
+  let stopping = false
   const versionGate = new ShopVersionGate()
+  let rejectPeer
+  const peerStopped = new Promise((_, reject) => { rejectPeer = reject })
   const timing = () => {
-    const emittedAtMs = Date.now()
+    const emittedAtMs = now()
     const emittedAtMediaMs = emittedAtMs - playbackStartMs
     return detector ? { emittedAtMs, emittedAtMediaMs } : { emittedAtMediaMs }
   }
@@ -31,15 +39,21 @@ export async function replayHud({ ocr, detector, decide, maxAgeMs, emit }) {
   }
 
   function logDetectorEvent(event) {
-    emit({ ...event, shopVersion: versionGate.current, observedAtMs: Date.now(), ...timing() })
+    emit({ ...event, shopVersion: versionGate.current, observedAtMs: now(), ...timing() })
   }
 
   function receiveDetectorEvent(event) {
-    if (!Number.isFinite(event.pts) || !Number.isFinite(event.mediaTimeMs) ||
+    if (!Number.isSafeInteger(event.pts) || !Number.isFinite(event.mediaTimeMs) ||
+        typeof event.pendingChange !== "boolean" ||
+        (event.nextMediaTimeMs !== null &&
+          !(Number.isFinite(event.nextMediaTimeMs) && event.nextMediaTimeMs > event.mediaTimeMs)) ||
+        (progress && (event.pts <= progress.pts || event.mediaTimeMs !== progress.nextMediaTimeMs)) ||
         !Number.isFinite(event.detectedAtMs) || event.detectedAtMs < playbackStartMs + event.mediaTimeMs) {
       throw Error("invalid or early shop detector event")
     }
     switch (event.type) {
+      case "shopProgress":
+        break
       case "shopCovered": {
         const active = versionGate.cover()
         invalidate("shop_covered", undefined, event.mediaTimeMs, event, active)
@@ -64,6 +78,78 @@ export async function replayHud({ ocr, detector, decide, maxAgeMs, emit }) {
       default:
         throw Error(`unknown shop detector event: ${event.type}`)
     }
+    progress = event
+    drainPending()
+    watchPeer()
+  }
+
+  function watchPeer() {
+    clearTimeout(peerTimeout)
+    if (!detector || finished.size !== 1) return
+    // OCR can finish before the final detector frames, especially at a large stride.
+    // Give the remaining worker through the next known frame deadline to make progress.
+    const remaining = finished.has(ocr) ? "shop detector" : "HUD reader"
+    const nextAt = finished.has(ocr) && progress?.nextMediaTimeMs != null
+      ? playbackStartMs + progress.nextMediaTimeMs : now()
+    peerTimeout = setTimeout(() => rejectPeer(Error(`${remaining} stalled after its peer ended`)),
+      Math.max(0, nextAt - now()) + maxAgeMs)
+  }
+
+  function ocrTiming({ receivedAtMs }) {
+    return { ocrReceivedAtMs: receivedAtMs, ocrReceivedAtMediaMs: receivedAtMs - playbackStartMs,
+      freshnessWaitMs: now() - receivedAtMs }
+  }
+
+  function dropOcr(entry, reason) {
+    const { hud } = entry
+    emit({ type: "staleOcrDropped", reason, frame: hud.frame, pts: hud.pts, timeBase: hud.timeBase,
+      capturedShopVersion: versionGate.versionAt(hud.pts), currentShopVersion: versionGate.current,
+      mediaTimeMs: hud.mediaTimeMs, droppedFrames: hud.droppedFrames, ageMs: now() - hud.scheduledAtMs,
+      ...ocrTiming(entry), ...timing() })
+  }
+
+  function holdReason(hud) {
+    // Date.now() truncates milliseconds. Require the whole clock tick to be
+    // inside the observed frame's interval before publishing from it.
+    if (!progress || progress.pts < hud.pts || (progress.nextMediaTimeMs !== null &&
+        now() + 1 >= playbackStartMs + progress.nextMediaTimeMs)) return "detector_behind"
+    return progress.pendingChange ? "shop_change_pending" : null
+  }
+
+  function drainPending() {
+    clearTimeout(pendingExpiry)
+    for (let i = 0; i < pending.length;) {
+      const entry = pending[i]
+      const { hud } = entry
+      const rejection = versionGate.rejectionReason(hud.pts)
+      if (rejection || now() >= hud.scheduledAtMs + maxAgeMs) {
+        pending.splice(i, 1)
+        dropOcr(entry, rejection ?? "state_expired_before_emit")
+        continue
+      }
+      let reason = holdReason(hud)
+      if (!reason) {
+        const result = decide(hud)
+        // Deciding can cross a frame boundary while the detector record waits on stdout.
+        reason = holdReason(hud)
+        if (!reason) {
+          pending.splice(i, 1)
+          if (now() >= hud.scheduledAtMs + maxAgeMs) dropOcr(entry, "state_expired_before_emit")
+          else publishHud(hud, result, ocrTiming(entry))
+          continue
+        }
+      }
+      if (!entry.held) {
+        entry.held = true
+        emit({ type: "ocrHeld", reason, frame: hud.frame, pts: hud.pts, mediaTimeMs: hud.mediaTimeMs,
+          detectorPts: progress?.pts, currentShopVersion: versionGate.current, ...ocrTiming(entry), ...timing() })
+      }
+      i++
+    }
+    if (pending.length) {
+      const expiresAt = Math.min(...pending.map(({ hud }) => hud.scheduledAtMs + maxAgeMs))
+      pendingExpiry = setTimeout(drainPending, Math.max(1, Math.ceil(expiresAt - now())))
+    }
   }
 
   function receive(worker, record) {
@@ -76,7 +162,7 @@ export async function replayHud({ ocr, detector, decide, maxAgeMs, emit }) {
         if (a.firstPts !== b.firstPts || a.timeBase[0] !== b.timeBase[0] || a.timeBase[1] !== b.timeBase[1]) {
           throw Error("OCR and shop detector disagree on the source clock")
         }
-        playbackStartMs = Date.now() + 25
+        playbackStartMs = now() + 25
         emit({ type: "playbackStart", playbackStartMs, firstPts: a.firstPts, timeBase: a.timeBase })
         const start = JSON.stringify({ playbackStartMs }) + "\n"
         ocr.stdin.end(start)
@@ -92,16 +178,20 @@ export async function replayHud({ ocr, detector, decide, maxAgeMs, emit }) {
       receiveDetectorEvent(record)
       return
     }
-    const hud = record
-    const captureVersion = versionGate.versionAt(hud.pts)
-    const rejectionReason = versionGate.rejectionReason(hud.pts)
-    if (rejectionReason) {
-      emit({ type: "staleOcrDropped", reason: rejectionReason, frame: hud.frame, pts: hud.pts, capturedShopVersion: captureVersion,
-        currentShopVersion: versionGate.current, mediaTimeMs: hud.mediaTimeMs, droppedFrames: hud.droppedFrames, ...timing() })
-      return
+    if (detector) {
+      if (!Number.isSafeInteger(record.pts) || !Number.isFinite(record.scheduledAtMs)) {
+        throw Error("OCR record is missing its source timestamp or deadline")
+      }
+      pending.push({ hud: record, receivedAtMs: now() })
+      drainPending()
+    } else {
+      publishHud(record, decide(record))
     }
-    emit({ type: "hud", ...hud, ...(detector && { capturedShopVersion: captureVersion }) })
-    const result = decide(hud)
+  }
+
+  function publishHud(hud, result, received) {
+    const captureVersion = versionGate.versionAt(hud.pts)
+    emit({ type: "hud", ...hud, ...(detector && { capturedShopVersion: captureVersion, ...received }) })
     const shop = JSON.stringify([captureVersion, hud.stage, hud.round, hud.gold, hud.level, hud.shopSlots, hud.benchFreeSlot])
     if (versionGate.active?.shop !== shop) invalidate("state_changed", result.at, result.mediaTimeMs)
     if (result.type === "abstain") {
@@ -110,29 +200,39 @@ export async function replayHud({ ocr, detector, decide, maxAgeMs, emit }) {
       clearTimeout(expiry)
       versionGate.activate({ shop, frame: hud.frame, shopVersion: captureVersion })
       expiry = setTimeout(() => invalidate("state_expired", undefined, result.validUntilMediaMs),
-        Math.max(0, Math.ceil(hud.scheduledAtMs + maxAgeMs - Date.now())))
+        Math.max(0, Math.ceil(hud.scheduledAtMs + maxAgeMs - now())))
     }
-    emit({ ...result, ...(detector && { shopVersion: captureVersion }), ...timing() })
+    emit({ ...result, ...(detector && { shopVersion: captureVersion, ...received }), ...timing() })
   }
 
   function consume(worker, name) {
     const lines = createInterface({ input: worker.stdout, crlfDelay: Infinity })
     return new Promise((resolve, reject) => {
-      worker.once("error", reject)
-      worker.stdin?.on("error", reject)
-      lines.on("error", reject)
+      const fail = error => {
+        stopping = true
+        reject(error)
+      }
+      worker.once("error", fail)
+      worker.stdin?.on("error", fail)
+      lines.on("error", fail)
       lines.on("line", line => {
+        if (stopping) return
         try {
           receive(worker, JSON.parse(line))
         } catch (error) {
           lines.close()
-          reject(error)
+          fail(error)
         }
       })
       worker.once("close", (code, signal) => {
-        if (code !== 0) reject(Error(`${name} ended with ${signal ?? code}`))
-        else if (detector && playbackStartMs === null) reject(Error(`${name} ended before playback started`))
-        else resolve()
+        if (code !== 0) fail(Error(`${name} ended with ${signal ?? code}`))
+        else if (detector && playbackStartMs === null) fail(Error(`${name} ended before playback started`))
+        else if (worker === detector && progress?.nextMediaTimeMs !== null) fail(Error("shop detector ended before its final frame"))
+        else {
+          finished.add(worker)
+          watchPeer()
+          resolve()
+        }
       })
     }).finally(() => lines.close())
   }
@@ -140,8 +240,12 @@ export async function replayHud({ ocr, detector, decide, maxAgeMs, emit }) {
   try {
     const readers = [consume(ocr, "HUD reader")]
     if (detector) readers.push(consume(detector, "shop detector"))
-    await Promise.all(readers)
+    await Promise.race([Promise.all(readers), peerStopped])
   } finally {
+    stopping = true
+    clearTimeout(peerTimeout)
+    clearTimeout(pendingExpiry)
+    for (const entry of pending.splice(0)) dropOcr(entry, "stream_ended")
     invalidate("stream_ended")
     for (const worker of [ocr, detector]) {
       if (worker?.exitCode === null && worker.signalCode === null) worker.kill()

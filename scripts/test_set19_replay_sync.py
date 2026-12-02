@@ -67,7 +67,12 @@ class Set19ReplaySyncTests(unittest.TestCase):
                     if detector.poll() is None:
                         detector.kill()
 
-            events = [json.loads(line) for line in stdout.splitlines()]
+            progress = [json.loads(line) for line in stdout.splitlines()]
+            self.assertEqual([event["pts"] for event in progress], list(range(2000, 3250, 50)))
+            self.assertEqual([event["nextMediaTimeMs"] for event in progress], [*range(50, 1250, 50), None])
+            self.assertEqual([event["frame"] for event in progress if event["pendingChange"]], list(range(12, 20)))
+            self.assertTrue(all(event["detectedAtMs"] >= start_ms + event["mediaTimeMs"] for event in progress))
+            events = [event for event in progress if event["type"] != "shopProgress"]
             self.assertEqual([(event["slot"], event["frame"], event["pts"]) for event in events], [(3, 20, 3000)])
             self.assertEqual(events[0]["mediaTimeMs"], 1000)
             self.assertGreaterEqual(events[0]["detectedAtMs"], start_ms + 1000)

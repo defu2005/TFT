@@ -84,9 +84,18 @@ def main():
             if frame == 0:
                 # Rust has consumed the baseline and both decoders can now be ready.
                 start_ms = playback_start(args.sync_playback, pts[0], time_base)
-            if result["type"] != "sample":
+            if args.sync_playback or result["type"] != "sample":
                 if frame == 0:
                     wait_until(start_ms)
+                if args.sync_playback:
+                    # The next PTS is only a deadline for this observation. Its pixels
+                    # will be processed and reported when that frame becomes due.
+                    next_media_ms = ((pts[frame + 1] - pts[0]) * time_base_ms
+                                     if frame + 1 < len(pts) else None)
+                    if result["type"] == "sample":
+                        result["type"] = "shopProgress"
+                    result.update(pts=source_pts, nextMediaTimeMs=next_media_ms,
+                                  pendingChange=result.get("pendingChange", False))
                 print(json.dumps({**result, "frame": frame, "timeBase": list(time_base), "mediaTimeMs": media_ms,
                                   "detectedAtMs": wall_ms()}), flush=True)
         if decoder.stdout.read(1) or decoder.wait():

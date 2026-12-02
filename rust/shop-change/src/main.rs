@@ -175,7 +175,7 @@ fn main() -> io::Result<()> {
             Some(Event::Visible) => writeln!(output, "{{\"type\":\"shopVisible\",\"pts\":{pts}}}")?,
             Some(Event::Changed { version, slot, reopened }) => writeln!(output,
                 "{{\"type\":\"shopChange\",\"shopVersion\":{version},\"pts\":{pts},\"slot\":{},\"reopened\":{reopened}}}", slot + 1)?,
-            None => writeln!(output, "{{\"type\":\"sample\"}}")?,
+            None => writeln!(output, "{{\"type\":\"sample\",\"pendingChange\":{}}}", detector.pending_slot.is_some())?,
         }
         output.flush()?;
     }
