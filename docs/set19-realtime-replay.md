@@ -18,6 +18,7 @@ node scripts/replay-set19-realtime.js --input input.json --config config.json --
 - `config.json` cần `set: "19"`, `patch`, `dataKind` khớp input, `profile` theo định dạng `profileFile.js` với bảng odds, pool, số tướng theo bậc và một mục patch trùng khớp. Lấy mẫu hình dạng từ `config` trong `src/data/fixtures/set19-replay.demo.json`.
 - `priorities` là ánh xạ ID tướng sang điểm ưu tiên do người review chọn. Mua cần giá, bậc, ID tướng trong shop và kiểm kê đầy đủ board/bench. Khi cấu hình chỉ ưu tiên một tướng, replay có thể mua dù vài quân đang sở hữu chưa rõ danh tính, nếu đã đọc đủ sao, bench còn chỗ và tổng số bản tối đa của tướng đó vẫn dưới 9. Số bản chưa rõ danh tính không được tính vào điểm chiến thuật. Giá và bậc độc lập.
 - `rollContext` là ánh xạ ID snapshot sang giả định roll cụ thể của mốc. Trường `mode: "ordinary"` chỉ dùng khi cấu hình đang kiểm tra shop thường. `copiesLeft` và `champsAtCost` là giả định của người review, hiện rõ trong đầu ra. Shop có ô hoặc offer chưa xác định sẽ bỏ gợi ý roll. Cơ chế Unlockables vẫn cần được mô hình hóa.
+- Gợi ý roll từ VOD cần `self.reroll_price` có bằng chứng cùng frame. Replay hỗ trợ giá 0 và 2 vàng, mỗi gợi ý áp dụng cho một lượt. Khi giá chưa xác minh hoặc nằm ngoài hai mức này, replay bỏ phương án roll.
 - Mua XP dùng lượng XP còn thiếu đã quan sát. Ở patch 19.1, cấp 7 cần thấy ngưỡng 60 XP. Cấp khuyên mua do heuristic hiện tại của engine chọn.
 - Đặt `levelUpReserveGold` trong config hoặc dùng `--level-up-reserve-gold GOLD` để thử ngân sách lên đúng cấp kế tiếp. Replay tính `ceil(XP còn thiếu / 4)` lượt mua, mỗi lượt 4 vàng. Engine cho xét mua XP nếu số vàng đủ chi phí này cộng mức dự trữ. Gợi ý vẫn là một lượt, kèm số lượt và chi phí còn thiếu cùng số vàng dự kiến sau khi lên cấp. Cấu hình bỏ trống dùng ngưỡng vàng cũ.
 - `suggestion` thay gợi ý trước và có `validUntilMediaMs`, theo đồng hồ clip. `invalidate` thu hồi gợi ý khi hết hạn hoặc có event thay đổi trạng thái. `abstain` thay gợi ý cũ và giải thích trường dữ liệu hoặc hành động chưa đủ điều kiện. Mặc định một gợi ý có tuổi tối đa 250 ms theo đồng hồ clip.
@@ -48,3 +49,18 @@ Cùng trận Un33d patch 19.1, stage 4-1. Segment 1080p60 có 600 frame. Trong �
 Replay gợi ý mua một lượt XP tại năm snapshot trước khi vàng xuống dưới 50. Cả năm gợi ý được thu hồi bởi chính giao dịch trong lúc còn hiệu lực. Sau khi vàng còn 47 ở frame 447, engine dừng phát gợi ý, còn người chơi mua thêm sáu lượt để lên cấp. Kết quả đo luồng replay trên nhãn thủ công. [VOD gốc](https://www.twitch.tv/videos/2946880569?t=25m45s)
 
 Thêm `--level-up-reserve-gold 20` vào lệnh trên để chạy đối chiếu. Chính sách thử nghiệm gợi ý 7 lần trên các snapshot có nhãn, tăng thêm hai mốc. Ở mốc 38/60 XP và 47 vàng, còn 6 lượt mua giá 24 vàng, dự kiến giữ 23 vàng. Ở mốc 58/60 XP và 27 vàng, chỉ cần một lượt giá 4 vàng, dự kiến vẫn giữ 23 vàng. Trong cùng fixture, đặt dự trữ 23 vàng thì vẫn có 7 gợi ý, còn ở mức 24 vàng thì bỏ qua toàn bộ. Mức 20 vàng dùng để thử trên một tình huống. Cần thêm VOD trước khi đánh giá chiến thuật.
+
+## Báo cáo đối chiếu giao dịch
+
+```bash
+node scripts/replay-set19-realtime.js \
+  --input src/data/fixtures/set19-live-game2/input.json \
+  --config src/data/fixtures/set19-live-xp/config.json \
+  --level-up-reserve-gold 20 --speed 0 --summary
+```
+
+`--summary` trả về số gợi ý, lý do bỏ qua, lý do thu hồi và kết quả từng giao dịch đã gắn nhãn. `matched` yêu cầu một gợi ý còn hiệu lực ngay lúc giao dịch, đúng hành động và giá. Mua tướng còn cần đúng ô shop và đúng ID khi nhãn có ID đã xác minh. Giao dịch sau khi hết hạn, sau khi tooltip đã thu hồi gợi ý hoặc không có gợi ý sẽ ghi `no_active_suggestion`. Các nhãn thiếu hoặc mâu thuẫn về giá hoặc ô shop được báo riêng. Mức trùng hành động dùng để kiểm thử replay theo mốc quan sát, chưa đo chất lượng chiến thuật.
+
+Trong trận thứ hai của cùng buổi phát, Un33d mua 7 lượt XP từ 64 vàng, 34/60 XP và lên cấp 8 với 36 vàng. Ngưỡng 50 vàng khớp 4/7 giao dịch. Mức dự trữ thử nghiệm 20 vàng khớp 7/7. Có 8 gợi ý XP, trong đó một gợi ý hết hạn trước khi snapshot mới thay thế. Cùng đoạn có một lượt roll miễn phí ở frame 666, nút roll ghi 0 vàng và vàng giữ nguyên 30 khi shop đổi. [VOD trận thứ hai](https://www.twitch.tv/videos/2946880569?t=1h00m38s)
+
+Fixture `set19-live-roll` ghi một lượt roll thường ở stage 4-5 của trận đầu, giữa frame 307 và 308. Cả năm ô shop đổi, vàng giảm 49 → 47. Dùng chung config của fixture XP để chạy báo cáo. Hai ca roll xác minh sự kiện cùng giá. Chưa có context pool và mục tiêu được xác minh để phát gợi ý roll trên hai đoạn thật. [VOD roll 2 vàng](https://www.twitch.tv/videos/2946880569?t=30m25s)

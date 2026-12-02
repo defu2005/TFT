@@ -161,6 +161,30 @@ test("roll with a frame-local ordinary shop assumption only suggests one refresh
   assert.equal(output[0].goldFloor, 10)
 })
 
+test("a real-roll snapshot requires a fresh price and can suggest a verified free refresh", async () => {
+  const input = recording()
+  input.data_kind = "vod"
+  const snapshot = input.snapshots[0]
+  snapshot.self.shop = Array.from({ length: 5 }, () => observed({ kind: "empty" }))
+  snapshot.self.gold = observed(2)
+  const replayConfig = { ...config, dataKind: "vod", rollContext: {
+    [snapshot.id]: { id: "carry", cost: 1, copiesLeft: 28, champsAtCost: 2, mode: "ordinary" },
+  } }
+  assert.equal((await collect(input, {}, replayConfig))[0].type, "abstain")
+  snapshot.self.reroll_price = observed(0, "frame-61")
+  assert.equal((await collect(input, {}, replayConfig))[0].type, "abstain")
+  snapshot.self.reroll_price = observed(1)
+  assert.equal((await collect(input, {}, replayConfig))[0].type, "abstain")
+  snapshot.self.reroll_price = observed(0)
+  const [roll] = await collect(input, {}, replayConfig)
+  assert.equal(roll.action, "roll")
+  assert.equal(roll.goldCost, 0)
+  assert.equal(roll.goldFloor, 0)
+  snapshot.self.reroll_price = observed(2)
+  snapshot.self.gold = observed(32)
+  assert.equal((await collect(input, {}, replayConfig))[0].goldCost, 2)
+})
+
 test("buys the observed slot only when gold covers its price", async () => {
   const input = recording()
   const { self } = input.snapshots[0]

@@ -162,7 +162,10 @@ function decideSnapshot(input, config, prepared, snapshot) {
   const targets = config.rollContext ?? {}
   const candidate = Object.hasOwn(targets, snapshot.id) ? targets[snapshot.id] : null
   const priority = candidate && Object.hasOwn(priorities, candidate.id) ? priorities[candidate.id] : 0
-  const target = completeShop && identitiesComplete && candidate?.mode === "ordinary" && priority &&
+  const rollGoldCost = input.data_kind === "synthetic" && self.reroll_price === undefined
+    ? REROLL_COST : read(self.reroll_price)
+  const supportedRollPrice = rollGoldCost === 0 || rollGoldCost === REROLL_COST
+  const target = completeShop && identitiesComplete && supportedRollPrice && candidate?.mode === "ordinary" && priority &&
     integer(candidate.cost, 1) && candidate.cost <= profile.maxCost && integer(candidate.copiesLeft, 1) &&
     candidate.copiesLeft <= profile.poolCopies[candidate.cost] && integer(candidate.champsAtCost, 1) &&
     candidate.champsAtCost <= profile.champsPerCost[candidate.cost]
@@ -177,7 +180,8 @@ function decideSnapshot(input, config, prepared, snapshot) {
   const xpGoldRequired = levelUpReserveGold === undefined ? undefined
     : safeXp ? goldToNextLevel + levelUpReserveGold : null
   const trace = []
-  const result = decide({ gold, level, hp, stage, shop, board, bench, target, xpGoldRequired }, {}, trace, undefined, profile)
+  const freeRolls = rollGoldCost === 0 ? 1 : 0
+  const result = decide({ gold, level, hp, stage, shop, board, bench, target, xpGoldRequired, freeRolls }, {}, trace, undefined, profile)
   const action = actionName(result.action)
   const context = { type: "suggestion", action, evidenceIds: [...proof] }
   if (action === "buy") {
@@ -187,7 +191,7 @@ function decideSnapshot(input, config, prepared, snapshot) {
   }
   if (action === "roll") {
     const { needs } = trace.find(item => item.action === "roll")
-    return { ...context, goldCost: REROLL_COST, goldFloor: needs - REROLL_COST, targetId: target.id,
+    return { ...context, goldCost: rollGoldCost, goldFloor: needs - rollGoldCost, targetId: target.id,
       assumptions: { ordinaryShop: true, remainingCopies: target.copiesLeft, championsAtTier: target.champsAtCost },
       reason: "one_refresh_then_reassess" }
   }
@@ -222,7 +226,7 @@ export async function replayRealtime(input, config, emit, {
     if (expiry !== null && expiry <= mediaTimeMs) await invalidateExpired()
     await waitAt(mediaTimeMs)
     if (event) {
-      emit({ type: "invalidate", at, mediaTimeMs, reason: event.type })
+      emit({ type: "invalidate", at, mediaTimeMs, reason: event.type, eventId: event.id })
       expiry = null
       continue
     }

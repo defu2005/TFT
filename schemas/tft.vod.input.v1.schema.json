@@ -352,6 +352,7 @@
             "gold": {"$ref": "#/$defs/nonnegative_reading"},
             "hp": {"$ref": "#/$defs/nonnegative_reading"},
             "level": {"$ref": "#/$defs/positive_reading"},
+            "reroll_price": {"$ref": "#/$defs/nonnegative_reading"},
             "xp": {
               "allOf": [
                 {"$ref": "#/$defs/observation"},
