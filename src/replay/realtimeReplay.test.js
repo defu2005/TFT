@@ -30,6 +30,25 @@ async function collect(input, options = {}, replayConfig = config) {
   return output
 }
 
+test("real Set 19 XP purchases invalidate the active suggestion before evaluating the new snapshot", async () => {
+  const load = name => JSON.parse(fs.readFileSync(new URL(`../data/fixtures/set19-live-xp/${name}.json`, import.meta.url)))
+  const output = await collect(load("input"), {}, load("config"))
+  const suggestions = output.flatMap((entry, index) => entry.type === "suggestion" ? [index] : [])
+  assert.deepEqual(suggestions.map(index => output[index].xpRemaining), [42, 38, 34, 30, 26])
+  assert.deepEqual(suggestions.map(index => output[index + 1].at.frame), [337, 348, 359, 373, 447])
+  for (const index of suggestions) {
+    const buy = output[index]
+    const next = output[index + 1]
+    assert.equal(buy.action, "xp")
+    assert.equal(buy.goldCost, 4)
+    assert.equal(next.type, "invalidate")
+    assert.equal(next.reason, "buy_xp")
+    assert.ok(next.mediaTimeMs < buy.validUntilMediaMs)
+  }
+  assert.equal(output.filter(entry => entry.type === "invalidate" && entry.reason === "buy_xp").length, 11)
+  assert.deepEqual(output.filter(entry => entry.type === "abstain").map(entry => entry.at.frame), [447, 522, 526])
+})
+
 test("uses the visible price, and invalidates a buy when the recorded action appears", async () => {
   const output = await collect(recording())
   assert.equal(output[0].type, "suggestion")

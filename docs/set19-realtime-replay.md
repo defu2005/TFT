@@ -33,3 +33,15 @@ node scripts/replay-set19-realtime.js \
 Đoạn Un33d Set 19 patch 19.1, stage 1-4. Mốc VOD theo playlist là khoảng 09:40–09:50. Snapshot frame 500 có 3 quân trên board, 5 quân trên bench, cả 8 quân đều 1 sao. Config ưu tiên Varus để kiểm chứng đường mua, với bảng odds giới hạn đến cấp 3.
 
 Replay gợi ý mua Varus ô 1 giá 1 vàng tại 8.333 ms theo đồng hồ clip, và thu hồi khi tooltip che bench tại 8.566 ms. Giao dịch thật xuất hiện ở frame 554 tại 9.233 ms, sau khi gợi ý cũ đã bị thu hồi. Fixture dùng nhãn thủ công. Các mốc này kiểm tra đường phát gợi ý và thu hồi, còn độ trễ đọc hình trực tiếp và chất lượng chiến thuật cần phép đo riêng. Clip và ảnh kiểm chứng lưu ngoài Git. [VOD gốc](https://www.twitch.tv/videos/2946880569?t=9m40s)
+
+## Ca mua XP từ VOD thật
+
+```bash
+node scripts/replay-set19-realtime.js \
+  --input src/data/fixtures/set19-live-xp/input.json \
+  --config src/data/fixtures/set19-live-xp/config.json
+```
+
+Cùng trận Un33d patch 19.1, stage 4-1. Segment 1080p60 có 600 frame. Trong đoạn được gắn nhãn, cả 11 giao dịch đều giảm 4 vàng và thêm 4 XP, với lượt cuối lên cấp 8. HUD bắt đầu ở cấp 7, 18/60 XP và 67 vàng, kết thúc ở cấp 8, 2/68 XP và 23 vàng. Frame 523 hiện cấp 8 và 2 XP trước khi mẫu số XP cập nhật thành 68 ở frame 526.
+
+Replay gợi ý mua một lượt XP tại năm snapshot trước khi vàng xuống dưới 50. Cả năm gợi ý được thu hồi bởi chính giao dịch trong lúc còn hiệu lực. Sau khi vàng còn 47 ở frame 447, engine dừng phát gợi ý, còn người chơi mua thêm sáu lượt để lên cấp. Kết quả đo luồng replay trên nhãn thủ công. [VOD gốc](https://www.twitch.tv/videos/2946880569?t=25m45s)
