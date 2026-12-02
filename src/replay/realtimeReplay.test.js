@@ -49,6 +49,45 @@ test("real Set 19 XP purchases invalidate the active suggestion before evaluatin
   assert.deepEqual(output.filter(entry => entry.type === "abstain").map(entry => entry.at.frame), [447, 522, 526])
 })
 
+test("leveling budget suggests the last XP purchase on the real VOD with 20 gold reserved", async () => {
+  const load = name => JSON.parse(fs.readFileSync(new URL(`../data/fixtures/set19-live-xp/${name}.json`, import.meta.url)))
+  const output = await collect(load("input"), {}, { ...load("config"), levelUpReserveGold: 20 })
+  const xp = output.filter(entry => entry.action === "xp")
+  assert.deepEqual(xp.map(entry => entry.at.frame), [330, 337, 348, 359, 443, 447, 522])
+  assert.deepEqual(xp.map(entry => entry.goldAfterLevel), Array(7).fill(23))
+  assert.deepEqual(xp.map(entry => entry.goldToNextLevel), [44, 40, 36, 32, 28, 24, 4])
+  for (const [snapshot, purchase] of [[447, 459], [522, 523]]) {
+    const index = output.findIndex(entry => entry.at.frame === snapshot && entry.action === "xp")
+    assert.equal(output[index + 1].at.frame, purchase)
+    assert.equal(output[index + 1].reason, "buy_xp")
+    assert.ok(output[index + 1].mediaTimeMs < output[index].validUntilMediaMs)
+  }
+  assert.equal(xp.at(-1).goldCost, 4)
+  assert.equal(output.at(-1).type, "abstain")
+})
+
+test("leveling budget rounds the XP gap up and keeps the entire reserve", async () => {
+  const input = recording()
+  const snapshot = input.snapshots[0]
+  snapshot.stage = observed(4)
+  snapshot.self.level = observed(7)
+  snapshot.self.xp = observed({ current: 55, needed: 60 })
+  snapshot.self.shop = Array.from({ length: 5 }, () => observed({ kind: "empty" }))
+  const replayConfig = { ...config, levelUpReserveGold: 20 }
+  snapshot.self.gold = observed(27)
+  assert.equal((await collect(input, {}, replayConfig))[0].type, "abstain")
+  snapshot.self.gold = observed(28)
+  const [xp] = await collect(input, {}, replayConfig)
+  assert.equal(xp.action, "xp")
+  assert.equal(xp.goldToNextLevel, 8)
+  assert.equal(xp.goldAfterLevel, 20)
+  assert.equal(xp.xpPurchasesToLevel, 2)
+
+  snapshot.self.gold = observed(80)
+  snapshot.self.xp = { status: "obscured", value: null, evidence_ids: [], reason: "covered" }
+  assert.equal((await collect(input, {}, replayConfig))[0].type, "abstain")
+})
+
 test("uses the visible price, and invalidates a buy when the recorded action appears", async () => {
   const output = await collect(recording())
   assert.equal(output[0].type, "suggestion")

@@ -7,14 +7,14 @@
 
 ## Kết quả kiểm thử
 
-- `npm test` đạt 199/199. Thêm hồi quy trên fixture thật cho năm lượt hủy gợi ý mua XP đang hiệu lực. Bộ cũ kiểm tra đúng ô mua và ngưỡng vàng, nâng sao khi bench đầy, dữ liệu roster chưa đọc đủ, thu hồi gợi ý khi shop đổi, chặn roll khi giá một offer chưa đọc được và ngưỡng 60 XP ở cấp 7 patch 19.1.
+- `npm test` đạt 201/201. Thêm hồi quy ngân sách XP trên fixture thật, biên dự trữ và trường hợp XP chưa đọc được. Bộ kiểm thử cũ vẫn chạy đường ngưỡng 50 vàng cùng các ca mua và roll.
 - Ca HP chưa đọc được tái hiện lỗi trên `3c76e17`: engine coi `null` là 0, bỏ mức dự trữ vàng và gợi ý roll ở 10 vàng. Engine hiện chỉ áp dụng chế độ roll khẩn cấp với HP đọc được. Replay bỏ qua snapshot thiếu HP với lý do `economy_unobserved`.
 - Ca giá chưa đọc được tái hiện lỗi trên `a921abf`. Offer bị bỏ khỏi shop khi đưa vào engine nhưng shop vẫn được đánh dấu là đã đọc đủ. Replay hiện chỉ cho phép roll khi toàn bộ shop đã đọc đủ. Ca này dùng giả định shop thường.
 - `node scripts/replay-set19-realtime.js --demo` chạy 1×. Ba snapshot tổng hợp phát lần lượt mua, roll và mua XP. `npm run bench` hoàn thành 200.000 quyết định trên dữ liệu mô phỏng.
 
 ## Đánh giá chiến thuật
 
-Giữ điểm chiến thuật hiện tại làm mốc. Engine dùng cấp mục tiêu theo stage và mức vàng tối thiểu khi chấm mua XP. Số XP còn thiếu chỉ dùng ở replay để kiểm tra và hiển thị. Các ca XP 52/60 và 0/60 ở cùng cấp 7, stage 4 và 54 vàng có thể cùng gợi ý mua XP dù số lượt mua để lên cấp khác nhau đáng kể. Cần các snapshot có nhãn và lý do để định lượng giá trị của một lượt mua XP trong từng tình huống.
+Giữ đường ngưỡng 50 vàng làm mốc. Thử chính sách `levelUpReserveGold` trong replay để xét ngân sách lên cấp kế tiếp từ XP quan sát được. Trên fixture Un33d có 8 snapshot, mức 20 vàng tăng từ 5 lên 7 gợi ý XP, cả hai gợi ý bổ sung được thu hồi bởi giao dịch khi còn hiệu lực. Số vàng dự kiến sau khi lên cấp là 23 ở mọi mốc có gợi ý. Chưa có tập kiểm định độc lập để chọn mức dự trữ phù hợp.
 
 ## Tích hợp với job VOD
 
