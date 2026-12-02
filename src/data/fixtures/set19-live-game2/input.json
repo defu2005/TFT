@@ -1,0 +1,2553 @@
+{
+  "schema_version": "tft.vod.input.v1",
+  "data_kind": "vod",
+  "source": {
+    "vod_id": "twitch/2946880569",
+    "vod_url": "https://www.twitch.tv/videos/2946880569",
+    "media_sha256": "fb337f947c1fc988a475f897b92f42a8ec6728355b92a99cdcc05caabe62b3e3",
+    "stream_index": 1,
+    "width": 1920,
+    "height": 1080,
+    "time_base": [
+      1,
+      1000000
+    ],
+    "frame_count": 1200,
+    "first_pts": 3694033000,
+    "vod_anchor": {
+      "pts": 3694033000,
+      "vod_ns": 3630000000000,
+      "status": "estimated",
+      "evidence_ids": [
+        "public-vod"
+      ]
+    },
+    "core": {
+      "start_frame": 522,
+      "end_frame_exclusive": 667
+    }
+  },
+  "producer": {
+    "name": "codex-manual-vod-review",
+    "version": "1",
+    "method": "mixed"
+  },
+  "match": {
+    "id": "twitch-2946880569-game-2",
+    "pov_player_id": "self",
+    "set": {
+      "status": "observed",
+      "value": "19",
+      "evidence_ids": [
+        "client-build-same-broadcast"
+      ],
+      "reason": null
+    },
+    "patch": {
+      "status": "observed",
+      "value": "19.1",
+      "evidence_ids": [
+        "client-build-same-broadcast"
+      ],
+      "reason": null
+    }
+  },
+  "evidence": [
+    {
+      "id": "frame-0522",
+      "kind": "frame",
+      "at": {
+        "frame": 522,
+        "pts": 3702733000
+      },
+      "sha256": "27a58552cbe42861ab9e8959129254cd2771dcbf0bcc8c4df736009d644fee72",
+      "asset": "held-evidence/frame-0522.png"
+    },
+    {
+      "id": "frame-0526",
+      "kind": "frame",
+      "at": {
+        "frame": 526,
+        "pts": 3702799000
+      },
+      "sha256": "2be54af058ee5a3025b945ecf09451733bc83c2eb54bd1500c38c640649a7c32",
+      "asset": "held-evidence/frame-0526.png"
+    },
+    {
+      "id": "frame-0527",
+      "kind": "frame",
+      "at": {
+        "frame": 527,
+        "pts": 3702816000
+      },
+      "sha256": "e347367371350be7e7fa671c6642fa874100c6ef1f04aa6149d8a91e0a72a2d3",
+      "asset": "held-evidence/frame-0527.png"
+    },
+    {
+      "id": "frame-0535",
+      "kind": "frame",
+      "at": {
+        "frame": 535,
+        "pts": 3702949000
+      },
+      "sha256": "08acc3824e5e82800ba8121edf7105b2d699d89670098459eee2ae90d0117834",
+      "asset": "held-evidence/frame-0535.png"
+    },
+    {
+      "id": "frame-0536",
+      "kind": "frame",
+      "at": {
+        "frame": 536,
+        "pts": 3702966000
+      },
+      "sha256": "37f4d674fe61067b36db86b32e0ab6bb357430783a12b160988d556ee0bb10b0",
+      "asset": "held-evidence/frame-0536.png"
+    },
+    {
+      "id": "frame-0545",
+      "kind": "frame",
+      "at": {
+        "frame": 545,
+        "pts": 3703116000
+      },
+      "sha256": "9fa711a1c8884f3c53e529d632d99897dc462978d3fd2193ecadcbc492927717",
+      "asset": "held-evidence/frame-0545.png"
+    },
+    {
+      "id": "frame-0546",
+      "kind": "frame",
+      "at": {
+        "frame": 546,
+        "pts": 3703133000
+      },
+      "sha256": "580decc758724b9f03a9d652bf044198b76af6ee59436e8900ea2977ad6e8dc3",
+      "asset": "held-evidence/frame-0546.png"
+    },
+    {
+      "id": "frame-0555",
+      "kind": "frame",
+      "at": {
+        "frame": 555,
+        "pts": 3703283000
+      },
+      "sha256": "8c9a39c0389671177df5e631286501651a87f97149727cda49c49d710e5d44d4",
+      "asset": "held-evidence/frame-0555.png"
+    },
+    {
+      "id": "frame-0556",
+      "kind": "frame",
+      "at": {
+        "frame": 556,
+        "pts": 3703299000
+      },
+      "sha256": "140b1cb3dcbbfc03f93e30098465375dcea1048af66bd784f630db26dcf02782",
+      "asset": "held-evidence/frame-0556.png"
+    },
+    {
+      "id": "frame-0566",
+      "kind": "frame",
+      "at": {
+        "frame": 566,
+        "pts": 3703466000
+      },
+      "sha256": "149cb00f81e39a93d3d482b63051b54587f6e311a3c25bde1dd0742d61da65fb",
+      "asset": "held-evidence/frame-0566.png"
+    },
+    {
+      "id": "frame-0567",
+      "kind": "frame",
+      "at": {
+        "frame": 567,
+        "pts": 3703483000
+      },
+      "sha256": "2924ec4fa37ad9bb41fc1253600dd34cdb7a3867c1d63269a351b7c3d68f015e",
+      "asset": "held-evidence/frame-0567.png"
+    },
+    {
+      "id": "frame-0579",
+      "kind": "frame",
+      "at": {
+        "frame": 579,
+        "pts": 3703683000
+      },
+      "sha256": "5f19fb0340409bebf88e27812639e907caad3601b6c43cbf9c69e5017a1a18cc",
+      "asset": "held-evidence/frame-0579.png"
+    },
+    {
+      "id": "frame-0580",
+      "kind": "frame",
+      "at": {
+        "frame": 580,
+        "pts": 3703699000
+      },
+      "sha256": "b7e5fd2c9c6aa344b8c50419f8f0dc2b67538dbe7a5c0f37117f5fc5634db5dd",
+      "asset": "held-evidence/frame-0580.png"
+    },
+    {
+      "id": "frame-0599",
+      "kind": "frame",
+      "at": {
+        "frame": 599,
+        "pts": 3704016000
+      },
+      "sha256": "3425426ac2f4e44f61525860e4be404d40135e9724f6e8794e75b53f55b02508",
+      "asset": "held-evidence/frame-0599.png"
+    },
+    {
+      "id": "frame-0600",
+      "kind": "frame",
+      "at": {
+        "frame": 600,
+        "pts": 3704033000
+      },
+      "sha256": "24789cf24c2b26406789d8308340baae0c134c60971f119adf952edaeabff6bd",
+      "asset": "held-evidence/frame-0600.png"
+    },
+    {
+      "id": "frame-0601",
+      "kind": "frame",
+      "at": {
+        "frame": 601,
+        "pts": 3704049000
+      },
+      "sha256": "d4fbd25fd5018bcb1472b75c743a978c2ac919856103e13f90dda3c012f017b3",
+      "asset": "held-evidence/frame-0601.png"
+    },
+    {
+      "id": "frame-0665",
+      "kind": "frame",
+      "at": {
+        "frame": 665,
+        "pts": 3705116000
+      },
+      "sha256": "a08fb7758a8d6930185bd85b6e5248a142eaba200ae1b281fb4d2ef47c2ee2cd",
+      "asset": "held-evidence/frame-0665.png"
+    },
+    {
+      "id": "frame-0666",
+      "kind": "frame",
+      "at": {
+        "frame": 666,
+        "pts": 3705133000
+      },
+      "sha256": "149f4834c1f0325c9c0539ffa6aa65ee56a9b3cf35982ada7fc1faa8f5e81799",
+      "asset": "held-evidence/frame-0666.png"
+    },
+    {
+      "id": "public-vod",
+      "kind": "reference",
+      "locator": "https://www.twitch.tv/videos/2946880569",
+      "sha256": null
+    },
+    {
+      "id": "client-build-same-broadcast",
+      "kind": "reference",
+      "locator": "https://www.twitch.tv/videos/2946880569?t=9m00s",
+      "sha256": "1f8eb465ab0b8b6ceb3b2bfdb17e0c375f41cbf671a0fd72b0066fe19be8481f"
+    }
+  ],
+  "snapshots": [
+    {
+      "id": "game2-522",
+      "at": {
+        "frame": 522,
+        "pts": 3702733000
+      },
+      "view": {
+        "status": "observed",
+        "value": "self",
+        "evidence_ids": [
+          "frame-0522"
+        ],
+        "reason": null
+      },
+      "stage": {
+        "status": "observed",
+        "value": 4,
+        "evidence_ids": [
+          "frame-0522"
+        ],
+        "reason": null
+      },
+      "round": {
+        "status": "observed",
+        "value": 1,
+        "evidence_ids": [
+          "frame-0522"
+        ],
+        "reason": null
+      },
+      "phase": {
+        "status": "observed",
+        "value": "planning",
+        "evidence_ids": [
+          "frame-0522"
+        ],
+        "reason": null
+      },
+      "timer_s": {
+        "status": "obscured",
+        "value": null,
+        "evidence_ids": [],
+        "reason": "Stream text partly covers the timer."
+      },
+      "self": {
+        "gold": {
+          "status": "observed",
+          "value": 64,
+          "evidence_ids": [
+            "frame-0522"
+          ],
+          "reason": null
+        },
+        "hp": {
+          "status": "observed",
+          "value": 33,
+          "evidence_ids": [
+            "frame-0522"
+          ],
+          "reason": null
+        },
+        "level": {
+          "status": "observed",
+          "value": 7,
+          "evidence_ids": [
+            "frame-0522"
+          ],
+          "reason": null
+        },
+        "xp": {
+          "status": "observed",
+          "value": {
+            "current": 34,
+            "needed": 60
+          },
+          "evidence_ids": [
+            "frame-0522"
+          ],
+          "reason": null
+        },
+        "reroll_price": {
+          "status": "observed",
+          "value": 0,
+          "evidence_ids": [
+            "frame-0522"
+          ],
+          "reason": null
+        },
+        "shop": [
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [],
+            "reason": "Outside this economy and shop refresh review."
+          },
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [],
+            "reason": "Outside this economy and shop refresh review."
+          },
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [],
+            "reason": "Outside this economy and shop refresh review."
+          },
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [],
+            "reason": "Outside this economy and shop refresh review."
+          },
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [],
+            "reason": "Outside this economy and shop refresh review."
+          }
+        ],
+        "board": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Outside this economy and shop refresh review."
+        },
+        "bench": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Outside this economy and shop refresh review."
+        },
+        "traits": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Outside this economy and shop refresh review."
+        },
+        "augments": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Outside this economy and shop refresh review."
+        }
+      },
+      "opponent_board": {
+        "status": "not_applicable",
+        "value": null,
+        "evidence_ids": [],
+        "reason": "Self board during planning."
+      }
+    },
+    {
+      "id": "game2-527",
+      "at": {
+        "frame": 527,
+        "pts": 3702816000
+      },
+      "view": {
+        "status": "observed",
+        "value": "self",
+        "evidence_ids": [
+          "frame-0527"
+        ],
+        "reason": null
+      },
+      "stage": {
+        "status": "observed",
+        "value": 4,
+        "evidence_ids": [
+          "frame-0527"
+        ],
+        "reason": null
+      },
+      "round": {
+        "status": "observed",
+        "value": 1,
+        "evidence_ids": [
+          "frame-0527"
+        ],
+        "reason": null
+      },
+      "phase": {
+        "status": "observed",
+        "value": "planning",
+        "evidence_ids": [
+          "frame-0527"
+        ],
+        "reason": null
+      },
+      "timer_s": {
+        "status": "obscured",
+        "value": null,
+        "evidence_ids": [],
+        "reason": "Stream text partly covers the timer."
+      },
+      "self": {
+        "gold": {
+          "status": "observed",
+          "value": 60,
+          "evidence_ids": [
+            "frame-0527"
+          ],
+          "reason": null
+        },
+        "hp": {
+          "status": "observed",
+          "value": 33,
+          "evidence_ids": [
+            "frame-0527"
+          ],
+          "reason": null
+        },
+        "level": {
+          "status": "observed",
+          "value": 7,
+          "evidence_ids": [
+            "frame-0527"
+          ],
+          "reason": null
+        },
+        "xp": {
+          "status": "observed",
+          "value": {
+            "current": 38,
+            "needed": 60
+          },
+          "evidence_ids": [
+            "frame-0527"
+          ],
+          "reason": null
+        },
+        "reroll_price": {
+          "status": "observed",
+          "value": 0,
+          "evidence_ids": [
+            "frame-0527"
+          ],
+          "reason": null
+        },
+        "shop": [
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [],
+            "reason": "Outside this economy and shop refresh review."
+          },
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [],
+            "reason": "Outside this economy and shop refresh review."
+          },
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [],
+            "reason": "Outside this economy and shop refresh review."
+          },
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [],
+            "reason": "Outside this economy and shop refresh review."
+          },
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [],
+            "reason": "Outside this economy and shop refresh review."
+          }
+        ],
+        "board": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Outside this economy and shop refresh review."
+        },
+        "bench": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Outside this economy and shop refresh review."
+        },
+        "traits": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Outside this economy and shop refresh review."
+        },
+        "augments": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Outside this economy and shop refresh review."
+        }
+      },
+      "opponent_board": {
+        "status": "not_applicable",
+        "value": null,
+        "evidence_ids": [],
+        "reason": "Self board during planning."
+      }
+    },
+    {
+      "id": "game2-536",
+      "at": {
+        "frame": 536,
+        "pts": 3702966000
+      },
+      "view": {
+        "status": "observed",
+        "value": "self",
+        "evidence_ids": [
+          "frame-0536"
+        ],
+        "reason": null
+      },
+      "stage": {
+        "status": "observed",
+        "value": 4,
+        "evidence_ids": [
+          "frame-0536"
+        ],
+        "reason": null
+      },
+      "round": {
+        "status": "observed",
+        "value": 1,
+        "evidence_ids": [
+          "frame-0536"
+        ],
+        "reason": null
+      },
+      "phase": {
+        "status": "observed",
+        "value": "planning",
+        "evidence_ids": [
+          "frame-0536"
+        ],
+        "reason": null
+      },
+      "timer_s": {
+        "status": "obscured",
+        "value": null,
+        "evidence_ids": [],
+        "reason": "Stream text partly covers the timer."
+      },
+      "self": {
+        "gold": {
+          "status": "observed",
+          "value": 56,
+          "evidence_ids": [
+            "frame-0536"
+          ],
+          "reason": null
+        },
+        "hp": {
+          "status": "observed",
+          "value": 33,
+          "evidence_ids": [
+            "frame-0536"
+          ],
+          "reason": null
+        },
+        "level": {
+          "status": "observed",
+          "value": 7,
+          "evidence_ids": [
+            "frame-0536"
+          ],
+          "reason": null
+        },
+        "xp": {
+          "status": "observed",
+          "value": {
+            "current": 42,
+            "needed": 60
+          },
+          "evidence_ids": [
+            "frame-0536"
+          ],
+          "reason": null
+        },
+        "reroll_price": {
+          "status": "observed",
+          "value": 0,
+          "evidence_ids": [
+            "frame-0536"
+          ],
+          "reason": null
+        },
+        "shop": [
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [],
+            "reason": "Outside this economy and shop refresh review."
+          },
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [],
+            "reason": "Outside this economy and shop refresh review."
+          },
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [],
+            "reason": "Outside this economy and shop refresh review."
+          },
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [],
+            "reason": "Outside this economy and shop refresh review."
+          },
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [],
+            "reason": "Outside this economy and shop refresh review."
+          }
+        ],
+        "board": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Outside this economy and shop refresh review."
+        },
+        "bench": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Outside this economy and shop refresh review."
+        },
+        "traits": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Outside this economy and shop refresh review."
+        },
+        "augments": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Outside this economy and shop refresh review."
+        }
+      },
+      "opponent_board": {
+        "status": "not_applicable",
+        "value": null,
+        "evidence_ids": [],
+        "reason": "Self board during planning."
+      }
+    },
+    {
+      "id": "game2-546",
+      "at": {
+        "frame": 546,
+        "pts": 3703133000
+      },
+      "view": {
+        "status": "observed",
+        "value": "self",
+        "evidence_ids": [
+          "frame-0546"
+        ],
+        "reason": null
+      },
+      "stage": {
+        "status": "observed",
+        "value": 4,
+        "evidence_ids": [
+          "frame-0546"
+        ],
+        "reason": null
+      },
+      "round": {
+        "status": "observed",
+        "value": 1,
+        "evidence_ids": [
+          "frame-0546"
+        ],
+        "reason": null
+      },
+      "phase": {
+        "status": "observed",
+        "value": "planning",
+        "evidence_ids": [
+          "frame-0546"
+        ],
+        "reason": null
+      },
+      "timer_s": {
+        "status": "obscured",
+        "value": null,
+        "evidence_ids": [],
+        "reason": "Stream text partly covers the timer."
+      },
+      "self": {
+        "gold": {
+          "status": "observed",
+          "value": 52,
+          "evidence_ids": [
+            "frame-0546"
+          ],
+          "reason": null
+        },
+        "hp": {
+          "status": "observed",
+          "value": 33,
+          "evidence_ids": [
+            "frame-0546"
+          ],
+          "reason": null
+        },
+        "level": {
+          "status": "observed",
+          "value": 7,
+          "evidence_ids": [
+            "frame-0546"
+          ],
+          "reason": null
+        },
+        "xp": {
+          "status": "observed",
+          "value": {
+            "current": 46,
+            "needed": 60
+          },
+          "evidence_ids": [
+            "frame-0546"
+          ],
+          "reason": null
+        },
+        "reroll_price": {
+          "status": "observed",
+          "value": 0,
+          "evidence_ids": [
+            "frame-0546"
+          ],
+          "reason": null
+        },
+        "shop": [
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [],
+            "reason": "Outside this economy and shop refresh review."
+          },
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [],
+            "reason": "Outside this economy and shop refresh review."
+          },
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [],
+            "reason": "Outside this economy and shop refresh review."
+          },
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [],
+            "reason": "Outside this economy and shop refresh review."
+          },
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [],
+            "reason": "Outside this economy and shop refresh review."
+          }
+        ],
+        "board": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Outside this economy and shop refresh review."
+        },
+        "bench": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Outside this economy and shop refresh review."
+        },
+        "traits": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Outside this economy and shop refresh review."
+        },
+        "augments": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Outside this economy and shop refresh review."
+        }
+      },
+      "opponent_board": {
+        "status": "not_applicable",
+        "value": null,
+        "evidence_ids": [],
+        "reason": "Self board during planning."
+      }
+    },
+    {
+      "id": "game2-556",
+      "at": {
+        "frame": 556,
+        "pts": 3703299000
+      },
+      "view": {
+        "status": "observed",
+        "value": "self",
+        "evidence_ids": [
+          "frame-0556"
+        ],
+        "reason": null
+      },
+      "stage": {
+        "status": "observed",
+        "value": 4,
+        "evidence_ids": [
+          "frame-0556"
+        ],
+        "reason": null
+      },
+      "round": {
+        "status": "observed",
+        "value": 1,
+        "evidence_ids": [
+          "frame-0556"
+        ],
+        "reason": null
+      },
+      "phase": {
+        "status": "observed",
+        "value": "planning",
+        "evidence_ids": [
+          "frame-0556"
+        ],
+        "reason": null
+      },
+      "timer_s": {
+        "status": "obscured",
+        "value": null,
+        "evidence_ids": [],
+        "reason": "Stream text partly covers the timer."
+      },
+      "self": {
+        "gold": {
+          "status": "observed",
+          "value": 48,
+          "evidence_ids": [
+            "frame-0556"
+          ],
+          "reason": null
+        },
+        "hp": {
+          "status": "observed",
+          "value": 33,
+          "evidence_ids": [
+            "frame-0556"
+          ],
+          "reason": null
+        },
+        "level": {
+          "status": "observed",
+          "value": 7,
+          "evidence_ids": [
+            "frame-0556"
+          ],
+          "reason": null
+        },
+        "xp": {
+          "status": "observed",
+          "value": {
+            "current": 50,
+            "needed": 60
+          },
+          "evidence_ids": [
+            "frame-0556"
+          ],
+          "reason": null
+        },
+        "reroll_price": {
+          "status": "observed",
+          "value": 0,
+          "evidence_ids": [
+            "frame-0556"
+          ],
+          "reason": null
+        },
+        "shop": [
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [],
+            "reason": "Outside this economy and shop refresh review."
+          },
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [],
+            "reason": "Outside this economy and shop refresh review."
+          },
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [],
+            "reason": "Outside this economy and shop refresh review."
+          },
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [],
+            "reason": "Outside this economy and shop refresh review."
+          },
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [],
+            "reason": "Outside this economy and shop refresh review."
+          }
+        ],
+        "board": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Outside this economy and shop refresh review."
+        },
+        "bench": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Outside this economy and shop refresh review."
+        },
+        "traits": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Outside this economy and shop refresh review."
+        },
+        "augments": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Outside this economy and shop refresh review."
+        }
+      },
+      "opponent_board": {
+        "status": "not_applicable",
+        "value": null,
+        "evidence_ids": [],
+        "reason": "Self board during planning."
+      }
+    },
+    {
+      "id": "game2-567",
+      "at": {
+        "frame": 567,
+        "pts": 3703483000
+      },
+      "view": {
+        "status": "observed",
+        "value": "self",
+        "evidence_ids": [
+          "frame-0567"
+        ],
+        "reason": null
+      },
+      "stage": {
+        "status": "observed",
+        "value": 4,
+        "evidence_ids": [
+          "frame-0567"
+        ],
+        "reason": null
+      },
+      "round": {
+        "status": "observed",
+        "value": 1,
+        "evidence_ids": [
+          "frame-0567"
+        ],
+        "reason": null
+      },
+      "phase": {
+        "status": "observed",
+        "value": "planning",
+        "evidence_ids": [
+          "frame-0567"
+        ],
+        "reason": null
+      },
+      "timer_s": {
+        "status": "obscured",
+        "value": null,
+        "evidence_ids": [],
+        "reason": "Stream text partly covers the timer."
+      },
+      "self": {
+        "gold": {
+          "status": "observed",
+          "value": 44,
+          "evidence_ids": [
+            "frame-0567"
+          ],
+          "reason": null
+        },
+        "hp": {
+          "status": "observed",
+          "value": 33,
+          "evidence_ids": [
+            "frame-0567"
+          ],
+          "reason": null
+        },
+        "level": {
+          "status": "observed",
+          "value": 7,
+          "evidence_ids": [
+            "frame-0567"
+          ],
+          "reason": null
+        },
+        "xp": {
+          "status": "observed",
+          "value": {
+            "current": 54,
+            "needed": 60
+          },
+          "evidence_ids": [
+            "frame-0567"
+          ],
+          "reason": null
+        },
+        "reroll_price": {
+          "status": "observed",
+          "value": 0,
+          "evidence_ids": [
+            "frame-0567"
+          ],
+          "reason": null
+        },
+        "shop": [
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [],
+            "reason": "Outside this economy and shop refresh review."
+          },
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [],
+            "reason": "Outside this economy and shop refresh review."
+          },
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [],
+            "reason": "Outside this economy and shop refresh review."
+          },
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [],
+            "reason": "Outside this economy and shop refresh review."
+          },
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [],
+            "reason": "Outside this economy and shop refresh review."
+          }
+        ],
+        "board": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Outside this economy and shop refresh review."
+        },
+        "bench": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Outside this economy and shop refresh review."
+        },
+        "traits": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Outside this economy and shop refresh review."
+        },
+        "augments": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Outside this economy and shop refresh review."
+        }
+      },
+      "opponent_board": {
+        "status": "not_applicable",
+        "value": null,
+        "evidence_ids": [],
+        "reason": "Self board during planning."
+      }
+    },
+    {
+      "id": "game2-580",
+      "at": {
+        "frame": 580,
+        "pts": 3703699000
+      },
+      "view": {
+        "status": "observed",
+        "value": "self",
+        "evidence_ids": [
+          "frame-0580"
+        ],
+        "reason": null
+      },
+      "stage": {
+        "status": "observed",
+        "value": 4,
+        "evidence_ids": [
+          "frame-0580"
+        ],
+        "reason": null
+      },
+      "round": {
+        "status": "observed",
+        "value": 1,
+        "evidence_ids": [
+          "frame-0580"
+        ],
+        "reason": null
+      },
+      "phase": {
+        "status": "observed",
+        "value": "planning",
+        "evidence_ids": [
+          "frame-0580"
+        ],
+        "reason": null
+      },
+      "timer_s": {
+        "status": "obscured",
+        "value": null,
+        "evidence_ids": [],
+        "reason": "Stream text partly covers the timer."
+      },
+      "self": {
+        "gold": {
+          "status": "observed",
+          "value": 40,
+          "evidence_ids": [
+            "frame-0580"
+          ],
+          "reason": null
+        },
+        "hp": {
+          "status": "observed",
+          "value": 33,
+          "evidence_ids": [
+            "frame-0580"
+          ],
+          "reason": null
+        },
+        "level": {
+          "status": "observed",
+          "value": 7,
+          "evidence_ids": [
+            "frame-0580"
+          ],
+          "reason": null
+        },
+        "xp": {
+          "status": "observed",
+          "value": {
+            "current": 58,
+            "needed": 60
+          },
+          "evidence_ids": [
+            "frame-0580"
+          ],
+          "reason": null
+        },
+        "reroll_price": {
+          "status": "observed",
+          "value": 0,
+          "evidence_ids": [
+            "frame-0580"
+          ],
+          "reason": null
+        },
+        "shop": [
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [],
+            "reason": "Outside this economy and shop refresh review."
+          },
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [],
+            "reason": "Outside this economy and shop refresh review."
+          },
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [],
+            "reason": "Outside this economy and shop refresh review."
+          },
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [],
+            "reason": "Outside this economy and shop refresh review."
+          },
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [],
+            "reason": "Outside this economy and shop refresh review."
+          }
+        ],
+        "board": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Outside this economy and shop refresh review."
+        },
+        "bench": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Outside this economy and shop refresh review."
+        },
+        "traits": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Outside this economy and shop refresh review."
+        },
+        "augments": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Outside this economy and shop refresh review."
+        }
+      },
+      "opponent_board": {
+        "status": "not_applicable",
+        "value": null,
+        "evidence_ids": [],
+        "reason": "Self board during planning."
+      }
+    },
+    {
+      "id": "game2-599",
+      "at": {
+        "frame": 599,
+        "pts": 3704016000
+      },
+      "view": {
+        "status": "observed",
+        "value": "self",
+        "evidence_ids": [
+          "frame-0599"
+        ],
+        "reason": null
+      },
+      "stage": {
+        "status": "observed",
+        "value": 4,
+        "evidence_ids": [
+          "frame-0599"
+        ],
+        "reason": null
+      },
+      "round": {
+        "status": "observed",
+        "value": 1,
+        "evidence_ids": [
+          "frame-0599"
+        ],
+        "reason": null
+      },
+      "phase": {
+        "status": "observed",
+        "value": "planning",
+        "evidence_ids": [
+          "frame-0599"
+        ],
+        "reason": null
+      },
+      "timer_s": {
+        "status": "obscured",
+        "value": null,
+        "evidence_ids": [],
+        "reason": "Stream text partly covers the timer."
+      },
+      "self": {
+        "gold": {
+          "status": "observed",
+          "value": 40,
+          "evidence_ids": [
+            "frame-0599"
+          ],
+          "reason": null
+        },
+        "hp": {
+          "status": "observed",
+          "value": 33,
+          "evidence_ids": [
+            "frame-0599"
+          ],
+          "reason": null
+        },
+        "level": {
+          "status": "observed",
+          "value": 7,
+          "evidence_ids": [
+            "frame-0599"
+          ],
+          "reason": null
+        },
+        "xp": {
+          "status": "observed",
+          "value": {
+            "current": 58,
+            "needed": 60
+          },
+          "evidence_ids": [
+            "frame-0599"
+          ],
+          "reason": null
+        },
+        "reroll_price": {
+          "status": "observed",
+          "value": 0,
+          "evidence_ids": [
+            "frame-0599"
+          ],
+          "reason": null
+        },
+        "shop": [
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [],
+            "reason": "Outside this economy and shop refresh review."
+          },
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [],
+            "reason": "Outside this economy and shop refresh review."
+          },
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [],
+            "reason": "Outside this economy and shop refresh review."
+          },
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [],
+            "reason": "Outside this economy and shop refresh review."
+          },
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [],
+            "reason": "Outside this economy and shop refresh review."
+          }
+        ],
+        "board": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Outside this economy and shop refresh review."
+        },
+        "bench": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Outside this economy and shop refresh review."
+        },
+        "traits": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Outside this economy and shop refresh review."
+        },
+        "augments": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Outside this economy and shop refresh review."
+        }
+      },
+      "opponent_board": {
+        "status": "not_applicable",
+        "value": null,
+        "evidence_ids": [],
+        "reason": "Self board during planning."
+      }
+    },
+    {
+      "id": "game2-601",
+      "at": {
+        "frame": 601,
+        "pts": 3704049000
+      },
+      "view": {
+        "status": "observed",
+        "value": "self",
+        "evidence_ids": [
+          "frame-0601"
+        ],
+        "reason": null
+      },
+      "stage": {
+        "status": "observed",
+        "value": 4,
+        "evidence_ids": [
+          "frame-0601"
+        ],
+        "reason": null
+      },
+      "round": {
+        "status": "observed",
+        "value": 1,
+        "evidence_ids": [
+          "frame-0601"
+        ],
+        "reason": null
+      },
+      "phase": {
+        "status": "observed",
+        "value": "planning",
+        "evidence_ids": [
+          "frame-0601"
+        ],
+        "reason": null
+      },
+      "timer_s": {
+        "status": "obscured",
+        "value": null,
+        "evidence_ids": [],
+        "reason": "Stream text partly covers the timer."
+      },
+      "self": {
+        "gold": {
+          "status": "observed",
+          "value": 36,
+          "evidence_ids": [
+            "frame-0601"
+          ],
+          "reason": null
+        },
+        "hp": {
+          "status": "observed",
+          "value": 33,
+          "evidence_ids": [
+            "frame-0601"
+          ],
+          "reason": null
+        },
+        "level": {
+          "status": "observed",
+          "value": 8,
+          "evidence_ids": [
+            "frame-0601"
+          ],
+          "reason": null
+        },
+        "xp": {
+          "status": "observed",
+          "value": {
+            "current": 2,
+            "needed": 68
+          },
+          "evidence_ids": [
+            "frame-0601"
+          ],
+          "reason": null
+        },
+        "reroll_price": {
+          "status": "observed",
+          "value": 0,
+          "evidence_ids": [
+            "frame-0601"
+          ],
+          "reason": null
+        },
+        "shop": [
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [],
+            "reason": "Outside this economy and shop refresh review."
+          },
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [],
+            "reason": "Outside this economy and shop refresh review."
+          },
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [],
+            "reason": "Outside this economy and shop refresh review."
+          },
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [],
+            "reason": "Outside this economy and shop refresh review."
+          },
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [],
+            "reason": "Outside this economy and shop refresh review."
+          }
+        ],
+        "board": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Outside this economy and shop refresh review."
+        },
+        "bench": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Outside this economy and shop refresh review."
+        },
+        "traits": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Outside this economy and shop refresh review."
+        },
+        "augments": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Outside this economy and shop refresh review."
+        }
+      },
+      "opponent_board": {
+        "status": "not_applicable",
+        "value": null,
+        "evidence_ids": [],
+        "reason": "Self board during planning."
+      }
+    },
+    {
+      "id": "game2-665",
+      "at": {
+        "frame": 665,
+        "pts": 3705116000
+      },
+      "view": {
+        "status": "observed",
+        "value": "self",
+        "evidence_ids": [
+          "frame-0665"
+        ],
+        "reason": null
+      },
+      "stage": {
+        "status": "observed",
+        "value": 4,
+        "evidence_ids": [
+          "frame-0665"
+        ],
+        "reason": null
+      },
+      "round": {
+        "status": "observed",
+        "value": 1,
+        "evidence_ids": [
+          "frame-0665"
+        ],
+        "reason": null
+      },
+      "phase": {
+        "status": "observed",
+        "value": "planning",
+        "evidence_ids": [
+          "frame-0665"
+        ],
+        "reason": null
+      },
+      "timer_s": {
+        "status": "obscured",
+        "value": null,
+        "evidence_ids": [],
+        "reason": "Stream text partly covers the timer."
+      },
+      "self": {
+        "gold": {
+          "status": "observed",
+          "value": 30,
+          "evidence_ids": [
+            "frame-0665"
+          ],
+          "reason": null
+        },
+        "hp": {
+          "status": "observed",
+          "value": 33,
+          "evidence_ids": [
+            "frame-0665"
+          ],
+          "reason": null
+        },
+        "level": {
+          "status": "observed",
+          "value": 8,
+          "evidence_ids": [
+            "frame-0665"
+          ],
+          "reason": null
+        },
+        "xp": {
+          "status": "observed",
+          "value": {
+            "current": 2,
+            "needed": 68
+          },
+          "evidence_ids": [
+            "frame-0665"
+          ],
+          "reason": null
+        },
+        "reroll_price": {
+          "status": "observed",
+          "value": 0,
+          "evidence_ids": [
+            "frame-0665"
+          ],
+          "reason": null
+        },
+        "shop": [
+          {
+            "status": "observed",
+            "value": {
+              "kind": "champion",
+              "identity": {
+                "status": "observed",
+                "value": {
+                  "id": "ekko",
+                  "display_name": "Ekko"
+                },
+                "evidence_ids": [
+                  "frame-0665"
+                ],
+                "reason": null
+              },
+              "price": {
+                "status": "observed",
+                "value": 3,
+                "evidence_ids": [
+                  "frame-0665"
+                ],
+                "reason": null
+              },
+              "cost_tier": {
+                "status": "observed",
+                "value": 3,
+                "evidence_ids": [
+                  "frame-0665"
+                ],
+                "reason": null
+              }
+            },
+            "evidence_ids": [
+              "frame-0665"
+            ],
+            "reason": null
+          },
+          {
+            "status": "observed",
+            "value": {
+              "kind": "champion",
+              "identity": {
+                "status": "observed",
+                "value": {
+                  "id": "karthus",
+                  "display_name": "Karthus"
+                },
+                "evidence_ids": [
+                  "frame-0665"
+                ],
+                "reason": null
+              },
+              "price": {
+                "status": "observed",
+                "value": 2,
+                "evidence_ids": [
+                  "frame-0665"
+                ],
+                "reason": null
+              },
+              "cost_tier": {
+                "status": "observed",
+                "value": 2,
+                "evidence_ids": [
+                  "frame-0665"
+                ],
+                "reason": null
+              }
+            },
+            "evidence_ids": [
+              "frame-0665"
+            ],
+            "reason": null
+          },
+          {
+            "status": "observed",
+            "value": {
+              "kind": "empty"
+            },
+            "evidence_ids": [
+              "frame-0665"
+            ],
+            "reason": null
+          },
+          {
+            "status": "observed",
+            "value": {
+              "kind": "champion",
+              "identity": {
+                "status": "observed",
+                "value": {
+                  "id": "bard",
+                  "display_name": "Bard"
+                },
+                "evidence_ids": [
+                  "frame-0665"
+                ],
+                "reason": null
+              },
+              "price": {
+                "status": "observed",
+                "value": 3,
+                "evidence_ids": [
+                  "frame-0665"
+                ],
+                "reason": null
+              },
+              "cost_tier": {
+                "status": "observed",
+                "value": 3,
+                "evidence_ids": [
+                  "frame-0665"
+                ],
+                "reason": null
+              }
+            },
+            "evidence_ids": [
+              "frame-0665"
+            ],
+            "reason": null
+          },
+          {
+            "status": "observed",
+            "value": {
+              "kind": "empty"
+            },
+            "evidence_ids": [
+              "frame-0665"
+            ],
+            "reason": null
+          }
+        ],
+        "board": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Outside this economy and shop refresh review."
+        },
+        "bench": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Outside this economy and shop refresh review."
+        },
+        "traits": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Outside this economy and shop refresh review."
+        },
+        "augments": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Outside this economy and shop refresh review."
+        }
+      },
+      "opponent_board": {
+        "status": "not_applicable",
+        "value": null,
+        "evidence_ids": [],
+        "reason": "Self board during planning."
+      }
+    },
+    {
+      "id": "game2-666",
+      "at": {
+        "frame": 666,
+        "pts": 3705133000
+      },
+      "view": {
+        "status": "observed",
+        "value": "self",
+        "evidence_ids": [
+          "frame-0666"
+        ],
+        "reason": null
+      },
+      "stage": {
+        "status": "observed",
+        "value": 4,
+        "evidence_ids": [
+          "frame-0666"
+        ],
+        "reason": null
+      },
+      "round": {
+        "status": "observed",
+        "value": 1,
+        "evidence_ids": [
+          "frame-0666"
+        ],
+        "reason": null
+      },
+      "phase": {
+        "status": "observed",
+        "value": "planning",
+        "evidence_ids": [
+          "frame-0666"
+        ],
+        "reason": null
+      },
+      "timer_s": {
+        "status": "obscured",
+        "value": null,
+        "evidence_ids": [],
+        "reason": "Stream text partly covers the timer."
+      },
+      "self": {
+        "gold": {
+          "status": "observed",
+          "value": 30,
+          "evidence_ids": [
+            "frame-0666"
+          ],
+          "reason": null
+        },
+        "hp": {
+          "status": "observed",
+          "value": 33,
+          "evidence_ids": [
+            "frame-0666"
+          ],
+          "reason": null
+        },
+        "level": {
+          "status": "observed",
+          "value": 8,
+          "evidence_ids": [
+            "frame-0666"
+          ],
+          "reason": null
+        },
+        "xp": {
+          "status": "observed",
+          "value": {
+            "current": 2,
+            "needed": 68
+          },
+          "evidence_ids": [
+            "frame-0666"
+          ],
+          "reason": null
+        },
+        "reroll_price": {
+          "status": "observed",
+          "value": 0,
+          "evidence_ids": [
+            "frame-0666"
+          ],
+          "reason": null
+        },
+        "shop": [
+          {
+            "status": "observed",
+            "value": {
+              "kind": "champion",
+              "identity": {
+                "status": "observed",
+                "value": {
+                  "id": "k'sante",
+                  "display_name": "K'Sante"
+                },
+                "evidence_ids": [
+                  "frame-0666"
+                ],
+                "reason": null
+              },
+              "price": {
+                "status": "observed",
+                "value": 3,
+                "evidence_ids": [
+                  "frame-0666"
+                ],
+                "reason": null
+              },
+              "cost_tier": {
+                "status": "observed",
+                "value": 3,
+                "evidence_ids": [
+                  "frame-0666"
+                ],
+                "reason": null
+              }
+            },
+            "evidence_ids": [
+              "frame-0666"
+            ],
+            "reason": null
+          },
+          {
+            "status": "observed",
+            "value": {
+              "kind": "champion",
+              "identity": {
+                "status": "observed",
+                "value": {
+                  "id": "kai'sa",
+                  "display_name": "Kai'Sa"
+                },
+                "evidence_ids": [
+                  "frame-0666"
+                ],
+                "reason": null
+              },
+              "price": {
+                "status": "observed",
+                "value": 3,
+                "evidence_ids": [
+                  "frame-0666"
+                ],
+                "reason": null
+              },
+              "cost_tier": {
+                "status": "observed",
+                "value": 3,
+                "evidence_ids": [
+                  "frame-0666"
+                ],
+                "reason": null
+              }
+            },
+            "evidence_ids": [
+              "frame-0666"
+            ],
+            "reason": null
+          },
+          {
+            "status": "observed",
+            "value": {
+              "kind": "champion",
+              "identity": {
+                "status": "observed",
+                "value": {
+                  "id": "kayn",
+                  "display_name": "Kayn"
+                },
+                "evidence_ids": [
+                  "frame-0666"
+                ],
+                "reason": null
+              },
+              "price": {
+                "status": "observed",
+                "value": 1,
+                "evidence_ids": [
+                  "frame-0666"
+                ],
+                "reason": null
+              },
+              "cost_tier": {
+                "status": "observed",
+                "value": 1,
+                "evidence_ids": [
+                  "frame-0666"
+                ],
+                "reason": null
+              }
+            },
+            "evidence_ids": [
+              "frame-0666"
+            ],
+            "reason": null
+          },
+          {
+            "status": "observed",
+            "value": {
+              "kind": "champion",
+              "identity": {
+                "status": "observed",
+                "value": {
+                  "id": "briar",
+                  "display_name": "Briar"
+                },
+                "evidence_ids": [
+                  "frame-0666"
+                ],
+                "reason": null
+              },
+              "price": {
+                "status": "observed",
+                "value": 3,
+                "evidence_ids": [
+                  "frame-0666"
+                ],
+                "reason": null
+              },
+              "cost_tier": {
+                "status": "observed",
+                "value": 3,
+                "evidence_ids": [
+                  "frame-0666"
+                ],
+                "reason": null
+              }
+            },
+            "evidence_ids": [
+              "frame-0666"
+            ],
+            "reason": null
+          },
+          {
+            "status": "observed",
+            "value": {
+              "kind": "champion",
+              "identity": {
+                "status": "observed",
+                "value": {
+                  "id": "annie",
+                  "display_name": "Annie"
+                },
+                "evidence_ids": [
+                  "frame-0666"
+                ],
+                "reason": null
+              },
+              "price": {
+                "status": "observed",
+                "value": 2,
+                "evidence_ids": [
+                  "frame-0666"
+                ],
+                "reason": null
+              },
+              "cost_tier": {
+                "status": "observed",
+                "value": 2,
+                "evidence_ids": [
+                  "frame-0666"
+                ],
+                "reason": null
+              }
+            },
+            "evidence_ids": [
+              "frame-0666"
+            ],
+            "reason": null
+          }
+        ],
+        "board": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Outside this economy and shop refresh review."
+        },
+        "bench": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Outside this economy and shop refresh review."
+        },
+        "traits": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Outside this economy and shop refresh review."
+        },
+        "augments": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Outside this economy and shop refresh review."
+        }
+      },
+      "opponent_board": {
+        "status": "not_applicable",
+        "value": null,
+        "evidence_ids": [],
+        "reason": "Self board during planning."
+      }
+    }
+  ],
+  "events": [
+    {
+      "id": "game2-xp-527",
+      "type": "buy_xp",
+      "status": "observed",
+      "timing": {
+        "kind": "first_visible",
+        "at": {
+          "frame": 527,
+          "pts": 3702816000
+        },
+        "settled_at": null
+      },
+      "evidence_ids": [
+        "frame-0526",
+        "frame-0527"
+      ],
+      "reason": null,
+      "before_snapshot_id": null,
+      "after_snapshot_id": "game2-527",
+      "details": {
+        "price": {
+          "status": "observed",
+          "value": 4,
+          "evidence_ids": [
+            "frame-0526"
+          ],
+          "reason": null
+        },
+        "gold_before": {
+          "status": "observed",
+          "value": 64,
+          "evidence_ids": [
+            "frame-0526"
+          ],
+          "reason": null
+        },
+        "gold_after": {
+          "status": "observed",
+          "value": 60,
+          "evidence_ids": [
+            "frame-0527"
+          ],
+          "reason": null
+        }
+      }
+    },
+    {
+      "id": "game2-xp-536",
+      "type": "buy_xp",
+      "status": "observed",
+      "timing": {
+        "kind": "first_visible",
+        "at": {
+          "frame": 536,
+          "pts": 3702966000
+        },
+        "settled_at": null
+      },
+      "evidence_ids": [
+        "frame-0535",
+        "frame-0536"
+      ],
+      "reason": null,
+      "before_snapshot_id": null,
+      "after_snapshot_id": "game2-536",
+      "details": {
+        "price": {
+          "status": "observed",
+          "value": 4,
+          "evidence_ids": [
+            "frame-0535"
+          ],
+          "reason": null
+        },
+        "gold_before": {
+          "status": "observed",
+          "value": 60,
+          "evidence_ids": [
+            "frame-0535"
+          ],
+          "reason": null
+        },
+        "gold_after": {
+          "status": "observed",
+          "value": 56,
+          "evidence_ids": [
+            "frame-0536"
+          ],
+          "reason": null
+        }
+      }
+    },
+    {
+      "id": "game2-xp-546",
+      "type": "buy_xp",
+      "status": "observed",
+      "timing": {
+        "kind": "first_visible",
+        "at": {
+          "frame": 546,
+          "pts": 3703133000
+        },
+        "settled_at": null
+      },
+      "evidence_ids": [
+        "frame-0545",
+        "frame-0546"
+      ],
+      "reason": null,
+      "before_snapshot_id": null,
+      "after_snapshot_id": "game2-546",
+      "details": {
+        "price": {
+          "status": "observed",
+          "value": 4,
+          "evidence_ids": [
+            "frame-0545"
+          ],
+          "reason": null
+        },
+        "gold_before": {
+          "status": "observed",
+          "value": 56,
+          "evidence_ids": [
+            "frame-0545"
+          ],
+          "reason": null
+        },
+        "gold_after": {
+          "status": "observed",
+          "value": 52,
+          "evidence_ids": [
+            "frame-0546"
+          ],
+          "reason": null
+        }
+      }
+    },
+    {
+      "id": "game2-xp-556",
+      "type": "buy_xp",
+      "status": "observed",
+      "timing": {
+        "kind": "first_visible",
+        "at": {
+          "frame": 556,
+          "pts": 3703299000
+        },
+        "settled_at": null
+      },
+      "evidence_ids": [
+        "frame-0555",
+        "frame-0556"
+      ],
+      "reason": null,
+      "before_snapshot_id": null,
+      "after_snapshot_id": "game2-556",
+      "details": {
+        "price": {
+          "status": "observed",
+          "value": 4,
+          "evidence_ids": [
+            "frame-0555"
+          ],
+          "reason": null
+        },
+        "gold_before": {
+          "status": "observed",
+          "value": 52,
+          "evidence_ids": [
+            "frame-0555"
+          ],
+          "reason": null
+        },
+        "gold_after": {
+          "status": "observed",
+          "value": 48,
+          "evidence_ids": [
+            "frame-0556"
+          ],
+          "reason": null
+        }
+      }
+    },
+    {
+      "id": "game2-xp-567",
+      "type": "buy_xp",
+      "status": "observed",
+      "timing": {
+        "kind": "first_visible",
+        "at": {
+          "frame": 567,
+          "pts": 3703483000
+        },
+        "settled_at": null
+      },
+      "evidence_ids": [
+        "frame-0566",
+        "frame-0567"
+      ],
+      "reason": null,
+      "before_snapshot_id": null,
+      "after_snapshot_id": "game2-567",
+      "details": {
+        "price": {
+          "status": "observed",
+          "value": 4,
+          "evidence_ids": [
+            "frame-0566"
+          ],
+          "reason": null
+        },
+        "gold_before": {
+          "status": "observed",
+          "value": 48,
+          "evidence_ids": [
+            "frame-0566"
+          ],
+          "reason": null
+        },
+        "gold_after": {
+          "status": "observed",
+          "value": 44,
+          "evidence_ids": [
+            "frame-0567"
+          ],
+          "reason": null
+        }
+      }
+    },
+    {
+      "id": "game2-xp-580",
+      "type": "buy_xp",
+      "status": "observed",
+      "timing": {
+        "kind": "first_visible",
+        "at": {
+          "frame": 580,
+          "pts": 3703699000
+        },
+        "settled_at": null
+      },
+      "evidence_ids": [
+        "frame-0579",
+        "frame-0580"
+      ],
+      "reason": null,
+      "before_snapshot_id": null,
+      "after_snapshot_id": "game2-580",
+      "details": {
+        "price": {
+          "status": "observed",
+          "value": 4,
+          "evidence_ids": [
+            "frame-0579"
+          ],
+          "reason": null
+        },
+        "gold_before": {
+          "status": "observed",
+          "value": 44,
+          "evidence_ids": [
+            "frame-0579"
+          ],
+          "reason": null
+        },
+        "gold_after": {
+          "status": "observed",
+          "value": 40,
+          "evidence_ids": [
+            "frame-0580"
+          ],
+          "reason": null
+        }
+      }
+    },
+    {
+      "id": "game2-xp-600",
+      "type": "buy_xp",
+      "status": "observed",
+      "timing": {
+        "kind": "first_visible",
+        "at": {
+          "frame": 600,
+          "pts": 3704033000
+        },
+        "settled_at": {
+          "frame": 601,
+          "pts": 3704049000
+        }
+      },
+      "evidence_ids": [
+        "frame-0599",
+        "frame-0600",
+        "frame-0601"
+      ],
+      "reason": null,
+      "before_snapshot_id": "game2-599",
+      "after_snapshot_id": "game2-601",
+      "details": {
+        "price": {
+          "status": "observed",
+          "value": 4,
+          "evidence_ids": [
+            "frame-0599"
+          ],
+          "reason": null
+        },
+        "gold_before": {
+          "status": "observed",
+          "value": 40,
+          "evidence_ids": [
+            "frame-0599"
+          ],
+          "reason": null
+        },
+        "gold_after": {
+          "status": "observed",
+          "value": 36,
+          "evidence_ids": [
+            "frame-0600"
+          ],
+          "reason": null
+        }
+      }
+    },
+    {
+      "id": "game2-free-roll-666",
+      "type": "reroll",
+      "status": "observed",
+      "timing": {
+        "kind": "first_visible",
+        "at": {
+          "frame": 666,
+          "pts": 3705133000
+        },
+        "settled_at": null
+      },
+      "evidence_ids": [
+        "frame-0665",
+        "frame-0666"
+      ],
+      "reason": null,
+      "before_snapshot_id": "game2-665",
+      "after_snapshot_id": "game2-666",
+      "details": {
+        "price": {
+          "status": "observed",
+          "value": 0,
+          "evidence_ids": [
+            "frame-0665"
+          ],
+          "reason": null
+        },
+        "gold_before": {
+          "status": "observed",
+          "value": 30,
+          "evidence_ids": [
+            "frame-0665"
+          ],
+          "reason": null
+        },
+        "gold_after": {
+          "status": "observed",
+          "value": 30,
+          "evidence_ids": [
+            "frame-0666"
+          ],
+          "reason": null
+        }
+      }
+    }
+  ]
+}

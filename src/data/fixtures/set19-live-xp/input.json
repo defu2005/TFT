@@ -33,7 +33,7 @@
     "method": "mixed"
   },
   "match": {
-    "id": null,
+    "id": "twitch-2946880569-game-1",
     "pov_player_id": "self",
     "set": {
       "status": "observed",
