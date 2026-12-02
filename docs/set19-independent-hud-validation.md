@@ -119,4 +119,28 @@ Draft202012Validator(schema).validate(record)
 PY
 ```
 
-Không chỉnh runtime replay, Rust hay engine. Media tải xuống và kết quả OCR ở ngoài Git.
+Media tải xuống và kết quả OCR ở ngoài Git.
+
+## Kiểm định bộ dò shop Rust trên clip gốc
+
+Đã tải lại ba segment HLS gốc và đối chiếu SHA-256 của clip với fixture. FFprobe xác nhận 1.800 frame, time base 1/90.000 và PTS của 13 snapshot. Bộ dò chạy độc lập ở tốc độ 1× với bản Rust `735c978` và profile Scarra. Chạy các lệnh sau từ checkout của bản Rust, với `SCARRA_CLIP` trỏ đến clip ghép từ HLS và `SCARRA_PROFILE` trỏ đến profile Scarra trên nhánh replay.
+
+```sh
+cargo build --release --locked --manifest-path rust/shop-change/Cargo.toml
+python3 scripts/detect-set19-shop.py --video "$SCARRA_CLIP" --profile "$SCARRA_PROFILE"
+```
+
+| Mốc shop đổi trong fixture | Frame bộ dò xác nhận | Trễ theo PTS |
+|---:|---:|---:|
+| 2 | 3 | 16 ms |
+| 29 | 30 | 16 ms |
+| 178 | 179 | 16 ms |
+
+Trong khoảng shop giữ nguyên nội dung từ frame 1.200 đến 1.799, bộ dò phát hai tín hiệu `shopChange`. Đối chiếu ảnh liền kề cho thấy bảng `Sell for 2g` che shop ở frame 1.744 và shop hiện lại ở frame 1.762. Trước và sau bảng che, năm ô vẫn là Kennen, Nasus, Draven, ô trống và Lux, với 6 vàng.
+
+| Trạng thái ảnh | Frame đầu tiên | Frame báo nhầm | PTS báo nhầm |
+|---|---:|---:|---:|
+| Bảng bán quân che shop | 1.744 | 1.745 | 170200440 |
+| Shop hiện lại với cùng nội dung | 1.762 | 1.763 | 170227350 |
+
+Tiêu chí hồi quy trên đoạn này là ghi nhận shop bị che rồi hiện lại, giữ nguyên phiên bản shop và phát **0** sự kiện đổi nội dung. Ba lượt đổi đã gắn nhãn vẫn cần được phát hiện. Phép đo chạy trực tiếp trên ảnh, nên không phụ thuộc OCR hay giá nút roll. Ba mốc có nhãn và đoạn shop giữ nguyên là phạm vi đã chấm.
