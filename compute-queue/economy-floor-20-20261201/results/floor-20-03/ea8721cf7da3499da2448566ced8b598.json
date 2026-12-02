@@ -1,0 +1,599 @@
+{
+  "job": "floor-20-03",
+  "worker": "codex-worker-20261202",
+  "attempt": "ea8721cf7da3499da2448566ced8b598",
+  "summary": {
+    "schema": "tft.economy-shard-summary.v1",
+    "fingerprint": "c0995b68bf03e6d9dbedf93a2b379dbc339e1dbda92ad1a97c67c0fba868ef60",
+    "from": 1000,
+    "to": 1500,
+    "groups": {
+      "all": {
+        "scenarios": 125000,
+        "arms": {
+          "hold": {
+            "hit": 106944,
+            "copies": 325440,
+            "gold": 433211200,
+            "interest": 38807168,
+            "level": 52000000,
+            "refreshes": 0
+          },
+          "roll": {
+            "hit": 1450847,
+            "copies": 3913831,
+            "gold": 252689607,
+            "interest": 22453176,
+            "level": 52000000,
+            "refreshes": 86066583
+          },
+          "level_then_roll": {
+            "hit": 1131294,
+            "copies": 3262399,
+            "gold": 229291496,
+            "interest": 20421768,
+            "level": 60000000,
+            "refreshes": 66163342
+          }
+        },
+        "pairedHit": {
+          "roll_vs_hold": {
+            "gain": 1343903,
+            "loss": 0
+          },
+          "level_vs_roll": {
+            "gain": 183739,
+            "loss": 503292
+          }
+        }
+      },
+      "pool:open": {
+        "scenarios": 41672,
+        "arms": {
+          "hold": {
+            "hit": 93056,
+            "copies": 261824,
+            "gold": 144197888,
+            "interest": 12917312,
+            "level": 17335552,
+            "refreshes": 0
+          },
+          "roll": {
+            "hit": 1228185,
+            "copies": 2931731,
+            "gold": 77685254,
+            "interest": 6869559,
+            "level": 17335552,
+            "refreshes": 30250600
+          },
+          "level_then_roll": {
+            "hit": 954152,
+            "copies": 2438886,
+            "gold": 69115904,
+            "interest": 6086716,
+            "level": 20002560,
+            "refreshes": 24170854
+          }
+        },
+        "pairedHit": {
+          "roll_vs_hold": {
+            "gain": 1135129,
+            "loss": 0
+          },
+          "level_vs_roll": {
+            "gain": 130232,
+            "loss": 404265
+          }
+        }
+      },
+      "tier:1": {
+        "scenarios": 31252,
+        "arms": {
+          "hold": {
+            "hit": 28608,
+            "copies": 88576,
+            "gold": 103854784,
+            "interest": 9419264,
+            "level": 13000832,
+            "refreshes": 0
+          },
+          "roll": {
+            "hit": 396350,
+            "copies": 1009265,
+            "gold": 61543349,
+            "interest": 5615098,
+            "level": 13000832,
+            "refreshes": 20695373
+          },
+          "level_then_roll": {
+            "hit": 247634,
+            "copies": 675794,
+            "gold": 54742248,
+            "interest": 5079023,
+            "level": 15000960,
+            "refreshes": 16246019
+          }
+        },
+        "pairedHit": {
+          "roll_vs_hold": {
+            "gain": 367742,
+            "loss": 0
+          },
+          "level_vs_roll": {
+            "gain": 0,
+            "loss": 148716
+          }
+        }
+      },
+      "level:5": {
+        "scenarios": 31250,
+        "arms": {
+          "hold": {
+            "hit": 27456,
+            "copies": 80512,
+            "gold": 108336320,
+            "interest": 9707008,
+            "level": 10000000,
+            "refreshes": 0
+          },
+          "roll": {
+            "hit": 349666,
+            "copies": 911259,
+            "gold": 63201225,
+            "interest": 5602308,
+            "level": 10000000,
+            "refreshes": 21757230
+          },
+          "level_then_roll": {
+            "hit": 285358,
+            "copies": 791181,
+            "gold": 57483322,
+            "interest": 5106261,
+            "level": 12000000,
+            "refreshes": 16654882
+          }
+        },
+        "pairedHit": {
+          "roll_vs_hold": {
+            "gain": 322210,
+            "loss": 0
+          },
+          "level_vs_roll": {
+            "gain": 41567,
+            "loss": 105875
+          }
+        }
+      },
+      "need:2": {
+        "scenarios": 41672,
+        "arms": {
+          "hold": {
+            "hit": 4672,
+            "copies": 108544,
+            "gold": 144184704,
+            "interest": 13028608,
+            "level": 17335552,
+            "refreshes": 0
+          },
+          "roll": {
+            "hit": 425941,
+            "copies": 1374614,
+            "gold": 79874251,
+            "interest": 7066517,
+            "level": 17335552,
+            "refreshes": 30677026
+          },
+          "level_then_roll": {
+            "hit": 295254,
+            "copies": 1142166,
+            "gold": 73268714,
+            "interest": 6441390,
+            "level": 20002560,
+            "refreshes": 23456580
+          }
+        },
+        "pairedHit": {
+          "roll_vs_hold": {
+            "gain": 421269,
+            "loss": 0
+          },
+          "level_vs_roll": {
+            "gain": 61867,
+            "loss": 192554
+          }
+        }
+      },
+      "level:6": {
+        "scenarios": 31250,
+        "arms": {
+          "hold": {
+            "hit": 26944,
+            "copies": 79232,
+            "gold": 108374656,
+            "interest": 9703104,
+            "level": 12000000,
+            "refreshes": 0
+          },
+          "roll": {
+            "hit": 361252,
+            "copies": 959283,
+            "gold": 63290971,
+            "interest": 5616701,
+            "level": 12000000,
+            "refreshes": 21589564
+          },
+          "level_then_roll": {
+            "hit": 285950,
+            "copies": 813107,
+            "gold": 57397012,
+            "interest": 5109833,
+            "level": 14000000,
+            "refreshes": 16543653
+          }
+        },
+        "pairedHit": {
+          "roll_vs_hold": {
+            "gain": 334308,
+            "loss": 0
+          },
+          "level_vs_roll": {
+            "gain": 57104,
+            "loss": 132406
+          }
+        }
+      },
+      "level:7": {
+        "scenarios": 31250,
+        "arms": {
+          "hold": {
+            "hit": 27200,
+            "copies": 83200,
+            "gold": 108235584,
+            "interest": 9697408,
+            "level": 14000000,
+            "refreshes": 0
+          },
+          "roll": {
+            "hit": 365808,
+            "copies": 997081,
+            "gold": 63102499,
+            "interest": 5613912,
+            "level": 14000000,
+            "refreshes": 21439086
+          },
+          "level_then_roll": {
+            "hit": 290824,
+            "copies": 853773,
+            "gold": 57308502,
+            "interest": 5109757,
+            "level": 16000000,
+            "refreshes": 16422042
+          }
+        },
+        "pairedHit": {
+          "roll_vs_hold": {
+            "gain": 338608,
+            "loss": 0
+          },
+          "level_vs_roll": {
+            "gain": 48876,
+            "loss": 123860
+          }
+        }
+      },
+      "level:8": {
+        "scenarios": 31250,
+        "arms": {
+          "hold": {
+            "hit": 25344,
+            "copies": 82496,
+            "gold": 108264640,
+            "interest": 9699648,
+            "level": 16000000,
+            "refreshes": 0
+          },
+          "roll": {
+            "hit": 374121,
+            "copies": 1046208,
+            "gold": 63094912,
+            "interest": 5620255,
+            "level": 16000000,
+            "refreshes": 21280703
+          },
+          "level_then_roll": {
+            "hit": 269162,
+            "copies": 804338,
+            "gold": 57102660,
+            "interest": 5095917,
+            "level": 18000000,
+            "refreshes": 16542765
+          }
+        },
+        "pairedHit": {
+          "roll_vs_hold": {
+            "gain": 348777,
+            "loss": 0
+          },
+          "level_vs_roll": {
+            "gain": 36192,
+            "loss": 141151
+          }
+        }
+      },
+      "tier:2": {
+        "scenarios": 31252,
+        "arms": {
+          "hold": {
+            "hit": 33344,
+            "copies": 99968,
+            "gold": 106555008,
+            "interest": 9693440,
+            "level": 13000832,
+            "refreshes": 0
+          },
+          "roll": {
+            "hit": 448967,
+            "copies": 1169950,
+            "gold": 63311028,
+            "interest": 5726159,
+            "level": 13000832,
+            "refreshes": 20552008
+          },
+          "level_then_roll": {
+            "hit": 320414,
+            "copies": 885139,
+            "gold": 56641068,
+            "interest": 5123360,
+            "level": 15000960,
+            "refreshes": 16183831
+          }
+        },
+        "pairedHit": {
+          "roll_vs_hold": {
+            "gain": 415623,
+            "loss": 0
+          },
+          "level_vs_roll": {
+            "gain": 31612,
+            "loss": 160165
+          }
+        }
+      },
+      "tier:3": {
+        "scenarios": 31248,
+        "arms": {
+          "hold": {
+            "hit": 31488,
+            "copies": 96384,
+            "gold": 109615232,
+            "interest": 9842496,
+            "level": 12999168,
+            "refreshes": 0
+          },
+          "roll": {
+            "hit": 422897,
+            "copies": 1159490,
+            "gold": 64737822,
+            "interest": 5704249,
+            "level": 12999168,
+            "refreshes": 20844046
+          },
+          "level_then_roll": {
+            "hit": 343074,
+            "copies": 987556,
+            "gold": 58766320,
+            "interest": 5122784,
+            "level": 14999040,
+            "refreshes": 16082578
+          }
+        },
+        "pairedHit": {
+          "roll_vs_hold": {
+            "gain": 391409,
+            "loss": 0
+          },
+          "level_vs_roll": {
+            "gain": 61867,
+            "loss": 141690
+          }
+        }
+      },
+      "tier:4": {
+        "scenarios": 31248,
+        "arms": {
+          "hold": {
+            "hit": 13504,
+            "copies": 40512,
+            "gold": 113186176,
+            "interest": 9851968,
+            "level": 12999168,
+            "refreshes": 0
+          },
+          "roll": {
+            "hit": 182633,
+            "copies": 575126,
+            "gold": 63097408,
+            "interest": 5407670,
+            "level": 12999168,
+            "refreshes": 23975156
+          },
+          "level_then_roll": {
+            "hit": 220172,
+            "copies": 713910,
+            "gold": 59141860,
+            "interest": 5096601,
+            "level": 14999040,
+            "refreshes": 17650914
+          }
+        },
+        "pairedHit": {
+          "roll_vs_hold": {
+            "gain": 169129,
+            "loss": 0
+          },
+          "level_vs_roll": {
+            "gain": 90260,
+            "loss": 52721
+          }
+        }
+      },
+      "need:3": {
+        "scenarios": 41664,
+        "arms": {
+          "hold": {
+            "hit": 0,
+            "copies": 114624,
+            "gold": 149732608,
+            "interest": 13180992,
+            "level": 17332224,
+            "refreshes": 0
+          },
+          "roll": {
+            "hit": 184883,
+            "copies": 1699194,
+            "gold": 72057504,
+            "interest": 6356254,
+            "level": 17332224,
+            "refreshes": 36992893
+          },
+          "level_then_roll": {
+            "hit": 88206,
+            "copies": 1372399,
+            "gold": 68393231,
+            "interest": 6070472,
+            "level": 19998720,
+            "refreshes": 28374081
+          }
+        },
+        "pairedHit": {
+          "roll_vs_hold": {
+            "gain": 184883,
+            "loss": 0
+          },
+          "level_vs_roll": {
+            "gain": 26080,
+            "loss": 122757
+          }
+        }
+      },
+      "pool:contested": {
+        "scenarios": 41664,
+        "arms": {
+          "hold": {
+            "hit": 13888,
+            "copies": 56640,
+            "gold": 144436480,
+            "interest": 12938816,
+            "level": 17332224,
+            "refreshes": 0
+          },
+          "roll": {
+            "hit": 222662,
+            "copies": 849633,
+            "gold": 63287077,
+            "interest": 5579408,
+            "level": 17332224,
+            "refreshes": 39550769
+          },
+          "level_then_roll": {
+            "hit": 177142,
+            "copies": 711416,
+            "gold": 61934632,
+            "interest": 5458261,
+            "level": 19998720,
+            "refreshes": 29657345
+          }
+        },
+        "pairedHit": {
+          "roll_vs_hold": {
+            "gain": 208774,
+            "loss": 0
+          },
+          "level_vs_roll": {
+            "gain": 53507,
+            "loss": 99027
+          }
+        }
+      },
+      "need:1": {
+        "scenarios": 41664,
+        "arms": {
+          "hold": {
+            "hit": 102272,
+            "copies": 102272,
+            "gold": 139293888,
+            "interest": 12597568,
+            "level": 17332224,
+            "refreshes": 0
+          },
+          "roll": {
+            "hit": 840023,
+            "copies": 840023,
+            "gold": 100757852,
+            "interest": 9030405,
+            "level": 17332224,
+            "refreshes": 18396664
+          },
+          "level_then_roll": {
+            "hit": 747834,
+            "copies": 747834,
+            "gold": 87629551,
+            "interest": 7909906,
+            "level": 19998720,
+            "refreshes": 14332681
+          }
+        },
+        "pairedHit": {
+          "roll_vs_hold": {
+            "gain": 737751,
+            "loss": 0
+          },
+          "level_vs_roll": {
+            "gain": 95792,
+            "loss": 187981
+          }
+        }
+      },
+      "pool:depleted": {
+        "scenarios": 41664,
+        "arms": {
+          "hold": {
+            "hit": 0,
+            "copies": 6976,
+            "gold": 144576832,
+            "interest": 12951040,
+            "level": 17332224,
+            "refreshes": 0
+          },
+          "roll": {
+            "hit": 0,
+            "copies": 132467,
+            "gold": 111717276,
+            "interest": 10004209,
+            "level": 17332224,
+            "refreshes": 16265214
+          },
+          "level_then_roll": {
+            "hit": 0,
+            "copies": 112097,
+            "gold": 98240960,
+            "interest": 8876791,
+            "level": 19998720,
+            "refreshes": 12335143
+          }
+        },
+        "pairedHit": {
+          "roll_vs_hold": {
+            "gain": 0,
+            "loss": 0
+          },
+          "level_vs_roll": {
+            "gain": 0,
+            "loss": 0
+          }
+        }
+      }
+    }
+  },
+  "sha256": "9123f0d2339d49e6f57be7527693177fe0e0308214474770226f82f6e5a390be"
+}
