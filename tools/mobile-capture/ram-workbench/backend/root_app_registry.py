@@ -315,17 +315,17 @@ class RootAppRegistry:
                 raise ValueError("Chưa cho phép Lab thử raw access cho package này. Hãy dùng nút Cho phép thử đọc RAM.")
             rows = self.catalog(device)["apps"]
             row = next((item for item in rows if item["package"] == package), None)
-            if (row is None or row["uid"] != record["uid"] or
-                    row["version_code"] != record.get("version_code") or row["reason"]):
+            same_target = (row is not None and row["uid"] == record["uid"]
+                           and row["version_code"] == record.get("version_code") and not row["reason"])
+            observed = self.inspect(device, package) if same_target else None
+            matches_approval = (observed is not None and observed["review"] == "REVIEWED"
+                                and observed["apk_hashes"] == registered_hashes(record))
+            verification = record["verification"] if same_target else "CHANGED"
+            if not _has_raw_reader_approval(record, verification, matches_approval):
                 record.update(verification="CHANGED", raw_reader_authorized=False,
                               raw_reader_authorized_at=None, raw_reader_revoked_at=datetime.now(timezone.utc).isoformat())
                 self._save(records)
-                raise ValueError("Package, UID hoặc trạng thái hỗ trợ đã thay đổi; hãy review và đăng ký lại.")
-            observed = self.inspect(device, package)
-            hashes = registered_hashes(record)
-            if observed["review"] != "REVIEWED" or observed["apk_hashes"] != hashes:
-                record.update(verification="CHANGED", raw_reader_authorized=False,
-                              raw_reader_authorized_at=None, raw_reader_revoked_at=datetime.now(timezone.utc).isoformat())
-                self._save(records)
+                if not same_target:
+                    raise ValueError("Package, UID hoặc trạng thái hỗ trợ đã thay đổi; hãy review và đăng ký lại.")
                 raise ValueError("APK đã thay đổi hoặc không thể xác minh đủ SHA-256; cần review và đăng ký lại.")
             return {package: pin}, record["uid"]
