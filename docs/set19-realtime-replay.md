@@ -100,11 +100,27 @@ Bộ đọc lấy mẫu từng N frame gốc và kiểm tra PTS FFmpeg theo dữ
 
 Danh mục patch 19.1 gồm 94 mục. Tên trùng như hai biến thể Akali cần thêm bằng chứng ngoài tên. Bậc tướng lấy từ danh mục và giá mua lấy từ ảnh. Chữ số 0 trên nút roll được giữ nguyên. Ô shop thiếu bằng chứng giữ `null`. Adapter hỗ trợ `empty` khi nguồn xác nhận ô trống, còn bộ OCR thử nghiệm hiện chưa nhận diện trạng thái này. [Danh mục Riot Data Dragon](https://ddragon.leagueoflegends.com/cdn/16.23.1/data/en_US/tft-champion.json)
 
-Phép thử này dùng profile một VOD và chỉ phát gợi ý roll. Bench, góc nhìn và pha chưa được nhận diện tự động. Chưa có phép đo trên cửa sổ game hoặc VOD của người chơi khác.
+Ca chạy 1× ở trên dùng profile Un33d và chỉ phát gợi ý roll. Bench, góc nhìn và pha chưa được nhận diện tự động. Đã có [kiểm định độc lập trên VOD Scarra](set19-independent-hud-validation.md). Chưa có phép đo trên cửa sổ game.
+
+### Bật bộ dò shop Rust
+
+Replay mặc định dùng OCR Python. Để thêm bộ dò đổi shop giữa hai lượt OCR, build bản release rồi thêm `--rust-shop-guard` vào lệnh replay.
+
+```bash
+cargo build --release --locked --manifest-path rust/shop-change/Cargo.toml
+node scripts/replay-set19-hud.js --video /path/to/rollout182.mp4 \
+  --profile scripts/hud-campaign/un33d-2946880569-1080p.json \
+  --config src/data/fixtures/set19-live-roll/config.json \
+  --planning-clip --assume-bench-space --stride 6 --rust-shop-guard
+```
+
+Đường Rust phát thêm `shopChange`, `shopCovered`, `shopVisible` và `staleOcrDropped`. Khi bảng bán quân che shop, replay thu hồi gợi ý và chờ mẫu OCR chụp sau lúc shop hiện lại. Nếu nội dung shop giữ nguyên thì phiên bản shop cũng giữ nguyên. Xem [handoff và số đo](handoffs/set19-shop-change-guard.md).
+
+Sau khi tích hợp, hai lượt Un33d ở 10 Hz dùng cùng clip và profile. Đường mặc định chạy trước khi build binary Rust, xử lý 100 mẫu và phát kết quả OCR của frame 306 khoảng 18 ms sau cú roll. Đường bật Rust thu hồi gợi ý ở frame 309, 17 ms sau cú roll, và loại kết quả frame 306. Khi riêng ô Briar trống, một gợi ý từ frame 186 vẫn phát muộn 4 ms, trước khi bộ dò xác nhận thay đổi.
 
 ### Kết quả trên clip roll 10 giây
 
-Đối chiếu `emittedAtMediaMs` với giao dịch ở 5.133 ms theo PTS. Gợi ý đến muộn là gợi ý tính từ frame trước giao dịch nhưng phát sau mốc này. Độ trễ thu hồi tính từ giao dịch đến lúc gợi ý của shop cũ thực sự bị xóa. Các lượt chạy dùng tuổi gợi ý 250 ms.
+Đối chiếu `emittedAtMediaMs` với giao dịch ở 5.133 ms theo PTS. Gợi ý đến muộn là gợi ý tính từ frame trước giao dịch nhưng phát sau mốc này. Độ trễ thu hồi tính từ giao dịch đến lúc gợi ý của shop cũ thực sự bị xóa. Các lượt chạy dưới đây dùng đường OCR mặc định và tuổi gợi ý 250 ms.
 
 | Nhịp lấy mẫu | Số mẫu / bỏ | P95 khung đến kết quả | Gợi ý gần nhất trước giao dịch | Gợi ý shop cũ đến muộn | Xóa gợi ý shop cũ |
 |---|---:|---:|---:|---:|---:|
