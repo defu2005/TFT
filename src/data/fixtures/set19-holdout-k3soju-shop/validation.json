@@ -7,11 +7,12 @@
   ],
   "profile": "scripts/hud-campaign/k3soju-2947165302-set19-holdout.json",
   "calibration_frames": [
-    240
+    240,
+    347,
+    348
   ],
   "holdout_frames": [
     318,
-    348,
     390,
     396,
     402,
@@ -202,5 +203,8 @@
         9
       ]
     }
+  ],
+  "calibration_events": [
+    "reroll-0348"
   ]
 }
