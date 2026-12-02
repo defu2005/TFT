@@ -1,6 +1,6 @@
 import { setTimeout as delay } from "node:timers/promises"
 import { buildProfile } from "../data/profileFile.js"
-import { BUY_XP_COST, REROLL_COST } from "../data/profile.js"
+import { BUY_XP_COST, REROLL_COST, XP_PER_PURCHASE } from "../data/profile.js"
 import { actionName, decide } from "../engine/decide.js"
 
 const VISUAL_CHANGES = new Set([
@@ -33,6 +33,10 @@ function prepare(input, config) {
   const profile = buildProfile(config.profile, config.patch)
   const priorities = config.priorities ?? {}
   if (Object.values(priorities).some(value => !positive(value))) throw Error("priorities must be positive")
+  const { levelUpReserveGold } = config
+  if (levelUpReserveGold !== undefined && !integer(levelUpReserveGold)) {
+    throw Error("levelUpReserveGold must be a non-negative safe integer")
+  }
   const evidence = new Map()
   for (const item of input.evidence) {
     if (evidence.has(item.id)) throw Error(`duplicate evidence ID: ${item.id}`)
@@ -67,7 +71,7 @@ function prepare(input, config) {
     if (previous !== null && pts <= previous) throw Error("PTS must increase in source frame order")
     previous = pts
   }
-  return { profile, evidence, timeline, time, priorities }
+  return { profile, evidence, timeline, time, priorities, levelUpReserveGold }
 }
 
 function sameFrame(item, at) {
@@ -101,7 +105,7 @@ function completeRoster(reading, read, owner, isBench) {
 }
 
 function decideSnapshot(input, config, prepared, snapshot) {
-  const { profile, priorities, evidence } = prepared
+  const { profile, priorities, evidence, levelUpReserveGold } = prepared
   const { at, self } = snapshot
   const proof = new Set()
   const read = (reading, meta = false) => {
@@ -167,8 +171,13 @@ function decideSnapshot(input, config, prepared, snapshot) {
   const xp = read(self.xp)
   const safeXp = integer(xp?.current) && integer(xp?.needed, 1) && xp.current < xp.needed &&
     (config.patch !== "19.1" || level !== 7 || xp.needed === 60)
+  const xpRemaining = safeXp ? xp.needed - xp.current : null
+  const xpPurchasesToLevel = safeXp ? Math.ceil(xpRemaining / XP_PER_PURCHASE) : null
+  const goldToNextLevel = safeXp ? xpPurchasesToLevel * BUY_XP_COST : null
+  const xpGoldRequired = levelUpReserveGold === undefined ? undefined
+    : safeXp ? goldToNextLevel + levelUpReserveGold : null
   const trace = []
-  const result = decide({ gold, level, hp, stage, shop, board, bench, target }, {}, trace, undefined, profile)
+  const result = decide({ gold, level, hp, stage, shop, board, bench, target, xpGoldRequired }, {}, trace, undefined, profile)
   const action = actionName(result.action)
   const context = { type: "suggestion", action, evidenceIds: [...proof] }
   if (action === "buy") {
@@ -182,8 +191,12 @@ function decideSnapshot(input, config, prepared, snapshot) {
       assumptions: { ordinaryShop: true, remainingCopies: target.copiesLeft, championsAtTier: target.champsAtCost },
       reason: "one_refresh_then_reassess" }
   }
-  if (action === "xp") return safeXp ? { ...context, goldCost: BUY_XP_COST, xpRemaining: xp.needed - xp.current,
-    reason: "one_xp_purchase_then_reassess" } : skip("xp_unconfirmed")
+  if (action === "xp") {
+    if (!safeXp) return skip("xp_unconfirmed")
+    const suggestion = { ...context, goldCost: BUY_XP_COST, xpRemaining, reason: "one_xp_purchase_then_reassess" }
+    if (levelUpReserveGold === undefined) return suggestion
+    return { ...suggestion, xpPurchasesToLevel, goldToNextLevel, goldAfterLevel: gold - goldToNextLevel, levelUpReserveGold }
+  }
   return skip("no_supported_action")
 }
 

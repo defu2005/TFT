@@ -20,6 +20,7 @@ export function actionName(code) {
 // state.shop is a 5-slot array of { id, cost, copiesOwned, priority, poolCopies?, takenByOthers? } or null.
 // state.board, state.bench (fixed length, null = empty) and state.freeRolls are optional; absent means unknown.
 // state.bench units may carry sellValue; a sell needs it.
+// state.xpGoldRequired can override the XP threshold. Null means the XP budget is unknown.
 // priority > 0 means the unit is in the line we are playing.
 //
 // When `trace` is an array, every candidate considered is pushed into it with the
@@ -151,9 +152,10 @@ export function decide(state, out, trace = null, rules, profile) {
 
   const levelTable = r.guideLevels ? LEVEL_BY_STAGE_GUIDE : LEVEL_BY_STAGE
   const wanted = levelTable[stage] ?? levelTable[levelTable.length - 1]
-  const xpGold = r.earlyLevel && stage <= 2 ? BUY_XP_COST : 50
+  const defaultXpGold = r.earlyLevel && stage <= 2 ? BUY_XP_COST : 50
+  const xpGold = state.xpGoldRequired === undefined ? defaultXpGold : state.xpGoldRequired
   let xpScore = 0
-  const xpAffordable = goldKnown && levelKnown && gold >= xpGold && gold >= BUY_XP_COST
+  const xpAffordable = goldKnown && levelKnown && xpGold !== null && gold >= xpGold && gold >= BUY_XP_COST
   if (level < wanted && xpAffordable) {
     xpScore = (wanted - level) * (urgent ? 0.6 : 1.1)
   }
@@ -164,7 +166,7 @@ export function decide(state, out, trace = null, rules, profile) {
       level: levelKnown ? level : null,
       wanted,
       stage,
-      note: level >= wanted ? `level ${level} đã đạt mục tiêu ${wanted}` : !goldKnown ? "chưa đọc được vàng" : !levelKnown ? "chưa đọc được cấp" : !xpAffordable ? `chưa đủ điều kiện (vàng ${gold}, cần ${xpGold} và ${BUY_XP_COST})` : "",
+      note: level >= wanted ? `level ${level} đã đạt mục tiêu ${wanted}` : !goldKnown ? "chưa đọc được vàng" : !levelKnown ? "chưa đọc được cấp" : xpGold === null ? "chưa xác minh ngân sách lên cấp" : !xpAffordable ? `chưa đủ điều kiện (vàng ${gold}, cần ${xpGold} và ${BUY_XP_COST})` : "",
     })
   }
 
