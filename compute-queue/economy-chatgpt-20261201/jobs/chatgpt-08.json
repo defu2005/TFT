@@ -2,9 +2,10 @@
   "id": "chatgpt-08",
   "from": 700,
   "to": 800,
-  "status": "queued",
-  "worker": null,
-  "attempt": null,
+  "status": "submitted",
+  "worker": "chat-econ-20261201-b7c4e1",
+  "attempt": "0db4aa6dd2984ceea399a494f495e2ac",
   "lease_until": null,
-  "file_slot": "0db4aa6dd2984ceea399a494f495e2ac"
+  "file_slot": "0db4aa6dd2984ceea399a494f495e2ac",
+  "receipt_sha256": "bd035a26b4bdbcd3463d44536bad51c1dc3b541aca28537acb586d066cea3db2"
 }
