@@ -7,7 +7,8 @@ import { parseArgs } from "node:util"
 import { createHudCombinedDecider, createHudRollDecider, createHudXpDecider } from "../src/replay/realtimeReplay.js"
 import { ShopVersionGate } from "../src/replay/shopVersion.js"
 
-export async function replayHud({ ocr, detector, decide, maxAgeMs, emit, now = Date.now }) {
+export async function replayHud({ ocr, detector, decide, maxAgeMs, emit, now = Date.now, autoContext = false }) {
+  if (autoContext && !detector) throw Error("automatic context requires the synchronized detector")
   const ready = new Map()
   const finished = new Set()
   const pending = []
@@ -16,6 +17,10 @@ export async function replayHud({ ocr, detector, decide, maxAgeMs, emit, now = D
   let expiry = null
   let pendingExpiry = null
   let peerTimeout = null
+  let contextTimeout = null
+  let contextOpenPts = null
+  let contextObservation = null
+  let contextClosedReason = "context_missing"
   let stopping = false
   let lastPublishedPts = null
   let economyChangePts = null
@@ -47,6 +52,40 @@ export async function replayHud({ ocr, detector, decide, maxAgeMs, emit, now = D
     emit({ ...event, shopVersion: versionGate.current, observedAtMs: now(), ...timing() })
   }
 
+  function observeContext(event) {
+    clearTimeout(contextTimeout)
+    const context = event.context ?? { phase: "unknown", view: "unknown", eligible: false,
+      reason: "missing", evidence: [] }
+    if (!["planning", "combat", "transition", "occluded", "unknown"].includes(context.phase) ||
+        !["self", "scouting", "unknown"].includes(context.view) ||
+        typeof context.eligible !== "boolean" || typeof context.reason !== "string" ||
+        !Array.isArray(context.evidence) || context.evidence.some(item => typeof item !== "string") ||
+        (context.eligible && (context.phase !== "planning" || context.view !== "self" ||
+          !["capacity", "arena", "controls"].every(item => context.evidence.includes(item))))) {
+      throw Error("invalid replay context evidence")
+    }
+    const { frame, pts, timeBase, mediaTimeMs, detectedAtMs, nextMediaTimeMs } = event
+    contextObservation = { frame, pts, timeBase, mediaTimeMs, detectedAtMs, ...context }
+    emit({ type: "contextObservation", ...contextObservation, ...timing() })
+    if (!context.eligible) {
+      contextOpenPts = null
+      contextClosedReason = `context_${context.reason}`
+      invalidate(contextClosedReason, undefined, mediaTimeMs, event)
+      return
+    }
+    contextOpenPts ??= pts
+    if (nextMediaTimeMs !== null) {
+      // Allow one source-frame interval for the new detector record to arrive.
+      const deadline = playbackStartMs + nextMediaTimeMs + (nextMediaTimeMs - mediaTimeMs)
+      contextTimeout = setTimeout(() => {
+        contextOpenPts = null
+        contextClosedReason = "context_detector_timeout"
+        emit({ type: "contextTimeout", pts, frame, nextMediaTimeMs, ...timing() })
+        invalidate(contextClosedReason, undefined, nextMediaTimeMs)
+      }, Math.max(0, Math.ceil(deadline - now())))
+    }
+  }
+
   function receiveDetectorEvent(event) {
     if (!Number.isSafeInteger(event.pts) || !Number.isFinite(event.mediaTimeMs) ||
         typeof event.pendingChange !== "boolean" ||
@@ -56,6 +95,7 @@ export async function replayHud({ ocr, detector, decide, maxAgeMs, emit, now = D
         !Number.isFinite(event.detectedAtMs) || event.detectedAtMs < playbackStartMs + event.mediaTimeMs) {
       throw Error("invalid or early shop detector event")
     }
+    if (autoContext) observeContext(event)
     switch (event.type) {
       case "shopProgress":
         break
@@ -143,7 +183,11 @@ export async function replayHud({ ocr, detector, decide, maxAgeMs, emit, now = D
         dropOcr(entry, "older_hud_after_newer_state")
         continue
       }
-      const rejection = versionGate.rejectionReason(hud.pts)
+      const contextRejection = autoContext && progress?.pts >= hud.pts
+        ? contextOpenPts === null ? contextClosedReason
+          : hud.pts < contextOpenPts ? "before_context_reopened" : null
+        : null
+      const rejection = contextRejection ?? versionGate.rejectionReason(hud.pts)
         ?? (economyChangePts !== null && hud.pts < economyChangePts ? "economy_changed" : null)
         ?? (benchChangePts !== null && hud.pts < benchChangePts ? "bench_visibility_changed" : null)
       if (rejection || now() >= hud.scheduledAtMs + maxAgeMs) {
@@ -247,7 +291,8 @@ export async function replayHud({ ocr, detector, decide, maxAgeMs, emit, now = D
       expiry = setTimeout(() => invalidate("state_expired", undefined, result.validUntilMediaMs),
         Math.max(0, Math.ceil(validUntilMs - now())))
     }
-    emit({ ...result, ...(detector && { shopVersion: captureVersion, ...received }), ...timing() })
+    emit({ ...result, ...(detector && { shopVersion: captureVersion, ...received }),
+      ...(autoContext && { contextAt: contextObservation }), ...timing() })
     lastPublishedPts = Math.max(lastPublishedPts ?? hud.pts, hud.pts)
   }
 
@@ -290,6 +335,7 @@ export async function replayHud({ ocr, detector, decide, maxAgeMs, emit, now = D
   } finally {
     stopping = true
     clearTimeout(peerTimeout)
+    clearTimeout(contextTimeout)
     clearTimeout(pendingExpiry)
     for (const entry of pending.splice(0)) dropOcr(entry, "stream_ended")
     invalidate("stream_ended")
@@ -309,19 +355,24 @@ async function main() {
     "level-up-reserve-gold": { type: "string" },
     "xp-pilot": { type: "boolean", default: false },
     "combined-pilot": { type: "boolean", default: false },
+    "auto-context": { type: "boolean", default: false },
     "planning-clip": { type: "boolean" },
     "assume-bench-space": { type: "boolean" },
     "rust-shop-guard": { type: "boolean", default: false },
   } })
   const { video, profile, config, stride, "xp-pilot": xpPilot, "combined-pilot": combinedPilot } = values
+  const autoContext = values["auto-context"]
   const useRust = combinedPilot || xpPilot || values["rust-shop-guard"]
   if (!video || !profile || !config || (xpPilot && combinedPilot)) {
-    throw Error("usage: node scripts/replay-set19-hud.js --video CLIP --profile PROFILE --config CONFIG [--planning-clip] [--xp-pilot | --combined-pilot] [--level-up-reserve-gold GOLD] [--assume-bench-space] [--stride N] [--max-age-ms MS] [--rust-shop-guard]")
+    throw Error("usage: node scripts/replay-set19-hud.js --video CLIP --profile PROFILE --config CONFIG [--planning-clip | --auto-context] [--xp-pilot | --combined-pilot] [--level-up-reserve-gold GOLD] [--assume-bench-space] [--stride N] [--max-age-ms MS] [--rust-shop-guard]")
   }
   const maxAgeMs = Number(values["max-age-ms"])
   const readJson = async path => JSON.parse(await fs.readFile(path, "utf8"))
   const replayConfig = await readJson(config)
-  if (!values["planning-clip"] && !(combinedPilot && replayConfig.planningWindows?.length)) {
+  if (autoContext && (!combinedPilot || values["planning-clip"] || Object.hasOwn(replayConfig, "planningWindows"))) {
+    throw Error("--auto-context requires --combined-pilot and a config without manual planning windows")
+  }
+  if (!autoContext && !values["planning-clip"] && !(combinedPilot && replayConfig.planningWindows?.length)) {
     throw Error("confirm a self-view planning clip with --planning-clip or configure combined planning windows")
   }
   if (combinedPilot) {
@@ -350,9 +401,10 @@ async function main() {
   const detector = useRust ? spawn("python3", [fileURLToPath(new URL("./detect-set19-shop.py", import.meta.url)),
     "--video", video, "--profile", profile, "--sync-playback",
     ...(combinedPilot || xpPilot ? ["--track-economy"] : []),
+    ...(autoContext ? ["--track-context"] : []),
     ...(combinedPilot || replayConfig.purchaseMode === "visible_bench" ? ["--track-bench"] : [])],
     { stdio: ["pipe", "pipe", "inherit"] }) : undefined
-  await replayHud({ ocr, detector, decide, maxAgeMs,
+  await replayHud({ ocr, detector, decide, maxAgeMs, autoContext,
     emit: record => process.stdout.write(JSON.stringify(record) + "\n") })
 }
 

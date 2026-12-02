@@ -58,7 +58,7 @@ function controlledWorker() {
   return worker
 }
 
-function controlledReplay(maxAgeMs = 250, decisionDelayMs = 0, makeDecider = null) {
+function controlledReplay(maxAgeMs = 250, decisionDelayMs = 0, makeDecider = null, autoContext = false) {
   const ocr = controlledWorker()
   const detector = controlledWorker()
   const rows = []
@@ -66,7 +66,7 @@ function controlledReplay(maxAgeMs = 250, decisionDelayMs = 0, makeDecider = nul
   const now = () => clock
   const decide = makeDecider ? makeDecider(now)
     : createHudRollDecider(config, { assumeBenchSpace: true, maxAgeMs, now })
-  const done = replayHud({ ocr, detector, maxAgeMs, now,
+  const done = replayHud({ ocr, detector, maxAgeMs, now, autoContext,
     decide(hud) {
       clock += decisionDelayMs
       return decide(hud)
@@ -90,6 +90,72 @@ function controlledReplay(maxAgeMs = 250, decisionDelayMs = 0, makeDecider = nul
     },
   }
 }
+
+const ownPlanning = { phase: "planning", view: "self", eligible: true,
+  reason: "confirmed", evidence: ["capacity", "arena", "controls"] }
+const scouting = { phase: "planning", view: "scouting", eligible: false,
+  reason: "scouting", evidence: ["scouting"] }
+
+test("automatic replay closes on scouting with an unchanged shop and rejects old OCR on reopening", async () => {
+  const { ocr, detector, rows, done, ocrAt, shopAt } = controlledReplay(250, 0, null, true)
+  try {
+    shopAt(0, 0, 17)
+    ocrAt(0, 0, 4)
+    assert.equal(rows.some(row => row.type === "suggestion"), false)
+    shopAt(1, 17, 34, { context: ownPlanning })
+    ocrAt(1, 17, 23)
+    assert.deepEqual(rows.filter(row => row.type === "suggestion").map(row => row.at.frame), [1])
+
+    ocrAt(2, 34, 35)
+    assert.equal(rows.at(-1).reason, "detector_behind")
+    shopAt(2, 34, 51, { context: scouting, arrival: 36 })
+    assert.equal(rows.find(row => row.type === "invalidate").reason, "context_scouting")
+    assert.equal(rows.find(row => row.type === "invalidate").imageAt.pts, 90034)
+    shopAt(3, 51, 68, { context: ownPlanning })
+    ocrAt(2, 34, 54)
+    ocrAt(3, 51, 55)
+    assert.deepEqual(rows.filter(row => row.type === "suggestion").map(row => row.at.frame), [1, 3])
+    assert.ok(rows.some(row => row.reason === "before_context_reopened"))
+    shopAt(4, 68, null)
+    assert.ok(rows.some(row => row.type === "invalidate" && row.reason === "context_missing"))
+  } finally {
+    ocr.finish()
+    detector.finish()
+    await done
+  }
+})
+
+test("automatic context expires while the detector is silent even with a fresh OCR state", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] })
+  const { ocr, detector, rows, done, ocrAt, shopAt } = controlledReplay(250, 0, null, true)
+  try {
+    shopAt(0, 0, 17, { context: ownPlanning })
+    ocrAt(0, 0, 4)
+    assert.ok(rows.some(row => row.type === "suggestion"))
+    t.mock.timers.tick(34)
+    assert.equal(rows.find(row => row.type === "invalidate")?.reason, "context_detector_timeout")
+    shopAt(1, 17, null, { context: ownPlanning, arrival: 36 })
+    ocrAt(0, 0, 38)
+    assert.equal(rows.at(-1).reason, "before_context_reopened")
+    ocrAt(1, 17, 40)
+    assert.equal(rows.at(-1).type, "suggestion")
+  } finally {
+    ocr.finish()
+    detector.finish()
+    await done
+  }
+})
+
+test("automatic replay withdraws an active suggestion when the detector fails", async () => {
+  const { ocr, detector, rows, done, ocrAt, shopAt } = controlledReplay(250, 0, null, true)
+  shopAt(0, 0, 17, { context: ownPlanning })
+  ocrAt(0, 0, 4)
+  detector.finish(1)
+  await assert.rejects(done, /shop detector ended/)
+  assert.ok(rows.some(row => row.type === "suggestion"))
+  assert.ok(rows.some(row => row.type === "invalidate" && row.reason === "stream_ended"))
+  assert.equal(ocr.exitCode, 1)
+})
 
 test("XP changes withdraw the suggestion and delayed older OCR cannot restore it", async () => {
   const replay = controlledReplay(250, 0,
