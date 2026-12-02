@@ -74,6 +74,7 @@
             <label>Giới hạn bảng mapping (KiB)<input id="owned-root-metadata" type="number" min="256" max="4096" value="4096" step="1"></label>
             <label>Dung lượng đĩa dự phòng (MiB)<input id="owned-root-reserve" type="number" min="2" max="256" value="2" step="1"></label>
             <output id="owned-root-inventory"></output>
+            <p id="owned-root-recording-note" hidden>Full Readable Capture tự lưu video màn hình Android, không có âm thanh.</p>
           </fieldset>
           <label id="owned-root-count-field" hidden>Số tiến trình con do Lab tạo<input name="child_count" type="number" min="1" max="4" step="1" value="2" disabled></label>
           <label class="owned-fixture-field">Chế độ<select name="mode"><option value="single">Một snapshot</option><option value="continuous">Chụp lặp</option></select></label>
@@ -122,6 +123,10 @@
       <div id="owned-fixture-output">
       <progress id="owned-progress" aria-label="Thời gian phiên snapshot" hidden></progress>
       <p id="owned-clock"></p>
+      <p id="owned-screen-recording" hidden></p>
+      <div class="permission-downloads" id="owned-screen-actions" hidden>
+        <a id="owned-screen-download" download>Tải video màn hình</a>
+      </div>
       <div id="owned-profile-output" hidden>
         <p>Perfetto báo cáo counter, không đọc byte RAM. Kết quả hiển thị ở mục phân tích offline bên dưới.</p>
         <div class="permission-downloads"><a id="owned-profile-download" download="profile.json">Tải báo cáo Perfetto</a><a id="owned-profile-session" download="session.json">Báo cáo phiên</a></div>

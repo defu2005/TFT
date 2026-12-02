@@ -80,3 +80,9 @@
 
 - Dùng đường ghi SQLite/Zstandard cho snapshot mới. Giữ fixture delta 4 KiB dưới dạng tương thích và đọc/xuất qua Inspector, Hex và Diff. Dùng bộ đếm lịch sử ZIP tách với quota thực của SQLite. Giữ dữ liệu đã công bố khi chạm hạn mức. [Archive](../tools/mobile-capture/ram-workbench/backend/owned_archive.py) · [Tích hợp](RAM_LAB_INTEGRATION.md)
 - Kiểm transfer bằng fixture tự đọc các trang do nó quản lý. Chỉ phát tham chiếu sau khi kernel trả trang hợp lệ và so byte với lần trước. Xóa tham chiếu khi trang không đọc được. [Fixture](../tools/mobile-capture/ram-workbench/backend/test_dynamic_fixture.c)
+
+## 2026-12-03 — Video màn hình trong Full Readable Capture
+
+- Dùng scrcpy với video MKV riêng cho mỗi phiên Full Readable Capture và ghi hai mốc ISO 8601 từ log trình quay. Khởi động trước khi lập lịch đọc, yêu cầu scrcpy đóng video ở bước hoàn tất hoặc hủy. Lưu video và log ở cùng thư mục local với manifest. Chọn scrcpy vì đã được cấu hình trong Lab và hỗ trợ quay trực tiếp mà không cần lưu trung gian trên Android. [Recorder](../tools/mobile-capture/ram-workbench/backend/screen_recording.py) · [Vòng đời phiên](../tools/mobile-capture/ram-workbench/backend/owned_jobs.py)
+
+- Cung cấp nút tải video từ dashboard sau khi phiên hoàn tất. Endpoint nội bộ đọc bản MKV đã xác nhận trong manifest và truyền theo khối để hỗ trợ video lớn. [API](../tools/mobile-capture/ram-workbench/backend/server.py)

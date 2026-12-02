@@ -340,6 +340,10 @@ CMake build `permission-probe-arm64`, `debug-reader-arm64`, `root-child-probe-ar
 
 Upstream: https://github.com/eliben/pyelftools · https://github.com/llvm/llvm-project/tree/main/lldb · https://github.com/google/perfetto · https://github.com/android/ndk-samples . API/docs: https://perfetto.dev/docs/reference/trace-processor-cli , https://perfetto.dev/docs/analysis/stdlib-docs , https://lldb.llvm.org/man/lldb.html , https://developer.android.com/ndk/guides/cmake . Không sao chép source upstream.
 
+## Video màn hình trong Full Readable Capture
+
+Full Readable Capture tự mở một phiên scrcpy chỉ quay màn hình, với cấu hình `--scrcpy` của máy chủ. Video `screen.mkv`, log `screen-recording.log` và `session.json` nằm cùng thư mục `v2/<session-id>` bên dưới `--output`. Video không có âm thanh. Mục `screen_recording` trong `session.json` lưu tên tệp, số byte, trạng thái và mốc `started_at` / `finished_at` theo giờ máy chủ có múi giờ. Các mốc được lấy khi máy chủ nhận log mở và đóng video từ scrcpy, nên có thể lệch so với timestamp khung hình. Khi dừng hoặc hủy phiên, Lab đóng trình quay để scrcpy hoàn tất tệp. Khi video đã hoàn tất, bấm **Tải video màn hình** trên dashboard để lưu bản MKV. Lỗi quay được ghi riêng trong báo cáo phiên.
+
 ## Perfetto memory profiling trực tiếp trong Lab
 
 Khởi động `server.py` với `--trace-processor` trỏ tới native Trace Processor. Trên Android 10+ với ADB shell UID 2000, chọn Perfetto, package, thời lượng 1–60 giây và chu kỳ lấy mẫu 0,2–5 giây. Xác nhận việc thu tạm counter toàn thiết bị rồi bấm **Ghi profile Perfetto**. TraceConfig dùng `linux.process_stats`. Lab xóa trace tạm sau khi xử lý và chỉ giữ `profile.json` lọc theo tên process package và hậu tố tiến trình, SHA-256 nguồn và `session.json`. Khởi động lại Lab dọn staging cũ hơn năm phút sau khi host bị tắt đột ngột.

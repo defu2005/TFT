@@ -40,6 +40,7 @@ OWNED_JOB = re.compile(OWNED + r"/([a-f0-9]{32})(/cancel|/session)?")
 OWNED_SNAPSHOT = re.compile(OWNED + r"/([a-f0-9]{32})/snapshots/([a-f0-9]{32})(/download)?")
 OWNED_DIFF = re.compile(OWNED + r"/([a-f0-9]{32})/diff/([a-f0-9]{32})/([a-f0-9]{32})(/download)?")
 OWNED_PROFILE = re.compile(OWNED + r"/([a-f0-9]{32})/profile")
+OWNED_VIDEO = re.compile(OWNED + r"/([a-f0-9]{32})/screen")
 LLDB = f"{OWNED}/lldb"
 LLDB_DETACH = re.compile(LLDB + r"/([a-f0-9]{32})/detach")
 LLDB_REPORT = re.compile(LLDB + r"/([a-f0-9]{32})/stops/([0-9]{1,10})")
@@ -71,6 +72,33 @@ class Handler(BaseHTTPRequestHandler):
             return True
         self.send_json({"error": "Chỉ phục vụ qua địa chỉ loopback của ứng dụng."}, 403)
         return False
+
+    def download_screen_recording(self, job_id):
+        jobs = self.server.owned
+        job = jobs.get(job_id)
+        recording = (job or {}).get("screen_recording") or {}
+        path = jobs.output / job_id / "screen.mkv"
+        if (not job or job["state"] in {"PREPARING", "WAITING", "CAPTURING", "FINALIZING"}
+                or recording.get("status") != "completed" or recording.get("file") != path.name
+                or path.resolve() != jobs.output.resolve() / job_id / path.name
+                or not path.is_file()):
+            self.send_json({"error": "Không tìm thấy video đã hoàn tất."}, 404)
+            return
+        try:
+            stream = path.open("rb")
+        except FileNotFoundError:
+            self.send_json({"error": "Không tìm thấy video đã hoàn tất."}, 404)
+            return
+        with stream:
+            size = os.fstat(stream.fileno()).st_size
+            if not size or size != recording.get("bytes"):
+                self.send_json({"error": "Tệp video không khớp báo cáo phiên."}, 404)
+                return
+            self.send_content_headers(200, size, "video/x-matroska", f"screen-{job_id}.mkv")
+            try:
+                shutil.copyfileobj(stream, self.wfile, COPY_CHUNK)
+            except (BrokenPipeError, ConnectionResetError):
+                pass
 
     def do_GET(self):
         if not self.allowed_host():
@@ -130,6 +158,8 @@ class Handler(BaseHTTPRequestHandler):
                 else:
                     self.send_bytes(200, json.dumps(job, ensure_ascii=False, indent=2).encode("utf-8"),
                                     "application/json", "session.json")
+            elif match := OWNED_VIDEO.fullmatch(route):
+                self.download_screen_recording(match[1])
             elif match := OWNED_PROFILE.fullmatch(route):
                 report = self.server.owned.output / match[1] / "profile.json"
                 if not report.is_file() or report.stat().st_size > 1024**2:
@@ -427,7 +457,8 @@ def main():
                                  root_app_digest=args.root_app_sha256, root_app_pins=pins,
                                  root_app_registry=RootAppRegistry(output / "root-app-registry.json", pins),
                                  snapshot_store=store, archive_history_limit=history_limit,
-                                 trace_processor=args.trace_processor.resolve() if args.trace_processor else None)
+                                 trace_processor=args.trace_processor.resolve() if args.trace_processor else None,
+                                 scrcpy=args.scrcpy)
         server.lldb = LldbJobs(output / "v2" / "lldb", server.owned, args.lldb.resolve(),
                                args.lldb_server_sha256) if args.lldb else None
         server.phone = PhoneWindow(args.scrcpy, output / "scrcpy.log")

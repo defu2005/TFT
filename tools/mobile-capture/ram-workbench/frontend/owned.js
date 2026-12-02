@@ -250,6 +250,25 @@ function ownedControls() {
   ownedElement("debug-budget").disabled = !debug || full || locked;
   ownedElement("root-full-fields").hidden = !rootApp;
   ownedElement("root-full-fields").disabled = !rootApp || locked;
+  ownedElement("root-recording-note").hidden = !full;
+  const recording = ownedJob?.screen_recording;
+  const recordingNote = ownedElement("screen-recording");
+  recordingNote.hidden = !recording;
+  const videoAvailable = recording?.status === "completed" && !active;
+  ownedElement("screen-actions").hidden = !videoAvailable;
+  const videoLink = ownedElement("screen-download");
+  if (videoAvailable) videoLink.href = `/api/owned/${ownedJob.id}/screen`;
+  else videoLink.removeAttribute("href");
+  if (recording) {
+    const state = {starting: "Đang mở trình quay", recording: "Đang quay màn hình",
+      completed: "Đã lưu video màn hình", failed: "Không hoàn tất quay màn hình"}[recording.status];
+    recordingNote.textContent = [
+      state, recording.file ? `${ownedJob.id}/${recording.file}` : null,
+      recording.started_at ? `Bắt đầu ${new Date(recording.started_at).toLocaleString("vi-VN")}` : null,
+      recording.finished_at ? `Kết thúc ${new Date(recording.finished_at).toLocaleString("vi-VN")}` : null,
+      recording.error,
+    ].filter(Boolean).join(" · ");
+  }
   for (const key of ["root-full-budget", "root-session-budget", "root-metadata", "root-reserve"]) {
     ownedElement(key).disabled = !full || locked;
     ownedElement(key).closest("label").hidden = !full;

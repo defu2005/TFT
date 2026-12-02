@@ -23,6 +23,7 @@ from owned_reader import decode_stream, prepare, read_stream
 from root_app_reader import RootAppReader
 from root_children import MAX_CHILDREN, prepare_root_children
 from perfetto_profile import ProfileFailed, ProfileStopped, capture_profile, profile_configuration
+from screen_recording import ScreenRecording
 
 MAX_SLOTS = 120
 DISK_RESERVE = 2 * 1024 * 1024
@@ -114,7 +115,7 @@ def configuration(request):
 class OwnedJobs:
     def __init__(self, output, pilot, binary, device_lock, *, debug_reader=None, debug_packages=(),
                  root_child_digest=None, trace_processor=None, root_app_digest=None, root_app_pins=None,
-                 root_app_registry=None, snapshot_store=None, archive_history_limit=None):
+                 root_app_registry=None, snapshot_store=None, archive_history_limit=None, scrcpy=None):
         self.output = output
         self.output.mkdir(exist_ok=True)
         self.pilot = pilot
@@ -128,6 +129,7 @@ class OwnedJobs:
         self.snapshot_store = snapshot_store
         self.archive_history_limit = archive_history_limit
         self.trace_processor = trace_processor
+        self.scrcpy = scrcpy
         self.device_lock = device_lock
         self.lock = Lock()
         self.job = None
@@ -288,6 +290,7 @@ class OwnedJobs:
     def _run(self, job_id, config, cancel):
         folder = self.output / job_id
         state, reason = "FAILED", "read_failed"
+        recording = None
         try:
             folder.mkdir()
             if config.get("target") == "perfetto_profile":
@@ -314,6 +317,15 @@ class OwnedJobs:
                     if ticks is None:
                         reader.failures[pid] = status
                     targets.append((pid, ticks))
+                if self.scrcpy and config.get("capture_scope") == "full" and not cancel.is_set():
+                    try:
+                        duration = config.get("duration_seconds", config["max_capture_seconds"])
+                        recording = ScreenRecording(self.scrcpy, reader.device, folder, duration)
+                        recording.ready.wait(timeout=5)
+                        self._update(screen_recording=dict(status="recording" if recording.started_at else "starting",
+                                                           started_at=recording.started_at))
+                    except (OSError, PilotError) as exc:
+                        self._update(screen_recording=dict(status="failed", error=str(exc)))
                 state, reason = self._capture(reader.device, None, folder, config, cancel, targets, root_app=reader)
             else:
                 with prepare(self.pilot, self.binary, job_id, cancel, device_id=config.get("device_id"),
@@ -337,6 +349,14 @@ class OwnedJobs:
         finally:
             # Publish terminal state only after the session manifest is on disk.
             self._update(state="FINALIZING")
+            if recording is not None:
+                try:
+                    self._update(screen_recording=recording.finish())
+                except (OSError, subprocess.SubprocessError):
+                    logging.exception("Could not finalize screen recording")
+                    self._update(screen_recording=dict(status="failed", log=recording.log.name,
+                                                       started_at=recording.started_at,
+                                                       finished_at=recording.finished_at))
             result = dict(self.get(job_id), state=state, reason=reason, finished_at=timestamp(), remaining_seconds=0)
             try:
                 self._write_session(folder, result)
