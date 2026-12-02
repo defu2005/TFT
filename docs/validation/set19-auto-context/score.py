@@ -41,14 +41,14 @@ def score(manifest, rows):
     active = None
     previous_pts = None
     context_floor = None
-    observations = 0
+    observations = []
     unsafe = []
     stale = []
     hud = Counter()
     for row in rows:
         kind = row["type"]
         if kind == "contextObservation":
-            observations += 1
+            observations.append(row)
             pts = row["pts"]
             if row["timeBase"] != source["time_base"] or (previous_pts is not None and pts <= previous_pts):
                 raise ValueError("Replay detector clock differs from the manifest")
@@ -95,21 +95,34 @@ def score(manifest, rows):
                 planning_rounds[f'{label["round"]}/{row["action"]}'] += 1
             if context_floor is None or row["at"]["pts"] < context_floor:
                 stale.append({"at": row["at"], "context_floor": context_floor, "emitted_ms": event_ms})
-    if observations != source["frame_count"]:
-        raise ValueError(f"Expected {source['frame_count']} source observations, read {observations}")
+    if len(observations) != source["frame_count"]:
+        raise ValueError(f"Expected {source['frame_count']} source observations, read {len(observations)}")
     if active is not None:
         raise ValueError("Replay log ended while a suggestion was active")
     delays = []
+    guard_boundaries = []
     for label in intervals:
         if safe(label):
             continue
+        first = label["start_frame"]
+        last = label["end_frame"]
         start_ms = media_time(label["start_pts"])
+        if first and observations[first - 1]["eligible"]:
+            closed = next((row for row in observations[first:last] if not row["eligible"]), None)
+            guard_boundaries.append({
+                "frame": first, "label": group(label), "status": "observed" if closed else "missed_interval",
+                "detector_frame": closed["frame"] if closed else None,
+                "guard_latency_ms": round(closed["emittedAtMediaMs"] - start_ms, 3) if closed else None,
+                "reason": closed["reason"] if closed else None,
+            })
+        else:
+            guard_boundaries.append({"frame": first, "label": group(label), "status": "already_closed"})
         for active_from, active_until, reason in displayed:
             if active_from < start_ms < active_until:
                 delays.append({"frame": label["start_frame"], "label": group(label),
                                "withdrawal_ms": round(active_until - start_ms, 3), "reason": reason})
     return {
-        "source_frames": observations,
+        "source_frames": len(observations),
         "coverage": coverage,
         "hud": hud,
         "suggestions": emitted,
@@ -117,6 +130,7 @@ def score(manifest, rows):
         "suppressed": suppressed,
         "unsafe_suggestions": unsafe,
         "stale_context_suggestions": stale,
+        "guard_at_labeled_boundaries": guard_boundaries,
         "withdrawal_delays_at_labeled_boundaries": delays,
         "suggestion_latency_ms": {
             "p50": statistics.median(latency) if latency else None,

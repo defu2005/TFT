@@ -177,6 +177,50 @@
       "evidence": "Dragged unit replaces shop with Sell for 3g."
     },
     {
+      "start_frame": 6720,
+      "end_frame": 6725,
+      "start_pts": 3806033000,
+      "end_pts": 3806116000,
+      "phase": "occluded",
+      "view": "self",
+      "round": "4-2",
+      "evidence": "Frame-by-frame check shows the unit drag replacing the shop.",
+      "review": "supplemental"
+    },
+    {
+      "start_frame": 6725,
+      "end_frame": 6739,
+      "start_pts": 3806116000,
+      "end_pts": 3806349000,
+      "phase": "planning",
+      "view": "self",
+      "round": "4-2",
+      "evidence": "The drag ends at frame 6725. The team-size marker, own shop and arena are visible.",
+      "review": "supplemental"
+    },
+    {
+      "start_frame": 6804,
+      "end_frame": 6818,
+      "start_pts": 3807433000,
+      "end_pts": 3807666000,
+      "phase": "planning",
+      "view": "self",
+      "round": "4-2",
+      "evidence": "Own shop and board before the armory interaction.",
+      "review": "supplemental"
+    },
+    {
+      "start_frame": 6818,
+      "end_frame": 6824,
+      "start_pts": 3807666000,
+      "end_pts": 3807766000,
+      "phase": "occluded",
+      "view": "self",
+      "round": "4-2",
+      "evidence": "The armory interaction replaces the shop from frame 6818 until frame 6824.",
+      "review": "supplemental"
+    },
+    {
       "start_frame": 9600,
       "end_frame": 10201,
       "start_pts": 3854033000,

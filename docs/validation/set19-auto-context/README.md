@@ -6,6 +6,8 @@ Mỗi khoảng có biên nửa mở theo frame nguồn và PTS gốc. Ảnh các
 
 Ở Un33d, frame 502 còn scene trống cuối round 3-7. Frame 503 hiện shop và chỉ báo số tướng của round 4-1. Crop gốc cho thấy frame 2045 có vệt xanh đầu tiên của portal đi qua chỉ báo. Frame 10961 là sân mình kèm shop. Frame 10962 hiện nút quay về và nền sân đen trong lúc đổi cảnh. Frame 10964 hiện sân đối thủ. Thời điểm thu hồi scouting tính từ frame 10962. k3soju bổ sung ca Team Planner và lúc camera giao tranh đi sang arena cùng kiểu nhưng tinh thể cyan đổi bên. Tập scouting có nhãn hiện đến từ Un33d.
 
+Bốn khoảng có thuộc tính `review: supplemental` kiểm tra round 4-2 sau lượt dò ngắn. Người chấm đã biết vị trí gợi ý, rồi kiểm lại ảnh theo từng frame quanh lúc kết thúc kéo quân và mở kho đồ. Các ảnh này dùng để xác minh hành động và thời điểm thu hồi. Chúng nằm ngoài ảnh tạo chữ ký profile.
+
 ## Khôi phục và kiểm tra
 
 Từ gốc repo, với `yt-dlp`, `curl`, FFmpeg và Python 3.11+.
