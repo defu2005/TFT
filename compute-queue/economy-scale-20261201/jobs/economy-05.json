@@ -2,8 +2,9 @@
   "id": "economy-05",
   "from": 2000,
   "to": 2500,
-  "status": "leased",
+  "status": "submitted",
   "worker": "codex-worker-20261202",
   "attempt": "66e29c0cf6e548209b02b1e8e7422987",
-  "lease_until": "2026-12-02T07:53:34.599802+00:00"
+  "lease_until": null,
+  "receipt_sha256": "732a184d6b7d0f2a380e7bd3128397b48b09a644b65a7b9cdbc87e3d2aa5be85"
 }
