@@ -11,6 +11,27 @@ from hud_set19 import Set19HudReader, parse_fields
 
 
 class Set19HudTests(unittest.TestCase):
+    def test_bench_vacancy_requires_visible_tile_pattern(self):
+        tile = bytes(range(64))
+        box = [0, 0, 1, 1]
+        profile = {
+            **dict.fromkeys(("hp", "stage_round", "xp", "reroll_price"), box),
+            "bench_empty": {"box": box, "slot": 4, "signature": tile.hex()},
+        }
+        output = {"hudDetected": True, "shopSlots": [None] * 5}
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "profile.json"
+            path.write_text(json.dumps(profile))
+            reader = Set19HudReader(path)
+            try:
+                with patch.object(HudReader, "read_crops", return_value=output):
+                    visible = Image.frombytes("L", (8, 8), tile)
+                    self.assertEqual(reader.read(visible)["benchFreeSlot"], 4)
+                    self.assertIsNone(reader.read(Image.new("L", (8, 8), 32))["benchFreeSlot"])
+                    self.assertIsNone(reader.read(Image.frombytes("L", (8, 8), tile[::-1]))["benchFreeSlot"])
+            finally:
+                reader.close()
+
     def test_shop_text_crops_can_differ_from_detector_geometry(self):
         fields = dict.fromkeys(("hp", "stage_round", "xp", "reroll_price"), [0, 0, 1, 1])
         detector = [[slot / 5, 0, (slot + 1) / 5, 1] for slot in range(5)]

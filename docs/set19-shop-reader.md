@@ -47,3 +47,46 @@ OMP_THREAD_LIMIT=1 node scripts/replay-set19-hud.js \
 ```
 
 Ở frame 660, OCR đọc 33 HP, 30 vàng, cấp 8, vòng 4-1, giá roll 0 vàng và hai ô shop trống. Replay phát gợi ý roll 0 vàng ở khoảng 11.049 ms theo đồng hồ clip. Giao dịch có nhãn ở frame 666, khoảng 11.100 ms. Rust xác nhận shop đổi ở frame 667, thu hồi gợi ý và loại kết quả OCR từ frame 666 khi kết quả đến sau. Thời điểm phát và thu hồi phụ thuộc lần chạy. Đối chiếu nhãn ở `src/data/fixtures/set19-live-game2/input.json`.
+
+## Mua từ hình thật
+
+Khôi phục đoạn HLS 09:40–09:50 của VOD Un33d bằng cách ghép phần khởi tạo MP4 rồi đến fragment 1080p60. SHA-256 phải là `81f2dd5ae4da82a090e9f05d84313f111efc82c16ff5021be5faa3614ec255ca`.
+
+```sh
+OMP_THREAD_LIMIT=1 node scripts/replay-set19-hud.js \
+  --video "$UN33D_BUY_CLIP" \
+  --profile scripts/hud-campaign/un33d-2946880569-buy-1080p.json \
+  --config src/data/fixtures/set19-live-varus/config.json \
+  --planning-clip --stride 6 --rust-shop-guard > game1-buy.jsonl
+```
+
+`purchaseMode: "visible_bench"` dùng một ưu tiên cấu hình và yêu cầu một chỗ trống trực tiếp từ cùng khung hình. Vùng `bench_empty` tập trung vào ô bench 4. Chữ ký lấy từ frame 360 theo khung `(715, 724, 830, 849)`, hạ mẫu BOX về 8×8 thang xám. Hàng HP và ô bench trong profile này gắn với camera và vị trí người chơi trong đoạn đã chọn. Tooltip hay quân che vùng mẫu làm bằng chứng ô trống mất hiệu lực. Đầu ra ghi `ownedCopies: "unresolved"` vì đường này chưa kiểm kê đội hình hay suy luận nâng sao. Các quyết định trên replay nhãn đầy đủ vẫn dùng kiểm kê board và bench.
+
+Trong lượt chạy đầu, frame 510 phát gợi ý mua Varus ô 1, giá 1 vàng. Frame 516 thu hồi gợi ý và báo `bench_vacancy_unobserved` vì tooltip. Ô shop trống và vàng giảm ở frame 554. Đối chiếu `src/data/fixtures/set19-live-varus/input.json`. Replay đã thu hồi gợi ý trước giao dịch do mất bằng chứng bench.
+
+## Roll 2 vàng từ hình thật
+
+Dùng đoạn HLS gốc 30:20–30:30 VOD Un33d, có SHA-256 `1c6041d9bb725c67e9de35997e16c70f75cd7c217c931012f867c8518304db6d`. Cấu hình thử tìm Ekko và dùng giả định bench đã kiểm tra từ hình.
+
+```sh
+OMP_THREAD_LIMIT=1 node scripts/replay-set19-hud.js \
+  --video "$UN33D_ROLL_CLIP" \
+  --profile scripts/hud-campaign/un33d-2946880569-1080p.json \
+  --config src/data/fixtures/set19-live-roll/config.json \
+  --planning-clip --assume-bench-space --stride 6 --rust-shop-guard \
+  > game1-roll-paid.jsonl
+```
+
+Đối chiếu giao dịch ở frame 308 theo PTS trong `src/data/fixtures/set19-live-roll/input.json`. Rust xác nhận shop đổi ở frame 309. Mẫu OCR cũ có thể phát trong khoảng từ lúc shop thực sự đổi đến lúc Rust xác nhận. Sau khi nhận sự kiện xác nhận, replay thu hồi gợi ý và loại mẫu thuộc phiên bản shop trước.
+
+## Kiểm định chéo và độ trễ
+
+Trên VOD Un33d độc lập với nguồn Scarra, đối chiếu từng ảnh ở các frame mua 500/553/554, roll 2 vàng 300/308 và roll 0 vàng 665/666. ID, bậc và giá đúng **32/32** ô có tướng cho từng trường. Cả **3/3** ô trống được nhận đúng. Vùng bench mua xác nhận ô 4 ở frame 500, giữ chưa xác định ở frame 553 khi tooltip che và ở frame 554 khi Varus xuất hiện. Giá nút roll đúng ở cả bốn mốc roll. Các profile được căn cho đoạn kiểm thử và cần được xác minh lại khi layout thay đổi.
+
+| Replay 1×, lấy mẫu 10 Hz | Mẫu HUD qua detector | p95 nhận dạng | p95 ảnh đến gợi ý | Gợi ý gần nhất trước giao dịch |
+|---|---:|---:|---:|---:|
+| Mua Varus, ô 1, 1 vàng | 88 | 60,67 ms | 63 ms | 687 ms |
+| Roll 2 vàng | 94 | 68,29 ms | 58 ms | 87 ms |
+| Roll 0 vàng | 172 | 66,28 ms | 59 ms | 38 ms |
+
+Trên lượt chạy đối chiếu, lúc roll 2 vàng có một mẫu cũ phát trong 17 ms trước khi Rust xác nhận shop đổi. Sau khi xác nhận, không có mẫu cũ phát lại. Cả ba clip đều có mẫu bị loại do shop đổi hoặc bị che. Lượt Scarra cuối giữ nguyên kết quả 3/3 shop, 300/300 mẫu và có p95 nhận dạng 60,17 ms.

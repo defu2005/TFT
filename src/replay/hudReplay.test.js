@@ -30,3 +30,19 @@ test("the HUD roll pilot uses fresh vision output and exposes its assumptions", 
   const strict = createHudRollDecider(config, { now: () => 10_040 })
   assert.equal(strict(hud).type, "abstain")
 })
+
+test("a purchase needs a fresh observed bench vacancy and an exact priced offer", () => {
+  const decide = createHudRollDecider({ ...config, rollContext: {}, purchaseMode: "visible_bench" }, {
+    now: () => 10_040, assumeBenchSpace: true,
+  })
+  const buyHud = { ...hud, stage: 1, round: 4, gold: 2, level: 3, benchFreeSlot: 4,
+    shopSlots: [{ id: "ekko", cost: 3, price: 1 }, ...hud.shopSlots.slice(1)] }
+  const result = decide(buyHud)
+  assert.deepEqual([result.action, result.unitId, result.slot, result.goldCost], ["buy", "ekko", 1, 1])
+  assert.equal(result.assumptions.benchFreeSlot, 4)
+  assert.equal(decide({ ...buyHud, benchFreeSlot: null }).type, "abstain")
+  assert.equal(decide({ ...buyHud, benchFreeSlot: 10 }).type, "abstain")
+  assert.equal(decide({ ...buyHud, gold: 0 }).type, "abstain")
+  assert.equal(decide({ ...buyHud, shopSlots: [{ ...buyHud.shopSlots[0], price: null }, ...hud.shopSlots.slice(1)] }).type, "abstain")
+  assert.equal(decide({ ...buyHud, scheduledAtMs: 9_750 }).reason, "state_expired_before_emit")
+})

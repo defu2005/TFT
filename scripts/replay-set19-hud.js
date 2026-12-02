@@ -102,7 +102,7 @@ export async function replayHud({ ocr, detector, decide, maxAgeMs, emit }) {
     }
     emit({ type: "hud", ...hud, ...(detector && { capturedShopVersion: captureVersion }) })
     const result = decide(hud)
-    const shop = JSON.stringify([captureVersion, hud.stage, hud.round, hud.gold, hud.level, hud.shopSlots])
+    const shop = JSON.stringify([captureVersion, hud.stage, hud.round, hud.gold, hud.level, hud.shopSlots, hud.benchFreeSlot])
     if (versionGate.active?.shop !== shop) invalidate("state_changed", result.at, result.mediaTimeMs)
     if (result.type === "abstain") {
       invalidate("hud_cannot_refresh_state", result.at, result.mediaTimeMs)

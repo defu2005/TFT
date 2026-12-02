@@ -58,5 +58,6 @@
   },
   "priorities": {
     "varus": 5
-  }
+  },
+  "purchaseMode": "visible_bench"
 }

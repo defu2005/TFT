@@ -157,7 +157,7 @@ function decideSnapshot(input, config, prepared, snapshot, pilot = null) {
     if (!completeOffer) completeShop = false
     // Count every unidentified unit as the target for the legality bound. The
     // engine still scores only identified copies and never uses this for roll.
-    const canBuy = identitiesComplete || canBoundPurchase && roster.reduce((copies, unit) =>
+    const canBuy = pilot?.purchaseBenchSlot != null || identitiesComplete || canBoundPurchase && roster.reduce((copies, unit) =>
       unit.id === null || unit.id === id ? copies + 3 ** (unit.star - 1) : copies, 0) < 9
     if (!completeOffer || !canBuy) {
       if (priority) unclearTarget = true
@@ -199,6 +199,12 @@ function decideSnapshot(input, config, prepared, snapshot, pilot = null) {
   const context = { type: "suggestion", action, evidenceIds: [...proof] }
   if (action === "buy") {
     const unit = shop[result.slot]
+    if (pilot?.purchaseBenchSlot != null) {
+      return { ...context, slot: result.slot + 1, unitId: unit.id, goldCost: unit.price,
+        assumptions: { benchFreeSlot: pilot.purchaseBenchSlot, ownedCopies: "unresolved", view: "self", phase: "planning",
+          patchSource: "configured_catalog" },
+        reason: "observed_offer_and_bench_vacancy" }
+    }
     return { ...context, slot: result.slot + 1, unitId: unit.id, goldCost: unit.price,
       reason: identitiesComplete ? "observed_shop_and_configured_line" : "purchase_legal_with_unidentified_units" }
   }
@@ -229,10 +235,12 @@ export function createHudRollDecider(config, {
 } = {}) {
   const settings = prepareConfig(config)
   const targets = Object.values(config.rollContext ?? {})
-  if (config.dataKind !== "vod" || targets.length !== 1 || !positive(maxAgeMs)) {
-    throw Error("HUD roll pilot requires a VOD configuration with one roll target and positive max age")
+  const purchaseOnly = config.purchaseMode === "visible_bench"
+  const validMode = purchaseOnly ? targets.length === 0 && Object.keys(settings.priorities).length === 1
+    : config.purchaseMode === undefined && targets.length === 1
+  if (config.dataKind !== "vod" || !validMode || !positive(maxAgeMs)) {
+    throw Error("HUD pilot requires a VOD configuration with one roll target or one visible-bench purchase priority")
   }
-  const pilot = { target: targets[0], assumeBenchSpace }
   return hud => {
     const at = { frame: hud.frame, pts: hud.pts }
     const id = `hud-${at.frame}`
@@ -253,14 +261,18 @@ export function createHudRollDecider(config, {
         cost_tier: observed(slot.cost), price: observed(slot.price) })
     })
     const input = { data_kind: "vod", match: { set: catalogReading(String(hud.set)), patch: catalogReading(hud.patch) } }
+    const purchaseBenchSlot = purchaseOnly && integer(hud.benchFreeSlot, 1) && hud.benchFreeSlot <= 9
+      ? hud.benchFreeSlot : null
+    if (purchaseOnly && purchaseBenchSlot === null) return abstain("bench_vacancy_unobserved")
     const snapshot = { id, at, stage: observed(hud.stage), self: {
       gold: observed(hud.gold), hp: observed(hud.hp), level: observed(hud.level),
       xp: observed(hud.xp), reroll_price: observed(hud.rerollPrice), shop,
     } }
-    const result = decideSnapshot(input, config, { ...settings, evidence }, snapshot, pilot)
+    const result = decideSnapshot(input, config, { ...settings, evidence }, snapshot,
+      { target: targets[0], assumeBenchSpace, purchaseBenchSlot })
     const lagMs = Math.max(0, now() - hud.scheduledAtMs)
     if (lagMs >= maxAgeMs) return { ...abstain("state_expired_before_emit"), lagMs }
-    if (result.action !== "roll") return { ...abstain(result.reason ?? "no_supported_action"), lagMs }
+    if (result.action !== (purchaseOnly ? "buy" : "roll")) return { ...abstain(result.reason ?? "no_supported_action"), lagMs }
     return { ...context, ...result, lagMs, validUntilMediaMs: hud.mediaTimeMs + maxAgeMs }
   }
 }

@@ -9,19 +9,24 @@ from hud_ocr import HudReader, darkest_channel, text_row
 
 
 FIELD_NAMES = ("hp", "stage_round", "xp", "reroll_price")
-EMPTY_TILE_SIZE = (8, 8)
-EMPTY_MAX_MEAN_ERROR = 4
-EMPTY_MIN_CORRELATION = 0.25
+SIGNATURE_SIZE = (8, 8)
 
 
-def matches_empty_icon(region, signature):
+def matches_signature(region, signature, *, max_error, min_correlation):
     if min(region.size) < 2:
         return False
-    pixels = ImageOps.grayscale(region).resize(EMPTY_TILE_SIZE, Image.Resampling.BOX).tobytes()
+    pixels = ImageOps.grayscale(region).resize(SIGNATURE_SIZE, Image.Resampling.BOX).tobytes()
     mean_error = sum(abs(a - b) for a, b in zip(pixels, signature)) / len(signature)
     # Dark overlays can have the right brightness but lack the icon's shape.
-    return (mean_error <= EMPTY_MAX_MEAN_ERROR and max(pixels) - min(pixels) >= 6
-            and correlation(pixels, signature) >= EMPTY_MIN_CORRELATION)
+    return (mean_error <= max_error and max(pixels) - min(pixels) >= 6
+            and correlation(pixels, signature) >= min_correlation)
+
+
+def decode_signature(value):
+    signature = bytes.fromhex(value) if isinstance(value, str) else b""
+    if len(signature) != 64 or max(signature) - min(signature) < 6:
+        raise ValueError("HUD signature requires 64 grayscale bytes with visible contrast")
+    return signature
 
 
 def agreed_text(rows, pattern):
@@ -53,6 +58,7 @@ class Set19HudReader(HudReader):
         super().__init__(profile, set_number=19)
         self.empty_boxes = []
         self.empty_signature = b""
+        self.bench_box = None
         try:
             for name in FIELD_NAMES:
                 if not self.valid_box(self.profile.get(name)):
@@ -62,14 +68,18 @@ class Set19HudReader(HudReader):
                 raise ValueError("shop_text requires five normalized boxes")
             empty = self.profile.get("shop_empty")
             if empty is not None:
-                if (not isinstance(empty, dict) or not self.valid_shop_boxes(empty.get("boxes"))
-                        or not isinstance(empty.get("signature"), str)):
+                if not isinstance(empty, dict) or not self.valid_shop_boxes(empty.get("boxes")):
                     raise ValueError("shop_empty requires five normalized boxes and a hex signature")
-                signature = bytes.fromhex(empty["signature"])
-                if len(signature) != 64 or max(signature) - min(signature) < 6:
-                    raise ValueError("shop_empty signature requires 64 grayscale bytes with visible contrast")
                 self.empty_boxes = empty["boxes"]
-                self.empty_signature = signature
+                self.empty_signature = decode_signature(empty.get("signature"))
+            bench = self.profile.get("bench_empty")
+            if bench is not None:
+                slot = bench.get("slot") if isinstance(bench, dict) else None
+                if type(slot) is not int or not 1 <= slot <= 9 or not self.valid_box(bench.get("box")):
+                    raise ValueError("bench_empty requires a slot from 1 to 9, normalized box and hex signature")
+                self.bench_slot = slot
+                self.bench_box = bench["box"]
+                self.bench_signature = decode_signature(bench.get("signature"))
         except ValueError:
             self.close()
             raise
@@ -86,19 +96,28 @@ class Set19HudReader(HudReader):
     def hud_boxes(self):
         gold, level, *shop_and_prices = super().hud_boxes()
         return [gold, level, *self.shop_text_boxes, *shop_and_prices[5:],
-                *(self.profile[name] for name in FIELD_NAMES), *self.empty_boxes]
+                *(self.profile[name] for name in FIELD_NAMES), *self.empty_boxes,
+                *([self.bench_box] if self.bench_box is not None else [])]
 
     def read_crops(self, image, boxes):
-        field_end = len(boxes) - len(self.empty_boxes)
+        shop_end = len(boxes) - (self.bench_box is not None)
+        field_end = shop_end - len(self.empty_boxes)
         field_start = field_end - len(FIELD_NAMES)
         hud = super().read_crops(image, boxes[:field_start])
         if not hud["hudDetected"]:
             return hud
         if self.empty_boxes:
-            hud = {**hud, "shopSlots": [
-                {"kind": "empty"} if slot is None and matches_empty_icon(image.crop(box), self.empty_signature) else slot
-                for slot, box in zip(hud["shopSlots"], boxes[field_end:], strict=True)
-            ]}
+            slots = []
+            for slot, box in zip(hud["shopSlots"], boxes[field_end:shop_end], strict=True):
+                if slot is None and matches_signature(image.crop(box), self.empty_signature,
+                                                      max_error=4, min_correlation=0.25):
+                    slot = {"kind": "empty"}
+                slots.append(slot)
+            hud = {**hud, "shopSlots": slots}
+        if self.bench_box is not None:
+            visibly_empty = matches_signature(image.crop(boxes[-1]), self.bench_signature,
+                                               max_error=24, min_correlation=0.97)
+            hud = {**hud, "benchFreeSlot": self.bench_slot if visibly_empty else None}
         regions = [image.crop(box) for box in boxes[field_start:field_end]]
         masks = [text_row(channel, threshold=cutoff, height=75)
                  for region in regions
