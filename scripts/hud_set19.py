@@ -32,6 +32,27 @@ def decode_signature(value):
     return signature
 
 
+def bench_vacancy_regions(config):
+    if config is None:
+        return []
+    candidates = config if isinstance(config, list) else [config]
+    regions = []
+    slots = set()
+    for candidate in candidates:
+        slot = candidate.get("slot") if isinstance(candidate, dict) else None
+        if (type(slot) is not int or not 1 <= slot <= 9 or slot in slots
+                or not Set19HudReader.valid_box(candidate.get("box"))):
+            raise ValueError("bench_empty requires distinct slots from 1 to 9, normalized boxes and hex signatures")
+        slots.add(slot)
+        regions.append((candidate["box"], slot, decode_signature(candidate.get("signature"))))
+    return regions
+
+
+def observed_bench_slot(crop, regions, boxes):
+    return next((slot for (_, slot, signature), box in zip(regions, boxes, strict=True)
+                 if matches_signature(crop(box), signature, max_error=24, min_correlation=0.97)), None)
+
+
 def lifted_nameplates(image, search, name_height, slot_width):
     """Yield the horizontal span of each detached shop nameplate outline."""
     region = ImageOps.grayscale(image.crop(search))
@@ -102,7 +123,6 @@ class Set19HudReader(HudReader):
         self.empty_boxes = []
         self.empty_signature = b""
         self.lift_search_box = None
-        self.bench_box = None
         try:
             for name in FIELD_NAMES:
                 if not self.valid_box(self.profile.get(name)):
@@ -120,14 +140,7 @@ class Set19HudReader(HudReader):
                     self.lift_search_box = empty["lift_search"]
                     if not self.valid_box(self.lift_search_box):
                         raise ValueError("shop_empty lift_search requires normalized bounds")
-            bench = self.profile.get("bench_empty")
-            if bench is not None:
-                slot = bench.get("slot") if isinstance(bench, dict) else None
-                if type(slot) is not int or not 1 <= slot <= 9 or not self.valid_box(bench.get("box")):
-                    raise ValueError("bench_empty requires a slot from 1 to 9, normalized box and hex signature")
-                self.bench_slot = slot
-                self.bench_box = bench["box"]
-                self.bench_signature = decode_signature(bench.get("signature"))
+            self.bench_regions = bench_vacancy_regions(self.profile.get("bench_empty"))
         except ValueError:
             self.close()
             raise
@@ -146,10 +159,11 @@ class Set19HudReader(HudReader):
         return [gold, level, *self.shop_text_boxes, *shop_and_prices[5:],
                 *(self.profile[name] for name in FIELD_NAMES), *self.empty_boxes,
                 *([self.lift_search_box] if self.lift_search_box is not None else []),
-                *([self.bench_box] if self.bench_box is not None else [])]
+                *(box for box, _, _ in self.bench_regions)]
 
     def read_crops(self, image, boxes):
-        shop_end = len(boxes) - (self.bench_box is not None) - (self.lift_search_box is not None)
+        bench_start = len(boxes) - len(self.bench_regions)
+        shop_end = bench_start - (self.lift_search_box is not None)
         field_end = shop_end - len(self.empty_boxes)
         field_start = field_end - len(FIELD_NAMES)
         hud = super().read_crops(image, boxes[:field_start])
@@ -181,10 +195,9 @@ class Set19HudReader(HudReader):
             for i in empty:
                 slots[i] = {"kind": "empty"}
             hud = {**hud, "shopSlots": slots}
-        if self.bench_box is not None:
-            visibly_empty = matches_signature(image.crop(boxes[-1]), self.bench_signature,
-                                               max_error=24, min_correlation=0.97)
-            hud = {**hud, "benchFreeSlot": self.bench_slot if visibly_empty else None}
+        if self.bench_regions:
+            vacancy = observed_bench_slot(image.crop, self.bench_regions, boxes[bench_start:])
+            hud = {**hud, "benchFreeSlot": vacancy}
         regions = [image.crop(box) for box in boxes[field_start:field_end]]
         masks = [text_row(channel, threshold=cutoff, height=75)
                  for region in regions

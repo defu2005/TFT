@@ -32,6 +32,29 @@ class Set19HudTests(unittest.TestCase):
             finally:
                 reader.close()
 
+    def test_next_configured_bench_slot_requires_its_own_visible_signature(self):
+        tile = bytes(range(64))
+        profile = {
+            **dict.fromkeys(("hp", "stage_round", "xp", "reroll_price"), [0, 0, 1, 1]),
+            "bench_empty": [
+                {"box": [0, 0, .5, 1], "slot": 9, "signature": tile.hex()},
+                {"box": [.5, 0, 1, 1], "slot": 4, "signature": tile[::-1].hex()},
+            ],
+        }
+        output = {"hudDetected": True, "shopSlots": [None] * 5}
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "profile.json"
+            path.write_text(json.dumps(profile))
+            reader = Set19HudReader(path)
+            self.addCleanup(reader.close)
+            image = Image.new("L", (16, 8), 30)
+            with patch.object(HudReader, "read_crops", return_value=output):
+                self.assertIsNone(reader.read(image)["benchFreeSlot"])
+                image.paste(Image.frombytes("L", (8, 8), tile[::-1]), (8, 0))
+                self.assertEqual(reader.read(image)["benchFreeSlot"], 4)
+                image.paste(Image.frombytes("L", (8, 8), tile), (0, 0))
+                self.assertEqual(reader.read(image)["benchFreeSlot"], 9)
+
     def test_shop_text_crops_can_differ_from_detector_geometry(self):
         fields = dict.fromkeys(("hp", "stage_round", "xp", "reroll_price"), [0, 0, 1, 1])
         detector = [[slot / 5, 0, (slot + 1) / 5, 1] for slot in range(5)]

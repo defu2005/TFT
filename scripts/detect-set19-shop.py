@@ -10,7 +10,7 @@ from pathlib import Path
 from PIL import Image, ImageChops
 
 from hud_ocr import load_profile, pixel_box
-from hud_set19 import decode_signature, matches_signature
+from hud_set19 import bench_vacancy_regions, observed_bench_slot
 from set19_replay_clock import playback_start, wait_until, wall_ms
 from set19_replay_context import ReplayContext
 
@@ -58,12 +58,9 @@ def main():
         if "xp" not in profile:
             parser.error("--track-economy requires an XP crop in the profile")
         economy_boxes = [hud_box(profile[field]) for field in ("gold", "level", "xp")]
-    bench_box = None
-    bench = profile.get("bench_empty") if args.track_bench else None
-    if bench is not None:
-        bench_box = hud_box(bench["box"])
-        bench_signature = decode_signature(bench["signature"])
-    crops = boxes + economy_boxes + ([bench_box] if bench_box is not None else [])
+    bench_regions = bench_vacancy_regions(profile.get("bench_empty")) if args.track_bench else []
+    bench_boxes = [hud_box(box) for box, _, _ in bench_regions]
+    crops = boxes + economy_boxes + bench_boxes
     context = ReplayContext(profile.get("replay_context"), size) if args.track_context else None
     if context is not None:
         crops.extend(context.boxes)
@@ -135,17 +132,14 @@ def main():
                             >= max(4, after.width * after.height * .02)
                             for before, after in zip(previous_economy, economy))
                         previous_economy = economy
-                    if bench_box is not None:
-                        x1, y1, x2, y2 = bench_box
-                        region = image.crop((x1 - left, y1 - top, x2 - left, y2 - top))
-                        vacancy = matches_signature(region, bench_signature, max_error=24, min_correlation=0.97)
-                        result["benchFreeSlot"] = bench["slot"] if vacancy else None
-                    if context is not None:
-                        def crop_context(box):
-                            x1, y1, x2, y2 = box
-                            return image.crop((x1 - left, y1 - top, x2 - left, y2 - top))
+                    def crop_hud(box):
+                        x1, y1, x2, y2 = box
+                        return image.crop((x1 - left, y1 - top, x2 - left, y2 - top))
 
-                        result["context"] = context.observe(crop_context)
+                    if bench_boxes:
+                        result["benchFreeSlot"] = observed_bench_slot(crop_hud, bench_regions, bench_boxes)
+                    if context is not None:
+                        result["context"] = context.observe(crop_hud)
                 print(json.dumps({**result, "frame": frame, "timeBase": list(time_base), "mediaTimeMs": media_ms,
                                   "detectedAtMs": wall_ms()}), flush=True)
         if decoder.stdout.read(1) or decoder.wait():

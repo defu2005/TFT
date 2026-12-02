@@ -14,16 +14,16 @@ PORTAL_GREEN = [255 if value < 140 else 0 for value in range(256)]
 PORTAL_BLUE = [255 if value > 155 else 0 for value in range(256)]
 
 
-def blue_portal_matches(region):
+def blue_portal_matches(region, minimum_fraction):
     red, green, blue = region.convert("RGB").split()
     blue_ring = ImageChops.multiply(red.point(PORTAL_RED), green.point(PORTAL_GREEN))
     blue_ring = ImageChops.multiply(blue_ring, blue.point(PORTAL_BLUE))
-    return blue_ring.histogram()[255] >= ceil(region.width * region.height * .0003)
+    return blue_ring.histogram()[255] >= ceil(region.width * region.height * minimum_fraction)
 
 
 def anchor_matches(region, signatures, error, correlation):
     if signatures is None:
-        return blue_portal_matches(region)
+        return blue_portal_matches(region, error)
     return any(matches_signature(region, signature, max_error=error, min_correlation=correlation)
                for signature in signatures)
 
@@ -44,7 +44,10 @@ class ReplayContext:
                 if box[2] - box[0] < 8 or box[3] - box[1] < 8:
                     raise ValueError(f"replay context box is too small: {name}")
                 if name == "transition" and entry.get("blue_portal") is True:
-                    anchors.append((box, None, None, None))
+                    fraction = entry.get("minimum_fraction", .0003)
+                    if not 0 < fraction <= 1:
+                        raise ValueError("invalid portal color fraction")
+                    anchors.append((box, None, fraction, None))
                     continue
                 signatures = tuple(map(decode_signature, entry["signatures"]))
                 error, correlation = entry["max_error"], entry["min_correlation"]
@@ -61,8 +64,9 @@ class ReplayContext:
         regions = {box: crop(box) for box in self.boxes}
         matches = []
         for name, anchors in self.groups.items():
-            if all(anchor_matches(regions[box], signatures, error, correlation)
-                   for box, signatures, error, correlation in anchors):
+            combine = all if name in POSITIVE else any
+            if combine(anchor_matches(regions[box], signatures, error, correlation)
+                       for box, signatures, error, correlation in anchors):
                 matches.append(name)
 
         view = "unknown"
