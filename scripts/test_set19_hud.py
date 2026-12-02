@@ -1,10 +1,56 @@
+import json
+from pathlib import Path
+import tempfile
 import unittest
+from unittest.mock import patch
+
+from PIL import Image
 
 from hud_ocr import HudReader
-from hud_set19 import parse_fields
+from hud_set19 import Set19HudReader, parse_fields
 
 
 class Set19HudTests(unittest.TestCase):
+    def test_shop_text_crops_can_differ_from_detector_geometry(self):
+        fields = dict.fromkeys(("hp", "stage_round", "xp", "reroll_price"), [0, 0, 1, 1])
+        detector = [[slot / 5, 0, (slot + 1) / 5, 1] for slot in range(5)]
+        text_boxes = [[left, 0.75, right, 1] for left, _, right, _ in detector]
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "profile.json"
+            path.write_text(json.dumps({**fields, "shop": detector, "shop_text": text_boxes}))
+            reader = Set19HudReader(path)
+            try:
+                self.assertEqual(reader.hud_boxes()[2:7], text_boxes)
+                self.assertEqual(reader.profile["shop"], detector)
+            finally:
+                reader.close()
+
+    def test_empty_icon_is_distinct_from_unreadable_offers_and_flat_panels(self):
+        icon = bytes([9] * 26 + [18] * 4 + [9] * 4 + [18] * 4 + [9] * 26)
+        boxes = [[slot / 5, 0, (slot + 1) / 5, 1] for slot in range(5)]
+        image = Image.new("L", (40, 8), 11)
+        image.paste(Image.frombytes("L", (8, 8), icon), (0, 0))
+        image.paste(Image.new("L", (8, 8), 65), (16, 0))
+        image.paste(Image.frombytes("L", (8, 8), icon), (24, 0))
+        offer = {"id": "ekko", "cost": 3, "price": 2}
+        output = {"hudDetected": True, "shop": None, "shopSlots": [None, None, None, offer, None]}
+        profile = {
+            **dict.fromkeys(("hp", "stage_round", "xp", "reroll_price"), boxes[0]),
+            "shop_empty": {"boxes": boxes, "signature": icon.hex()},
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "profile.json"
+            path.write_text(json.dumps(profile))
+            reader = Set19HudReader(path)
+            try:
+                with patch.object(HudReader, "read_crops", return_value=output):
+                    result = reader.read(image)
+                    self.assertEqual(result["shopSlots"], [{"kind": "empty"}, None, None, offer, None])
+                    output["hudDetected"] = False
+                    self.assertEqual(reader.read(image)["shopSlots"], output["shopSlots"])
+            finally:
+                reader.close()
+
     def test_reads_free_roll_and_rejects_conflicting_or_obscured_fields(self):
         self.assertEqual(parse_fields([
             [("33", 94), ("33", 92)],
