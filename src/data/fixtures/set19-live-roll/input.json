@@ -23,7 +23,7 @@
       ]
     },
     "core": {
-      "start_frame": 307,
+      "start_frame": 300,
       "end_frame_exclusive": 309
     }
   },
@@ -53,6 +53,16 @@
     }
   },
   "evidence": [
+    {
+      "id": "frame-0300",
+      "kind": "frame",
+      "at": {
+        "frame": 300,
+        "pts": 1889033000
+      },
+      "sha256": "a8022675b2ab034a1b338eeb22a186ef1fafe09e9f27dbdafd39c3aceb9043c1",
+      "asset": "roll-exact/frame-0300.png"
+    },
     {
       "id": "frame-0307",
       "kind": "frame",
@@ -88,16 +98,16 @@
   ],
   "snapshots": [
     {
-      "id": "roll-307",
+      "id": "roll-300",
       "at": {
-        "frame": 307,
-        "pts": 1889149000
+        "frame": 300,
+        "pts": 1889033000
       },
       "view": {
         "status": "observed",
         "value": "self",
         "evidence_ids": [
-          "frame-0307"
+          "frame-0300"
         ],
         "reason": null
       },
@@ -105,7 +115,7 @@
         "status": "observed",
         "value": 4,
         "evidence_ids": [
-          "frame-0307"
+          "frame-0300"
         ],
         "reason": null
       },
@@ -113,7 +123,7 @@
         "status": "observed",
         "value": 5,
         "evidence_ids": [
-          "frame-0307"
+          "frame-0300"
         ],
         "reason": null
       },
@@ -121,7 +131,7 @@
         "status": "observed",
         "value": "planning",
         "evidence_ids": [
-          "frame-0307"
+          "frame-0300"
         ],
         "reason": null
       },
@@ -129,7 +139,7 @@
         "status": "observed",
         "value": 11,
         "evidence_ids": [
-          "frame-0307"
+          "frame-0300"
         ],
         "reason": null
       },
@@ -138,7 +148,7 @@
           "status": "observed",
           "value": 49,
           "evidence_ids": [
-            "frame-0307"
+            "frame-0300"
           ],
           "reason": null
         },
@@ -146,7 +156,7 @@
           "status": "observed",
           "value": 82,
           "evidence_ids": [
-            "frame-0307"
+            "frame-0300"
           ],
           "reason": null
         },
@@ -154,7 +164,7 @@
           "status": "observed",
           "value": 8,
           "evidence_ids": [
-            "frame-0307"
+            "frame-0300"
           ],
           "reason": null
         },
@@ -165,7 +175,7 @@
             "needed": 68
           },
           "evidence_ids": [
-            "frame-0307"
+            "frame-0300"
           ],
           "reason": null
         },
@@ -181,7 +191,7 @@
                   "display_name": "Malzahar"
                 },
                 "evidence_ids": [
-                  "frame-0307"
+                  "frame-0300"
                 ],
                 "reason": null
               },
@@ -189,7 +199,7 @@
                 "status": "observed",
                 "value": 3,
                 "evidence_ids": [
-                  "frame-0307"
+                  "frame-0300"
                 ],
                 "reason": null
               },
@@ -197,13 +207,13 @@
                 "status": "observed",
                 "value": 3,
                 "evidence_ids": [
-                  "frame-0307"
+                  "frame-0300"
                 ],
                 "reason": null
               }
             },
             "evidence_ids": [
-              "frame-0307"
+              "frame-0300"
             ],
             "reason": null
           },
@@ -218,7 +228,7 @@
                   "display_name": "Draven"
                 },
                 "evidence_ids": [
-                  "frame-0307"
+                  "frame-0300"
                 ],
                 "reason": null
               },
@@ -226,7 +236,7 @@
                 "status": "observed",
                 "value": 3,
                 "evidence_ids": [
-                  "frame-0307"
+                  "frame-0300"
                 ],
                 "reason": null
               },
@@ -234,13 +244,13 @@
                 "status": "observed",
                 "value": 3,
                 "evidence_ids": [
-                  "frame-0307"
+                  "frame-0300"
                 ],
                 "reason": null
               }
             },
             "evidence_ids": [
-              "frame-0307"
+              "frame-0300"
             ],
             "reason": null
           },
@@ -255,7 +265,7 @@
                   "display_name": "Annie"
                 },
                 "evidence_ids": [
-                  "frame-0307"
+                  "frame-0300"
                 ],
                 "reason": null
               },
@@ -263,7 +273,7 @@
                 "status": "observed",
                 "value": 2,
                 "evidence_ids": [
-                  "frame-0307"
+                  "frame-0300"
                 ],
                 "reason": null
               },
@@ -271,13 +281,13 @@
                 "status": "observed",
                 "value": 2,
                 "evidence_ids": [
-                  "frame-0307"
+                  "frame-0300"
                 ],
                 "reason": null
               }
             },
             "evidence_ids": [
-              "frame-0307"
+              "frame-0300"
             ],
             "reason": null
           },
@@ -292,7 +302,7 @@
                   "display_name": "Syndra"
                 },
                 "evidence_ids": [
-                  "frame-0307"
+                  "frame-0300"
                 ],
                 "reason": null
               },
@@ -300,7 +310,7 @@
                 "status": "observed",
                 "value": 3,
                 "evidence_ids": [
-                  "frame-0307"
+                  "frame-0300"
                 ],
                 "reason": null
               },
@@ -308,13 +318,13 @@
                 "status": "observed",
                 "value": 3,
                 "evidence_ids": [
-                  "frame-0307"
+                  "frame-0300"
                 ],
                 "reason": null
               }
             },
             "evidence_ids": [
-              "frame-0307"
+              "frame-0300"
             ],
             "reason": null
           },
@@ -329,7 +339,7 @@
                   "display_name": "Locke"
                 },
                 "evidence_ids": [
-                  "frame-0307"
+                  "frame-0300"
                 ],
                 "reason": null
               },
@@ -337,7 +347,7 @@
                 "status": "observed",
                 "value": 4,
                 "evidence_ids": [
-                  "frame-0307"
+                  "frame-0300"
                 ],
                 "reason": null
               },
@@ -345,13 +355,13 @@
                 "status": "observed",
                 "value": 4,
                 "evidence_ids": [
-                  "frame-0307"
+                  "frame-0300"
                 ],
                 "reason": null
               }
             },
             "evidence_ids": [
-              "frame-0307"
+              "frame-0300"
             ],
             "reason": null
           }
@@ -363,16 +373,274 @@
           "reason": "Outside this shop refresh review."
         },
         "bench": {
-          "status": "untested",
-          "value": null,
-          "evidence_ids": [],
-          "reason": "Outside this shop refresh review."
+          "status": "observed",
+          "value": {
+            "owner_id": {
+              "status": "observed",
+              "value": "self",
+              "evidence_ids": [
+                "frame-0300"
+              ],
+              "reason": null
+            },
+            "enumeration": "complete",
+            "units": [
+              {
+                "track_id": "roll-300-bench-0",
+                "kind": {
+                  "status": "observed",
+                  "value": "champion",
+                  "evidence_ids": [
+                    "frame-0300"
+                  ],
+                  "reason": null
+                },
+                "identity": {
+                  "status": "ambiguous",
+                  "value": null,
+                  "evidence_ids": [
+                    "frame-0300"
+                  ],
+                  "reason": "Champion identity not confirmed from the visible model."
+                },
+                "stars": {
+                  "status": "observed",
+                  "value": 1,
+                  "evidence_ids": [
+                    "frame-0300"
+                  ],
+                  "reason": null
+                },
+                "items": {
+                  "status": "untested",
+                  "value": null,
+                  "evidence_ids": [],
+                  "reason": "Items were not reviewed."
+                },
+                "position": {
+                  "status": "observed",
+                  "value": {
+                    "zone": "bench",
+                    "slot": 0
+                  },
+                  "evidence_ids": [
+                    "frame-0300"
+                  ],
+                  "reason": null
+                }
+              },
+              {
+                "track_id": "roll-300-bench-1",
+                "kind": {
+                  "status": "observed",
+                  "value": "champion",
+                  "evidence_ids": [
+                    "frame-0300"
+                  ],
+                  "reason": null
+                },
+                "identity": {
+                  "status": "ambiguous",
+                  "value": null,
+                  "evidence_ids": [
+                    "frame-0300"
+                  ],
+                  "reason": "Champion identity not confirmed from the visible model."
+                },
+                "stars": {
+                  "status": "observed",
+                  "value": 1,
+                  "evidence_ids": [
+                    "frame-0300"
+                  ],
+                  "reason": null
+                },
+                "items": {
+                  "status": "untested",
+                  "value": null,
+                  "evidence_ids": [],
+                  "reason": "Items were not reviewed."
+                },
+                "position": {
+                  "status": "observed",
+                  "value": {
+                    "zone": "bench",
+                    "slot": 1
+                  },
+                  "evidence_ids": [
+                    "frame-0300"
+                  ],
+                  "reason": null
+                }
+              },
+              {
+                "track_id": "roll-300-bench-2",
+                "kind": {
+                  "status": "observed",
+                  "value": "champion",
+                  "evidence_ids": [
+                    "frame-0300"
+                  ],
+                  "reason": null
+                },
+                "identity": {
+                  "status": "ambiguous",
+                  "value": null,
+                  "evidence_ids": [
+                    "frame-0300"
+                  ],
+                  "reason": "Champion identity not confirmed from the visible model."
+                },
+                "stars": {
+                  "status": "observed",
+                  "value": 1,
+                  "evidence_ids": [
+                    "frame-0300"
+                  ],
+                  "reason": null
+                },
+                "items": {
+                  "status": "untested",
+                  "value": null,
+                  "evidence_ids": [],
+                  "reason": "Items were not reviewed."
+                },
+                "position": {
+                  "status": "observed",
+                  "value": {
+                    "zone": "bench",
+                    "slot": 2
+                  },
+                  "evidence_ids": [
+                    "frame-0300"
+                  ],
+                  "reason": null
+                }
+              },
+              {
+                "track_id": "roll-300-bench-3",
+                "kind": {
+                  "status": "observed",
+                  "value": "champion",
+                  "evidence_ids": [
+                    "frame-0300"
+                  ],
+                  "reason": null
+                },
+                "identity": {
+                  "status": "ambiguous",
+                  "value": null,
+                  "evidence_ids": [
+                    "frame-0300"
+                  ],
+                  "reason": "Champion identity not confirmed from the visible model."
+                },
+                "stars": {
+                  "status": "observed",
+                  "value": 1,
+                  "evidence_ids": [
+                    "frame-0300"
+                  ],
+                  "reason": null
+                },
+                "items": {
+                  "status": "untested",
+                  "value": null,
+                  "evidence_ids": [],
+                  "reason": "Items were not reviewed."
+                },
+                "position": {
+                  "status": "observed",
+                  "value": {
+                    "zone": "bench",
+                    "slot": 3
+                  },
+                  "evidence_ids": [
+                    "frame-0300"
+                  ],
+                  "reason": null
+                }
+              },
+              {
+                "track_id": "roll-300-bench-4",
+                "kind": {
+                  "status": "observed",
+                  "value": "champion",
+                  "evidence_ids": [
+                    "frame-0300"
+                  ],
+                  "reason": null
+                },
+                "identity": {
+                  "status": "ambiguous",
+                  "value": null,
+                  "evidence_ids": [
+                    "frame-0300"
+                  ],
+                  "reason": "Champion identity not confirmed from the visible model."
+                },
+                "stars": {
+                  "status": "observed",
+                  "value": 1,
+                  "evidence_ids": [
+                    "frame-0300"
+                  ],
+                  "reason": null
+                },
+                "items": {
+                  "status": "untested",
+                  "value": null,
+                  "evidence_ids": [],
+                  "reason": "Items were not reviewed."
+                },
+                "position": {
+                  "status": "observed",
+                  "value": {
+                    "zone": "bench",
+                    "slot": 4
+                  },
+                  "evidence_ids": [
+                    "frame-0300"
+                  ],
+                  "reason": null
+                }
+              }
+            ]
+          },
+          "evidence_ids": [
+            "frame-0300"
+          ],
+          "reason": null
         },
         "traits": {
-          "status": "untested",
-          "value": null,
-          "evidence_ids": [],
-          "reason": "Outside this shop refresh review."
+          "status": "observed",
+          "value": [
+            {
+              "identity": {
+                "status": "observed",
+                "value": {
+                  "id": "true-damage",
+                  "display_name": "True Damage"
+                },
+                "evidence_ids": [
+                  "frame-0300"
+                ],
+                "reason": null
+              },
+              "count": {
+                "status": "observed",
+                "value": 5,
+                "evidence_ids": [
+                  "frame-0300"
+                ],
+                "reason": null
+              }
+            }
+          ],
+          "evidence_ids": [
+            "frame-0300"
+          ],
+          "reason": null
         },
         "augments": {
           "status": "untested",
@@ -384,7 +652,7 @@
           "status": "observed",
           "value": 2,
           "evidence_ids": [
-            "frame-0307"
+            "frame-0300"
           ],
           "reason": null
         }
@@ -724,7 +992,7 @@
         "frame-0308"
       ],
       "reason": null,
-      "before_snapshot_id": "roll-307",
+      "before_snapshot_id": "roll-300",
       "after_snapshot_id": "roll-308",
       "details": {
         "price": {
