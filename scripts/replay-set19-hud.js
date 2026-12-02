@@ -3,7 +3,7 @@ import fs from "node:fs/promises"
 import { createInterface } from "node:readline"
 import { fileURLToPath } from "node:url"
 import { parseArgs } from "node:util"
-import { createHudRollDecider } from "../src/replay/realtimeReplay.js"
+import { createHudRollDecider, createHudXpDecider } from "../src/replay/realtimeReplay.js"
 import { ShopVersionGate } from "../src/replay/shopVersion.js"
 
 export async function replayHud({ ocr, detector, decide, maxAgeMs, emit, now = Date.now }) {
@@ -16,6 +16,7 @@ export async function replayHud({ ocr, detector, decide, maxAgeMs, emit, now = D
   let pendingExpiry = null
   let peerTimeout = null
   let stopping = false
+  let lastPublishedPts = null
   const versionGate = new ShopVersionGate()
   let rejectPeer
   const peerStopped = new Promise((_, reject) => { rejectPeer = reject })
@@ -121,6 +122,11 @@ export async function replayHud({ ocr, detector, decide, maxAgeMs, emit, now = D
     for (let i = 0; i < pending.length;) {
       const entry = pending[i]
       const { hud } = entry
+      if (lastPublishedPts !== null && hud.pts < lastPublishedPts) {
+        pending.splice(i, 1)
+        dropOcr(entry, "older_hud_after_newer_state")
+        continue
+      }
       const rejection = versionGate.rejectionReason(hud.pts)
       if (rejection || now() >= hud.scheduledAtMs + maxAgeMs) {
         pending.splice(i, 1)
@@ -132,6 +138,11 @@ export async function replayHud({ ocr, detector, decide, maxAgeMs, emit, now = D
         const result = decide(hud)
         // Deciding can cross a frame boundary while the detector record waits on stdout.
         reason = holdReason(hud)
+        if (!reason && lastPublishedPts !== null && hud.pts < lastPublishedPts) {
+          pending.splice(i, 1)
+          dropOcr(entry, "older_hud_after_newer_state")
+          continue
+        }
         if (!reason) {
           pending.splice(i, 1)
           if (now() >= hud.scheduledAtMs + maxAgeMs) dropOcr(entry, "state_expired_before_emit")
@@ -182,9 +193,17 @@ export async function replayHud({ ocr, detector, decide, maxAgeMs, emit, now = D
       if (!Number.isSafeInteger(record.pts) || !Number.isFinite(record.scheduledAtMs)) {
         throw Error("OCR record is missing its source timestamp or deadline")
       }
+      if (lastPublishedPts !== null && record.pts < lastPublishedPts) {
+        dropOcr({ hud: record, receivedAtMs: now() }, "older_hud_after_newer_state")
+        return
+      }
       pending.push({ hud: record, receivedAtMs: now() })
       drainPending()
     } else {
+      if (lastPublishedPts !== null && record.pts < lastPublishedPts) {
+        dropOcr({ hud: record, receivedAtMs: now() }, "older_hud_after_newer_state")
+        return
+      }
       publishHud(record, decide(record))
     }
   }
@@ -192,7 +211,8 @@ export async function replayHud({ ocr, detector, decide, maxAgeMs, emit, now = D
   function publishHud(hud, result, received) {
     const captureVersion = versionGate.versionAt(hud.pts)
     emit({ type: "hud", ...hud, ...(detector && { capturedShopVersion: captureVersion, ...received }) })
-    const shop = JSON.stringify([captureVersion, hud.stage, hud.round, hud.gold, hud.level, hud.shopSlots, hud.benchFreeSlot])
+    const shop = JSON.stringify([captureVersion, hud.stage, hud.round, hud.gold, hud.level, hud.xp,
+      hud.shopSlots, hud.benchFreeSlot])
     if (versionGate.active?.shop !== shop) invalidate("state_changed", result.at, result.mediaTimeMs)
     if (result.type === "abstain") {
       invalidate("hud_cannot_refresh_state", result.at, result.mediaTimeMs)
@@ -203,6 +223,7 @@ export async function replayHud({ ocr, detector, decide, maxAgeMs, emit, now = D
         Math.max(0, Math.ceil(hud.scheduledAtMs + maxAgeMs - now())))
     }
     emit({ ...result, ...(detector && { shopVersion: captureVersion, ...received }), ...timing() })
+    lastPublishedPts = Math.max(lastPublishedPts ?? hud.pts, hud.pts)
   }
 
   function consume(worker, name) {
@@ -260,18 +281,26 @@ async function main() {
     config: { type: "string" },
     stride: { type: "string", default: "15" },
     "max-age-ms": { type: "string", default: "250" },
+    "level-up-reserve-gold": { type: "string" },
+    "xp-pilot": { type: "boolean", default: false },
     "planning-clip": { type: "boolean" },
     "assume-bench-space": { type: "boolean" },
     "rust-shop-guard": { type: "boolean", default: false },
   } })
   const { video, profile, config, stride, "rust-shop-guard": useRust } = values
   if (!video || !profile || !config || !values["planning-clip"]) {
-    throw Error("usage: node scripts/replay-set19-hud.js --video CLIP --profile PROFILE --config CONFIG --planning-clip [--assume-bench-space] [--stride N] [--max-age-ms MS] [--rust-shop-guard]")
+    throw Error("usage: node scripts/replay-set19-hud.js --video CLIP --profile PROFILE --config CONFIG --planning-clip [--xp-pilot] [--level-up-reserve-gold GOLD] [--assume-bench-space] [--stride N] [--max-age-ms MS] [--rust-shop-guard]")
   }
   const maxAgeMs = Number(values["max-age-ms"])
-  const decide = createHudRollDecider(JSON.parse(await fs.readFile(config, "utf8")), {
-    assumeBenchSpace: values["assume-bench-space"], maxAgeMs,
-  })
+  const replayConfig = JSON.parse(await fs.readFile(config, "utf8"))
+  const reserve = values["level-up-reserve-gold"]
+  if (reserve !== undefined) {
+    if (!/^\d+$/.test(reserve)) throw Error("--level-up-reserve-gold must be a non-negative integer")
+    replayConfig.levelUpReserveGold = Number(reserve)
+  }
+  const decide = values["xp-pilot"]
+    ? createHudXpDecider(replayConfig, { maxAgeMs })
+    : createHudRollDecider(replayConfig, { assumeBenchSpace: values["assume-bench-space"], maxAgeMs })
   const script = fileURLToPath(new URL("./read-set19-vod-hud.py", import.meta.url))
   const readerArgs = [script, "--video", video, "--profile", profile, "--stride", stride]
   if (useRust) readerArgs.push("--sync-playback")

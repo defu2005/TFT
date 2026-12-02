@@ -22,6 +22,8 @@ node scripts/replay-set19-realtime.js --input input.json --config config.json --
 - Gợi ý roll từ VOD cần `self.reroll_price` có bằng chứng cùng frame. Replay hỗ trợ giá 0 và 2 vàng, mỗi gợi ý áp dụng cho một lượt. Khi giá chưa xác minh hoặc nằm ngoài hai mức này, replay bỏ phương án roll.
 - Mua XP dùng lượng XP còn thiếu đã quan sát. Ở patch 19.1, cấp 7 cần thấy ngưỡng 60 XP. Cấp khuyên mua do heuristic hiện tại của engine chọn.
 - Đặt `levelUpReserveGold` trong config hoặc dùng `--level-up-reserve-gold GOLD` để thử ngân sách lên đúng cấp kế tiếp. Replay tính `ceil(XP còn thiếu / 4)` lượt mua, mỗi lượt 4 vàng. Engine cho xét mua XP nếu số vàng đủ chi phí này cộng mức dự trữ. Gợi ý vẫn là một lượt, kèm số lượt và chi phí còn thiếu cùng số vàng dự kiến sau khi lên cấp. Cấu hình bỏ trống dùng ngưỡng vàng cũ.
+- Bộ đọc ảnh hỗ trợ XP riêng bằng `--xp-pilot`. Dùng config `src/data/fixtures/set19-live-xp/hud-config.json`; config này chỉ bật XP, đặt dự trữ heuristic 20 vàng và ghi ngưỡng quan sát patch 19.1 là cấp 7: 60 XP, cấp 8: 68 XP. Các ngưỡng đến từ fixture Un33d có nhãn, không phải bảng client Riot đã xác minh. Có thể đổi mức dự trữ bằng `--level-up-reserve-gold GOLD`.
+- `--planning-clip` là xác nhận thủ công rằng toàn đoạn đang xem góc nhìn người chơi và ở pha chuẩn bị. Set/patch được xác nhận từ config/catalog đã ghim. Từng mẫu phải có cùng frame đọc được HUD, vàng, cấp, XP, stage/round và `hudDetected`; bộ OCR hiện không tự phân loại góc nhìn hay pha. Nếu XP thiếu, vượt ngưỡng, sai ngưỡng đã cấu hình hoặc mẫu quá cũ, adapter bỏ qua với lý do cụ thể. Một gợi ý sống tối đa theo đồng hồ replay; thay đổi XP/cấp/vàng/round thu hồi gợi ý. HUD mới hơn cũng chặn OCR cũ về muộn.
 - `suggestion` thay gợi ý trước và có `validUntilMediaMs`, theo đồng hồ clip. `invalidate` thu hồi gợi ý khi hết hạn hoặc có event thay đổi trạng thái. `abstain` thay gợi ý cũ và giải thích trường dữ liệu hoặc hành động chưa đủ điều kiện. Mặc định một gợi ý có tuổi tối đa 250 ms theo đồng hồ clip.
 - Engine chỉ nhận snapshot hiện tại và bằng chứng đúng frame. Bằng chứng xác minh set/patch có thể đến từ tham chiếu hoặc frame đã xuất hiện. Sự kiện đã gắn nhãn dùng mốc nhìn thấy để thu hồi, chỉ mang loại thay đổi và timestamp vào replay. Nhãn mua thật và kết quả sau hành động nằm ngoài dữ liệu engine chấm.
 
@@ -84,6 +86,17 @@ OMP_THREAD_LIMIT=1 python3 scripts/hud-reader.py --video /path/to/rollout182.mp4
 Profile này hiệu chỉnh tọa độ cho VOD Un33d 1080p. Sáu ảnh đã gắn nhãn trong hai trận cho kết quả đúng vàng 6/6 và cấp 6/6. Replay clip roll dài 10 giây ở 4 Hz xử lý đủ 40 mẫu. P95 đầu-cuối sau mẫu đầu là 79,98 ms, 0/39 mẫu vượt 250 ms, mẫu đầu mất 285,04 ms. Đây là độ trễ bộ đọc trên Cloud và một clip. Nhịp lấy mẫu 250 ms còn tạo thêm khoảng chờ đến lượt lấy mẫu tiếp theo.
 
 Bộ đọc mặc định dùng danh mục Set 18. Ở frame 300, OCR thô đọc đúng năm tên nhưng đường mặc định gán Draven bậc 5. Dùng đường chạy thử Set 19 bên dưới cho clip này.
+
+### Thử mua XP từ ảnh HUD
+
+```bash
+node scripts/replay-set19-hud.js --video /path/to/un33d-xp.mp4 \
+  --profile scripts/hud-campaign/un33d-2946880569-1080p.json \
+  --config src/data/fixtures/set19-live-xp/hud-config.json \
+  --planning-clip --xp-pilot --stride 15 > xp-hud-replay.jsonl
+```
+
+Đường này chạy 1× theo PTS của video, không đọc nhãn giao dịch trong lúc quyết định. Config mặc định giữ 20 vàng sau khi tính đủ các lượt XP tới cấp kế tiếp; mức này là heuristic thử nghiệm, không phải chiến lược đã tối ưu. `--level-up-reserve-gold` có thể ghi đè mức dự trữ. Khi OCR thấy tooltip che HUD, mẫu không làm mới trạng thái và gợi ý đang hoạt động bị thu hồi. Kết quả mang PTS của ảnh nguồn để đối chiếu sau replay.
 
 ### Từ video đến gợi ý roll ở tốc độ 1×
 
