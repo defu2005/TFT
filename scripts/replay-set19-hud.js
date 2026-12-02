@@ -18,6 +18,8 @@ export async function replayHud({ ocr, detector, decide, maxAgeMs, emit, now = D
   let stopping = false
   let lastPublishedPts = null
   let economyChangePts = null
+  let benchChangePts = null
+  let observedBenchSlot
   const versionGate = new ShopVersionGate()
   let rejectPeer
   const peerStopped = new Promise((_, reject) => { rejectPeer = reject })
@@ -85,6 +87,13 @@ export async function replayHud({ ocr, detector, decide, maxAgeMs, emit, now = D
       invalidate("economy_changed", undefined, event.mediaTimeMs, event)
       logDetectorEvent({ ...event, type: "economyChange" })
     }
+    if (Object.hasOwn(event, "benchFreeSlot") && event.benchFreeSlot !== observedBenchSlot) {
+      const previousSlot = observedBenchSlot
+      observedBenchSlot = event.benchFreeSlot
+      benchChangePts = event.pts
+      if (previousSlot != null) invalidate("bench_vacancy_lost", undefined, event.mediaTimeMs, event)
+      logDetectorEvent({ ...event, type: "benchVisibilityChange" })
+    }
     progress = event
     drainPending()
     watchPeer()
@@ -135,6 +144,7 @@ export async function replayHud({ ocr, detector, decide, maxAgeMs, emit, now = D
       }
       const rejection = versionGate.rejectionReason(hud.pts)
         ?? (economyChangePts !== null && hud.pts < economyChangePts ? "economy_changed" : null)
+        ?? (benchChangePts !== null && hud.pts < benchChangePts ? "bench_visibility_changed" : null)
       if (rejection || now() >= hud.scheduledAtMs + maxAgeMs) {
         pending.splice(i, 1)
         dropOcr(entry, rejection ?? "state_expired_before_emit")
@@ -142,7 +152,9 @@ export async function replayHud({ ocr, detector, decide, maxAgeMs, emit, now = D
       }
       let reason = holdReason(hud)
       if (!reason) {
-        const result = decide(hud)
+        const currentHud = observedBenchSlot !== undefined && hud.benchFreeSlot !== observedBenchSlot
+          ? { ...hud, benchFreeSlot: null } : hud
+        const result = decide(currentHud)
         // Deciding can cross a frame boundary while the detector record waits on stdout.
         reason = holdReason(hud)
         if (!reason && lastPublishedPts !== null && hud.pts < lastPublishedPts) {
@@ -153,7 +165,7 @@ export async function replayHud({ ocr, detector, decide, maxAgeMs, emit, now = D
         if (!reason) {
           pending.splice(i, 1)
           if (now() >= hud.scheduledAtMs + maxAgeMs) dropOcr(entry, "state_expired_before_emit")
-          else publishHud(hud, result, ocrTiming(entry))
+          else publishHud(currentHud, result, ocrTiming(entry))
           continue
         }
       }
@@ -317,7 +329,8 @@ async function main() {
     env: { OMP_THREAD_LIMIT: "1", ...process.env },
   })
   const detector = useRust ? spawn("python3", [fileURLToPath(new URL("./detect-set19-shop.py", import.meta.url)),
-    "--video", video, "--profile", profile, "--sync-playback", ...(xpPilot ? ["--track-economy"] : [])],
+    "--video", video, "--profile", profile, "--sync-playback",
+    ...(xpPilot ? ["--track-economy"] : replayConfig.purchaseMode === "visible_bench" ? ["--track-bench"] : [])],
     { stdio: ["pipe", "pipe", "inherit"] }) : undefined
   await replayHud({ ocr, detector, decide, maxAgeMs,
     emit: record => process.stdout.write(JSON.stringify(record) + "\n") })

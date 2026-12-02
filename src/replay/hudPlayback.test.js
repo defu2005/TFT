@@ -9,6 +9,7 @@ import { createHudRollDecider, createHudXpDecider } from "./realtimeReplay.js"
 
 const config = JSON.parse(readFileSync(new URL("../data/fixtures/set19-live-roll/config.json", import.meta.url)))
 const xpConfig = JSON.parse(readFileSync(new URL("../data/fixtures/set19-live-xp/hud-config.json", import.meta.url)))
+const purchaseConfig = JSON.parse(readFileSync(new URL("../data/fixtures/set19-live-varus/config.json", import.meta.url)))
 const hud = {
   set: 19, patch: "19.1", hudDetected: true, gold: 49, hp: 82, level: 8, stage: 4, round: 5,
   xp: { current: 8, needed: 68 }, rerollPrice: 2,
@@ -133,6 +134,34 @@ test("a visual economy change blocks old XP OCR even when the shop stays the sam
   assert.equal(rows.find(row => row.type === "invalidate")?.reason, "economy_changed")
   assert.equal(rows.find(row => row.type === "staleOcrDropped")?.reason, "economy_changed")
   assert.ok(rows.filter(row => row.type === "suggestion").every(row => row.shopVersion === 0))
+})
+
+test("a visual loss of the bench vacancy blocks old purchase OCR across reopening", async () => {
+  const { ocr, detector, rows, done, ocrAt, shopAt } = controlledReplay(250, 0,
+    now => createHudRollDecider(purchaseConfig, { maxAgeMs: 250, now }))
+  const purchase = { level: 3, stage: 1, round: 4, gold: 2, benchFreeSlot: 4,
+    shopSlots: [{ id: "varus", cost: 1, price: 1 }, ...hud.shopSlots.slice(1)] }
+  try {
+    shopAt(0, 0, 17, { benchFreeSlot: 4 })
+    ocrAt(0, 0, 4, purchase)
+    shopAt(1, 17, 34, { benchFreeSlot: 4 })
+    ocrAt(1, 17, 35, purchase)
+    shopAt(2, 34, 51, { benchFreeSlot: null, arrival: 36 })
+    ocrAt(2, 34, 40, purchase)
+    shopAt(3, 51, 68, { benchFreeSlot: 4 })
+    ocrAt(2, 34, 55, purchase)
+    ocrAt(3, 51, 57, purchase)
+    shopAt(4, 68, null, { benchFreeSlot: 4 })
+  } finally {
+    ocr.finish()
+    detector.finish()
+    await done
+  }
+  assert.deepEqual(rows.filter(row => row.type === "suggestion").map(row => row.at.frame), [0, 3])
+  assert.equal(rows.find(row => row.type === "invalidate")?.reason, "bench_vacancy_lost")
+  assert.ok(rows.some(row => row.type === "abstain" && row.reason === "bench_vacancy_unobserved"))
+  assert.deepEqual(rows.filter(row => row.type === "staleOcrDropped").map(row => row.reason),
+    ["bench_visibility_changed", "bench_visibility_changed"])
 })
 
 test("old OCR arriving after the change frame waits even before the detector reports suspicion", async () => {

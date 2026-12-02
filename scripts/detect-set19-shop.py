@@ -10,6 +10,7 @@ from pathlib import Path
 from PIL import Image, ImageChops
 
 from hud_ocr import load_profile, pixel_box
+from hud_set19 import decode_signature, matches_signature
 from set19_replay_clock import playback_start, wait_until, wall_ms
 
 
@@ -30,6 +31,7 @@ def main():
     parser.add_argument("--profile", required=True)
     parser.add_argument("--sync-playback", action="store_true")
     parser.add_argument("--track-economy", action="store_true", help="track visual gold, level and XP changes")
+    parser.add_argument("--track-bench", action="store_true", help="track the configured bench vacancy")
     args = parser.parse_args()
     profile = load_profile(args.profile)
     size, time_base, pts = probe_video(args.video)
@@ -40,16 +42,26 @@ def main():
         # Keep the label in view when its card lifts above the OCR crop.
         margin = (y2 - y1) // 2
         boxes.append((x1, max(0, y1 - 3 * (y2 - y1)), x2, min(size[1], y2 + margin)))
+    if (args.track_economy or args.track_bench) and not args.sync_playback:
+        parser.error("HUD tracking requires synchronized playback")
+    view_x, view_y, view_right, view_bottom = pixel_box(profile["viewport"], size)
+    viewport_size = view_right - view_x, view_bottom - view_y
+
+    def hud_box(box):
+        x1, y1, x2, y2 = pixel_box(box, viewport_size)
+        return x1 + view_x, y1 + view_y, x2 + view_x, y2 + view_y
+
     economy_boxes = []
     if args.track_economy:
-        if not args.sync_playback or "xp" not in profile:
-            parser.error("--track-economy requires synchronized playback and an XP crop in the profile")
-        view_x, view_y, view_right, view_bottom = pixel_box(profile["viewport"], size)
-        viewport_size = view_right - view_x, view_bottom - view_y
-        for field in ("gold", "level", "xp"):
-            x1, y1, x2, y2 = pixel_box(profile[field], viewport_size)
-            economy_boxes.append((x1 + view_x, y1 + view_y, x2 + view_x, y2 + view_y))
-    crops = boxes + economy_boxes
+        if "xp" not in profile:
+            parser.error("--track-economy requires an XP crop in the profile")
+        economy_boxes = [hud_box(profile[field]) for field in ("gold", "level", "xp")]
+    bench_box = None
+    bench = profile.get("bench_empty") if args.track_bench else None
+    if bench is not None:
+        bench_box = hud_box(bench["box"])
+        bench_signature = decode_signature(bench["signature"])
+    crops = boxes + economy_boxes + ([bench_box] if bench_box is not None else [])
     left = min(box[0] for box in crops)
     top = min(box[1] for box in crops)
     right = max(box[2] for box in crops)
@@ -118,6 +130,11 @@ def main():
                             >= max(4, after.width * after.height * .02)
                             for before, after in zip(previous_economy, economy))
                         previous_economy = economy
+                    if bench_box is not None:
+                        x1, y1, x2, y2 = bench_box
+                        region = image.crop((x1 - left, y1 - top, x2 - left, y2 - top))
+                        vacancy = matches_signature(region, bench_signature, max_error=24, min_correlation=0.97)
+                        result["benchFreeSlot"] = bench["slot"] if vacancy else None
                 print(json.dumps({**result, "frame": frame, "timeBase": list(time_base), "mediaTimeMs": media_ms,
                                   "detectedAtMs": wall_ms()}), flush=True)
         if decoder.stdout.read(1) or decoder.wait():

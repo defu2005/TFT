@@ -369,10 +369,11 @@ def summarize(path, case=None, *, pts=None, stride=None):
                             and row["reason"] == "bench_vacancy_unobserved"), None)
             if abstain:
                 scored["abstain"] = {key: abstain[key] for key in ("at", "reason", "emittedAtMediaMs")}
-                withdrawal = next((row for row in rows if row["type"] == "invalidate"
-                                   and row.get("at") == abstain["at"]), None)
-            else:
-                withdrawal = None
+            withdrawal = next((row for row in rows if row["type"] == "invalidate"
+                               and threshold <= row["emittedAtMediaMs"] < threshold + 250
+                               and ((row["reason"] == "bench_vacancy_lost" and before
+                                     and row["suggestionFrame"] == before[-1]["at"]["frame"])
+                                    or (abstain and row.get("at") == abstain["at"]))), None)
         elif event["type"] in {"buy", "reroll"}:
             confirmation = next((row for row in changes if at["frame"] <= row["frame"] <= at["frame"] + 8), None)
             if confirmation:
