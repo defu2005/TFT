@@ -31,3 +31,19 @@ OMP_THREAD_LIMIT=1 python3 scripts/read-set19-vod-hud.py \
 Đối chiếu thêm toàn bộ 13 frame có nhãn bằng cách đọc từng ảnh, bao gồm cả frame dùng để căn vùng, cho kết quả 6/7 ô trống và 0/58 ô có tướng bị nhận nhầm thành trống. Ô còn lại ở frame 153 có con trỏ nằm trong vùng ảnh nên giữ `null`. Panel bán quân ở frame 1.744 cũng không tạo ô trống.
 
 Đây là kết quả trên một layout. Webcam Scarra che nút roll. Phần kiểm định gợi ý mua và roll cần media có HUD và bench nhìn rõ.
+
+## Roll 0 vàng từ hình thật
+
+Dùng VOD Un33d 2946880569, hai đoạn HLS gốc từ 1:00:30 đến 1:00:50 ghép với phần khởi tạo MP4. SHA-256 của clip là `fb337f947c1fc988a475f897b92f42a8ec6728355b92a99cdcc05caabe62b3e3`. Profile trận hai căn HP theo vị trí trên bảng xếp hạng của đoạn clip và không dùng cho thời điểm hàng của người chơi di chuyển. Chữ ký ô trống lấy từ Scarra, đặt vào vị trí từng ô ở layout Un33d. Bench còn chỗ được người chạy xác nhận từ hình. Cấu hình minh họa tìm Draven cho tộc Illbeats đang hiện, độ ưu tiên 20, giả định còn 12 bản và 16 tướng cùng bậc. Các giá trị này là tham số thử nghiệm. Fixture nhãn chỉ dùng để đối chiếu sau khi chạy.
+
+```sh
+cargo build --release --locked --manifest-path rust/shop-change/Cargo.toml
+OMP_THREAD_LIMIT=1 node scripts/replay-set19-hud.js \
+  --video "$UN33D_GAME2_CLIP" \
+  --profile scripts/hud-campaign/un33d-2946880569-game2-1080p.json \
+  --config src/data/fixtures/set19-live-game2/roll-config.json \
+  --planning-clip --assume-bench-space --stride 6 --rust-shop-guard \
+  > game2-roll-free.jsonl
+```
+
+Ở frame 660, OCR đọc 33 HP, 30 vàng, cấp 8, vòng 4-1, giá roll 0 vàng và hai ô shop trống. Replay phát gợi ý roll 0 vàng ở khoảng 11.049 ms theo đồng hồ clip. Giao dịch có nhãn ở frame 666, khoảng 11.100 ms. Rust xác nhận shop đổi ở frame 667, thu hồi gợi ý và loại kết quả OCR từ frame 666 khi kết quả đến sau. Thời điểm phát và thu hồi phụ thuộc lần chạy. Đối chiếu nhãn ở `src/data/fixtures/set19-live-game2/input.json`.
