@@ -53,6 +53,11 @@ def registered_hashes(record):
     return hashes
 
 
+def _has_raw_reader_approval(record, verification, matches_approval):
+    return bool(record and verification == "VERIFIED" and matches_approval
+                and record.get("raw_reader_authorized"))
+
+
 def device_key(device):
     serial = device.command("get-serialno", timeout=3)
     if not re.fullmatch(r"[A-Za-z0-9._:-]{1,255}", serial):
@@ -151,7 +156,7 @@ class RootAppRegistry:
                 verification = "CHANGED"
             pin = self.approvals.get(name)
             approved = bool(record and pin and registered_hashes(record) == apk_pins(pin))
-            raw_authorized = bool(approved and verification == "VERIFIED" and record.get("raw_reader_authorized"))
+            raw_authorized = _has_raw_reader_approval(record, verification, approved)
             access = "UNSUPPORTED" if reason else "NOT_PROBED" if raw_authorized else "NOT_AUTHORIZED"
             rows.append(dict(package=name, label=name, system=name in system, uid=uid, version_code=version,
                              discovery="DISCOVERED", registration="REGISTERED" if record else None,
@@ -280,8 +285,9 @@ class RootAppRegistry:
                           raw_reader_authorized_at=None, raw_reader_revoked_at=now)
             self._save(records)
             row["verification"] = "CHANGED"
-        raw_authorized = bool(record and record["verification"] == "VERIFIED"
-                              and observed["matches_approval"] and record.get("raw_reader_authorized"))
+        raw_authorized = _has_raw_reader_approval(
+            record, record["verification"] if record else None, observed["matches_approval"]
+        )
         access = "UNSUPPORTED" if row["reason"] else "NOT_PROBED" if raw_authorized else "NOT_AUTHORIZED"
         access_reason = ("raw_reader_authorization_required" if observed["matches_approval"]
                          else "reader_approval_missing") if access == "NOT_AUTHORIZED" else None
