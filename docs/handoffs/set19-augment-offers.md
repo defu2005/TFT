@@ -34,3 +34,21 @@ tool["evidence"](record, plan, Path(sys.argv[1]))
 PY
 python3 -m unittest discover -s scripts -p test_set19_augment_offers.py
 ```
+
+## Bộ đọc theo profile
+
+`scripts/read-set19-augment-offers.py` đọc ảnh PNG gốc đã trích. Lệnh kiểm lại hash từng ảnh rồi xuất JSONL có frame, PTS, time base, quan sát và thời gian nhận dạng. Bộ đọc dùng hai vùng để xác nhận bảng đang mở và nhận diện độc lập thẻ và nút reroll của từng ô. Không khớp profile hoặc hình mơ hồ giữ `untested`. Lệnh có thể trả trạng thái bảng chưa xác nhận khi clip cho thấy bảng tạm ẩn hoặc kết thúc.
+
+```bash
+python3 scripts/read-set19-augment-offers.py \
+  --profile scripts/hud-campaign/k3soju-2947165302-augment-offers.json \
+  --fixture src/data/fixtures/set19-holdout-k3soju-augments/input.json \
+  --frames "$run/k3soju-long/evidence" \
+  --score "$run/augment-score.json" > "$run/augment-observations.jsonl"
+```
+
+Mẫu hiệu chỉnh là frame 930, 1120, 1195 và 1480. Khi lượt chấm đầu bỏ sót frame 900 do nền tiêu đề lúc mở bảng khác, tôi bổ sung chữ ký tiêu đề từ frame hiệu chỉnh 930. Không ảnh chấm nào được dùng làm chữ ký. Kết quả cuối khớp 9/9 mốc hiện hoặc ẩn bảng, 18/18 danh tính lõi và 18/18 trạng thái reroll. Mốc 1320, 1650 và 1800 không xuất lựa chọn. Trên 9 ảnh này, thời gian nhận dạng sau khi tải PNG có trung vị 0,67 ms và tối đa 0,94 ms. Phép đo không gồm giải mã, kiểm hash hoặc capture.
+
+Profile chỉ có chữ ký của sáu lõi và bố cục trong clip này. Cần kiểm trên clip khác và ở kích thước game đích trước khi dùng để phát gợi ý. Luồng realtime vẫn dùng guard kinh tế hiện có.
+
+Chạy nguyên profile trên một ảnh Un33d khác VOD, frame 5274, PTS 3781933000 với time base 1/1000000. Bộ đọc nhận bảng đang mở, đúng Belt Overflow và ba nút còn dùng được. Hai lõi ngoài profile, Golden Gamble++ và Pyramid Scheme, được giữ `untested`. Đây là một phép thử chuyển nguồn với một ảnh.
