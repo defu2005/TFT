@@ -7,7 +7,7 @@ import unittest
 
 from PIL import Image
 
-from capture_set19_screen import capture_frame, stream_frames
+from capture_set19_screen import capture_frame, screen_outputs, stream_frames
 
 
 class Set19ScreenTests(unittest.TestCase):
@@ -26,11 +26,13 @@ class Set19ScreenTests(unittest.TestCase):
 
         events = io.StringIO()
         args = SimpleNamespace(width=16, height=12, fps=1, seconds=1, stride=1)
-        stream_frames(args, None, Detector(), events, grab=lambda: self.fail("the slot was late"),
+        stream_frames(args, None, Detector(), screen_outputs(events), grab=lambda: self.fail("the slot was late"),
                       clock=lambda: 1000, start=0)
         rows = [json.loads(line) for line in events.getvalue().splitlines()]
-        self.assertEqual([(row["frame"], row["nextMediaTimeMs"], row["context"]["reason"]) for row in rows],
+        self.assertEqual([(row["record"]["frame"], row["record"]["nextMediaTimeMs"],
+                            row["record"]["context"]["reason"]) for row in rows],
                          [(0, 1000, "capture_late"), (1, None, "capture_ended")])
+        self.assertTrue(all(row["channel"] == "detector" for row in rows))
 
     def test_capture_scorer_rejects_missing_slots_or_terminal_observation(self):
         script = Path(__file__).resolve().parents[1] / "docs/validation/set19-replay-readiness/score-screen.py"

@@ -1,5 +1,6 @@
 """Per-frame Set 19 guard shared by replay and screen capture."""
 import json
+import os
 from pathlib import Path
 import subprocess
 
@@ -41,7 +42,8 @@ class FrameDetector:
 
     def __enter__(self):
         root = Path(__file__).resolve().parent.parent
-        binary = root / "rust/shop-change/target/release/shop-change"
+        executable = "shop-change.exe" if os.name == "nt" else "shop-change"
+        binary = root / "rust/shop-change/target/release" / executable
         if not binary.is_file():
             raise RuntimeError("build the persistent detector first: cargo build --release --manifest-path rust/shop-change/Cargo.toml")
         self.rust = subprocess.Popen([binary], stdin=subprocess.PIPE, stdout=subprocess.PIPE, cwd=root)

@@ -871,3 +871,20 @@ test("a repeated live read followed by a shop change withdraws before one new su
   assert.deepEqual(events, [["suggestion", 0], ["suggestionRefresh", 1],
     ["invalidate", 0], ["shop_version_changed", 2], ["suggestion", 3], ["suggestionRefresh", 4]])
 })
+
+test("primary screen capture is a distinct CLI source", async () => {
+  const run = args => new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, ["scripts/replay-set19-hud.js", ...args])
+    let stderr = ""
+    child.stderr.on("data", chunk => { stderr += chunk })
+    child.on("error", reject)
+    child.on("close", code => resolve({ code, stderr }))
+  })
+  const base = ["--profile", "profile.json", "--config", "config.json"]
+  const primary = await run([...base, "--screen-primary"])
+  assert.equal(primary.code, 1)
+  assert.match(primary.stderr, /screen capture requires --combined-pilot --auto-context/)
+  const multiple = await run([...base, "--screen-primary", "--screen-display", ":94"])
+  assert.equal(multiple.code, 1)
+  assert.match(multiple.stderr, /choose exactly one source/)
+})

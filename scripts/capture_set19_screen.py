@@ -1,10 +1,10 @@
-"""Sample an explicit X11 display and feed the guarded Set 19 engine."""
+"""Sample an explicit display or the primary screen and feed the guarded Set 19 engine."""
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 import json
 import math
-import os
 import sys
+from threading import Lock
 import time
 
 from PIL import ImageGrab
@@ -30,7 +30,17 @@ def write_record(stream, value):
     print(json.dumps(value, allow_nan=False), file=stream, flush=True)
 
 
-def stream_frames(args, reader, detector, events, *, grab, clock, start):
+def screen_outputs(stream):
+    lock = Lock()
+
+    def send(channel, record):
+        with lock:
+            write_record(stream, {"channel": channel, "record": record})
+
+    return send
+
+
+def stream_frames(args, reader, detector, send, *, grab, clock, start):
     size = args.width, args.height
     fps = args.fps
     count = args.seconds * fps
@@ -41,8 +51,8 @@ def stream_frames(args, reader, detector, events, *, grab, clock, start):
     def recognize(image, record):
         beginning = clock()
         hud = reader.read(image)
-        write_record(sys.stdout, {**hud, **record, "set": 19, "patch": reader.patch,
-                                  "recognitionLatencyMs": clock() - beginning})
+        send("ocr", {**hud, **record, "set": 19, "patch": reader.patch,
+                     "recognitionLatencyMs": clock() - beginning})
 
     with ThreadPoolExecutor(max_workers=1) as ocr:
         for frame in range(count):
@@ -63,9 +73,9 @@ def stream_frames(args, reader, detector, events, *, grab, clock, start):
             if result["type"] == "sample":
                 result["type"] = "shopProgress"
             point = {"frame": frame, "pts": frame, "timeBase": time_base, "mediaTimeMs": media_ms, **timing}
-            write_record(events, {**result, **point, "detectedAtMs": clock(),
-                                  "pendingChange": result.get("pendingChange", False),
-                                  "nextMediaTimeMs": next_ms})
+            send("detector", {**result, **point, "detectedAtMs": clock(),
+                              "pendingChange": result.get("pendingChange", False),
+                              "nextMediaTimeMs": next_ms})
             if pending is not None and pending.done():
                 pending.result()
                 pending = None
@@ -78,16 +88,18 @@ def stream_frames(args, reader, detector, events, *, grab, clock, start):
         media_end = count * 1000 / fps
         while (remaining := start + media_end - clock()) > 0:
             time.sleep(remaining / 1000)
-        write_record(events, {**detector.lose_frame("capture_ended"), "frame": count, "pts": count,
-                              "timeBase": time_base, "mediaTimeMs": media_end, "detectedAtMs": clock(),
-                              "pendingChange": False, "nextMediaTimeMs": None})
+        send("detector", {**detector.lose_frame("capture_ended"), "frame": count, "pts": count,
+                          "timeBase": time_base, "mediaTimeMs": media_end, "detectedAtMs": clock(),
+                          "pendingChange": False, "nextMediaTimeMs": None})
         if pending is not None:
             pending.result()
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--display", required=True)
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--display")
+    source.add_argument("--primary", action="store_true")
     parser.add_argument("--profile", required=True)
     parser.add_argument("--width", type=int, required=True)
     parser.add_argument("--height", type=int, required=True)
@@ -101,7 +113,7 @@ def main():
     try:
         reader.prepare_for_video()
         with FrameDetector(reader.profile, (args.width, args.height), track_economy=True,
-                           track_bench=True, track_context=True) as detector, os.fdopen(3, "w") as events:
+                           track_bench=True, track_context=True) as detector:
             origin_wall, origin_ticks = wall_ms(), time.monotonic_ns()
 
             def clock():
@@ -109,14 +121,16 @@ def main():
 
             ready = {"type": "ready", "firstPts": 0, "timeBase": [1, args.fps],
                      "screenGeometry": {"width": args.width, "height": args.height, "viewport": reader.profile["viewport"],
-                                        "fps": args.fps, "slots": args.fps * args.seconds}}
-            write_record(sys.stdout, ready)
-            write_record(events, ready)
+                                        "fps": args.fps, "slots": args.fps * args.seconds,
+                                        "captureMode": "primary" if args.primary else "x11-display"}}
+            send = screen_outputs(sys.stdout)
+            send("ocr", ready)
+            send("detector", ready)
             start = json.loads(sys.stdin.readline())["playbackStartMs"]
             if not isinstance(start, (int, float)) or not math.isfinite(start):
                 raise ValueError("invalid shared capture start")
-            stream_frames(args, reader, detector, events, grab=lambda: ImageGrab.grab(xdisplay=args.display),
-                          clock=clock, start=start)
+            grab = ImageGrab.grab if args.primary else lambda: ImageGrab.grab(xdisplay=args.display)
+            stream_frames(args, reader, detector, send, grab=grab, clock=clock, start=start)
     finally:
         reader.close()
 

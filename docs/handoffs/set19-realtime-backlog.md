@@ -45,7 +45,7 @@ python3 scripts/benchmark-set19-shop-freshness.py summarize \
   --manifest "$run/xp-manifest.json" "$run/xp-1.jsonl"
 ```
 
-[Capture X11 và bộ chấm theo từng tầng](set19-replay-readiness.md#capture-màn-hình-x11). Lượt kiểm thử dùng clip đã khóa phát trên Xorg dummy để đo đường chụp màn hình Linux. Đo trên máy chơi cần một phiên capture từ client thực, bằng profile đúng patch, độ phân giải và HUD. Mỗi ca ghi ảnh/trace của giao dịch và mốc người chơi thực hiện. Hiệu năng render của client và đường capture trên Windows vẫn cần kiểm tại máy đích.
+[Capture X11 và bộ chấm theo từng tầng](set19-replay-readiness.md#capture-màn-hình-x11). Lượt kiểm thử dùng clip đã khóa phát trên Xorg dummy để đo đường chụp màn hình Linux. Đo trên máy chơi cần một phiên capture từ client thực, bằng profile đúng patch, độ phân giải và HUD. Mỗi ca ghi ảnh/trace của giao dịch và mốc người chơi thực hiện. Hiệu năng render của client và đường capture trên Windows vẫn cần kiểm tại máy đích. [Chế độ màn hình chính và lệnh Windows](set19-primary-screen-capture.md)
 
 ## Tiến độ backlog
 

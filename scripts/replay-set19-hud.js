@@ -533,28 +533,54 @@ export async function replayHud({ ocr, detector, decide, maxAgeMs, emit, now = D
 
 function screenWorkers(values, profile, stride) {
   const script = fileURLToPath(new URL("./capture_set19_screen.py", import.meta.url))
-  const child = spawn("python3", [script, "--display", values["screen-display"], "--profile", profile,
+  const source = values["screen-primary"] ? ["--primary"] : ["--display", values["screen-display"]]
+  const python = process.platform === "win32" ? "python" : "python3"
+  const child = spawn(python, [script, ...source, "--profile", profile,
     "--width", values["screen-width"], "--height", values["screen-height"], "--fps", values["screen-fps"],
     "--seconds", values["screen-seconds"], "--stride", stride], {
-    stdio: ["pipe", "pipe", "inherit", "pipe"],
+    stdio: ["pipe", "pipe", "inherit"],
     env: { OMP_THREAD_LIMIT: "1", ...process.env },
   })
-  const detector = {
-    stdout: child.stdio[3],
-    // One capture process shares the OCR worker's startup handshake.
-    stdin: new PassThrough(),
-    once: child.once.bind(child),
-    get exitCode() { return child.exitCode },
-    get signalCode() { return child.signalCode },
-    kill() { if (!child.killed) child.kill() },
+  const channels = new Map([["ocr", new PassThrough()], ["detector", new PassThrough()]])
+  const lines = createInterface({ input: child.stdout, crlfDelay: Infinity })
+  lines.on("line", line => {
+    try {
+      const { channel, record } = JSON.parse(line)
+      const stream = channels.get(channel)
+      if (!stream || !record || typeof record !== "object" || Array.isArray(record)) {
+        throw Error("invalid screen capture record")
+      }
+      stream.write(JSON.stringify(record) + "\n")
+    } catch (error) {
+      lines.close()
+      child.emit("error", error)
+    }
+  })
+  lines.on("error", error => child.emit("error", error))
+  lines.once("close", () => {
+    for (const stream of channels.values()) stream.end()
+  })
+
+  function worker(channel, stdin) {
+    return {
+      stdout: channels.get(channel),
+      stdin,
+      once: child.once.bind(child),
+      get exitCode() { return child.exitCode },
+      get signalCode() { return child.signalCode },
+      kill() { if (!child.killed) child.kill() },
+    }
   }
-  return { ocr: child, detector }
+
+  // Both logical workers share one child and one startup handshake.
+  return { ocr: worker("ocr", child.stdin), detector: worker("detector", new PassThrough()) }
 }
 
 async function main() {
   const { values } = parseArgs({ options: {
     video: { type: "string" },
     "screen-display": { type: "string" },
+    "screen-primary": { type: "boolean", default: false },
     "screen-width": { type: "string", default: "1920" },
     "screen-height": { type: "string", default: "1080" },
     "screen-fps": { type: "string", default: "30" },
@@ -576,9 +602,14 @@ async function main() {
   const autoContext = values["auto-context"]
   const scoutProfile = values["scout-profile"]
   const useRust = combinedPilot || xpPilot || values["rust-shop-guard"]
-  const screen = values["screen-display"]
-  if (Boolean(video) === Boolean(screen) || !profile || !config || (xpPilot && combinedPilot)) {
-    throw Error("usage: node scripts/replay-set19-hud.js (--video CLIP | --screen-display DISPLAY) --profile PROFILE --config CONFIG [--planning-clip | --auto-context] [--scout-profile PROFILE] [--xp-pilot | --combined-pilot] [--level-up-reserve-gold GOLD] [--assume-bench-space] [--stride N] [--max-age-ms MS] [--rust-shop-guard]")
+  const primary = values["screen-primary"]
+  const display = values["screen-display"]
+  const screen = primary || Boolean(display)
+  if ([Boolean(video), Boolean(display), primary].filter(Boolean).length !== 1) {
+    throw Error("choose exactly one source: --video CLIP, --screen-display DISPLAY, or --screen-primary")
+  }
+  if (!profile || !config || (xpPilot && combinedPilot)) {
+    throw Error("usage: node scripts/replay-set19-hud.js (--video CLIP | --screen-display DISPLAY | --screen-primary) --profile PROFILE --config CONFIG [--planning-clip | --auto-context] [--scout-profile PROFILE] [--xp-pilot | --combined-pilot] [--level-up-reserve-gold GOLD] [--assume-bench-space] [--stride N] [--max-age-ms MS] [--rust-shop-guard]")
   }
   if (screen && !autoContext) throw Error("screen capture requires --combined-pilot --auto-context")
   if (scoutProfile && (!video || !autoContext)) throw Error("--scout-profile requires video and automatic context")
