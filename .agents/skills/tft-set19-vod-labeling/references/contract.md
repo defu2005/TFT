@@ -1,6 +1,6 @@
 # Set 19 VOD labeling
 
-`tft.vod.input.v1.schema.json` is the unmodified contract from commit `64af37199ddce6e07b6d2dba0e2464a7d234e464`. The upstream contract and training exporter are on the Set 19 branch. The synthetic compatibility example comes from the same commit. Keep extension fields in the companion documents so existing Coach imports accept `input.json`. The standalone validator accepts historical v1 event detail shapes. The companion command also applies the stricter event detail profile for newly produced labels.
+`scripts/tft.vod.input.v1.schema.json` is the unmodified contract from commit `64af37199ddce6e07b6d2dba0e2464a7d234e464`. The path is relative to this skill directory. The upstream contract and training exporter are on the Set 19 branch. The synthetic compatibility example comes from the same commit. Keep extension fields in the companion documents so existing Coach imports accept `input.json`. The standalone validator accepts historical v1 event detail shapes. The companion command also applies the stricter event detail profile for newly produced labels.
 
 ## Prepare and validate a clip
 

@@ -20,13 +20,14 @@ Use this skill to produce `input.json`, `labels.json`, and `coverage.json` for t
 
 ## Bundled tools
 
-The scripts in `scripts/` are a portable snapshot of the repository's `vod-labeling/` implementation. In the repository, keep both copies in sync when changing the canonical implementation. Run commands from the repository root:
+The scripts in `scripts/` are a portable snapshot of the repository's `vod-labeling/` implementation. In the repository, keep both copies in sync when changing the canonical implementation. Run these commands from this skill directory. In the repository that directory is `.agents/skills/tft-set19-vod-labeling`. After the directory is copied out for a standalone install, it is the installed skill folder. Paths below are relative to that folder, so they resolve without the repository tree.
 
 ```bash
-python -m pip install -r .agents/skills/tft-set19-vod-labeling/scripts/requirements.txt
-python .agents/skills/tft-set19-vod-labeling/scripts/pack.py SOURCE.ts RUN/pack --frame 240
-python .agents/skills/tft-set19-vod-labeling/scripts/preflight.py RUN/result --frame-map RUN/pack/frame-map.json
-python .agents/skills/tft-set19-vod-labeling/scripts/companions.py RUN/result --frame-map RUN/pack/frame-map.json --source-media SOURCE.ts
+python -m pip install -r scripts/requirements.txt
+python scripts/pack.py SOURCE.ts RUN/pack --frame 240 --frame 600
+python scripts/preflight.py RUN/result --frame-map RUN/pack/frame-map.json
+python scripts/companions.py RUN/result --frame-map RUN/pack/frame-map.json --source-media SOURCE.ts
+python scripts/score.py PRIVATE/locked-labels.json RUN/result/labels.json --frame-map RUN/pack/frame-map.json --tolerance-frames 2
 ```
 
-The package also includes `validate.py`, the pinned schema, and `score.py`. Read [the contract](references/contract.md) before scoring or importing. Keep locked answers and private scoring data outside chat uploads and the skill folder.
+The package also includes `scripts/validate.py`, the pinned `scripts/tft.vod.input.v1.schema.json`, and `scripts/score.py`. Read [the contract](references/contract.md) before scoring or importing. Keep locked answers and private scoring data outside chat uploads and the skill folder.
