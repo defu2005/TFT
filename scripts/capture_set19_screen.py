@@ -1,0 +1,117 @@
+"""Sample an explicit X11 display and feed the guarded Set 19 engine."""
+import argparse
+from concurrent.futures import ThreadPoolExecutor
+import json
+import math
+import os
+import sys
+import time
+
+from PIL import ImageGrab
+
+from hud_set19 import Set19HudReader
+from set19_frame_detector import FrameDetector
+from set19_replay_clock import wall_ms
+
+
+def capture_frame(grab, size, clock):
+    started = clock()
+    try:
+        image = grab()
+    except OSError:
+        return None, {"captureStartedAtMs": started}, "capture_unavailable"
+    timing = {"captureStartedAtMs": started, "capturedAtMs": clock()}
+    if image.size != size:
+        return None, timing, "capture_size_changed"
+    return image, timing, None
+
+
+def write_record(stream, value):
+    print(json.dumps(value, allow_nan=False), file=stream, flush=True)
+
+
+def stream_frames(args, reader, detector, events, *, grab, clock, start):
+    size = args.width, args.height
+    fps = args.fps
+    count = args.seconds * fps
+    time_base = [1, fps]
+    skipped = 0
+    pending = None
+
+    def recognize(image, record):
+        beginning = clock()
+        hud = reader.read(image)
+        write_record(sys.stdout, {**hud, **record, "set": 19, "patch": reader.patch,
+                                  "recognitionLatencyMs": clock() - beginning})
+
+    with ThreadPoolExecutor(max_workers=1) as ocr:
+        for frame in range(count):
+            media_ms = frame * 1000 / fps
+            next_ms = (frame + 1) * 1000 / fps
+            scheduled = start + media_ms
+            deadline = start + next_ms
+            while (remaining := scheduled - clock()) > 0:
+                time.sleep(remaining / 1000)
+            if clock() >= deadline:
+                image, timing, reason = None, {}, "capture_late"
+            else:
+                image, timing, reason = capture_frame(grab, size, clock)
+                if image is not None and clock() >= deadline:
+                    image, reason = None, "capture_late"
+
+            result = detector.lose_frame(reason) if reason else detector.observe(image.crop, frame)
+            if result["type"] == "sample":
+                result["type"] = "shopProgress"
+            point = {"frame": frame, "pts": frame, "timeBase": time_base, "mediaTimeMs": media_ms, **timing}
+            write_record(events, {**result, **point, "detectedAtMs": clock(),
+                                  "pendingChange": result.get("pendingChange", False),
+                                  "nextMediaTimeMs": next_ms if frame + 1 < count else None})
+            if pending is not None and pending.done():
+                pending.result()
+                pending = None
+            if frame % args.stride == 0:
+                if image is None or pending is not None:
+                    skipped += 1
+                else:
+                    pending = ocr.submit(recognize, image, {**point, "scheduledAtMs": scheduled,
+                                                            "droppedFrames": skipped})
+        if pending is not None:
+            pending.result()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--display", required=True)
+    parser.add_argument("--profile", required=True)
+    parser.add_argument("--width", type=int, required=True)
+    parser.add_argument("--height", type=int, required=True)
+    parser.add_argument("--fps", type=int, required=True)
+    parser.add_argument("--seconds", type=int, required=True)
+    parser.add_argument("--stride", type=int, required=True)
+    args = parser.parse_args()
+    if min(args.width, args.height, args.fps, args.seconds, args.stride) < 1 or args.fps > 60:
+        parser.error("screen capture requires positive dimensions, duration, stride and fps up to 60")
+    reader = Set19HudReader(args.profile)
+    try:
+        reader.prepare_for_video()
+        with FrameDetector(reader.profile, (args.width, args.height), track_economy=True,
+                           track_bench=True, track_context=True) as detector, os.fdopen(3, "w") as events:
+            origin_wall, origin_ticks = wall_ms(), time.monotonic_ns()
+
+            def clock():
+                return origin_wall + (time.monotonic_ns() - origin_ticks) / 1_000_000
+
+            ready = {"type": "ready", "firstPts": 0, "timeBase": [1, args.fps]}
+            write_record(sys.stdout, ready)
+            write_record(events, ready)
+            start = json.loads(sys.stdin.readline())["playbackStartMs"]
+            if not isinstance(start, (int, float)) or not math.isfinite(start):
+                raise ValueError("invalid shared capture start")
+            stream_frames(args, reader, detector, events, grab=lambda: ImageGrab.grab(xdisplay=args.display),
+                          clock=clock, start=start)
+    finally:
+        reader.close()
+
+
+if __name__ == "__main__":
+    main()

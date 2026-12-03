@@ -2,6 +2,7 @@ import { spawn } from "node:child_process"
 import fs from "node:fs/promises"
 import { dirname, resolve } from "node:path"
 import { createInterface } from "node:readline"
+import { PassThrough } from "node:stream"
 import { fileURLToPath } from "node:url"
 import { parseArgs } from "node:util"
 import { createHudCombinedDecider, createHudRollDecider, createHudXpDecider } from "../src/replay/realtimeReplay.js"
@@ -64,8 +65,8 @@ export async function replayHud({ ocr, detector, decide, maxAgeMs, emit, now = D
           !["capacity", "arena", "controls"].every(item => context.evidence.includes(item))))) {
       throw Error("invalid replay context evidence")
     }
-    const { frame, pts, timeBase, mediaTimeMs, detectedAtMs, nextMediaTimeMs } = event
-    contextObservation = { frame, pts, timeBase, mediaTimeMs, detectedAtMs, ...context }
+    const { frame, pts, timeBase, mediaTimeMs, detectedAtMs, nextMediaTimeMs, captureStartedAtMs, capturedAtMs } = event
+    contextObservation = { frame, pts, timeBase, mediaTimeMs, detectedAtMs, captureStartedAtMs, capturedAtMs, ...context }
     emit({ type: "contextObservation", ...contextObservation, ...timing() })
     if (!context.eligible) {
       contextOpenPts = null
@@ -345,9 +346,34 @@ export async function replayHud({ ocr, detector, decide, maxAgeMs, emit, now = D
   }
 }
 
+function screenWorkers(values, profile, stride) {
+  const script = fileURLToPath(new URL("./capture_set19_screen.py", import.meta.url))
+  const child = spawn("python3", [script, "--display", values["screen-display"], "--profile", profile,
+    "--width", values["screen-width"], "--height", values["screen-height"], "--fps", values["screen-fps"],
+    "--seconds", values["screen-seconds"], "--stride", stride], {
+    stdio: ["pipe", "pipe", "inherit", "pipe"],
+    env: { OMP_THREAD_LIMIT: "1", ...process.env },
+  })
+  const detector = {
+    stdout: child.stdio[3],
+    // One capture process shares the OCR worker's startup handshake.
+    stdin: new PassThrough(),
+    once: child.once.bind(child),
+    get exitCode() { return child.exitCode },
+    get signalCode() { return child.signalCode },
+    kill() { if (!child.killed) child.kill() },
+  }
+  return { ocr: child, detector }
+}
+
 async function main() {
   const { values } = parseArgs({ options: {
     video: { type: "string" },
+    "screen-display": { type: "string" },
+    "screen-width": { type: "string", default: "1920" },
+    "screen-height": { type: "string", default: "1080" },
+    "screen-fps": { type: "string", default: "30" },
+    "screen-seconds": { type: "string", default: "30" },
     profile: { type: "string" },
     config: { type: "string" },
     stride: { type: "string", default: "15" },
@@ -363,9 +389,11 @@ async function main() {
   const { video, profile, config, stride, "xp-pilot": xpPilot, "combined-pilot": combinedPilot } = values
   const autoContext = values["auto-context"]
   const useRust = combinedPilot || xpPilot || values["rust-shop-guard"]
-  if (!video || !profile || !config || (xpPilot && combinedPilot)) {
-    throw Error("usage: node scripts/replay-set19-hud.js --video CLIP --profile PROFILE --config CONFIG [--planning-clip | --auto-context] [--xp-pilot | --combined-pilot] [--level-up-reserve-gold GOLD] [--assume-bench-space] [--stride N] [--max-age-ms MS] [--rust-shop-guard]")
+  const screen = values["screen-display"]
+  if (Boolean(video) === Boolean(screen) || !profile || !config || (xpPilot && combinedPilot)) {
+    throw Error("usage: node scripts/replay-set19-hud.js (--video CLIP | --screen-display DISPLAY) --profile PROFILE --config CONFIG [--planning-clip | --auto-context] [--xp-pilot | --combined-pilot] [--level-up-reserve-gold GOLD] [--assume-bench-space] [--stride N] [--max-age-ms MS] [--rust-shop-guard]")
   }
+  if (screen && !autoContext) throw Error("screen capture requires --combined-pilot --auto-context")
   const maxAgeMs = Number(values["max-age-ms"])
   const readJson = async path => JSON.parse(await fs.readFile(path, "utf8"))
   const replayConfig = await readJson(config)
@@ -391,6 +419,11 @@ async function main() {
   const options = { assumeBenchSpace: values["assume-bench-space"], maxAgeMs }
   const decide = combinedPilot ? createHudCombinedDecider(replayConfig, options)
     : xpPilot ? createHudXpDecider(replayConfig, options) : createHudRollDecider(replayConfig, options)
+  if (screen) {
+    await replayHud({ ...screenWorkers(values, profile, stride), decide, maxAgeMs, autoContext,
+      emit: record => process.stdout.write(JSON.stringify(record) + "\n") })
+    return
+  }
   const script = fileURLToPath(new URL("./read-set19-vod-hud.py", import.meta.url))
   const readerArgs = [script, "--video", video, "--profile", profile, "--stride", stride]
   if (useRust) readerArgs.push("--sync-playback")
