@@ -11,7 +11,7 @@ Bộ đọc giữ nguyên từ `487185c524b3bca359317eff0463c512a4a0f8d0` trên 
 | Setsuko [VOD 2947013412](https://www.twitch.tv/videos/2947013412?t=17m42s) | [1062,700; 1082,700) | 1920×1080, 60, 1200 | 1/90000, `101225970` | `d2299dc30d5edc3f32c4c0e0347cddc76be8b22f3fed88685b4f1c017d7d6c4e` |
 | k3soju [VOD 2947165302](https://www.twitch.tv/videos/2947165302?t=12m12s) | [732,116; 752,116) | 1920×1080, 60, 1200 | 1/90000, `71473410` | `d04430d1cad93ef19aac2d30e18381f36eb511ef1c145f4fa040efe31a397a09` |
 
-Mỗi clip gồm hai segment MPEG-TS 1080p60 liền nhau và dùng video stream 1. PTS của từng ảnh giữ nguyên. Mốc quy chiếu về đồng hồ VOD được ước lượng từ đầu segment khai báo trên playlist. Metadata Twitch ghi Setsuko bắt đầu lúc 11:56:00 UTC và k3soju lúc 16:06:43 UTC ngày 02/12/2026, sau thời điểm Riot phát hành 19.1 lúc 19:00 UTC ngày 01/12. Traits trên hình khớp Set 19. Fixture ghi Set 19 và patch 19.1 là suy luận từ các nguồn này. Chuỗi build client chưa được xác minh trực tiếp. [Ghi chú bản vá Riot](https://teamfighttactics.leagueoflegends.com/en-us/news/game-updates/teamfight-tactics-patch-19-1/) · [Điều khoản Twitch](https://www.twitch.tv/p/en/legal/terms-of-service/)
+Mỗi clip gồm hai segment MPEG-TS 1080p60 liền nhau và dùng video stream 1. PTS của từng ảnh giữ nguyên. Mốc quy chiếu về đồng hồ VOD được ước lượng từ đầu segment khai báo trên playlist. Metadata Twitch ghi Setsuko bắt đầu lúc 11:56:00 UTC và k3soju lúc 16:06:43 UTC ngày 02/12/2026, sau thời điểm Riot phát hành 19.1 lúc 19:00 UTC ngày 01/12. Traits trên hình khớp Set 19. Bản nhãn ban đầu suy luận set và patch từ các nguồn này. Lượt kiểm Settings bên dưới xác nhận trực tiếp build cho hai trận. [Ghi chú bản vá Riot](https://teamfighttactics.leagueoflegends.com/en-us/news/game-updates/teamfight-tactics-patch-19-1/) · [Điều khoản Twitch](https://www.twitch.tv/p/en/legal/terms-of-service/)
 
 Setsuko có HUD thấp hơn 8 px, hàng HP ở vị trí thứ hai và nút roll miễn phí trong đoạn được chấm. k3soju có facecam góc phải dưới, hàng HP gần cuối và nút roll 2 vàng. Mỗi profile dùng hình học từ ảnh hiệu chuẩn và kiểm tra bench tại một ô đã chọn. ROI HP gắn với vị trí hàng trong clip. [Profile Setsuko](../../scripts/hud-campaign/setsuko-2947013412-set19-holdout.json) · [Profile k3soju](../../scripts/hud-campaign/k3soju-2947165302-set19-holdout.json)
 
@@ -88,3 +88,22 @@ done
 Đã kiểm cả hai fixture bằng Draft 2020-12, kiểm tham chiếu, hash ảnh, PTS của snapshot và giao dịch, cặp frame liền kề và sự tách biệt của hai tập. Các lệnh đo dùng Python 3.12.14, FFmpeg 7.1.5 và Tesseract 5.5.0.
 
 Đã tải lại cả hai clip trong thư mục mới và xác minh 104 ảnh PNG theo hash fixture. yt-dlp báo 403 ở bước metadata phụ khi tải lại, nhưng playlist 1080p60 và segment gốc vẫn tải được. Bộ kiểm thử hiện tại đạt 225/225 Node và 26/26 Python.
+
+## Xác minh build client
+
+Cả hai VOD hiện build `rls-19.1.0.6064718.Set19.Shipping.live` ở góc dưới trái của Settings. Sau khi Settings đóng, ảnh leaderboard có cùng bảy tên và chân dung đối thủ như clip holdout. Build áp dụng cho cả trận và được lưu trong provenance, kể cả khi người chơi mở Settings sau thời điểm lấy mẫu.
+
+| VOD | Settings | Leaderboard cạnh Settings | Mốc đối chiếu trong holdout |
+| --- | --- | --- | --- |
+| [k3soju](https://www.twitch.tv/videos/2947165302?t=17m15s) | 17:15, PTS `98732970` | 17:19, PTS `99092970` | Frame 492, PTS `72211410` |
+| [Setsuko](https://www.twitch.tv/videos/2947013412?t=39s) | 00:39, PTS `9092970` | 00:47, PTS `9812970` | Frame 354, PTS `101756970` |
+
+Mỗi tệp `patch-build.json` giữ SHA-256 của clip và ảnh, biên segment 1080p60, mốc gốc, chuỗi build và danh sách tên đối chiếu. `input.json` trỏ đúng hai ảnh đó dưới dạng tham chiếu ngoài clip, giữ PTS của clip holdout độc lập. Có thể tải lại bằng `patch-recover` hoặc đặt sẵn media khớp SHA trước khi chạy `patch-evidence`.
+
+```sh
+out=./captures/set19-vod-holdout
+for case in setsuko-xp k3soju-shop; do
+  python3 docs/validation/set19-vod-holdout.py "$case" patch-recover "$out"
+  python3 docs/validation/set19-vod-holdout.py "$case" patch-evidence "$out"
+done
+```

@@ -234,14 +234,19 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("case", choices=("setsuko-xp", "k3soju-shop"))
     command = parser.add_subparsers(dest="command", required=True)
-    for mode in ("recover", "evidence"):
+    for mode in ("recover", "evidence", "patch-recover", "patch-evidence"):
         command.add_parser(mode).add_argument("directory", type=Path)
     command.add_parser("score").add_argument("log", type=Path)
     args = parser.parse_args()
-    record, plan = load(PATCH_FIXTURES / f"set19-holdout-{args.case}")
-    if args.command == "recover":
+    fixture = PATCH_FIXTURES / f"set19-holdout-{args.case}"
+    if args.command.startswith("patch-"):
+        record = json.loads((fixture / "patch-build.json").read_text())
+        plan = record["verification"]
+    else:
+        record, plan = load(fixture)
+    if args.command in ("recover", "patch-recover"):
         recover(record, plan, args.directory)
-    elif args.command == "evidence":
+    elif args.command in ("evidence", "patch-evidence"):
         evidence(record, plan, args.directory)
     else:
         print(json.dumps(score(record, plan, args.log), ensure_ascii=False, indent=2))

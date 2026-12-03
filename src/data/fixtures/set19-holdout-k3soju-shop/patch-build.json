@@ -1,0 +1,56 @@
+{
+  "source": {
+    "vod_url": "https://www.twitch.tv/videos/2947165302",
+    "media_sha256": "843264da4dd6c2572b103191f7f6846833b4eb393c596bfe39a73037d2d71da2",
+    "stream_index": 1,
+    "width": 1920,
+    "height": 1080,
+    "time_base": [
+      1,
+      90000
+    ],
+    "first_pts": 97801470,
+    "frame_count": 1200
+  },
+  "evidence": [
+    {
+      "id": "client-build-1035",
+      "kind": "frame",
+      "at": {
+        "frame": 621,
+        "pts": 98732970
+      },
+      "sha256": "c3902cd6509bca5f910839427e4b40d788d72e9e0f0e4ccdb318b9938ad0ace3",
+      "asset": "evidence/settings-621.png"
+    },
+    {
+      "id": "same-lobby-1039",
+      "kind": "frame",
+      "at": {
+        "frame": 861,
+        "pts": 99092970
+      },
+      "sha256": "730346355c7f7d3680c475cfb7d951ec2c995ac62b4e8089e343289648bf7c21",
+      "asset": "evidence/lobby-861.png"
+    }
+  ],
+  "verification": {
+    "media_file": "audit-k3soju-settings.ts",
+    "source_fps": "60/1",
+    "vod_interval_ns": [
+      1024650000000,
+      1044650000000
+    ],
+    "client_build": "rls-19.1.0.6064718.Set19.Shipping.live",
+    "holdout_frame": 492,
+    "same_lobby": [
+      "Bin",
+      "Deebznuts",
+      "bigbird4456",
+      "salty",
+      "yamumay",
+      "bigwagon",
+      "Milky Water"
+    ]
+  }
+}

@@ -1,0 +1,56 @@
+{
+  "source": {
+    "vod_url": "https://www.twitch.tv/videos/2947013412",
+    "media_sha256": "4abbad209d2882f5040f0ac4be45b7b9a0d8aeaf45db41c3dada3b056e668fee",
+    "stream_index": 1,
+    "width": 1920,
+    "height": 1080,
+    "time_base": [
+      1,
+      90000
+    ],
+    "first_pts": 8282970,
+    "frame_count": 1800
+  },
+  "evidence": [
+    {
+      "id": "client-build-0039",
+      "kind": "frame",
+      "at": {
+        "frame": 540,
+        "pts": 9092970
+      },
+      "sha256": "cbd2310ccbef4c76ad5a526f1ec905c6932c3c723279f12f9f875977c647f2a5",
+      "asset": "evidence/settings-540.png"
+    },
+    {
+      "id": "same-lobby-0047",
+      "kind": "frame",
+      "at": {
+        "frame": 1020,
+        "pts": 9812970
+      },
+      "sha256": "2339426b07ce9c5f55c68e53219a081042eee8c44966c45e81c6dc43276741c4",
+      "asset": "evidence/lobby-1020.png"
+    }
+  ],
+  "verification": {
+    "media_file": "audit-setsuko-settings.ts",
+    "source_fps": "60/1",
+    "vod_interval_ns": [
+      30000000000,
+      60000000000
+    ],
+    "client_build": "rls-19.1.0.6064718.Set19.Shipping.live",
+    "holdout_frame": 354,
+    "same_lobby": [
+      "Thorvahkin",
+      "Hayasaki",
+      "Keo Justaway",
+      "Akunaro",
+      "bobbyrice",
+      "Iemirnajic",
+      "SYRsheetz77"
+    ]
+  }
+}

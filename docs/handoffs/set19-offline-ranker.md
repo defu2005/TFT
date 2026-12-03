@@ -35,7 +35,7 @@ Temporary JSON report at `/workspace/scratch/set19-backlog-results/offline-ranke
 
 ## Heldout after linking pre-action observations
 
-The updated exporter has 8 test rows across 2 held-out VODs, including 6 observed XP purchases and 1 observed reroll. The strict evaluator abstains on all 8 inputs with `patch_unconfirmed`. Candidate coverage is 0 on the 7 scoped labels, and no proposal exists to evaluate action validity. The train split is unchanged and the ranker still reports `fit.status: unavailable`. See [verified source frames and links](../training-data.md#kiểm-lại-mốc-trước-hành-động).
+The updated exporter has 8 test rows across 2 held-out VODs, including 6 observed XP purchases and 1 observed reroll. Before the client build was verified, the strict evaluator abstained on all 8 inputs with `patch_unconfirmed`. Candidate coverage at that point was 0 on the 7 scoped labels. The train split is unchanged and the ranker still reports `fit.status: unavailable`. See [verified source frames and links](../training-data.md#kiểm-lại-mốc-trước-hành-động).
 
 ## Verification
 
@@ -49,9 +49,9 @@ The offline report now includes `inputReadiness` per split for **observed** roll
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Train | 4 | 4 | 0 | 4 | 4 | 3 | 2 | 1 | 1 | 0 |
 | Validation | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| Test | 7 | 0 | 7 | 7 | 7 | 7 | 7 | 1 | 1 | 0 |
+| Test | 7 | 7 | 0 | 7 | 7 | 7 | 7 | 1 | 1 | 0 |
 
-The fixed target uses the same Ekko configuration as the ranker test. The train row with full inputs shows 49 gold and 8/68 XP. The engine offers roll. Its XP policy requires 60 gold to reach the next level and a 20-gold reserve. All seven test rows now pass shop validation with verified catalog normalization. k3soju frame 492 records all nine bench slots and is the only test row that satisfies the joint input check apart from patch. A Buy XP tooltip obscures the bench in all six Setsuko rows. The evaluator continues to require observed patch for candidates, fitting and heldout scoring. All eight test rows still return `patch_unconfirmed`.
+The fixed target uses the same Ekko configuration as the ranker test. The train row with full inputs shows 49 gold and 8/68 XP. The engine offers roll. Its XP policy requires 60 gold to reach the next level and a 20-gold reserve. All seven test rows now pass shop validation with verified catalog normalization. k3soju frame 492 records all nine bench slots and is the only test row that satisfies the joint input check. A Buy XP tooltip obscures the bench in all six Setsuko rows. Settings in both VODs shows the same 19.1 client build, linked through the matching lobbies. The standard configuration proposes XP on 6/7 scoped examples. With the fixed Ekko target, it also proposes the observed k3soju reroll, for 7/7 top-1 agreement across two VODs. Each of the seven cases has just one engine candidate, and the uniform baseline also agrees on 7/7. Candidate competition and training fit remain unavailable. [Build evidence](set19-vod-holdout.md#xác-minh-build-client)
 
 For the next training capture, record the patch explicitly and keep gold, XP, roll price, all five shop slots and the full bench visible together before the action. Seek decisions where the configured target is absent from the shop and both engine proposals actually pass on that frame. The fitter requires both observed action classes across at least two independent training groups. Retain separate VODs for validation and test.
 

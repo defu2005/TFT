@@ -27,7 +27,19 @@ class TrainingDataTests(unittest.TestCase):
         reroll = next(row for row in records["test"] if row["label"]["action"] == "reroll")
         provenance = reroll["provenance"]
         self.assertEqual(provenance["before_at"], {"frame": 492, "pts": 72211410})
-        self.assertEqual(provenance["patch"]["status"], "inferred")
+        self.assertEqual(provenance["patch"]["status"], "observed")
+        self.assertEqual(provenance["patch"]["value"], "19.1")
+        cases = {"twitch/2947013412": "setsuko-xp", "twitch/2947165302": "k3soju-shop"}
+        for row in records["test"]:
+            source = row["provenance"]
+            path = EXAMPLE.parent / f"set19-holdout-{cases[source['vod_id']]}" / "patch-build.json"
+            proof = json.loads(path.read_text())
+            expected = {entry["id"]: entry["sha256"] for entry in proof["evidence"]}
+            refs = {entry["id"]: entry["sha256"] for entry in source["evidence"] if entry["id"] in expected}
+            self.assertEqual(refs, expected)
+            self.assertEqual(set(source["patch"]["evidence_ids"]), set(expected))
+            self.assertEqual(source["set"]["status"], "observed")
+            self.assertEqual(source["patch"]["status"], "observed")
         self.assertEqual(provenance["feature_evidence"]["self.shop.0.value.identity"],
                          ["frame-0492", "set19-catalog"])
         self.assertEqual(provenance["feature_evidence"]["self.bench"], ["frame-0492"])

@@ -36,22 +36,22 @@
     "id": "twitch-2947165302-holdout-game",
     "pov_player_id": "self",
     "set": {
-      "status": "inferred",
+      "status": "observed",
       "value": "19",
       "evidence_ids": [
-        "public-vod",
-        "patch-19-1"
+        "client-build-1035",
+        "same-lobby-1039"
       ],
-      "reason": "The public broadcast shows Set 19 traits after Riot released Prismatic Tour."
+      "reason": "Settings displays Set19 in the client build string. The adjacent lobby matches the holdout."
     },
     "patch": {
-      "status": "inferred",
+      "status": "observed",
       "value": "19.1",
       "evidence_ids": [
-        "public-vod",
-        "patch-19-1"
+        "client-build-1035",
+        "same-lobby-1039"
       ],
-      "reason": "The public broadcast started after the 19.1 release. No client build string is visible in this clip."
+      "reason": "Settings displays rls-19.1.0.6064718.Set19.Shipping.live. The adjacent lobby matches the holdout."
     }
   },
   "evidence": [
@@ -632,6 +632,18 @@
       },
       "asset": "evidence/frame-1134.png",
       "sha256": "629406269ad5876468fdf1362263a7ba4f19353a7997091a3224eefe0b222584"
+    },
+    {
+      "id": "client-build-1035",
+      "kind": "reference",
+      "locator": "https://www.twitch.tv/videos/2947165302?t=1035s",
+      "sha256": "c3902cd6509bca5f910839427e4b40d788d72e9e0f0e4ccdb318b9938ad0ace3"
+    },
+    {
+      "id": "same-lobby-1039",
+      "kind": "reference",
+      "locator": "https://www.twitch.tv/videos/2947165302?t=1039s",
+      "sha256": "730346355c7f7d3680c475cfb7d951ec2c995ac62b4e8089e343289648bf7c21"
     }
   ],
   "snapshots": [

@@ -54,4 +54,4 @@ Tái tạo 48 ảnh Setsuko và 56 ảnh k3soju từ hai clip nguồn khớp has
 | Setsuko mua XP | 354→356, 360→363, 408→412, 426→429, 432→437, 480→484 |
 | k3soju roll | 492→494 |
 
-Bảy nhãn mới vào tập test đã khóa theo VOD. Chúng còn mang patch suy luận như nguồn ban đầu. Bộ đánh giá nghiêm ngặt ghi `patch_unconfirmed` cho toàn bộ 8 mẫu test, nên nhãn mới giúp kiểm độ phủ và lý do từ chối. Tập train chưa thay đổi. [Đánh giá ranker](handoffs/set19-offline-ranker.md)
+Bảy nhãn mới vào tập test đã khóa theo VOD. Màn hình Settings trong đúng hai trận xác nhận patch 19.1. Chứng cứ build nằm ở một đoạn riêng và xuất dưới provenance chung của trận. Mốc trước thao tác và dữ kiện quyết định vẫn lấy từ clip holdout. Tập train chưa thay đổi. [Đánh giá ranker](handoffs/set19-offline-ranker.md)
