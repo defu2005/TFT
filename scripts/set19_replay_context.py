@@ -29,7 +29,10 @@ def anchor_matches(region, signatures, error, correlation):
 
 
 class ReplayContext:
-    def __init__(self, profile, frame_size):
+    def __init__(self, profile, frame_size, *, confirmation_frames=2):
+        if type(confirmation_frames) is not int or confirmation_frames < 2:
+            raise ValueError("replay context requires at least two confirmation frames")
+        self.confirmation_frames = confirmation_frames
         self.readable_frames = 0
         self.groups = {}
         for name, entries in (profile or {}).items():
@@ -78,8 +81,8 @@ class ReplayContext:
         phase = next((name for name in ("occluded", "transition", "combat") if name in matches), None)
         phase = phase or ("planning" if "capacity" in matches else "unknown")
         if phase == "planning" and view == "self":
-            self.readable_frames = min(2, self.readable_frames + 1)
-            reason = "confirmed" if self.readable_frames == 2 else "confirming"
+            self.readable_frames = min(self.confirmation_frames, self.readable_frames + 1)
+            reason = "confirmed" if self.readable_frames == self.confirmation_frames else "confirming"
         else:
             self.readable_frames = 0
             if not self.groups:
@@ -90,5 +93,5 @@ class ReplayContext:
                 reason = "capacity_missing" if phase == "unknown" else phase
             else:
                 reason = "arena_missing" if "arena" not in matches else "controls_missing"
-        return {"phase": phase, "view": view, "eligible": self.readable_frames == 2,
+        return {"phase": phase, "view": view, "eligible": self.readable_frames == self.confirmation_frames,
                 "reason": reason, "evidence": matches}

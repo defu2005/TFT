@@ -33,7 +33,7 @@ def frame(*tiles):
 
 class ReplayContextTest(unittest.TestCase):
     def setUp(self):
-        profile = {
+        self.profile = {
             "capacity": [anchor(LEFT, HORIZONTAL, REVERSED)],
             "arena": [anchor(MIDDLE, VERTICAL)],
             "controls": [anchor(RIGHT, CHECKER)],
@@ -41,7 +41,7 @@ class ReplayContextTest(unittest.TestCase):
             "combat": [anchor(LEFT, VERTICAL)],
             "transition": [anchor(BOTTOM, HORIZONTAL)],
         }
-        self.reader = ReplayContext(profile, (24, 16))
+        self.reader = ReplayContext(self.profile, (24, 16))
         self.own_view = ((MIDDLE, VERTICAL), (RIGHT, CHECKER))
 
     def test_open_requires_current_phase_and_view_for_two_source_frames(self):
@@ -59,6 +59,16 @@ class ReplayContextTest(unittest.TestCase):
         result = self.reader.observe(overlay.crop)
         self.assertEqual((result["view"], result["eligible"], result["reason"]), ("unknown", False, "controls_missing"))
         self.assertFalse(self.reader.observe(own_planning.crop)["eligible"])
+
+    def test_longer_confirmation_waits_through_positive_frames_at_the_end_of_a_fade(self):
+        reader = ReplayContext(self.profile, (24, 16), confirmation_frames=4)
+        clear = frame((LEFT, HORIZONTAL), *self.own_view)
+        obscured = frame(*self.own_view)
+        self.assertEqual([reader.observe(clear.crop)["eligible"] for _ in range(4)],
+                         [False, False, False, True])
+        self.assertFalse(reader.observe(obscured.crop)["eligible"])
+        self.assertEqual([reader.observe(clear.crop)["eligible"] for _ in range(4)],
+                         [False, False, False, True])
 
     def test_scouting_overrides_a_matching_arena_and_unchanged_shop(self):
         scouted = frame((LEFT, HORIZONTAL), *self.own_view, (BOTTOM, VERTICAL))

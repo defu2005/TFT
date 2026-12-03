@@ -61,7 +61,10 @@ def main():
     bench_regions = bench_vacancy_regions(profile.get("bench_empty")) if args.track_bench else []
     bench_boxes = [hud_box(box) for box, _, _ in bench_regions]
     crops = boxes + economy_boxes + bench_boxes
-    context = ReplayContext(profile.get("replay_context"), size) if args.track_context else None
+    context = None
+    if args.track_context:
+        context = ReplayContext(profile.get("replay_context"), size,
+                                confirmation_frames=profile.get("replay_context_confirmation_frames", 2))
     if context is not None:
         crops.extend(context.boxes)
     left = min(box[0] for box in crops)

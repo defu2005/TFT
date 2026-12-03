@@ -156,6 +156,7 @@
       "signature": "738ba4aaa7a49d9965697998aaaaa6a16666676e88a4aaa867676666687698aa6867676665666d886a686767666565676b6a6867676666666c6b696a67666667"
     }
   ],
+  "replay_context_confirmation_frames": 4,
   "replay_context": {
     "capacity": [
       {
