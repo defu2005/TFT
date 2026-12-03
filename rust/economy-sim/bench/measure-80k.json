@@ -1,0 +1,183 @@
+{
+  "label": "measure-80k",
+  "seed": 20261202,
+  "from": 0,
+  "to": 80000,
+  "trials": 32,
+  "threads": 1,
+  "scenarios": 80000,
+  "arm_sims": 7680000,
+  "repeats_after_warmup": 3,
+  "rows_sha256": "8ddb738db5fcda82ac38cd5ae21f85e83a5b06c470550a1d48a7ded569873228",
+  "check": "parity ok rows=80000 rows_sha256=8ddb738db5fcda82ac38cd5ae21f85e83a5b06c470550a1d48a7ded569873228",
+  "machine": {
+    "platform": "Linux-6.12.113+-x86_64-with-glibc2.39",
+    "machine": "x86_64",
+    "cpu": "Intel(R) Xeon(R) Processor",
+    "cpus": 4,
+    "python": "3.12.3",
+    "node": "v22.23.5",
+    "rustc": "rustc 1.83.0 (90b35a623 2024-11-26)"
+  },
+  "commands": {
+    "rust": [
+      "rust/economy-sim/target/release/economy-sim",
+      "batch",
+      "--seed",
+      "20261202",
+      "--from",
+      "0",
+      "--to",
+      "80000",
+      "--trials",
+      "32",
+      "--threads",
+      "1",
+      "--output",
+      "$TMP/rust.json"
+    ],
+    "node": [
+      "node",
+      "rust/economy-sim/tools/node-batch.mjs",
+      "batch",
+      "--seed",
+      "20261202",
+      "--from",
+      "0",
+      "--to",
+      "80000",
+      "--trials",
+      "32",
+      "--threads",
+      "1",
+      "--output",
+      "$TMP/node.json"
+    ]
+  },
+  "rust": {
+    "warmup_not_scored": {
+      "wall_sec": 2.4048151069999903,
+      "kernel_sec": 2.207495667,
+      "arm_sims": 7680000,
+      "arm_sims_per_wall_sec": 3193592.712240073,
+      "arm_sims_per_kernel_sec": 3479055.5264994777,
+      "max_rss_kb": 59228,
+      "rows_sha256": "8ddb738db5fcda82ac38cd5ae21f85e83a5b06c470550a1d48a7ded569873228",
+      "threads": 1
+    },
+    "measured": {
+      "wall_sec": {
+        "runs": [
+          2.4523138519999748,
+          2.4505162789999986,
+          2.459851818000061
+        ],
+        "mean": 2.454227316333345,
+        "min": 2.4505162789999986,
+        "max": 2.459851818000061
+      },
+      "kernel_sec": {
+        "runs": [
+          2.22251252,
+          2.20071407,
+          2.251591775
+        ],
+        "mean": 2.224939455,
+        "min": 2.20071407,
+        "max": 2.251591775
+      },
+      "arm_sims_per_wall_sec": {
+        "runs": [
+          3131736.1738737505,
+          3134033.4548334596,
+          3122139.2865217743
+        ],
+        "mean": 3129302.971742995,
+        "min": 3122139.2865217743,
+        "max": 3134033.4548334596
+      },
+      "arm_sims_per_kernel_sec": {
+        "runs": [
+          3455548.5878657727,
+          3489776.388806384,
+          3410920.258846655
+        ],
+        "mean": 3452081.745172937,
+        "min": 3410920.258846655,
+        "max": 3489776.388806384
+      },
+      "max_rss_kb": [
+        59152,
+        59252,
+        59164
+      ]
+    }
+  },
+  "node": {
+    "warmup_not_scored": {
+      "wall_sec": 7.316171811000004,
+      "kernel_sec": 6.844533953,
+      "arm_sims": 7680000,
+      "arm_sims_per_wall_sec": 1049729.311776546,
+      "arm_sims_per_kernel_sec": 1122063.2482411473,
+      "max_rss_kb": 272188,
+      "rows_sha256": "8ddb738db5fcda82ac38cd5ae21f85e83a5b06c470550a1d48a7ded569873228",
+      "threads": 1
+    },
+    "measured": {
+      "wall_sec": {
+        "runs": [
+          6.685048874000017,
+          6.862228498000036,
+          7.1691516829999955
+        ],
+        "mean": 6.905476351666683,
+        "min": 6.685048874000017,
+        "max": 7.1691516829999955
+      },
+      "kernel_sec": {
+        "runs": [
+          6.165469273,
+          6.297025349,
+          6.657773553
+        ],
+        "mean": 6.373422725,
+        "min": 6.165469273,
+        "max": 6.657773553
+      },
+      "arm_sims_per_wall_sec": {
+        "runs": [
+          1148832.2890008509,
+          1119169.9609300827,
+          1071256.4525885768
+        ],
+        "mean": 1113086.23417317,
+        "min": 1071256.4525885768,
+        "max": 1148832.2890008509
+      },
+      "arm_sims_per_kernel_sec": {
+        "runs": [
+          1245647.2751607855,
+          1219623.4847966149,
+          1153538.782727055
+        ],
+        "mean": 1206269.8475614851,
+        "min": 1153538.782727055,
+        "max": 1245647.2751607855
+      },
+      "max_rss_kb": [
+        272524,
+        272756,
+        271936
+      ]
+    }
+  },
+  "limits": [
+    "Một luồng mỗi bên. CLI từ chối --threads khác 1.",
+    "wall_sec gồm khởi động tiến trình và ghi JSON hợp đồng.",
+    "kernel_sec chỉ bọc vòng lặp runScenario, không gồm JSON.",
+    "max_rss_kb là VmHWM đọc trong tiến trình trên Linux sau khi ghi JSON.",
+    "Ba lượt tính điểm chạy sau một lượt warmup. Không bỏ lượt nào.",
+    "Dữ liệu synthetic, không phải ván TFT thật."
+  ]
+}
