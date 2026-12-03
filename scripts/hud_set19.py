@@ -209,6 +209,8 @@ class Set19HudReader(HudReader):
         field_start = field_end - len(FIELD_NAMES)
         hud = super().read_crops(image, boxes[:field_start])
         if not hud["hudDetected"]:
+            if self.ranked_hp:
+                return {**hud, "hp": None, "hpObservation": {"rankRow": None, "reason": "hud_unobserved"}}
             return hud
         if self.empty_boxes:
             slots = list(hud["shopSlots"])

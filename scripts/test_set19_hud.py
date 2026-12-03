@@ -51,6 +51,10 @@ class Set19HudTests(unittest.TestCase):
                 self.assertEqual(moved["hp"], 33)
                 image.paste(40, (24, 8, 32, 16))
                 self.assertIsNone(reader.read(image)["hp"])
+                output["hudDetected"] = False
+                unobserved = reader.read(image)
+                self.assertIsNone(unobserved["hp"])
+                self.assertEqual(unobserved["hpObservation"]["reason"], "hud_unobserved")
 
     def test_bench_vacancy_requires_visible_tile_pattern(self):
         tile = bytes(range(64))
