@@ -24,3 +24,16 @@ tool["evidence"](record, plan, Path(sys.argv[1]))
 PY
 PYTHONPATH=/path/to/python-deps python3 -m unittest scripts.test_set19_item_inventory
 ```
+
+## VOD có thao tác gắn và ghép thành công
+
+Fixture round 4-2 trên cùng buổi phát k3soju ghi 4 snapshot, 7 ảnh gốc và 2 sự kiện. Hai sự kiện giữ khoảng frame nhìn thấy vì video không ghi thời điểm nhận input.
+
+| Hành động | Trước | Bằng chứng thao tác | Sau |
+| --- | --- | --- | --- |
+| Gắn B.F. Sword | Frame 3750 (PTS 74351970). Tooltip ở ô thứ bảy của cột trái. Thanh đồ quân đích trống. | Frame 3785 gọi đích là Vayne trong tooltip kéo đồ. Tại 3790 thanh đồ vẫn trống. | Frame 3795 (PTS 74419470). Biểu tượng B.F. Sword xuất hiện dưới thanh máu Vayne. |
+| Ghép Deathblade | Frame 3825 (PTS 74464470). Một B.F. Sword ở ô thứ tư của cột trái và một B.F. Sword đã gắn trên Vayne. | Frame 3860 (PTS 74516940). Tooltip khi kéo ghi Deathblade và hiện hai thành phần B.F. Sword. | Frame 3865 (PTS 74524410). Biểu tượng Deathblade thay thế B.F. Sword trên Vayne. |
+
+Fixture giữ cùng track cho quân ở phía sau bên phải. Danh tính ở snapshot 3750 chưa được đọc tại thời điểm đó nên để thiếu, dù tooltip sau đó xác nhận Vayne. Các mốc có đếm ngược sát chuyển pha lưu trạng thái phase thiếu quan sát. Ca này xác nhận thay đổi trang bị. Tọa độ hex, khay đầy đủ, các mục tiêu khác và độ chính xác của reader tự động cần kiểm chứng thêm. Model roll/XP hiện vẫn dùng bộ dữ liệu đã khóa.
+
+Để tái tạo bảy ảnh, dùng lệnh phía trên với fixture `src/data/fixtures/set19-holdout-k3soju-equip-craft` và media `k3soju-long.ts`. Tệp `validation.json` giữ biên segment của VOD để script có thể tải lại media nếu nguồn còn khả dụng.

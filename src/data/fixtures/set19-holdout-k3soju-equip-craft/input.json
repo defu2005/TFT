@@ -1,0 +1,749 @@
+{
+  "schema_version": "tft.vod.input.v1",
+  "data_kind": "vod",
+  "source": {
+    "vod_url": "https://www.twitch.tv/videos/2947165302",
+    "media_sha256": "7452997b3ac3278a1e53563d2507f2d9fb02e697dd33f2eb5ee7eb092202949f",
+    "stream_index": 1,
+    "width": 1920,
+    "height": 1080,
+    "time_base": [1, 90000],
+    "first_pts": 68726970,
+    "frame_count": 6722,
+    "vod_id": "twitch/2947165302",
+    "vod_anchor": {"pts": 68726970, "vod_ns": 701600000000, "status": "estimated", "evidence_ids": ["public-vod"]},
+    "core": {"start_frame": 3750, "end_frame_exclusive": 3866}
+  },
+  "producer": {"name": "codex-manual-vod-review", "version": "1", "method": "manual"},
+  "match": {
+    "id": null,
+    "pov_player_id": "self",
+    "set": {
+      "status": "inferred",
+      "value": "19",
+      "evidence_ids": ["public-vod", "patch-19-1"],
+      "reason": "The public broadcast shows Set 19 traits after Riot released Prismatic Tour."
+    },
+    "patch": {
+      "status": "inferred",
+      "value": "19.1",
+      "evidence_ids": ["public-vod", "patch-19-1"],
+      "reason": "The public broadcast started after the 19.1 release. No client build string is visible in this clip."
+    }
+  },
+  "evidence": [
+    {"id": "public-vod", "kind": "reference", "locator": "https://www.twitch.tv/videos/2947165302", "sha256": null},
+    {
+      "id": "patch-19-1",
+      "kind": "reference",
+      "locator": "https://teamfighttactics.leagueoflegends.com/en-us/news/game-updates/teamfight-tactics-patch-19-1/",
+      "sha256": null
+    },
+    {
+      "id": "frame-3750",
+      "kind": "frame",
+      "at": {"frame": 3750, "pts": 74351970},
+      "sha256": "ba647bafe4171a9cdbdbb7e5c5920b058868d08133e7206b2b4f1b5b030dfabf",
+      "asset": "evidence/frame-3750.png"
+    },
+    {
+      "id": "frame-3785",
+      "kind": "frame",
+      "at": {"frame": 3785, "pts": 74404440},
+      "sha256": "ad4f6a24e99f45908dd830e257222ebf62e458d7bfa9269d57b5ea824aefd40a",
+      "asset": "evidence/frame-3785.png"
+    },
+    {
+      "id": "frame-3790",
+      "kind": "frame",
+      "at": {"frame": 3790, "pts": 74411910},
+      "sha256": "02e7c66abcfd7a685c9fb3405737a9959233f3a70d87b7eacde45fe0b90dc067",
+      "asset": "evidence/frame-3790.png"
+    },
+    {
+      "id": "frame-3795",
+      "kind": "frame",
+      "at": {"frame": 3795, "pts": 74419470},
+      "sha256": "4a11abb6fececcf94d3c49a7aabe11bd893c7ff6379179eeaf4bec07bc63f107",
+      "asset": "evidence/frame-3795.png"
+    },
+    {
+      "id": "frame-3825",
+      "kind": "frame",
+      "at": {"frame": 3825, "pts": 74464470},
+      "sha256": "1a777500076e467a22c45cccada5925001719e5e4411415aef4777d35aeb98e8",
+      "asset": "evidence/frame-3825.png"
+    },
+    {
+      "id": "frame-3860",
+      "kind": "frame",
+      "at": {"frame": 3860, "pts": 74516940},
+      "sha256": "97fbbdc8adc610ade2e28dba47e8371bc9256e59b02b2a19f7b538fceb97d297",
+      "asset": "evidence/frame-3860.png"
+    },
+    {
+      "id": "frame-3865",
+      "kind": "frame",
+      "at": {"frame": 3865, "pts": 74524410},
+      "sha256": "68b7916925a4cb15b6f541a035daa1fa938e924fb3664c85b532ffb7e06aebf7",
+      "asset": "evidence/frame-3865.png"
+    }
+  ],
+  "snapshots": [
+    {
+      "id": "equipment-3750",
+      "at": {"frame": 3750, "pts": 74351970},
+      "view": {"status": "observed", "value": "self", "evidence_ids": ["frame-3750"], "reason": null},
+      "stage": {"status": "observed", "value": 4, "evidence_ids": ["frame-3750"], "reason": null},
+      "round": {"status": "observed", "value": 2, "evidence_ids": ["frame-3750"], "reason": null},
+      "phase": {"status": "observed", "value": "planning", "evidence_ids": ["frame-3750"], "reason": null},
+      "timer_s": {
+        "status": "untested",
+        "value": null,
+        "evidence_ids": ["frame-3750"],
+        "reason": "Field not assessed in this equipment fixture."
+      },
+      "self": {
+        "gold": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": ["frame-3750"],
+          "reason": "Field not assessed in this equipment fixture."
+        },
+        "hp": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": ["frame-3750"],
+          "reason": "Field not assessed in this equipment fixture."
+        },
+        "level": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": ["frame-3750"],
+          "reason": "Field not assessed in this equipment fixture."
+        },
+        "xp": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": ["frame-3750"],
+          "reason": "Field not assessed in this equipment fixture."
+        },
+        "bench": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": ["frame-3750"],
+          "reason": "Field not assessed in this equipment fixture."
+        },
+        "traits": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": ["frame-3750"],
+          "reason": "Field not assessed in this equipment fixture."
+        },
+        "augments": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": ["frame-3750"],
+          "reason": "Field not assessed in this equipment fixture."
+        },
+        "shop": [
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": ["frame-3750"],
+            "reason": "Field not assessed in this equipment fixture."
+          },
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": ["frame-3750"],
+            "reason": "Field not assessed in this equipment fixture."
+          },
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": ["frame-3750"],
+            "reason": "Field not assessed in this equipment fixture."
+          },
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": ["frame-3750"],
+            "reason": "Field not assessed in this equipment fixture."
+          },
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": ["frame-3750"],
+            "reason": "Field not assessed in this equipment fixture."
+          }
+        ],
+        "board": {
+          "status": "observed",
+          "value": {
+            "owner_id": {"status": "observed", "value": "self", "evidence_ids": ["frame-3750"], "reason": null},
+            "enumeration": "partial",
+            "units": [
+              {
+                "track_id": "vayne-back-right",
+                "kind": {"status": "observed", "value": "champion", "evidence_ids": ["frame-3750"], "reason": null},
+                "identity": {
+                  "status": "untested",
+                  "value": null,
+                  "evidence_ids": ["frame-3750"],
+                  "reason": "The target is tracked visually. The later equip preview identifies her as Vayne."
+                },
+                "stars": {
+                  "status": "untested",
+                  "value": null,
+                  "evidence_ids": ["frame-3750"],
+                  "reason": "Field not assessed in this equipment fixture."
+                },
+                "items": {"status": "observed", "value": [], "evidence_ids": ["frame-3750"], "reason": null},
+                "position": {
+                  "status": "untested",
+                  "value": null,
+                  "evidence_ids": ["frame-3750"],
+                  "reason": "The target stays at the far-right back position. No hex calibration is assigned."
+                }
+              }
+            ]
+          },
+          "evidence_ids": ["frame-3750"],
+          "reason": null
+        },
+        "item_inventory": {
+          "status": "observed",
+          "value": {
+            "enumeration": "partial",
+            "occupied_slots": {
+              "6": {
+                "status": "observed",
+                "value": {"id": null, "display_name": "B.F. Sword"},
+                "evidence_ids": ["frame-3750"],
+                "reason": null
+              }
+            }
+          },
+          "evidence_ids": ["frame-3750"],
+          "reason": null
+        }
+      },
+      "opponent_board": {
+        "status": "not_applicable",
+        "value": null,
+        "evidence_ids": ["frame-3750"],
+        "reason": "This is a self-board equipment snapshot."
+      }
+    },
+    {
+      "id": "equipment-3795",
+      "at": {"frame": 3795, "pts": 74419470},
+      "view": {"status": "observed", "value": "self", "evidence_ids": ["frame-3795"], "reason": null},
+      "stage": {"status": "observed", "value": 4, "evidence_ids": ["frame-3795"], "reason": null},
+      "round": {"status": "observed", "value": 2, "evidence_ids": ["frame-3795"], "reason": null},
+      "phase": {
+        "status": "ambiguous",
+        "value": null,
+        "evidence_ids": ["frame-3795"],
+        "reason": "A pre-combat countdown is visible. The exact planning-to-combat boundary is not annotated."
+      },
+      "timer_s": {
+        "status": "untested",
+        "value": null,
+        "evidence_ids": ["frame-3795"],
+        "reason": "Field not assessed in this equipment fixture."
+      },
+      "self": {
+        "gold": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": ["frame-3795"],
+          "reason": "Field not assessed in this equipment fixture."
+        },
+        "hp": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": ["frame-3795"],
+          "reason": "Field not assessed in this equipment fixture."
+        },
+        "level": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": ["frame-3795"],
+          "reason": "Field not assessed in this equipment fixture."
+        },
+        "xp": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": ["frame-3795"],
+          "reason": "Field not assessed in this equipment fixture."
+        },
+        "bench": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": ["frame-3795"],
+          "reason": "Field not assessed in this equipment fixture."
+        },
+        "traits": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": ["frame-3795"],
+          "reason": "Field not assessed in this equipment fixture."
+        },
+        "augments": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": ["frame-3795"],
+          "reason": "Field not assessed in this equipment fixture."
+        },
+        "shop": [
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": ["frame-3795"],
+            "reason": "Field not assessed in this equipment fixture."
+          },
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": ["frame-3795"],
+            "reason": "Field not assessed in this equipment fixture."
+          },
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": ["frame-3795"],
+            "reason": "Field not assessed in this equipment fixture."
+          },
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": ["frame-3795"],
+            "reason": "Field not assessed in this equipment fixture."
+          },
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": ["frame-3795"],
+            "reason": "Field not assessed in this equipment fixture."
+          }
+        ],
+        "board": {
+          "status": "observed",
+          "value": {
+            "owner_id": {"status": "observed", "value": "self", "evidence_ids": ["frame-3795"], "reason": null},
+            "enumeration": "partial",
+            "units": [
+              {
+                "track_id": "vayne-back-right",
+                "kind": {"status": "observed", "value": "champion", "evidence_ids": ["frame-3795"], "reason": null},
+                "identity": {
+                  "status": "observed",
+                  "value": {"id": null, "display_name": "Vayne"},
+                  "evidence_ids": ["frame-3795", "frame-3785"],
+                  "reason": null
+                },
+                "stars": {
+                  "status": "untested",
+                  "value": null,
+                  "evidence_ids": ["frame-3795"],
+                  "reason": "Field not assessed in this equipment fixture."
+                },
+                "items": {
+                  "status": "observed",
+                  "value": [
+                    {
+                      "status": "observed",
+                      "value": {"id": null, "display_name": "B.F. Sword"},
+                      "evidence_ids": ["frame-3795"],
+                      "reason": null
+                    }
+                  ],
+                  "evidence_ids": ["frame-3795"],
+                  "reason": null
+                },
+                "position": {
+                  "status": "untested",
+                  "value": null,
+                  "evidence_ids": ["frame-3795"],
+                  "reason": "The target stays at the far-right back position. No hex calibration is assigned."
+                }
+              }
+            ]
+          },
+          "evidence_ids": ["frame-3795"],
+          "reason": null
+        },
+        "item_inventory": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": ["frame-3795"],
+          "reason": "Field not assessed in this equipment fixture."
+        }
+      },
+      "opponent_board": {
+        "status": "not_applicable",
+        "value": null,
+        "evidence_ids": ["frame-3795"],
+        "reason": "This is a self-board equipment snapshot."
+      }
+    },
+    {
+      "id": "equipment-3825",
+      "at": {"frame": 3825, "pts": 74464470},
+      "view": {"status": "observed", "value": "self", "evidence_ids": ["frame-3825"], "reason": null},
+      "stage": {"status": "observed", "value": 4, "evidence_ids": ["frame-3825"], "reason": null},
+      "round": {"status": "observed", "value": 2, "evidence_ids": ["frame-3825"], "reason": null},
+      "phase": {
+        "status": "ambiguous",
+        "value": null,
+        "evidence_ids": ["frame-3825"],
+        "reason": "A pre-combat countdown is visible. The exact planning-to-combat boundary is not annotated."
+      },
+      "timer_s": {
+        "status": "untested",
+        "value": null,
+        "evidence_ids": ["frame-3825"],
+        "reason": "Field not assessed in this equipment fixture."
+      },
+      "self": {
+        "gold": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": ["frame-3825"],
+          "reason": "Field not assessed in this equipment fixture."
+        },
+        "hp": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": ["frame-3825"],
+          "reason": "Field not assessed in this equipment fixture."
+        },
+        "level": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": ["frame-3825"],
+          "reason": "Field not assessed in this equipment fixture."
+        },
+        "xp": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": ["frame-3825"],
+          "reason": "Field not assessed in this equipment fixture."
+        },
+        "bench": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": ["frame-3825"],
+          "reason": "Field not assessed in this equipment fixture."
+        },
+        "traits": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": ["frame-3825"],
+          "reason": "Field not assessed in this equipment fixture."
+        },
+        "augments": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": ["frame-3825"],
+          "reason": "Field not assessed in this equipment fixture."
+        },
+        "shop": [
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": ["frame-3825"],
+            "reason": "Field not assessed in this equipment fixture."
+          },
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": ["frame-3825"],
+            "reason": "Field not assessed in this equipment fixture."
+          },
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": ["frame-3825"],
+            "reason": "Field not assessed in this equipment fixture."
+          },
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": ["frame-3825"],
+            "reason": "Field not assessed in this equipment fixture."
+          },
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": ["frame-3825"],
+            "reason": "Field not assessed in this equipment fixture."
+          }
+        ],
+        "board": {
+          "status": "observed",
+          "value": {
+            "owner_id": {"status": "observed", "value": "self", "evidence_ids": ["frame-3825"], "reason": null},
+            "enumeration": "partial",
+            "units": [
+              {
+                "track_id": "vayne-back-right",
+                "kind": {"status": "observed", "value": "champion", "evidence_ids": ["frame-3825"], "reason": null},
+                "identity": {
+                  "status": "observed",
+                  "value": {"id": null, "display_name": "Vayne"},
+                  "evidence_ids": ["frame-3825", "frame-3785"],
+                  "reason": null
+                },
+                "stars": {
+                  "status": "untested",
+                  "value": null,
+                  "evidence_ids": ["frame-3825"],
+                  "reason": "Field not assessed in this equipment fixture."
+                },
+                "items": {
+                  "status": "observed",
+                  "value": [
+                    {
+                      "status": "observed",
+                      "value": {"id": null, "display_name": "B.F. Sword"},
+                      "evidence_ids": ["frame-3825"],
+                      "reason": null
+                    }
+                  ],
+                  "evidence_ids": ["frame-3825"],
+                  "reason": null
+                },
+                "position": {
+                  "status": "untested",
+                  "value": null,
+                  "evidence_ids": ["frame-3825"],
+                  "reason": "The target stays at the far-right back position. No hex calibration is assigned."
+                }
+              }
+            ]
+          },
+          "evidence_ids": ["frame-3825"],
+          "reason": null
+        },
+        "item_inventory": {
+          "status": "observed",
+          "value": {
+            "enumeration": "partial",
+            "occupied_slots": {
+              "3": {
+                "status": "observed",
+                "value": {"id": null, "display_name": "B.F. Sword"},
+                "evidence_ids": ["frame-3825"],
+                "reason": null
+              }
+            }
+          },
+          "evidence_ids": ["frame-3825"],
+          "reason": null
+        }
+      },
+      "opponent_board": {
+        "status": "not_applicable",
+        "value": null,
+        "evidence_ids": ["frame-3825"],
+        "reason": "This is a self-board equipment snapshot."
+      }
+    },
+    {
+      "id": "equipment-3865",
+      "at": {"frame": 3865, "pts": 74524410},
+      "view": {"status": "observed", "value": "self", "evidence_ids": ["frame-3865"], "reason": null},
+      "stage": {"status": "observed", "value": 4, "evidence_ids": ["frame-3865"], "reason": null},
+      "round": {"status": "observed", "value": 2, "evidence_ids": ["frame-3865"], "reason": null},
+      "phase": {
+        "status": "ambiguous",
+        "value": null,
+        "evidence_ids": ["frame-3865"],
+        "reason": "A pre-combat countdown is visible. The exact planning-to-combat boundary is not annotated."
+      },
+      "timer_s": {
+        "status": "untested",
+        "value": null,
+        "evidence_ids": ["frame-3865"],
+        "reason": "Field not assessed in this equipment fixture."
+      },
+      "self": {
+        "gold": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": ["frame-3865"],
+          "reason": "Field not assessed in this equipment fixture."
+        },
+        "hp": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": ["frame-3865"],
+          "reason": "Field not assessed in this equipment fixture."
+        },
+        "level": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": ["frame-3865"],
+          "reason": "Field not assessed in this equipment fixture."
+        },
+        "xp": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": ["frame-3865"],
+          "reason": "Field not assessed in this equipment fixture."
+        },
+        "bench": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": ["frame-3865"],
+          "reason": "Field not assessed in this equipment fixture."
+        },
+        "traits": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": ["frame-3865"],
+          "reason": "Field not assessed in this equipment fixture."
+        },
+        "augments": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": ["frame-3865"],
+          "reason": "Field not assessed in this equipment fixture."
+        },
+        "shop": [
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": ["frame-3865"],
+            "reason": "Field not assessed in this equipment fixture."
+          },
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": ["frame-3865"],
+            "reason": "Field not assessed in this equipment fixture."
+          },
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": ["frame-3865"],
+            "reason": "Field not assessed in this equipment fixture."
+          },
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": ["frame-3865"],
+            "reason": "Field not assessed in this equipment fixture."
+          },
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": ["frame-3865"],
+            "reason": "Field not assessed in this equipment fixture."
+          }
+        ],
+        "board": {
+          "status": "observed",
+          "value": {
+            "owner_id": {"status": "observed", "value": "self", "evidence_ids": ["frame-3865"], "reason": null},
+            "enumeration": "partial",
+            "units": [
+              {
+                "track_id": "vayne-back-right",
+                "kind": {"status": "observed", "value": "champion", "evidence_ids": ["frame-3865"], "reason": null},
+                "identity": {
+                  "status": "observed",
+                  "value": {"id": null, "display_name": "Vayne"},
+                  "evidence_ids": ["frame-3865", "frame-3785"],
+                  "reason": null
+                },
+                "stars": {
+                  "status": "untested",
+                  "value": null,
+                  "evidence_ids": ["frame-3865"],
+                  "reason": "Field not assessed in this equipment fixture."
+                },
+                "items": {
+                  "status": "observed",
+                  "value": [
+                    {
+                      "status": "observed",
+                      "value": {"id": null, "display_name": "Deathblade"},
+                      "evidence_ids": ["frame-3865"],
+                      "reason": null
+                    }
+                  ],
+                  "evidence_ids": ["frame-3865"],
+                  "reason": null
+                },
+                "position": {
+                  "status": "untested",
+                  "value": null,
+                  "evidence_ids": ["frame-3865"],
+                  "reason": "The target stays at the far-right back position. No hex calibration is assigned."
+                }
+              }
+            ]
+          },
+          "evidence_ids": ["frame-3865"],
+          "reason": null
+        },
+        "item_inventory": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": ["frame-3865"],
+          "reason": "Field not assessed in this equipment fixture."
+        }
+      },
+      "opponent_board": {
+        "status": "not_applicable",
+        "value": null,
+        "evidence_ids": ["frame-3865"],
+        "reason": "This is a self-board equipment snapshot."
+      }
+    }
+  ],
+  "events": [
+    {
+      "id": "equip-vayne-3795",
+      "type": "equip",
+      "status": "observed",
+      "timing": {"kind": "bounded", "from": {"frame": 3790, "pts": 74411910}, "through": {"frame": 3795, "pts": 74419470}},
+      "evidence_ids": ["frame-3750", "frame-3785", "frame-3790", "frame-3795"],
+      "reason": null,
+      "before_snapshot_id": "equipment-3750",
+      "after_snapshot_id": "equipment-3795",
+      "details": {
+        "target_track_id": {"status": "observed", "value": "vayne-back-right", "evidence_ids": ["frame-3785"], "reason": null},
+        "identity": {
+          "status": "observed",
+          "value": {"id": null, "display_name": "B.F. Sword"},
+          "evidence_ids": ["frame-3795", "frame-3785"],
+          "reason": null
+        }
+      }
+    },
+    {
+      "id": "craft-vayne-3865",
+      "type": "craft",
+      "status": "observed",
+      "timing": {"kind": "bounded", "from": {"frame": 3860, "pts": 74516940}, "through": {"frame": 3865, "pts": 74524410}},
+      "evidence_ids": ["frame-3825", "frame-3860", "frame-3865"],
+      "reason": null,
+      "before_snapshot_id": "equipment-3825",
+      "after_snapshot_id": "equipment-3865",
+      "details": {
+        "target_track_id": {"status": "observed", "value": "vayne-back-right", "evidence_ids": ["frame-3860"], "reason": null},
+        "identity": {
+          "status": "observed",
+          "value": {"id": null, "display_name": "Deathblade"},
+          "evidence_ids": ["frame-3865", "frame-3860"],
+          "reason": null
+        }
+      }
+    }
+  ]
+}
