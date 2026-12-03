@@ -58,6 +58,22 @@ class ScoreTests(unittest.TestCase):
         self.assertEqual(result["observations"]["unsupported_observed"], 1)
         self.assertEqual(result["observations"]["correct_visible"], 0)
 
+    def test_case_field_report_counts_wrong_inference_and_unsupported_claim(self):
+        row = {"frame": 1, "region": "economy", "field": "gold", "status": "inferred",
+               "owner": "A", "value": 7, "case_id": "economy-gap"}
+        obscured = dict(row, frame=2, owner=None, status="obscured", value=None)
+        missing = dict(row, frame=3)
+        truth = {"observations": [row, obscured, missing], "events": []}
+        submitted = {"observations": [dict(row, owner="B"), dict(obscured, status="inferred", value=7)],
+                     "events": []}
+        result, = score(truth, submitted)["observations"]["by_case_field"]
+        self.assertEqual(result["case_id"], "economy-gap")
+        self.assertEqual(result["expected"], 3)
+        self.assertEqual(result["owner_errors"], 1)
+        self.assertEqual(result["exact_known"], 0)
+        self.assertEqual(result["unsupported_known"], 1)
+        self.assertEqual(result["missing_or_abstained_on_known"], 1)
+
     def test_events_use_maximum_one_to_one_matching(self):
         def observation(start, end):
             return {"type": "reroll", "owner": "A", "subject": None, "status": "observed",
@@ -88,6 +104,7 @@ class ScoreTests(unittest.TestCase):
         wide = dict(answer, events=[event(0, 1199)])
         result = score(answer, wide, tolerance_frames=2)["events"]
         self.assertEqual(result["matched"], 1)
+        self.assertEqual(result["matched_endpoint_errors"][0]["start_abs_frame"], 660)
         self.assertEqual(result["localization"]["matched"], 0)
         self.assertEqual(result["groups"]["reroll"]["localization"]["recall"], 0)
         close = dict(answer, events=[event(658, 662)])

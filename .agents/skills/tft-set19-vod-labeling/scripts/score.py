@@ -24,6 +24,49 @@ def ratio(numerator, denominator):
     return numerator / denominator if denominator else None
 
 
+def case_field_counts(expected, actual):
+    counts = defaultdict(Counter)
+    statuses = defaultdict(Counter)
+    for key, truth in expected.items():
+        _, region, field, _ = key
+        tag = truth.get("case_id") or "unassigned"
+        if not isinstance(tag, str):
+            raise ValueError("locked case_id must be text")
+        bucket = tag, region, field
+        prediction = actual.get(key)
+        expected_status = truth["status"]
+        predicted_status = prediction["status"] if prediction is not None else "missing"
+        statuses[bucket][(expected_status, predicted_status)] += 1
+        row = counts[bucket]
+        row["expected"] += 1
+        row["declared"] += prediction is not None
+        row["status_correct"] += expected_status == predicted_status
+        if expected_status in ("observed", "inferred"):
+            row["known_expected"] += 1
+            if predicted_status in ("observed", "inferred"):
+                row["known_submitted"] += 1
+                same_owner = truth.get("owner") == prediction.get("owner")
+                row["owner_errors"] += not same_owner
+                same_value = json.dumps(truth["value"], sort_keys=True) == json.dumps(prediction["value"], sort_keys=True)
+                row["exact_known"] += same_owner and same_value and expected_status == predicted_status
+            else:
+                row["missing_or_abstained_on_known"] += 1
+        elif predicted_status in ("observed", "inferred"):
+            row["unsupported_known"] += 1
+
+    return [
+        {"case_id": case, "region": region, "field": field,
+         **{name: counts[(case, region, field)][name] for name in (
+             "expected", "declared", "status_correct", "known_expected", "known_submitted", "exact_known",
+             "owner_errors", "missing_or_abstained_on_known", "unsupported_known")},
+         "status_confusion": [
+             {"expected": gold, "submitted": submitted, "count": size}
+             for (gold, submitted), size in sorted(statuses[(case, region, field)].items())
+         ]}
+        for case, region, field in sorted(counts)
+    ]
+
+
 def score_fields(answer, submitted):
     expected = index_observations(answer)
     actual = index_observations(submitted)
@@ -59,6 +102,7 @@ def score_fields(answer, submitted):
         "declaration_coverage": ratio(totals["declared"], totals["scored"]),
         "visible_read_coverage": ratio(totals["visible_predictions"], totals["visible"]),
         "visible_read_accuracy": ratio(totals["correct_visible"], totals["visible_predictions"]),
+        "by_case_field": case_field_counts(expected, actual),
         "groups": groups,
     }
 
@@ -99,11 +143,22 @@ def event_counts(truth, submitted, tolerance):
                    for bound in ("start", "end"))
 
     detected = match_events(truth, submitted, overlaps)
-    localized = len(match_events(truth, submitted, endpoints_close))
+    localized_matches = match_events(truth, submitted, endpoints_close)
+    localized = len(localized_matches)
     correct = len(detected)
 
     def width(event):
         return event["end"]["frame"] - event["start"]["frame"] + 1
+
+    endpoint_errors = []
+    for submitted_index, reference_index in sorted(detected.items(), key=lambda row: row[1]):
+        trial, gold = submitted[submitted_index], truth[reference_index]
+        errors = {"reference_index": reference_index, "submitted_index": submitted_index}
+        for bound in ("start", "end"):
+            for coord in ("frame", "pts"):
+                if coord in trial[bound] and coord in gold[bound]:
+                    errors[f"{bound}_abs_{coord}"] = abs(trial[bound][coord] - gold[bound][coord])
+        endpoint_errors.append(errors)
 
     return {
         "expected": len(truth), "submitted": len(submitted), "matched": correct,
@@ -111,6 +166,7 @@ def event_counts(truth, submitted, tolerance):
         "recall": ratio(correct, len(truth)), "precision": ratio(correct, len(submitted)),
         "mean_matched_submission_width_frames": ratio(sum(width(submitted[j]) for j in detected), correct),
         "matches_wider_than_reference": sum(width(submitted[j]) > width(truth[i]) for j, i in detected.items()),
+        "matched_endpoint_errors": endpoint_errors,
         "localization": {"matched": localized, "recall": ratio(localized, len(truth)),
                          "precision": ratio(localized, len(submitted))},
     }

@@ -71,6 +71,8 @@ Report per field and domain with raw numerators and denominators:
 - Event one-to-one precision/recall, missed and duplicate events, inclusive-interval IoU, start/end absolute frame and PTS error, interval width, and boundary violations. Count no-event windows.
 - Input/schema, evidence-reference, frame/PTS, coverage, strict companion and preflight validity per run.
 
+Give each frozen observation a `case_id` in the sealed labels. The scorer uses it to report `observations.by_case_field`, including missing readings, inferred or observed claims without support, and status confusion. `events.matched_endpoint_errors` reports absolute frame and PTS errors for detected one-to-one matches, even if the localization tolerance is exceeded. Keep extra observations outside the frozen cells separate until their eligibility is reviewed against the locked rubric. The scorer's JSON alone does not certify the registered coverage, required A/B sessions or cross-Cloud reproduction.
+
 Acceptance is conjunctive. Every mandatory run must return all three files, pass preflight and strict companion checks, have no prohibited owner/PTS/evidence/coverage defects, and attain 100% for every frozen domain. Do not average domains or runs. Missing, unreadable, invalid or incomplete results remain failures. Do not change denominators after seeing model output.
 
 ## A/B execution and independent reproduction
