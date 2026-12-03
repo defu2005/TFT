@@ -130,5 +130,45 @@ class EngineTests(unittest.TestCase):
         self.assertEqual(doc["video_sha256"], hashlib.sha256(video.read_bytes()).hexdigest())
         self.assertEqual([float(x["relative_ms"]) for x in doc["frames"]], [0, 200, 400, 600, 800])
 
+class CoreContractTests(unittest.TestCase):
+    def run_contract(self, name):
+        binary = BIN.with_name("contract_tests" + BIN.suffix)
+        self.assertTrue(binary.is_file(), "native library/contract test executable absent")
+        result = subprocess.run([str(binary), name, str(FIX)], text=True, capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_v01_duel(self):
+        self.run_contract("test_v01_duel")
+
+    def test_v01_seed(self):
+        self.run_contract("test_v01_seed")
+
+    def test_contract_invalid_version(self):
+        self.run_contract("test_contract_invalid_version")
+
+    def test_damage_balance(self):
+        self.run_contract("test_damage_balance")
+
+    def test_combat_input(self):
+        self.run_contract("test_combat_input")
+
+    def test_outcome(self):
+        self.run_contract("test_outcome")
+
+    def test_observation(self):
+        self.run_contract("test_observation")
+
+    def test_trace_event(self):
+        self.run_contract("test_trace_event")
+
+    def test_lobby(self):
+        self.run_contract("test_lobby")
+
+    def test_registry(self):
+        self.run_contract("test_registry")
+
+    def test_invalid_limit(self):
+        self.run_contract("test_invalid_limit")
+
 if __name__ == "__main__":
     unittest.main()
