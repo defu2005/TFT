@@ -40,3 +40,10 @@
 3. Collect raw results unchanged, score every run with preflight, strict companion validation and scorer, and report each domain separately.
 4. Use an independently authorized Cloud and verify all hashes before reproducing scores.
 5. Update this handoff with the next commit SHA and any remaining failures. Do not mark the goal complete before every frozen per-domain criterion is met.
+
+## Full-match source checkpoint
+
+- Retrieved the contiguous 720p60 source envelope for Twitch VOD `2947165302`. Concatenated 223 ordered HLS TS segments covering VOD seconds `[1686.783, 3938.900)`. Source SHA-256 is `95c529eadaafa5423e523423e153fa146c4642c4d663d06043ba04a7e8e67499`. Kept the source and segment hash inventory in private scratch.
+- Visually confirmed loading at source PTS `159373440`, round 1-1 at `159640470`, post-combat transition at `356663970`, and first place with a displayed duration of 37:02 at `357203970`. These are evidence anchors. Native-frame boundary review is still required before freezing the match core.
+- Remuxed the envelope to 13 numbered H.264 MP4 parts with FFmpeg 7.1.5. The largest is 70,601,256 bytes. All parts and their SHA-256 values are prepared locally. The byte target is an internal packaging target. Actual ChatGPT upload and MP4 pixel access remain untested for this match.
+- Twitch served the 720p60 and 1080p60 playlists for Setsuko `2947013412`, Scarra `2946515910`, and Dokhy `2930356089` with HTTP 200. The playlists establish availability at the time checked. Complete match boundaries and Set/patch need visual verification on those sources.
