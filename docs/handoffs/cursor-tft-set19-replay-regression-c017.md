@@ -1,6 +1,7 @@
 # Bàn giao: khóa thứ tự replay Set 19
 
 - Nhánh: `cursor/tft-set19-replay-regression-c017`
+- Commit test: `eff092d8a81c60511b30b20318c851ad5e9eeede`
 - Nhánh được gợi ý trong phiếu: `codex/tft-set19-replay-regression` (phiên này phải dùng tiền tố `cursor/` và hậu tố `-c017`)
 - Base: `013450a6d57ad766401660e6999fa92f99cceb42` (`origin/master` lúc giao, kế hoạch #17)
 - Đối chứng chưa merge: `64af37199ddce6e07b6d2dba0e2464a7d234e464` trên `codex/set19-realtime-backlog`
