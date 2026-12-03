@@ -64,4 +64,14 @@ python3 scripts/compute-queue/queue.py economy-scale-20261201 combine > combined
 
 Coordinator chỉ tổng hợp khi toàn bộ job đã nộp. CLI kiểm dải phủ đủ, fingerprint, SHA-256 và tính nhất quán của số đếm theo nhóm. Số trung bình tính từ tổng nguyên của tất cả dải. Checksum xác nhận receipt khớp với bản nộp. Có thể tái chạy một phần để đối chiếu kết quả tính toán.
 
+## Kiểm tra độ phủ
+
+`audit` đọc cùng receipt và cùng phép kiểm dải với `combine`, nhưng không claim, không ghi file nộp và không push. Dải hỏng không chặn báo cáo: lệnh vẫn in những gì đã kiểm được. `list`, `combine` và các lệnh lease giữ nguyên cách từ chối dải lệch hoặc receipt lệch.
+
+```sh
+python3 scripts/compute-queue/queue.py economy-scale-20261201 audit
+```
+
+Báo cáo có `missing_jobs` (job chưa `submitted`), `missing_ranges` (shard trong manifest chưa có job), `overlapping_ranges`, `out_of_manifest`, `bad_receipts` (`receipt`, `lease`, `checksum`, `schema`, `fingerprint`, `range` hoặc `summary`) và `samples_checked`. `samples_checked` là tổng `scenarios` của các receipt đã qua đủ kiểm tra trên, không khử trùng. Cùng HEAD thì chạy lại ra cùng JSON. `combine` chỉ thành công khi báo cáo này `ok` và mọi job đã nộp đúng.
+
 Đây là sổ điều phối cho nhóm có quyền ghi repo. Bảo vệ nhánh khỏi force-push và xóa nhánh, đồng thời cho phép push fast-forward để giữ tính độc quyền khi claim. Agent chỉ dùng CLI để đổi trạng thái job.
