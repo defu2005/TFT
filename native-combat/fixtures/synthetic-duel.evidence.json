@@ -1,0 +1,48 @@
+{
+  "schema": "tft.combat.evidence.v1",
+  "source": {
+    "kind": "synthetic",
+    "notes": "Hand-computed shield and armor test; no Riot footage."
+  },
+  "scenario_sha256": "c5792e74c6de4965537f99c3888d52814fc8795c7109aabd94f601f89ddba2aa",
+  "scope": {
+    "start_ms": 0,
+    "end_ms": 1200,
+    "actors": [
+      1
+    ],
+    "kinds": [
+      "attack_hit"
+    ]
+  },
+  "events": [
+    {
+      "min_ms": 200,
+      "max_ms": 200,
+      "kind": "attack_hit",
+      "actor": 1,
+      "target": 2,
+      "fields": {
+        "raw_mhp": 100000,
+        "damage_mhp": 50000,
+        "shield_mhp": 20000,
+        "hp_before_mhp": 70000,
+        "hp_after_mhp": 40000
+      }
+    },
+    {
+      "min_ms": 1200,
+      "max_ms": 1200,
+      "kind": "attack_hit",
+      "actor": 1,
+      "target": 2,
+      "fields": {
+        "raw_mhp": 100000,
+        "damage_mhp": 50000,
+        "shield_mhp": 0,
+        "hp_before_mhp": 40000,
+        "hp_after_mhp": 0
+      }
+    }
+  ]
+}
