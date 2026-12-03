@@ -61,3 +61,14 @@ class BoardReaderTests(unittest.TestCase):
         result = reader.observe(self.image.crop, self.context, 30)
         self.assertEqual(result["opponent_board"]["status"], "untested")
         self.assertEqual(len(result["empty_cells"]), 1)
+
+    def test_scout_camera_anchors_can_certify_arena_color_that_looks_like_a_portal(self):
+        view = self.profile["views"][0]
+        view["allow_portal_overlap"] = True
+        view["anchors"].append(anchor([0, .3, .1, .4], [80, 60, 200]))
+        self.image.paste((80, 60, 200), (0, 30, 10, 40))
+        context = {**self.context, "phase": "transition", "evidence": ["scouting", "transition"]}
+        reader = BoardReader(self.profile, self.image.size)
+        self.assertTrue(reader.observe(self.image.crop, context, 10)["confirmedScoutCamera"])
+        self.image.paste((0, 0, 0), (0, 30, 10, 40))
+        self.assertNotIn("opponent_board", reader.observe(self.image.crop, context, 11))

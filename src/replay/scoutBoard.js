@@ -79,9 +79,13 @@ export class ScoutBoardCache {
       this.boards.clear()
       this.selected = null
     }
-    const scout = context?.view === "scouting" && ["unknown", "planning"].includes(context.phase)
+    const scout = context?.view === "scouting" && (["unknown", "planning"].includes(context.phase) ||
+      (context.phase === "transition" && record?.confirmedScoutCamera === true))
     const home = context?.eligible === true && context.view === "self" && context.phase === "planning"
-    if (!scout && !home) return { moves, reason: "board_context_closed" }
+    if (!scout && !home) {
+      if (context?.view === "scouting") this.selected = null
+      return { moves, reason: "board_context_closed" }
+    }
     const board = record && normalizeBoard(record, scout ? "scouting" : "self")
     if (!board || !record.matchId || !Number.isInteger(record.stage) || record.stage < 1 ||
         !Number.isInteger(record.round) || record.round < 1 || record.round > 7 ||

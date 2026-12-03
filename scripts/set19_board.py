@@ -77,6 +77,9 @@ class BoardReader:
             anchors = tuple(map(anchor, view["anchors"]))
             if len({item.box for item in anchors}) != len(anchors):
                 raise ValueError("board camera anchors must use distinct crops")
+            portal_overlap = view.get("allow_portal_overlap", False) is True
+            if portal_overlap and (name != "scouting" or len(anchors) < 3):
+                raise ValueError("portal color overlap requires an opponent view and three camera anchors")
             cells = {}
             for cell in view["cells"]:
                 row, col = cell["row"], cell["col"]
@@ -86,22 +89,25 @@ class BoardReader:
                 if position in cells or not cell["offers"]:
                     raise ValueError("duplicate board cell or missing templates")
                 cells[position] = (box(cell["box"]), {key: signatures(value) for key, value in cell["offers"].items()})
-            self.views.append((name, owner, calibration, anchors, cells))
+            self.views.append((name, owner, calibration, anchors, cells, portal_overlap))
         self.boxes = tuple(dict.fromkeys(self.boxes))
 
     def observe(self, crop, context, pts):
         scope = {"matchId": self.match_id, "stage": self.stage, "round": self.round}
         view, phase = context["view"], context["phase"]
+        portal_overlap = (view == "scouting" and phase == "transition" and
+                          set(context.get("evidence", ())) == {"scouting", "transition"} and
+                          any(item[5] for item in self.views))
         if not (context["eligible"] or
-                (view == "scouting" and phase in ("unknown", "planning"))):
+                (view == "scouting" and phase in ("unknown", "planning")) or portal_overlap):
             return {**scope, "reason": "board_context_closed"}
         if not self.round_anchor.matches(crop, self.error):
             return {**scope, "reason": "board_round_unknown"}
-        matches = [item for item in self.views if item[0] == view and
+        matches = [item for item in self.views if item[0] == view and (not portal_overlap or item[5]) and
                    all(anchor.matches(crop, self.error) for anchor in item[3])]
         if len(matches) != 1:
             return {**scope, "reason": "board_owner_unknown"}
-        _, owner, calibration, _, cells = matches[0]
+        _, owner, calibration, _, cells, _ = matches[0]
         units, empty = [], []
         evidence = f"board-pts-{pts}"
         for (row, col), (box, offers) in cells.items():
@@ -124,4 +130,5 @@ class BoardReader:
                    "enumeration": "complete" if complete else "partial"} if units or complete else None)
         board = reading(roster, evidence, None if roster is not None else "no confirmed unit")
         return {**scope, "owner": owner, "empty_cells": empty,
+                **({"confirmedScoutCamera": True} if portal_overlap else {}),
                 **({"opponent_board": board} if view == "scouting" else {"self": {"board": board}})}
