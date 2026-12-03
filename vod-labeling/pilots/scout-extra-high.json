@@ -1,0 +1,77 @@
+{
+  "kind": "blind_image_capability_pilot",
+  "source": {
+    "vod_id": "twitch/2947165302",
+    "manifest_commit": "1a8c1ce063459663cdf569920de873a0f6f47e00",
+    "media_sha256": "a42769ee126f2c7cfd9b6534247ebedad69ed90eb75822f4e1b99a991e0e82f9",
+    "time_base": [
+      1,
+      90000
+    ],
+    "native_frames_decoded": 1200
+  },
+  "transport_mp4_sha256": "b85745708d94084ac2482c1ba08471183d14d6c9882452ba5e29899695b3ea18",
+  "presentation": "Extra High, two uploaded PNG sheets, four pictured frames",
+  "images": [
+    {
+      "asset": "set19-pilot-frames-1.png",
+      "sha256": "03605867bf4fa5f8adac0999749995f2712af8cfe0e144714c296af0362b21e6"
+    },
+    {
+      "asset": "set19-pilot-frames-2.png",
+      "sha256": "72401ad79d0f3a203fc34da42a036425900ac0b3d205c49c5365ba2ddf86c69f"
+    }
+  ],
+  "returned_frame_labels": [
+    240,
+    600,
+    660,
+    840
+  ],
+  "frozen_checks": {
+    "source_pts": {
+      "correct": 4,
+      "total": 4
+    },
+    "camera": {
+      "correct": 4,
+      "total": 4
+    },
+    "phase": {
+      "correct": 4,
+      "total": 4
+    }
+  },
+  "manual_spot_checks": {
+    "pov_gold": [
+      null,
+      null,
+      null,
+      25
+    ],
+    "expected_for_pictured_frames": [
+      null,
+      null,
+      null,
+      25
+    ],
+    "limit": "Gold was checked on the pictures, outside the pre-existing locked fields."
+  },
+  "full_arena_owner": {
+    "unresolved_prediction_frames": [
+      660
+    ],
+    "note": "Frame 660 was known as orange-dragon-22 in the locked fixture. The response correctly detected a switch but left owner unresolved."
+  },
+  "event_recall": null,
+  "media_upload": {
+    "direct_mp4": "file picker returned without a visible attachment; end-to-end unverified",
+    "images": "two images accepted and read"
+  },
+  "output": {
+    "requested": "pilot-response.json",
+    "capture": "exact inline code block re-export after download left no local file",
+    "file_sha256": "c0846d26e191b82d8f3770c79284764c22cbf3566ea6eac0348943deb657ac8f",
+    "coach_v1_validated": false
+  }
+}

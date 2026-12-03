@@ -1,0 +1,144 @@
+"""Score locked TFT labels with owner-sensitive fields and one-to-one events."""
+
+import argparse
+from collections import Counter, defaultdict
+import json
+from pathlib import Path
+
+from companions import validate_labels
+from validate import read_json
+
+
+def observation_key(row):
+    return row["frame"], row["region"], row["field"], row.get("subject")
+
+
+def index_observations(rows):
+    indexed = {observation_key(row): row for row in rows}
+    if len(indexed) != len(rows):
+        raise ValueError("duplicate field observation")
+    return indexed
+
+
+def ratio(numerator, denominator):
+    return numerator / denominator if denominator else None
+
+
+def score_fields(answer, submitted):
+    expected = index_observations(answer)
+    actual = index_observations(submitted)
+    summaries = defaultdict(Counter)
+    for key, truth in expected.items():
+        prediction = actual.get(key)
+        group = truth.get("group", key[1])
+        visible = truth["status"] == "observed"
+        observed = prediction is not None and prediction["status"] == "observed"
+        counters = summaries[group]
+        counters["scored"] += 1
+        counters["visible"] += visible
+        counters["declared"] += prediction is not None
+        counters["status_correct"] += prediction is not None and prediction["status"] == truth["status"]
+        counters["visible_predictions"] += visible and observed
+        counters["unsupported_observed"] += observed and not visible
+        if visible and observed:
+            same_owner = truth.get("owner") == prediction.get("owner")
+            counters["owner_errors"] += not same_owner
+            exact_value = json.dumps(truth["value"], sort_keys=True) == json.dumps(prediction["value"], sort_keys=True)
+            counters["correct_visible"] += same_owner and exact_value
+
+    groups = {name: dict(counts) for name, counts in summaries.items()}
+    totals = Counter({key: 0 for key in (
+        "scored", "visible", "declared", "status_correct", "visible_predictions",
+        "unsupported_observed", "owner_errors", "correct_visible",
+    )})
+    for counts in summaries.values():
+        totals.update(counts)
+    return {
+        **totals,
+        "extra_unscored": len(actual.keys() - expected.keys()),
+        "declaration_coverage": ratio(totals["declared"], totals["scored"]),
+        "visible_read_coverage": ratio(totals["visible_predictions"], totals["visible"]),
+        "visible_read_accuracy": ratio(totals["correct_visible"], totals["visible_predictions"]),
+        "groups": groups,
+    }
+
+
+def event_key(event):
+    return event["type"], event.get("owner"), event.get("subject")
+
+
+def event_counts(truth, submitted, tolerance):
+    # Reassign a competing match to another usable prediction before calling it missing.
+    prediction_for = {}
+
+    def assign(i, used):
+        left = truth[i]
+        for j, right in enumerate(submitted):
+            if j in used or event_key(left) != event_key(right):
+                continue
+            if (left["start"]["frame"] > right["end"]["frame"] + tolerance
+                    or right["start"]["frame"] > left["end"]["frame"] + tolerance):
+                continue
+            used.add(j)
+            if j not in prediction_for or assign(prediction_for[j], used):
+                prediction_for[j] = i
+                return True
+        return False
+
+    for i in range(len(truth)):
+        assign(i, set())
+    correct = len(prediction_for)
+    def width(event):
+        return event["end"]["frame"] - event["start"]["frame"] + 1
+
+    return {
+        "expected": len(truth), "submitted": len(submitted), "matched": correct,
+        "missed": len(truth) - correct, "extra": len(submitted) - correct,
+        "recall": ratio(correct, len(truth)), "precision": ratio(correct, len(submitted)),
+        "mean_matched_submission_width_frames": ratio(sum(width(submitted[j]) for j in prediction_for), correct),
+        "matches_wider_than_reference": sum(width(submitted[j]) > width(truth[i]) for j, i in prediction_for.items()),
+    }
+
+
+def score(answer, submitted, tolerance_frames=0):
+    if tolerance_frames < 0:
+        raise ValueError("frame tolerance cannot be negative")
+    if answer.get("source_sha256") != submitted.get("source_sha256"):
+        raise ValueError("locked labels and submission refer to different sources")
+    output = {"observations": score_fields(answer["observations"], submitted["observations"])}
+    truth = [row for row in answer["events"] if row["status"] == "observed"]
+    actual = [row for row in submitted["events"] if row["status"] == "observed"]
+    counts = event_counts(truth, actual, tolerance_frames)
+    counts["groups"] = {
+        event_type: event_counts(
+            [event for event in truth if event["type"] == event_type],
+            [event for event in actual if event["type"] == event_type],
+            tolerance_frames,
+        )
+        for event_type in sorted({row["type"] for row in truth + actual})
+    }
+    output["events"] = counts
+    return output
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("locked", type=Path)
+    parser.add_argument("submitted", type=Path)
+    parser.add_argument("--frame-map", type=Path, required=True)
+    parser.add_argument("--tolerance-frames", type=int, default=0)
+    args = parser.parse_args()
+    try:
+        frame_map = read_json(args.frame_map)
+        locked = read_json(args.locked)
+        submitted = read_json(args.submitted)
+        for labels in (locked, submitted):
+            validate_labels(labels, frame_map, args.frame_map.parent)
+        report = score(locked, submitted, args.tolerance_frames)
+    except (ValueError, OSError, KeyError) as error:
+        parser.exit(1, f"{error}\n")
+    print(json.dumps(report, indent=2))
+
+
+if __name__ == "__main__":
+    main()

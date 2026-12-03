@@ -1,0 +1,646 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:tft-coach:vod-input:v1",
+  "title": "TFT Coach VOD input V1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "data_kind", "source", "producer", "match", "evidence", "snapshots", "events"],
+  "properties": {
+    "schema_version": {"const": "tft.vod.input.v1"},
+    "data_kind": {"enum": ["vod", "synthetic"]},
+    "source": {"$ref": "#/$defs/source"},
+    "producer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "version", "method"],
+      "properties": {
+        "name": {"type": "string", "minLength": 1},
+        "version": {"type": "string", "minLength": 1},
+        "method": {"enum": ["vision", "ocr", "manual", "mixed"]}
+      }
+    },
+    "match": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "pov_player_id", "set", "patch"],
+      "properties": {
+        "id": {"anyOf": [{"type": "string", "minLength": 1}, {"type": "null"}]},
+        "pov_player_id": {"anyOf": [{"type": "string", "minLength": 1}, {"type": "null"}]},
+        "set": {"$ref": "#/$defs/text_reading"},
+        "patch": {"$ref": "#/$defs/text_reading"}
+      }
+    },
+    "evidence": {"type": "array", "items": {"$ref": "#/$defs/evidence"}},
+    "snapshots": {"type": "array", "items": {"$ref": "#/$defs/state"}},
+    "events": {"type": "array", "items": {"$ref": "#/$defs/event"}}
+  },
+  "anyOf": [{"properties": {"snapshots": {"minItems": 1}}}, {"properties": {"events": {"minItems": 1}}}],
+  "$defs": {
+    "point": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["frame", "pts"],
+      "properties": {"frame": {"type": "integer", "minimum": 0}, "pts": {"type": "integer"}}
+    },
+    "observation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "value", "evidence_ids", "reason"],
+      "properties": {
+        "status": {
+          "enum": ["observed", "inferred", "obscured", "ambiguous", "untested", "not_applicable", "conflict"]
+        },
+        "value": {},
+        "evidence_ids": {"type": "array", "items": {"type": "string", "minLength": 1}, "uniqueItems": true},
+        "reason": {"anyOf": [{"type": "string", "minLength": 1}, {"type": "null"}]}
+      },
+      "allOf": [
+        {
+          "if": {"properties": {"status": {"enum": ["observed", "inferred"]}}, "required": ["status"]},
+          "then": {"properties": {"value": {"not": {"type": "null"}}, "evidence_ids": {"minItems": 1}}},
+          "else": {"properties": {"value": {"type": "null"}}}
+        },
+        {
+          "if": {"properties": {"status": {"not": {"const": "observed"}}}, "required": ["status"]},
+          "then": {"properties": {"reason": {"type": "string", "minLength": 1}}}
+        }
+      ]
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "vod_id",
+        "vod_url",
+        "media_sha256",
+        "stream_index",
+        "width",
+        "height",
+        "time_base",
+        "frame_count",
+        "first_pts",
+        "vod_anchor",
+        "core"
+      ],
+      "properties": {
+        "vod_id": {"type": "string", "minLength": 1},
+        "vod_url": {"anyOf": [{"type": "string", "minLength": 1}, {"type": "null"}]},
+        "media_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+        "stream_index": {"type": "integer", "minimum": 0},
+        "width": {"type": "integer", "minimum": 1},
+        "height": {"type": "integer", "minimum": 1},
+        "time_base": {"type": "array", "items": {"type": "integer", "minimum": 1}, "minItems": 2, "maxItems": 2},
+        "frame_count": {"type": "integer", "minimum": 1},
+        "first_pts": {"type": "integer"},
+        "vod_anchor": {
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["pts", "vod_ns", "status", "evidence_ids"],
+              "properties": {
+                "pts": {"type": "integer"},
+                "vod_ns": {"type": "integer", "minimum": 0},
+                "status": {"enum": ["verified", "estimated"]},
+                "evidence_ids": {
+                  "type": "array",
+                  "items": {"type": "string", "minLength": 1},
+                  "minItems": 1,
+                  "uniqueItems": true
+                }
+              }
+            },
+            {"type": "null"}
+          ]
+        },
+        "core": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["start_frame", "end_frame_exclusive"],
+          "properties": {
+            "start_frame": {"type": "integer", "minimum": 0},
+            "end_frame_exclusive": {"type": "integer", "minimum": 1}
+          }
+        }
+      }
+    },
+    "evidence": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["id", "kind", "at", "sha256", "asset"],
+          "properties": {
+            "id": {"type": "string", "minLength": 1},
+            "kind": {"const": "frame"},
+            "at": {"$ref": "#/$defs/point"},
+            "sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+            "asset": {"type": "string", "minLength": 1},
+            "crop_xywh": {
+              "type": "array",
+              "items": {"type": "integer", "minimum": 0},
+              "prefixItems": [
+                {"type": "integer", "minimum": 0},
+                {"type": "integer", "minimum": 0},
+                {"type": "integer", "minimum": 1},
+                {"type": "integer", "minimum": 1}
+              ],
+              "minItems": 4,
+              "maxItems": 4
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["id", "kind", "locator", "sha256"],
+          "properties": {
+            "id": {"type": "string", "minLength": 1},
+            "kind": {"const": "reference"},
+            "locator": {"type": "string", "minLength": 1},
+            "sha256": {"anyOf": [{"type": "string", "pattern": "^[a-f0-9]{64}$"}, {"type": "null"}]}
+          }
+        }
+      ]
+    },
+    "identity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "display_name"],
+      "properties": {
+        "id": {"anyOf": [{"type": "string", "minLength": 1}, {"type": "null"}]},
+        "display_name": {"anyOf": [{"type": "string", "minLength": 1}, {"type": "null"}]}
+      },
+      "anyOf": [
+        {"properties": {"id": {"type": "string", "minLength": 1}}, "required": ["id"]},
+        {
+          "properties": {"display_name": {"type": "string", "minLength": 1}},
+          "required": ["display_name"]
+        }
+      ]
+    },
+    "identity_reading": {
+      "allOf": [
+        {"$ref": "#/$defs/observation"},
+        {"properties": {"value": {"anyOf": [{"$ref": "#/$defs/identity"}, {"type": "null"}]}}}
+      ]
+    },
+    "positive_reading": {
+      "allOf": [
+        {"$ref": "#/$defs/observation"},
+        {"properties": {"value": {"anyOf": [{"type": "integer", "minimum": 1}, {"type": "null"}]}}}
+      ]
+    },
+    "nonnegative_reading": {
+      "allOf": [
+        {"$ref": "#/$defs/observation"},
+        {"properties": {"value": {"anyOf": [{"type": "integer", "minimum": 0}, {"type": "null"}]}}}
+      ]
+    },
+    "shop_slot": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind"],
+          "properties": {"kind": {"const": "empty"}}
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "identity", "cost_tier", "price"],
+          "properties": {
+            "kind": {"enum": ["champion", "offer"]},
+            "identity": {"$ref": "#/$defs/identity_reading"},
+            "cost_tier": {"$ref": "#/$defs/positive_reading"},
+            "price": {"$ref": "#/$defs/nonnegative_reading"}
+          }
+        }
+      ]
+    },
+    "position": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["zone", "row", "col", "calibration_id"],
+          "properties": {
+            "zone": {"const": "board"},
+            "row": {"type": "integer", "minimum": 0},
+            "col": {"type": "integer", "minimum": 0},
+            "calibration_id": {"type": "string", "minLength": 1}
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["zone", "slot"],
+          "properties": {"zone": {"const": "bench"}, "slot": {"type": "integer", "minimum": 0}}
+        }
+      ]
+    },
+    "unit": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["track_id", "kind", "identity", "stars", "items", "position"],
+      "properties": {
+        "track_id": {"type": "string", "minLength": 1},
+        "kind": {
+          "allOf": [
+            {"$ref": "#/$defs/observation"},
+            {
+              "properties": {
+                "value": {"anyOf": [{"enum": ["champion", "summon", "clone", "monster"]}, {"type": "null"}]}
+              }
+            }
+          ]
+        },
+        "identity": {"$ref": "#/$defs/identity_reading"},
+        "stars": {"$ref": "#/$defs/positive_reading"},
+        "items": {
+          "allOf": [
+            {"$ref": "#/$defs/observation"},
+            {
+              "properties": {
+                "value": {
+                  "anyOf": [{"type": "array", "items": {"$ref": "#/$defs/identity_reading"}}, {"type": "null"}]
+                }
+              }
+            }
+          ]
+        },
+        "position": {
+          "allOf": [
+            {"$ref": "#/$defs/observation"},
+            {"properties": {"value": {"anyOf": [{"$ref": "#/$defs/position"}, {"type": "null"}]}}}
+          ]
+        }
+      }
+    },
+    "text_reading": {
+      "allOf": [
+        {"$ref": "#/$defs/observation"},
+        {"properties": {"value": {"anyOf": [{"type": "string", "minLength": 1}, {"type": "null"}]}}}
+      ]
+    },
+    "roster": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["owner_id", "units", "enumeration"],
+      "properties": {
+        "owner_id": {"$ref": "#/$defs/text_reading"},
+        "units": {"type": "array", "items": {"$ref": "#/$defs/unit"}},
+        "enumeration": {"enum": ["partial", "complete"]}
+      },
+      "if": {"properties": {"enumeration": {"const": "partial"}}, "required": ["enumeration"]},
+      "then": {"properties": {"units": {"minItems": 1}}}
+    },
+    "item_inventory": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["enumeration", "occupied_slots"],
+      "properties": {
+        "enumeration": {"enum": ["partial", "complete"]},
+        "occupied_slots": {
+          "type": "object",
+          "propertyNames": {"pattern": "^(0|[1-9][0-9]*)$"},
+          "additionalProperties": {"$ref": "#/$defs/identity_reading"}
+        }
+      },
+      "if": {"properties": {"enumeration": {"const": "partial"}}, "required": ["enumeration"]},
+      "then": {"properties": {"occupied_slots": {"minProperties": 1}}}
+    },
+    "state": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "at", "view", "stage", "round", "phase", "timer_s", "self", "opponent_board"],
+      "properties": {
+        "id": {"type": "string", "minLength": 1},
+        "at": {"$ref": "#/$defs/point"},
+        "view": {
+          "allOf": [
+            {"$ref": "#/$defs/observation"},
+            {
+              "properties": {
+                "value": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "self",
+                        "scout",
+                        "combat",
+                        "planner",
+                        "carousel",
+                        "augment",
+                        "tooltip",
+                        "loading",
+                        "other"
+                      ]
+                    },
+                    {"type": "null"}
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "stage": {"$ref": "#/$defs/positive_reading"},
+        "round": {"$ref": "#/$defs/positive_reading"},
+        "phase": {
+          "allOf": [
+            {"$ref": "#/$defs/observation"},
+            {
+              "properties": {
+                "value": {
+                  "anyOf": [{"enum": ["planning", "combat", "carousel", "augment", "other"]}, {"type": "null"}]
+                }
+              }
+            }
+          ]
+        },
+        "timer_s": {"$ref": "#/$defs/nonnegative_reading"},
+        "self": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["gold", "hp", "level", "xp", "shop", "board", "bench", "traits", "augments"],
+          "properties": {
+            "gold": {"$ref": "#/$defs/nonnegative_reading"},
+            "hp": {"$ref": "#/$defs/nonnegative_reading"},
+            "level": {"$ref": "#/$defs/positive_reading"},
+            "reroll_price": {"$ref": "#/$defs/nonnegative_reading"},
+            "xp": {
+              "allOf": [
+                {"$ref": "#/$defs/observation"},
+                {
+                  "properties": {
+                    "value": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": ["current", "needed"],
+                          "properties": {
+                            "current": {"type": "integer", "minimum": 0},
+                            "needed": {"type": "integer", "minimum": 1}
+                          }
+                        },
+                        {"type": "null"}
+                      ]
+                    }
+                  }
+                }
+              ]
+            },
+            "shop": {
+              "type": "array",
+              "items": {
+                "allOf": [
+                  {"$ref": "#/$defs/observation"},
+                  {"properties": {"value": {"anyOf": [{"$ref": "#/$defs/shop_slot"}, {"type": "null"}]}}}
+                ]
+              },
+              "minItems": 5,
+              "maxItems": 5
+            },
+            "board": {
+              "allOf": [
+                {"$ref": "#/$defs/observation"},
+                {"properties": {"value": {"anyOf": [{"$ref": "#/$defs/roster"}, {"type": "null"}]}}}
+              ]
+            },
+            "bench": {
+              "allOf": [
+                {"$ref": "#/$defs/observation"},
+                {"properties": {"value": {"anyOf": [{"$ref": "#/$defs/roster"}, {"type": "null"}]}}}
+              ]
+            },
+            "item_inventory": {
+              "allOf": [
+                {"$ref": "#/$defs/observation"},
+                {"properties": {"value": {"anyOf": [{"$ref": "#/$defs/item_inventory"}, {"type": "null"}]}}}
+              ]
+            },
+            "traits": {
+              "allOf": [
+                {"$ref": "#/$defs/observation"},
+                {
+                  "properties": {
+                    "value": {
+                      "anyOf": [
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": ["identity", "count"],
+                            "properties": {
+                              "identity": {"$ref": "#/$defs/identity_reading"},
+                              "count": {"$ref": "#/$defs/nonnegative_reading"}
+                            }
+                          }
+                        },
+                        {"type": "null"}
+                      ]
+                    }
+                  }
+                }
+              ]
+            },
+            "augment_offer": {
+              "allOf": [
+                {"$ref": "#/$defs/observation"},
+                {
+                  "properties": {
+                    "value": {
+                      "anyOf": [
+                        {
+                          "type": "array",
+                          "minItems": 3,
+                          "maxItems": 3,
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": ["identity", "reroll_available"],
+                            "properties": {
+                              "identity": {"$ref": "#/$defs/identity_reading"},
+                              "reroll_available": {
+                                "allOf": [
+                                  {"$ref": "#/$defs/observation"},
+                                  {"properties": {"value": {"type": ["boolean", "null"]}}}
+                                ]
+                              }
+                            }
+                          }
+                        },
+                        {"type": "null"}
+                      ]
+                    }
+                  }
+                }
+              ]
+            },
+            "augments": {
+              "allOf": [
+                {"$ref": "#/$defs/observation"},
+                {
+                  "properties": {
+                    "value": {
+                      "anyOf": [
+                        {"type": "array", "items": {"$ref": "#/$defs/identity_reading"}},
+                        {"type": "null"}
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "opponent_board": {
+          "allOf": [
+            {"$ref": "#/$defs/observation"},
+            {"properties": {"value": {"anyOf": [{"$ref": "#/$defs/roster"}, {"type": "null"}]}}}
+          ]
+        }
+      }
+    },
+    "event": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "type",
+        "status",
+        "timing",
+        "evidence_ids",
+        "reason",
+        "before_snapshot_id",
+        "after_snapshot_id",
+        "details"
+      ],
+      "properties": {
+        "id": {"type": "string", "minLength": 1},
+        "type": {
+          "enum": [
+            "buy",
+            "sell",
+            "reroll",
+            "buy_xp",
+            "level_up",
+            "upgrade",
+            "move",
+            "equip",
+            "craft",
+            "scout_start",
+            "scout_end",
+            "round_change",
+            "augment_reveal",
+            "augment_reroll",
+            "augment_selection",
+            "combat_start",
+            "combat_result",
+            "cast",
+            "ui_change"
+          ]
+        },
+        "status": {"enum": ["observed", "inferred", "ambiguous"]},
+        "timing": {
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["kind", "at", "settled_at"],
+              "properties": {
+                "kind": {"const": "first_visible"},
+                "at": {"$ref": "#/$defs/point"},
+                "settled_at": {"anyOf": [{"$ref": "#/$defs/point"}, {"type": "null"}]}
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["kind", "from", "through"],
+              "properties": {
+                "kind": {"const": "bounded"},
+                "from": {"$ref": "#/$defs/point"},
+                "through": {"$ref": "#/$defs/point"}
+              }
+            }
+          ]
+        },
+        "evidence_ids": {
+          "type": "array",
+          "items": {"type": "string", "minLength": 1},
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "reason": {"anyOf": [{"type": "string", "minLength": 1}, {"type": "null"}]},
+        "before_snapshot_id": {"anyOf": [{"type": "string", "minLength": 1}, {"type": "null"}]},
+        "after_snapshot_id": {"anyOf": [{"type": "string", "minLength": 1}, {"type": "null"}]},
+        "details": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [],
+          "properties": {
+            "actor_id": {"$ref": "#/$defs/text_reading"},
+            "target_id": {"$ref": "#/$defs/text_reading"},
+            "unit_track_id": {"$ref": "#/$defs/text_reading"},
+            "target_track_id": {"$ref": "#/$defs/text_reading"},
+            "ability": {"$ref": "#/$defs/identity_reading"},
+            "identity": {"$ref": "#/$defs/identity_reading"},
+            "shop_slot": {
+              "allOf": [
+                {"$ref": "#/$defs/observation"},
+                {
+                  "properties": {
+                    "value": {"anyOf": [{"type": "integer", "minimum": 1, "maximum": 5}, {"type": "null"}]}
+                  }
+                }
+              ]
+            },
+            "augment_slot": {
+              "allOf": [
+                {"$ref": "#/$defs/observation"},
+                {"properties": {"value": {"anyOf": [{"type": "integer", "minimum": 1, "maximum": 3}, {"type": "null"}]}}}
+              ]
+            },
+            "price": {"$ref": "#/$defs/nonnegative_reading"},
+            "gold_before": {"$ref": "#/$defs/nonnegative_reading"},
+            "gold_after": {"$ref": "#/$defs/nonnegative_reading"},
+            "position_before": {
+              "allOf": [
+                {"$ref": "#/$defs/observation"},
+                {"properties": {"value": {"anyOf": [{"$ref": "#/$defs/position"}, {"type": "null"}]}}}
+              ]
+            },
+            "position_after": {
+              "allOf": [
+                {"$ref": "#/$defs/observation"},
+                {"properties": {"value": {"anyOf": [{"$ref": "#/$defs/position"}, {"type": "null"}]}}}
+              ]
+            },
+            "result": {
+              "allOf": [
+                {"$ref": "#/$defs/observation"},
+                {
+                  "properties": {"value": {"anyOf": [{"enum": ["win", "loss", "tie"]}, {"type": "null"}]}}
+                }
+              ]
+            },
+            "hp_lost": {"$ref": "#/$defs/nonnegative_reading"}
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {"properties": {"status": {"not": {"const": "observed"}}}, "required": ["status"]},
+          "then": {"properties": {"reason": {"type": "string", "minLength": 1}}}
+        },
+        {
+          "if": {"properties": {"type": {"const": "combat_result"}}, "required": ["type"]},
+          "then": {"properties": {"details": {"required": ["result"]}}}
+        }
+      ]
+    }
+  }
+}
