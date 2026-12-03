@@ -152,3 +152,11 @@ Sau khi tích hợp, hai lượt Un33d ở 10 Hz dùng cùng clip và profile. �
 Các giá trị lấy từ một lượt mỗi nhịp trên Cloud. Lượt 15 Hz độc lập mất khoảng 252 ms khởi động trước đồng hồ replay. Lượt 15 Hz khác có p95 121,0 ms trong lúc chạy kiểm thử. Ở hai snapshot có nhãn, frame 300 và 308, lượt 15 Hz đọc đúng cả vàng, HP, cấp, XP, stage, round, giá roll và đủ ID, bậc, giá ở 10/10 ô shop. Kiểm tra ảnh riêng ở trận thứ hai đọc đúng nút roll 0 vàng. Các ROI HP của trận thứ hai vẫn cần hiệu chỉnh.
 
 Ở 10 Hz, frame 306 xuất hiện trước giao dịch khoảng 33 ms. Kết quả frame đó đến muộn 15,7 ms, trong giới hạn tuổi hiện tại. Để xóa cảnh báo kịp hơn, cần kiểm tra shop đổi trực tiếp từ hình ảnh giữa các lượt OCR và bỏ kết quả đang chờ của shop cũ.
+
+## Phát gợi ý theo dữ kiện HUD
+
+Đường OCR replay và capture màn hình phát `suggestion` cho trạng thái mới có hành động hợp lệ. `stateRevision` tăng khi có giá trị đã đọc thay đổi hoặc có trường mới được xác nhận. Các trường hiện có gồm vòng đấu, vàng, HP, cấp, XP, giá roll, ô bench trống, từng ô shop và phiên bản shop do detector xác nhận.
+
+Cùng một trạng thái chỉ phát một gợi ý. Ảnh mới cùng dữ kiện có thể phát `suggestionRefresh` để gia hạn thẻ đang hiện, với `suggestionFrame` trỏ về lần phát ban đầu. Giao diện dùng refresh để cập nhật thời hạn, không tạo thẻ mới. Giá trị bị che hoặc không đọc được vẫn có thể làm guard thu hồi thẻ. Việc đọc lại giá trị cũ sau đó không tự phát lại gợi ý. Khi trạng thái thực sự đổi, engine có thể phát lại cùng lời khuyên ở một `stateRevision` mới.
+
+Vị trí tướng trên bàn đối thủ chưa được OCR HUD xuất ra. Pipeline ảnh hiện cần bộ đọc vị trí trước khi thay đổi đó có thể kích hoạt đánh giá lại.

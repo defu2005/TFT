@@ -50,6 +50,23 @@ class ReplayBenchmarkTests(unittest.TestCase):
         self.assertEqual(score["endedBy"], "replaced")
         self.assertEqual(score["oldSuggestions"], 1)
 
+    def test_refresh_extends_activity_without_becoming_a_new_suggestion(self):
+        original = suggestion(40, 50, expires=85)
+        refresh = {"type": "suggestionRefresh", "at": {"frame": 65, "pts": 1065}, "suggestionFrame": 40,
+                   "validUntilMediaMs": 140, "emittedAtMediaMs": 75}
+        score = self.score([original, refresh])
+        self.assertTrue(score["activeMatch"])
+        self.assertEqual(score["oldSuggestions"], 0)
+        self.assertEqual(original["validUntilMediaMs"], 85)
+
+    def test_bench_occlusion_only_requires_a_withdrawal_for_active_advice(self):
+        case = bench.Case("test.mp4", "profile.json", "fixture", actions=(), bench_occlusions=("tooltip",))
+        tooltip = {"id": "tooltip", "type": "ui_change", "oldSuggestions": 0,
+                   "activeAtOcclusion": False, "abstain": {"reason": "bench_vacancy_unobserved"}}
+        self.assertEqual(bench.grade(case, {"events": [tooltip], "coverEvents": [], "ocrResults": 1}, [])["status"], "passed")
+        tooltip["activeAtOcclusion"] = True
+        self.assertEqual(bench.grade(case, {"events": [tooltip], "coverEvents": [], "ocrResults": 1}, [])["status"], "regression")
+
     def test_matching_active_suggestion(self):
         self.assertTrue(self.score([suggestion(40, 50)])["activeMatch"])
 

@@ -66,6 +66,22 @@ def observed(details, name):
     return field.get("value") if field.get("status") == "observed" else None
 
 
+def active_before(rows, suggestion, threshold):
+    expires = suggestion["validUntilMediaMs"]
+    frame = suggestion["at"]["frame"]
+    for row in rows:
+        emitted = row.get("emittedAtMediaMs")
+        if emitted is None or not suggestion["emittedAtMediaMs"] <= emitted < threshold:
+            continue
+        if row.get("suggestionFrame") != frame:
+            continue
+        if row["type"] == "invalidate":
+            return False
+        if row["type"] == "suggestionRefresh" and emitted < expires:
+            expires = row["validUntilMediaMs"]
+    return expires > threshold
+
+
 def score_action(rows, event, media_ms):
     at = event["timing"]["at"]
     threshold = media_ms(at["pts"])
@@ -88,10 +104,14 @@ def score_action(rows, event, media_ms):
         if row["type"] == "suggestion" and emitted < threshold and row["at"]["pts"] < at["pts"]:
             if active is not None and active is matched:
                 ended_by = "replaced"
-            active = row
+            active = row.copy()
             if all(row.get(key) == value for key, value in expected.items()):
-                matched = row
+                matched = active
                 ended_by = None
+        elif (row["type"] == "suggestionRefresh" and active is not None
+              and row.get("suggestionFrame") == active["at"]["frame"]
+              and emitted < active["validUntilMediaMs"]):
+            active["validUntilMediaMs"] = row["validUntilMediaMs"]
         elif (row["type"] == "invalidate" and active is not None
               and row.get("suggestionFrame") == active["at"]["frame"]):
             if active is matched:
@@ -364,6 +384,7 @@ def summarize(path, case=None, *, pts=None, stride=None):
                 if key in row:
                     scored["lastPreEventSuggestion"][key] = row[key]
         if event["type"] == "ui_change":
+            scored["activeAtOcclusion"] = bool(before and active_before(rows, before[-1], threshold))
             abstain = next((row for row in rows if row["type"] == "abstain"
                             and row.get("at", {}).get("pts", -math.inf) >= at["pts"]
                             and row["reason"] == "bench_vacancy_unobserved"), None)
@@ -414,8 +435,8 @@ def grade(case, result, changes):
         if event["oldSuggestions"]:
             failures.append(f"{name}: stale suggestions after labeled change")
         if event["type"] == "ui_change":
-            if not (event.get("withdrawal") and event.get("abstain")):
-                failures.append(f"{name}: expected withdrawal on bench occlusion")
+            if not event.get("abstain") or (event.get("activeAtOcclusion", True) and not event.get("withdrawal")):
+                failures.append(f"{name}: expected abstention and withdrawal of any active suggestion on bench occlusion")
         elif event["score"] == "insufficient_data":
             unknown.append(f"{name}: incomplete action labels")
         elif not event["correctBeforeEvent"]:

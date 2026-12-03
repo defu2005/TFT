@@ -8,6 +8,23 @@ import { parseArgs } from "node:util"
 import { createHudCombinedDecider, createHudRollDecider, createHudXpDecider } from "../src/replay/realtimeReplay.js"
 import { ShopVersionGate } from "../src/replay/shopVersion.js"
 
+const hudFacts = ["stage", "round", "gold", "hp", "level", "rerollPrice", "benchFreeSlot"]
+const scopedFact = (owner, value) => owner == null || value == null ? null : JSON.stringify([owner, value])
+
+function observedGameFacts(hud, shopVersion) {
+  const facts = [["shopVersion", shopVersion], ...hudFacts.map(field => [field, hud[field]]),
+    ["xp.current", scopedFact(hud.level, hud.xp?.current)], ["xp.needed", scopedFact(hud.level, hud.xp?.needed)]]
+  for (const [index, slot] of (hud.shopSlots ?? []).entries()) {
+    if (slot?.kind === "empty") {
+      facts.push([`shop.${index}.unit`, ""])
+    } else if (slot?.id) {
+      facts.push([`shop.${index}.unit`, slot.id], [`shop.${index}.cost`, scopedFact(slot.id, slot.cost)],
+        [`shop.${index}.price`, scopedFact(slot.id, slot.price)])
+    }
+  }
+  return facts
+}
+
 export async function replayHud({ ocr, detector, decide, maxAgeMs, emit, now = Date.now, autoContext = false, sessionTimeoutMs }) {
   if (autoContext && !detector) throw Error("automatic context requires the synchronized detector")
   const ready = new Map()
@@ -28,6 +45,9 @@ export async function replayHud({ ocr, detector, decide, maxAgeMs, emit, now = D
   let benchChangePts = null
   let observedBenchSlot
   const versionGate = new ShopVersionGate()
+  const lastKnownFacts = new Map()
+  let stateRevision = 0
+  let lastSuggestedRevision
   let rejectPeer
   const peerStopped = new Promise((_, reject) => { rejectPeer = reject })
   const sessionTimeout = sessionTimeoutMs === undefined ? null
@@ -288,20 +308,51 @@ export async function replayHud({ ocr, detector, decide, maxAgeMs, emit, now = D
     }
     const captureVersion = versionGate.versionAt(hud.pts)
     emit({ type: "hud", ...hud, ...(detector && { capturedShopVersion: captureVersion, ...received }) })
-    const shop = JSON.stringify([captureVersion, hud.stage, hud.round, hud.gold, hud.level, hud.xp,
-      hud.shopSlots, hud.benchFreeSlot])
-    if (versionGate.active?.shop !== shop) invalidate("state_changed", result.at, result.mediaTimeMs)
+    if (hud.hudDetected) {
+      let changed = false
+      for (const [key, value] of observedGameFacts(hud, captureVersion)) {
+        if (value == null || value === lastKnownFacts.get(key)) continue
+        lastKnownFacts.set(key, value)
+        changed = true
+      }
+      if (changed) stateRevision++
+    }
+
+    const active = versionGate.active
+    if (active && now() >= active.validUntilMs) invalidate("state_expired", undefined, active.validUntilMediaMs)
+    if (versionGate.active && versionGate.active.revision !== stateRevision) {
+      invalidate("state_changed", result.at, result.mediaTimeMs)
+    }
+    lastPublishedPts = Math.max(lastPublishedPts ?? hud.pts, hud.pts)
+    const evidence = { ...(detector && { shopVersion: captureVersion, ...received }),
+      ...(autoContext && { contextAt: contextObservation }), ...timing() }
     if (result.type === "abstain") {
       invalidate("hud_cannot_refresh_state", result.at, result.mediaTimeMs)
-    } else {
-      clearTimeout(expiry)
-      versionGate.activate({ shop, frame: hud.frame, shopVersion: captureVersion })
-      expiry = setTimeout(() => invalidate("state_expired", undefined, result.validUntilMediaMs),
-        Math.max(0, Math.ceil(validUntilMs - now())))
+      emit({ ...result, ...evidence })
+      return
     }
-    emit({ ...result, ...(detector && { shopVersion: captureVersion, ...received }),
-      ...(autoContext && { contextAt: contextObservation }), ...timing() })
-    lastPublishedPts = Math.max(lastPublishedPts ?? hud.pts, hud.pts)
+
+    const action = JSON.stringify([result.action, result.unitId, result.slot, result.goldCost])
+    const isNew = stateRevision !== lastSuggestedRevision
+    const current = versionGate.active
+    if (!isNew && (current == null || current.action !== action)) {
+      invalidate("hud_cannot_refresh_state", result.at, result.mediaTimeMs)
+      return
+    }
+
+    const frame = isNew ? hud.frame : current.frame
+    clearTimeout(expiry)
+    versionGate.activate({ revision: stateRevision, action, frame, shopVersion: captureVersion,
+      validUntilMs, validUntilMediaMs: result.validUntilMediaMs })
+    expiry = setTimeout(() => invalidate("state_expired", undefined, result.validUntilMediaMs),
+      Math.max(0, Math.ceil(validUntilMs - now())))
+    if (isNew) {
+      lastSuggestedRevision = stateRevision
+      emit({ ...result, stateRevision, ...evidence })
+    } else {
+      emit({ type: "suggestionRefresh", at: result.at, mediaTimeMs: result.mediaTimeMs,
+        suggestionFrame: frame, stateRevision, validUntilMediaMs: result.validUntilMediaMs, ...evidence })
+    }
   }
 
   function consume(worker, name) {
