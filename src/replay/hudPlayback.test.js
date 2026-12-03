@@ -7,6 +7,8 @@ import test from "node:test"
 import { replayHud } from "../../scripts/replay-set19-hud.js"
 import { createHudRollDecider, createHudXpDecider } from "./realtimeReplay.js"
 
+import { boardEvent } from "./scoutTestSupport.js"
+
 const config = JSON.parse(readFileSync(new URL("../data/fixtures/set19-live-roll/config.json", import.meta.url)))
 const xpConfig = JSON.parse(readFileSync(new URL("../data/fixtures/set19-live-xp/hud-config.json", import.meta.url)))
 const purchaseConfig = JSON.parse(readFileSync(new URL("../data/fixtures/set19-live-varus/config.json", import.meta.url)))
@@ -58,7 +60,7 @@ function controlledWorker() {
   return worker
 }
 
-function controlledReplay(maxAgeMs = 250, decisionDelayMs = 0, makeDecider = null, autoContext = false, sessionTimeoutMs) {
+function controlledReplay(maxAgeMs = 250, decisionDelayMs = 0, makeDecider = null, autoContext = false, sessionTimeoutMs, scoutSettings) {
   const ocr = controlledWorker()
   const detector = controlledWorker()
   const rows = []
@@ -66,7 +68,7 @@ function controlledReplay(maxAgeMs = 250, decisionDelayMs = 0, makeDecider = nul
   const now = () => clock
   const decide = makeDecider ? makeDecider(now)
     : createHudRollDecider(config, { assumeBenchSpace: true, maxAgeMs, now })
-  const done = replayHud({ ocr, detector, maxAgeMs, now, autoContext, sessionTimeoutMs,
+  const done = replayHud({ ocr, detector, maxAgeMs, now, autoContext, sessionTimeoutMs, scoutSettings,
     decide(hud) {
       clock += decisionDelayMs
       return decide(hud)
@@ -566,4 +568,26 @@ test("OCR-only replay runs without a detector or a shared clock handshake", { ti
   assert.equal(emitted[2].reason, "stream_ended")
   assert.ok(emitted.every(row => !Object.hasOwn(row, "shopVersion")))
   assert.equal(Object.hasOwn(emitted[0], "capturedShopVersion"), false)
+})
+
+test("scout collects while the advice guard is closed and increments only a confirmed move", async () => {
+  const { ocr, detector, rows, done, ocrAt, shopAt } = controlledReplay(250, 0, null, true, undefined, {})
+  const read = (time, next, owner, units) => shopAt(time, time, next, {
+    context: scouting, boardObservation: boardEvent(time, owner, units).boardObservation,
+  })
+  try {
+    read(0, 20, "a", [["varus", 0, 1]])
+    ocrAt(0, 0, 4)
+    read(20, 40, "a", [["varus", 0, 1]])
+    read(40, 60, "a", [["varus", 0, 5]])
+    ocrAt(40, 40, 45)
+    read(60, 80, "a", [["varus", 0, 5]])
+    shopAt(80, 80, null, { context: ownPlanning })
+  } finally {
+    ocr.finish()
+    detector.finish()
+    await done
+  }
+  assert.equal(rows.filter(row => row.type === "suggestion").length, 0)
+  assert.deepEqual(rows.filter(row => row.type === "scoutMove").map(row => [row.pts, row.stateRevision]), [[90040, 1]])
 })

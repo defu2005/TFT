@@ -6,6 +6,7 @@ import { PassThrough } from "node:stream"
 import { fileURLToPath } from "node:url"
 import { parseArgs } from "node:util"
 import { createHudCombinedDecider, createHudRollDecider, createHudXpDecider } from "../src/replay/realtimeReplay.js"
+import { ScoutBoardCache } from "../src/replay/scoutBoard.js"
 import { ShopVersionGate } from "../src/replay/shopVersion.js"
 
 const hudFacts = ["stage", "round", "gold", "hp", "level", "rerollPrice", "benchFreeSlot"]
@@ -25,8 +26,11 @@ function observedGameFacts(hud, shopVersion) {
   return facts
 }
 
-export async function replayHud({ ocr, detector, decide, maxAgeMs, emit, now = Date.now, autoContext = false, sessionTimeoutMs }) {
+export async function replayHud({ ocr, detector, decide, maxAgeMs, emit, now = Date.now, autoContext = false,
+  sessionTimeoutMs, scoutSettings }) {
   if (autoContext && !detector) throw Error("automatic context requires the synchronized detector")
+  if (scoutSettings && !autoContext) throw Error("scout observations require automatic context")
+  const scout = scoutSettings && new ScoutBoardCache(scoutSettings)
   const ready = new Map()
   const finished = new Set()
   const pending = []
@@ -119,6 +123,13 @@ export async function replayHud({ ocr, detector, decide, maxAgeMs, emit, now = D
       throw Error("invalid or early shop detector event")
     }
     if (autoContext) observeContext(event)
+    if (scout) {
+      const { reason, moves } = scout.observe(event)
+      const { pts, frame, mediaTimeMs, timeBase, boardObservation } = event
+      if (moves.length) stateRevision++
+      emit({ type: "boardObservation", pts, frame, mediaTimeMs, timeBase, reason, boardObservation, ...timing() })
+      if (moves.length) emit({ type: "scoutMove", pts, frame, mediaTimeMs, timeBase, moves, stateRevision, ...timing() })
+    }
     switch (event.type) {
       case "shopProgress":
         break
@@ -441,18 +452,21 @@ async function main() {
     "xp-pilot": { type: "boolean", default: false },
     "combined-pilot": { type: "boolean", default: false },
     "auto-context": { type: "boolean", default: false },
+    "scout-profile": { type: "string" },
     "planning-clip": { type: "boolean" },
     "assume-bench-space": { type: "boolean" },
     "rust-shop-guard": { type: "boolean", default: false },
   } })
   const { video, profile, config, stride, "xp-pilot": xpPilot, "combined-pilot": combinedPilot } = values
   const autoContext = values["auto-context"]
+  const scoutProfile = values["scout-profile"]
   const useRust = combinedPilot || xpPilot || values["rust-shop-guard"]
   const screen = values["screen-display"]
   if (Boolean(video) === Boolean(screen) || !profile || !config || (xpPilot && combinedPilot)) {
     throw Error("usage: node scripts/replay-set19-hud.js (--video CLIP | --screen-display DISPLAY) --profile PROFILE --config CONFIG [--planning-clip | --auto-context] [--xp-pilot | --combined-pilot] [--level-up-reserve-gold GOLD] [--assume-bench-space] [--stride N] [--max-age-ms MS] [--rust-shop-guard]")
   }
   if (screen && !autoContext) throw Error("screen capture requires --combined-pilot --auto-context")
+  if (scoutProfile && (!video || !autoContext)) throw Error("--scout-profile requires video and automatic context")
   const maxAgeMs = Number(values["max-age-ms"])
   const readJson = async path => JSON.parse(await fs.readFile(path, "utf8"))
   const replayConfig = await readJson(config)
@@ -499,9 +513,11 @@ async function main() {
     "--video", video, "--profile", profile, "--sync-playback",
     ...(combinedPilot || xpPilot ? ["--track-economy"] : []),
     ...(autoContext ? ["--track-context"] : []),
+    ...(scoutProfile ? ["--scout-profile", scoutProfile] : []),
     ...(combinedPilot || replayConfig.purchaseMode === "visible_bench" ? ["--track-bench"] : [])],
     { stdio: ["pipe", "pipe", "inherit"] }) : undefined
   await replayHud({ ocr, detector, decide, maxAgeMs, autoContext,
+    scoutSettings: scoutProfile ? replayConfig.positioning ?? {} : undefined,
     emit: record => process.stdout.write(JSON.stringify(record) + "\n") })
 }
 
