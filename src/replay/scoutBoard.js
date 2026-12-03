@@ -122,3 +122,21 @@ export class ScoutBoardCache {
       ? "opponent_board_unchanged" : "opponent_board_baseline" }
   }
 }
+
+export function scoutPosition(cache, { unitId, opponentUnitId }, mediaTimeMs, maxAgeMs) {
+  const fail = reason => ({ reason })
+  const { selected, self } = cache
+  if (!selected) return fail("scout_move_missing")
+  if (mediaTimeMs >= selected.expiresAt) return fail("scout_move_expired")
+  if (!self || mediaTimeMs - self.at.mediaTimeMs >= maxAgeMs) return fail("self_board_unavailable")
+  const move = selected.moves.find(item => item.id === opponentUnitId && item.from.col !== item.to.col && item.to.row < 2)
+  if (!move) return fail("scouted_lane_change_unavailable")
+  const [from, duplicate] = self.board.positions.get(unitId) ?? []
+  if (!from || duplicate || from.row !== 3) return fail("self_unit_unconfirmed")
+  const direction = Math.sign(6 - move.to.col - from.col)
+  if (!direction) return fail("already_in_scouted_lane")
+  const to = { ...from, col: from.col + direction }
+  if (self.board.cells.get(cellKey(to)) !== null) return fail("destination_unconfirmed_empty")
+  const key = JSON.stringify([move.afterAt.pts, move.owner, unitId, from.row, from.col, to.col])
+  return { key, move, from, to, reason: "align_frontliner_with_scouted_backline" }
+}

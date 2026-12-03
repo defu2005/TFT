@@ -6,7 +6,7 @@ import { PassThrough } from "node:stream"
 import { fileURLToPath } from "node:url"
 import { parseArgs } from "node:util"
 import { createHudCombinedDecider, createHudRollDecider, createHudXpDecider } from "../src/replay/realtimeReplay.js"
-import { ScoutBoardCache } from "../src/replay/scoutBoard.js"
+import { ScoutBoardCache, scoutPosition } from "../src/replay/scoutBoard.js"
 import { ShopVersionGate } from "../src/replay/shopVersion.js"
 
 const hudFacts = ["stage", "round", "gold", "hp", "level", "rerollPrice", "benchFreeSlot"]
@@ -31,6 +31,10 @@ export async function replayHud({ ocr, detector, decide, maxAgeMs, emit, now = D
   if (autoContext && !detector) throw Error("automatic context requires the synchronized detector")
   if (scoutSettings && !autoContext) throw Error("scout observations require automatic context")
   const scout = scoutSettings && new ScoutBoardCache(scoutSettings)
+  const positioning = scoutSettings && (scoutSettings.unitId !== undefined || scoutSettings.opponentUnitId !== undefined)
+  if (positioning && ![scoutSettings.unitId, scoutSettings.opponentUnitId].every(id => typeof id === "string" && id)) {
+    throw Error("positioning requires unitId and opponentUnitId")
+  }
   const ready = new Map()
   const finished = new Set()
   const pending = []
@@ -52,6 +56,7 @@ export async function replayHud({ ocr, detector, decide, maxAgeMs, emit, now = D
   const lastKnownFacts = new Map()
   let stateRevision = 0
   let lastSuggestedRevision
+  let lastPositionedPts = -Infinity
   let rejectPeer
   const peerStopped = new Promise((_, reject) => { rejectPeer = reject })
   const sessionTimeout = sessionTimeoutMs === undefined ? null
@@ -129,6 +134,10 @@ export async function replayHud({ ocr, detector, decide, maxAgeMs, emit, now = D
       if (moves.length) stateRevision++
       emit({ type: "boardObservation", pts, frame, mediaTimeMs, timeBase, reason, boardObservation, ...timing() })
       if (moves.length) emit({ type: "scoutMove", pts, frame, mediaTimeMs, timeBase, moves, stateRevision, ...timing() })
+      if (versionGate.active?.positionKey &&
+          scoutPosition(scout, scoutSettings, now() - playbackStartMs, maxAgeMs).key !== versionGate.active.positionKey) {
+        invalidate("position_evidence_changed", undefined, mediaTimeMs, event)
+      }
     }
     switch (event.type) {
       case "shopProgress":
@@ -312,11 +321,6 @@ export async function replayHud({ ocr, detector, decide, maxAgeMs, emit, now = D
   }
 
   function publishHud(hud, result, received) {
-    const validUntilMs = hud.scheduledAtMs + (result.validUntilMediaMs - hud.mediaTimeMs)
-    if (result.type === "suggestion" && now() >= validUntilMs) {
-      const { at, snapshotId, mediaTimeMs } = result
-      result = { type: "abstain", reason: "state_expired_before_emit", at, snapshotId, mediaTimeMs, validUntilMediaMs: null }
-    }
     const captureVersion = versionGate.versionAt(hud.pts)
     emit({ type: "hud", ...hud, ...(detector && { capturedShopVersion: captureVersion, ...received }) })
     if (hud.hudDetected) {
@@ -327,6 +331,35 @@ export async function replayHud({ ocr, detector, decide, maxAgeMs, emit, now = D
         changed = true
       }
       if (changed) stateRevision++
+    }
+
+    let proposal
+    if (positioning) {
+      const sameScope = hud.hudDetected && hud.set === 19 && scout.self?.stage === hud.stage && scout.self.round === hud.round
+      const candidate = sameScope ? scoutPosition(scout, scoutSettings, now() - playbackStartMs, maxAgeMs)
+        : { reason: "self_board_or_round_unconfirmed" }
+      let reason = candidate.reason
+      if (candidate.key) {
+        const active = versionGate.active
+        const alreadyEmitted = candidate.move.afterAt.pts <= lastPositionedPts
+        if (!alreadyEmitted || (active?.positionKey === candidate.key && active.revision === stateRevision)) {
+          proposal = candidate
+          const { frame, pts, mediaTimeMs } = scout.self.at
+          result = { type: "suggestion", action: "position", unitId: scoutSettings.unitId,
+            from: candidate.from, to: candidate.to, opponentId: candidate.move.owner,
+            condition: "if_facing_scouted_opponent", reason,
+            scoutEvidence: candidate.move, selfBoardAt: scout.self.at, at: { frame, pts }, mediaTimeMs,
+            validUntilMediaMs: Math.min(mediaTimeMs + maxAgeMs, scout.selected.expiresAt) }
+        } else {
+          reason = "positioning_already_emitted"
+        }
+      }
+      emit({ type: "positioningCheck", frame: hud.frame, pts: hud.pts, reason, ...timing() })
+    }
+    const validUntilMs = hud.scheduledAtMs + (result.validUntilMediaMs - hud.mediaTimeMs)
+    if (result.type === "suggestion" && now() >= validUntilMs) {
+      const { at, snapshotId, mediaTimeMs } = result
+      result = { type: "abstain", reason: "state_expired_before_emit", at, snapshotId, mediaTimeMs, validUntilMediaMs: null }
     }
 
     const active = versionGate.active
@@ -343,7 +376,7 @@ export async function replayHud({ ocr, detector, decide, maxAgeMs, emit, now = D
       return
     }
 
-    const action = JSON.stringify([result.action, result.unitId, result.slot, result.goldCost])
+    const action = proposal?.key ?? JSON.stringify([result.action, result.unitId, result.slot, result.goldCost])
     const isNew = stateRevision !== lastSuggestedRevision
     const current = versionGate.active
     if (!isNew && (current == null || current.action !== action)) {
@@ -351,14 +384,15 @@ export async function replayHud({ ocr, detector, decide, maxAgeMs, emit, now = D
       return
     }
 
-    const frame = isNew ? hud.frame : current.frame
+    const frame = isNew ? (proposal ? result.at.frame : hud.frame) : current.frame
     clearTimeout(expiry)
     versionGate.activate({ revision: stateRevision, action, frame, shopVersion: captureVersion,
-      validUntilMs, validUntilMediaMs: result.validUntilMediaMs })
+      validUntilMs, validUntilMediaMs: result.validUntilMediaMs, positionKey: proposal?.key })
     expiry = setTimeout(() => invalidate("state_expired", undefined, result.validUntilMediaMs),
       Math.max(0, Math.ceil(validUntilMs - now())))
     if (isNew) {
       lastSuggestedRevision = stateRevision
+      if (proposal) lastPositionedPts = proposal.move.afterAt.pts
       emit({ ...result, stateRevision, ...evidence })
     } else {
       emit({ type: "suggestionRefresh", at: result.at, mediaTimeMs: result.mediaTimeMs,

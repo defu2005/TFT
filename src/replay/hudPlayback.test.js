@@ -591,3 +591,66 @@ test("scout collects while the advice guard is closed and increments only a conf
   assert.equal(rows.filter(row => row.type === "suggestion").length, 0)
   assert.deepEqual(rows.filter(row => row.type === "scoutMove").map(row => [row.pts, row.stateRevision]), [[90040, 1]])
 })
+
+const positioningConfig = { unitId: "galio", opponentUnitId: "varus" }
+const quietDecider = () => hud => ({ type: "abstain", at: { frame: hud.frame, pts: hud.pts }, mediaTimeMs: hud.mediaTimeMs })
+function boardStep(replay, time, next, owner, units, options = {}) {
+  const event = boardEvent(time, owner, units, options)
+  const context = options.blocked ? { ...ownPlanning, phase: "combat", eligible: false, reason: "combat" }
+    : options.self ? ownPlanning : scouting
+  replay.shopAt(time, time, next, { context, boardObservation: event.boardObservation })
+}
+
+test("offers one conditional adjacent front-row move after returning with fresh evidence", async () => {
+  const replay = controlledReplay(250, 0, quietDecider, true, undefined, positioningConfig)
+  try {
+    boardStep(replay, 0, 20, "a", [["varus", 0, 1]])
+    boardStep(replay, 20, 40, "self", [["galio", 3, 4]], { self: true })
+    boardStep(replay, 40, 60, "a", [["varus", 0, 5]])
+    replay.ocrAt(40, 40, 43, { round: 3 })
+    boardStep(replay, 60, 80, "self", [["galio", 3, 4]], { self: true })
+    replay.ocrAt(40, 40, 62, { round: 3 })
+    replay.ocrAt(60, 60, 65, { round: 3 })
+    boardStep(replay, 80, 100, "a", [["varus", 0, 5]])
+    boardStep(replay, 100, 120, "self", [["galio", 3, 4]], { self: true })
+    replay.ocrAt(100, 100, 105, { round: 3, gold: 51 })
+    boardStep(replay, 120, null, "self", [["galio", 3, 4]], { self: true, blocked: true })
+    replay.ocrAt(120, 120, 124, { round: 3 })
+  } finally {
+    replay.ocr.finish()
+    replay.detector.finish()
+    await replay.done
+  }
+  const [suggestion, ...extra] = replay.rows.filter(row => row.type === "suggestion")
+  assert.deepEqual(extra, [])
+  assert.deepEqual([suggestion.action, suggestion.at.pts, suggestion.unitId, suggestion.from.col,
+    suggestion.to.col, suggestion.opponentId, suggestion.condition], ["position", 90060, "galio", 4, 3, "a", "if_facing_scouted_opponent"])
+  assert.equal(suggestion.scoutEvidence.afterAt.pts, 90040)
+  assert.ok(replay.rows.some(row => row.reason === "before_context_reopened"))
+})
+
+test("positioning abstains for superseded, expired, occupied, and missing self evidence", async () => {
+  for (const [expected, opts, self] of [
+    ["scout_move_missing", { opponent: true }, [["galio", 3, 4]]],
+    ["scout_move_expired", { maxScoutAgeMs: 30 }, [["galio", 3, 4]]],
+    ["destination_unconfirmed_empty", {}, [["galio", 3, 4], ["neeko", 3, 3]]],
+    ["self_unit_unconfirmed", {}, [["neeko", 3, 4]]],
+    ["destination_unconfirmed_empty", { partial: true }, [["galio", 3, 4]]],
+  ]) {
+    const replay = controlledReplay(250, 0, quietDecider, true, undefined, { ...positioningConfig, ...opts })
+    try {
+      boardStep(replay, 0, 20, "a", [["varus", 0, 1]])
+      boardStep(replay, 20, 40, "a", [["varus", 0, 5]])
+      if (opts.opponent) boardStep(replay, 40, 60, "b", [["varus", 0, 1]])
+      else boardStep(replay, 40, 60, "self", self, { self: true, partial: opts.partial })
+      boardStep(replay, 60, null, "self", self, { self: true, partial: opts.partial })
+      replay.ocrAt(60, 60, 65, { round: 3 })
+    } finally {
+      replay.ocr.finish()
+      replay.detector.finish()
+      await replay.done
+    }
+    assert.equal(replay.rows.filter(row => row.type === "suggestion").length, 0)
+    assert.ok(replay.rows.some(row => row.type === "positioningCheck" && row.reason === expected), expected)
+  }
+})
