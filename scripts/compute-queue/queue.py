@@ -21,6 +21,84 @@ GROUPS = {"all", *(f"pool:{s}" for s in ("open", "contested", "depleted")),
           *(f"need:{n}" for n in range(1, 4))}
 
 
+def legacy_partition_error(jobs, manifest):
+    """Same partition walk `Queue` used before audit existed.
+
+    Returns the historical error text, or None when the jobs tile
+    `[0, ceil(scenarios / shardSize))` without gaps or overlaps.
+    """
+    upper = 0
+    for key, job in sorted(jobs.items(), key=lambda item: item[1]["from"]):
+        if not (job["id"] == key and job["from"] == upper < job["to"]):
+            return "job partition has a gap or overlap"
+        upper = job["to"]
+    size = manifest["shardSize"]
+    if upper != (manifest["scenarios"] + size - 1) // size:
+        return "job partition is incomplete"
+    return None
+
+
+def describe_ranges(jobs, manifest):
+    """Read-only range report. Coverage math lives here once; audit prints it
+    and the strict queue path still rejects `legacy_partition_error`."""
+    legacy = legacy_partition_error(jobs, manifest)
+    size = manifest["shardSize"]
+    expected = (manifest["scenarios"] + size - 1) // size
+    id_mismatches = []
+    invalid_ranges = []
+    outside = []
+    valid = []
+    for key, job in sorted(jobs.items(), key=lambda item: item[1]["from"]):
+        if job.get("id") != key:
+            id_mismatches.append({"job": key, "id": job.get("id")})
+        start, end = job["from"], job["to"]
+        if type(start) is not int or type(end) is not int or not start < end:
+            invalid_ranges.append({"job": key, "from": start, "to": end})
+            continue
+        if start < 0 or end > expected:
+            outside.append({"job": key, "from": start, "to": end, "manifest_to": expected})
+        valid.append((start, end, key))
+    valid.sort(key=lambda item: (item[0], item[1], item[2]))
+    overlapping = []
+    for index, (left, right, left_id) in enumerate(valid):
+        for other_left, other_right, other_id in valid[index + 1:]:
+            if other_left >= right:
+                break
+            overlapping.append({
+                "from": max(left, other_left),
+                "to": min(right, other_right),
+                "jobs": sorted((left_id, other_id)),
+            })
+    covered = []
+    for start, end, key in valid:
+        clipped_start, clipped_end = max(start, 0), min(end, expected)
+        if clipped_start < clipped_end:
+            covered.append((clipped_start, clipped_end, key))
+    covered.sort()
+    cursor = 0
+    missing = []
+    for start, end, _key in covered:
+        if start > cursor:
+            missing.append({"from": cursor, "to": start})
+        if end > cursor:
+            cursor = end
+    if cursor < expected:
+        missing.append({"from": cursor, "to": expected})
+    id_mismatches.sort(key=lambda item: item["job"])
+    invalid_ranges.sort(key=lambda item: item["job"])
+    outside.sort(key=lambda item: (item["from"], item["to"], item["job"]))
+    overlapping.sort(key=lambda item: (item["from"], item["to"], item["jobs"]))
+    return {
+        "expected_to": expected,
+        "legacy_error": legacy,
+        "missing_ranges": missing,
+        "overlapping_ranges": overlapping,
+        "out_of_manifest": outside,
+        "id_mismatches": id_mismatches,
+        "invalid_ranges": invalid_ranges,
+    }
+
+
 def require(valid, message):
     if not valid:
         raise ValueError(message)
@@ -59,7 +137,7 @@ def git(*args, cwd=None):
 
 
 class Queue:
-    def __init__(self, remote, workspace, batch):
+    def __init__(self, remote, workspace, batch, strict_partition=True):
         self.workspace = workspace
         url = git("remote", "get-url", "--push", remote)
         if "://" not in url and ":" not in url:
@@ -75,12 +153,10 @@ class Queue:
         self.batch = batch
         self.paths = sorted((self.root / "jobs").glob("*.json"))
         self.jobs = {p.stem: read(p) for p in self.paths}
-        upper = 0
-        for key, job in sorted(self.jobs.items(), key=lambda item: item[1]["from"]):
-            require(job["id"] == key and job["from"] == upper < job["to"], "job partition has a gap or overlap")
-            upper = job["to"]
-        size = self.manifest["shardSize"]
-        require(upper == (self.manifest["scenarios"] + size - 1) // size, "job partition is incomplete")
+        partition_error = legacy_partition_error(self.jobs, self.manifest)
+        if strict_partition and partition_error:
+            raise ValueError(partition_error)
+        self.range_report = describe_ranges(self.jobs, self.manifest)
 
     def fetch(self):
         git("fetch", "-q", "--no-tags", "--", self.url, REF, cwd=self.workspace)
@@ -109,11 +185,26 @@ class Queue:
                 raise error
         return commit
 
+    def summary_binding_faults(self, job, summary):
+        keys_ok = set(summary) == {"schema", "fingerprint", "from", "to", "groups"}
+        faults = []
+        if not keys_ok or summary["schema"] != "tft.economy-shard-summary.v1":
+            faults.append("schema")
+        if not keys_ok:
+            if isinstance(summary, dict) and summary.get("fingerprint") != self.fingerprint and "fingerprint" in summary:
+                faults.append("fingerprint")
+            if isinstance(summary, dict) and "from" in summary and "to" in summary and (
+                    summary["from"], summary["to"]) != (job["from"], job["to"]):
+                faults.append("range")
+            return faults
+        if summary["fingerprint"] != self.fingerprint:
+            faults.append("fingerprint")
+        if (summary["from"], summary["to"]) != (job["from"], job["to"]):
+            faults.append("range")
+        return faults
+
     def verify_summary(self, job, summary):
-        require(set(summary) == {"schema", "fingerprint", "from", "to", "groups"} and
-                summary["schema"] == "tft.economy-shard-summary.v1" and
-                summary["fingerprint"] == self.fingerprint and
-                (summary["from"], summary["to"]) == (job["from"], job["to"]), "wrong summary run or shard range")
+        require(not self.summary_binding_faults(job, summary), "wrong summary run or shard range")
         size = self.manifest["shardSize"]
         scenarios = min(job["to"] * size, self.manifest["scenarios"]) - job["from"] * size
         groups = summary["groups"]
@@ -144,16 +235,99 @@ class Queue:
                     all(sum(v["pairedHit"][pair][k] for v in segment) == overall["pairedHit"][pair][k]
                         for pair in PAIRS for k in ("gain", "loss")), f"inconsistent {dimension} breakdown")
 
+    def receipt_path(self, job):
+        return self.root / "results" / job["id"] / f"{ident(job['attempt'])}.json"
+
+    def read_receipt(self, job):
+        require(job["status"] == "submitted", f"job not submitted: {job['id']}")
+        receipt = read(self.receipt_path(job))
+        require((receipt["job"], receipt["worker"], receipt["attempt"]) ==
+                (job["id"], job["worker"], job["attempt"]), "receipt job or lease mismatch")
+        summary = receipt["summary"]
+        require(receipt["sha256"] == job["receipt_sha256"] == sha(canonical(summary)), "summary checksum mismatch")
+        self.verify_summary(job, summary)
+        return summary
+
+    def classify_receipt_error(self, job, detail):
+        if detail == "summary checksum mismatch":
+            return ["checksum"]
+        if detail == "receipt job or lease mismatch":
+            return ["lease"]
+        if detail.startswith("invalid ID:"):
+            return ["receipt"]
+        if detail == "wrong summary run or shard range":
+            try:
+                faults = self.summary_binding_faults(job, read(self.receipt_path(job))["summary"])
+            except (OSError, ValueError, KeyError, TypeError):
+                faults = []
+            return faults or ["schema"]
+        if detail.startswith("job not submitted:"):
+            return ["missing"]
+        return ["summary"]
+
+    def audit_receipt(self, job):
+        job_id = job.get("id")
+        try:
+            return self.read_receipt(job), None
+        except FileNotFoundError:
+            return None, {"job": job_id, "codes": ["receipt"], "detail": "missing receipt"}
+        except json.JSONDecodeError as error:
+            return None, {"job": job_id, "codes": ["receipt"], "detail": error.msg}
+        except OSError as error:
+            return None, {"job": job_id, "codes": ["receipt"], "detail": error.strerror or "receipt unreadable"}
+        except (KeyError, TypeError, ValueError) as error:
+            detail = str(error)
+            try:
+                codes = self.classify_receipt_error(job, detail)
+            except (OSError, ValueError, KeyError, TypeError):
+                codes = ["receipt"]
+            return None, {"job": job_id, "codes": codes, "detail": detail}
+
+    def audit(self):
+        ranges = self.range_report
+        missing_jobs = []
+        bad_receipts = []
+        samples = 0
+        for key in sorted(self.jobs):
+            job = self.jobs[key]
+            if job.get("status") != "submitted":
+                missing_jobs.append({
+                    "id": job.get("id", key),
+                    "from": job.get("from"),
+                    "to": job.get("to"),
+                    "status": job.get("status"),
+                })
+                continue
+            summary, problem = self.audit_receipt(job)
+            if problem:
+                bad_receipts.append(problem)
+                continue
+            samples += summary["groups"]["all"]["scenarios"]
+        missing_jobs.sort(key=lambda item: (item["from"] if type(item["from"]) is int else 1 << 30, str(item["id"])))
+        bad_receipts.sort(key=lambda item: item["job"])
+        problems = bool(
+            missing_jobs or bad_receipts or ranges["missing_ranges"] or ranges["overlapping_ranges"]
+            or ranges["out_of_manifest"] or ranges["id_mismatches"] or ranges["invalid_ranges"]
+            or ranges["legacy_error"]
+        )
+        return {
+            "batch": self.batch,
+            "fingerprint": self.fingerprint,
+            "ok": not problems,
+            "samples_checked": samples,
+            "missing_jobs": missing_jobs,
+            "missing_ranges": ranges["missing_ranges"],
+            "overlapping_ranges": ranges["overlapping_ranges"],
+            "out_of_manifest": ranges["out_of_manifest"],
+            "bad_receipts": bad_receipts,
+            "id_mismatches": ranges["id_mismatches"],
+            "invalid_ranges": ranges["invalid_ranges"],
+        }
+
     def combine(self):
         combined = {}
         for job in self.jobs.values():
-            require(job["status"] == "submitted", f"job not submitted: {job['id']}")
-            receipt = read(self.root / "results" / job["id"] / f"{ident(job['attempt'])}.json")
-            require((receipt["job"], receipt["worker"], receipt["attempt"]) ==
-                    (job["id"], job["worker"], job["attempt"]), "receipt job or lease mismatch")
-            summary = receipt["summary"]
-            require(receipt["sha256"] == job["receipt_sha256"] == sha(canonical(summary)), "summary checksum mismatch")
-            self.verify_summary(job, summary)
+            summary = self.read_receipt(job)
             for key, group in summary["groups"].items():
                 target = combined.setdefault(key, {
                     "scenarios": 0, "arms": {arm: dict.fromkeys(METRICS, 0) for arm in ARMS},
@@ -221,6 +395,8 @@ class Queue:
                 self.describe(job) for job in self.jobs.values()]}
         if args.command == "combine":
             return self.combine()
+        if args.command == "audit":
+            return self.audit()
         job = self.jobs[args.job]
         if args.command == "inspect":
             return self.describe(job) if "file_slot" in job else job
@@ -256,6 +432,7 @@ def main():
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("list")
     sub.add_parser("combine")
+    sub.add_parser("audit")
     sub.add_parser("accept-file").add_argument("job", type=ident)
     reset = sub.add_parser("reset-file")
     reset.add_argument("job", type=ident)
@@ -275,7 +452,7 @@ def main():
     args = parser.parse_args()
     try:
         with tempfile.TemporaryDirectory(prefix="tft-compute-") as tmp:
-            result = Queue(args.remote, Path(tmp), args.batch).act(args)
+            result = Queue(args.remote, Path(tmp), args.batch, strict_partition=args.command != "audit").act(args)
         print(json.dumps(result, indent=2))
     except (ValueError, KeyError, TypeError, OSError) as error:
         parser.exit(1, f"compute queue: {error}\n")
