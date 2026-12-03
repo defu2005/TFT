@@ -18,6 +18,7 @@ src/
   engine/decide.js    chấm điểm các hành động; ghi trace nếu được yêu cầu
   engine/reason.js    lý do bằng tiếng Việt, ứng viên, yếu tố
   engine/odds.js      xác suất gặp tướng, lãi theo vàng
+  engine/itemPlacementReview.js  kiểm tra ứng viên gắn hoặc ghép đồ offline từ quan sát VOD cùng frame
   engine/autoline.js  line tự động từ tướng trên bàn và tộc (tắt mặc định, bật bằng TFT_AUTO_LINE=1)
   data/profile.js     hồ sơ mặc định (bảng odds, pool, số tướng theo cost, maxCost) lấy từ rules.js
   data/profileFile.js đọc file hồ sơ set có bản vá chồng lên nhau (tắt mặc định, TFT_PROFILE_FILE)

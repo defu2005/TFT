@@ -1,3 +1,5 @@
+import { isFrameEvidenceAt } from "../data/vodFrame.js"
+
 // Review one requested placement using only observations tied to the selected frame.
 const abstain = reason => ({ type: "abstain", reason })
 const id = value => typeof value === "string" && value.trim().length > 0
@@ -24,10 +26,7 @@ export function reviewBenchPlacement(input, review) {
   const proof = new Set()
   function read(reading) {
     if (reading?.status !== "observed" || reading.value == null || !Array.isArray(reading.evidence_ids)) return null
-    const witnesses = reading.evidence_ids.filter(id => {
-      const image = evidence.get(id)
-      return image?.kind === "frame" && image.at?.frame === at.frame && image.at?.pts === at.pts
-    })
+    const witnesses = reading.evidence_ids.filter(id => isFrameEvidenceAt(evidence.get(id), at))
     if (!witnesses.length) return null
     for (const id of witnesses) proof.add(id)
     return reading.value

@@ -37,3 +37,15 @@ Fixture round 4-2 trên cùng buổi phát k3soju ghi 4 snapshot, 7 ảnh gốc 
 Fixture giữ cùng track cho quân ở phía sau bên phải. Danh tính ở snapshot 3750 chưa được đọc tại thời điểm đó nên để thiếu, dù tooltip sau đó xác nhận Vayne. Các mốc có đếm ngược sát chuyển pha lưu trạng thái phase thiếu quan sát. Ca này xác nhận thay đổi trang bị. Tọa độ hex, khay đầy đủ, các mục tiêu khác và độ chính xác của reader tự động cần kiểm chứng thêm. Model roll/XP hiện vẫn dùng bộ dữ liệu đã khóa.
 
 Để tái tạo bảy ảnh, dùng lệnh phía trên với fixture `src/data/fixtures/set19-holdout-k3soju-equip-craft` và media `k3soju-long.ts`. Tệp `validation.json` giữ biên segment của VOD để script có thể tải lại media nếu nguồn còn khả dụng.
+
+## Kiểm tra ứng viên offline
+
+`reviewItemPlacement(input, { snapshotId, inventorySlot, trackId })` trong `src/engine/itemPlacementReview.js` kiểm tra một thao tác được chỉ định. Bản thử giới hạn ở Set 19 patch 19.1 và Vayne. B.F. Sword trên Vayne có thanh đồ trống trả về `equip`. Vayne đang mang đúng một B.F. Sword trả về `craft` với kết quả Deathblade.
+
+Ứng viên cần ảnh cùng frame và PTS cho góc nhìn bàn mình, planning, khay đồ, ô nguồn, danh tính quân đích, ô hex đã hiệu chuẩn và danh sách đồ đang gắn. Kết quả gồm mốc nguồn, ô khay, quân và ô đích, đồ tạo ra, cùng danh sách ID bằng chứng. Thao tác bị bỏ qua khi thiếu dữ kiện, ô đích có xung đột, hoặc bộ đồ hiện tại nằm ngoài hai trường hợp đã kiểm chứng.
+
+Các ca dương tính dùng dữ liệu dựng để bổ sung tọa độ và trạng thái tại thời điểm quyết định. Khi chạy trực tiếp trên fixture VOD, frame 3750 thiếu quân đích đã nhận dạng và hex, còn frame 3825 thiếu xác nhận planning. Hai mốc trả về `abstain`. Ca combat 1380 cũng trả về `abstain`. Replay và capture hiện chưa gọi bộ kiểm này.
+
+```sh
+node --test src/engine/itemPlacementReview.test.js src/engine/benchPlacementReview.test.js
+```
