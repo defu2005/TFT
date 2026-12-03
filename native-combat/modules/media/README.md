@@ -1,22 +1,21 @@
 # A01: native combat video ingest
 
-Standalone, offline Python CLI for original local video bytes. It implements an additive `tft.combat.frames.v1` manifest compatible with the baseline fields (`video_sha256`, `stream.width/height`, `frames[].index/file/pts_ms/relative_ms`). It does not label game events, authenticate source rights, identify a patch from pixels, or certify evidence. A00 owns shared integration contracts; A02/A03/A04 may consume this manifest subject to their audit.
+Standalone offline Python CLI. D002-F001: emits strict `tft.combat.frames.v1` plus a separate module-local `a01.media_ingest.receipt.v1`. This is a candidate for A00/A04/A23 review, not a change to the shared contract. No game labels, source authentication, combat-zero inference or real fidelity certification.
 
 ## Dependencies and use
 
-Python >=3.11, FFmpeg and ffprobe on PATH, PNG encoder, H.264 (libx264) and FFV1 encoders for tests. Verified with Python 3.13.5 and FFmpeg/ffprobe 7.1.5. No pip packages or network access required.
+Python >=3.11, FFmpeg/ffprobe on PATH, PNG encoder, H.264 (libx264) and FFV1 encoders for tests. Verified on Python 3.13.5 and FFmpeg/ffprobe 7.1.5. No pip or network required.
 
 ```sh
 cd native-combat/modules/media
 python3 -m unittest discover -s tests -v
+python3 -m unittest discover -s tests -p 'test_timestamp_regression.py' -v
 mkdir -p scratch
-# A locally generated test pattern, NOT TFT evidence:
-ffmpeg -v error -f lavfi -i 'testsrc2=size=64x48:rate=25:duration=0.12' -vf 'setpts=if(eq(N\,2)\,3\,N)' -fps_mode passthrough -c:v ffv1 scratch/vfr.mkv
-sha256sum scratch/vfr.mkv
-python3 ingest.py scratch/vfr.mkv scratch/example --sha256 "$(sha256sum scratch/vfr.mkv | cut -d' ' -f1)" --kind synthetic
+ffmpeg -v error -f lavfi -i 'testsrc2=size=64x48:rate=24' -frames:v 4 -c:v libx264 -bf 0 -video_track_timescale 12288 scratch/test.mp4
+python3 ingest.py scratch/test.mp4 scratch/example --sha256 "$(sha256sum scratch/test.mp4 | cut -d' ' -f1)" --kind synthetic
 ```
 
-For an authorized real clip, download original bytes on a machine with access (e.g. browser Download in Google Drive, without changing sharing). Record SHA-256 at the trusted source before transferring; compare it after download. Supply the exact set and patch and a non-secret source identifier plus the actual permission/license statement. Replace the placeholders with independently known values:
+For authorized real footage, obtain original bytes with the provider's download function, verify an independent SHA-256, and declare source ID, rights, set and exact patch. Unknown patch remains blocked by existing validation. Omit unknown cut offset rather than assuming zero. Keep private media, receipts and large frames outside Git or in ignored scratch. Never disguise real footage as synthetic.
 
 ```sh
 python3 ingest.py "$LOCAL_CLIP" scratch/clip-001 --sha256 "$EXPECTED_SHA256" \
@@ -24,20 +23,16 @@ python3 ingest.py "$LOCAL_CLIP" scratch/clip-001 --sha256 "$EXPECTED_SHA256" \
   --set "$SET" --patch "$PATCH" --cut-offset-ms "$CUT_OFFSET_MS"
 ```
 
-Omit `--cut-offset-ms` if unknown, not zero. If the clip is the original file and its first decoded frame defines source time zero, explicitly pass 0. If it is a contiguous unretimed excerpt, the offset is the source timeline ms of its first decoded frame. For cut/transcoded files record the derivative hash, original hash, cutting command and independently verified mapping outside Git. Do not use time-scaled, edited or concatenated footage as a contiguous excerpt. When exact patch/rights are unknown, leave the real ingest gate blocked; do not use `--kind synthetic` to disguise real footage. Do not commit source videos, frames, manifests with private metadata, credentials or signed URLs. Output to ignored `scratch/` or outside the repository. Existing output is never overwritten.
+## Canonical manifest and separate receipt
 
-## Manifest semantics
+`manifest.json` has exactly `schema`, `video_sha256`, `stream` (`width`, `height` only), and `frames`. Each frame has exactly `index`, `file` (`frame-%06d.png`), `pts_ms`, `relative_ms`. `pts_ms` is the exact decimal value of the actual FFprobe `best_effort_timestamp_time` string times 1000, not a new division of raw ticks. `relative_ms` is the difference from the first represented `pts_ms`. Values are fixed-point decimal strings; no float, tolerance, FPS interpolation or combat-zero inference. At 24 FPS, 0.041667 s becomes 41.667 ms; with first PTS 41.667 ms and next 83.333 ms the relative value is 41.666 ms. Raw rational timestamps may differ from represented decimals by rounding at the FFprobe boundary.
 
-- `video_sha256`, `video_size_bytes`: the exact input file, checked before and after decoding against expected SHA-256. Local self-computed expected hash proves repeatability, not authenticity of remote bytes; verify an independent source digest for transfers.
-- `stream.index`, `width`, `height`, `codec_name`, `time_base`; only the first video stream, raw orientation (no autorotate), constant dimensions and declared dimensions must agree with decoded frames.
-- `frames[].index`, `file`, `sha256`: zero-based presentation order, exact PNG bytes. `pts` is original integer frame PTS; `stream.time_base` is seconds per tick. These are the canonical exact rational representation. `pts_ms` and `relative_ms` are decimal strings (50 significant digits for repeating rational values); relative time starts at the first decoded frame, not combat zero. No constant-FPS interpolation. `source_ms` is cut offset + relative time, or null if offset unknown.
-- `source.kind`, `url`, `rights`, `set`, `patch`: caller declarations; `eligible_for_real_evidence` is always false at ingest, because only independent provenance and labeling audit can establish eligibility. Real metadata is required but not independently validated by this module. Synthetic remains synthetic.
-- `frame_count`, `format_duration_seconds`, `cut_offset_ms`: checked counts/duration and declared mapping.
+`receipt.json` is a module-local ingest record, not an A00 shared schema. It binds exact input SHA-256, size, frame count, manifest SHA-256 (written bytes), stream codec/index/dimensions/time_base, duration, source declarations, and per-frame index/file/raw integer `pts`, original FFprobe decimal string and PNG SHA-256. `source_mapping.verified` is always false; `kind` is `unknown` or `declared_contiguous_offset`. `cut_offset_ms` and `source_ms` are null when unknown; otherwise `source_ms` is declared offset plus represented relative time. The source offset is caller-declared, not a verified mapping to an original file. Raw ticks/time_base remain available for exact rational verification. For a remux or derivative, supply separate external original/clip hashes, packet/PTS mapping and verification; the ingest CLI cannot certify those from clip bytes alone. Source eligibility is always false at ingest. The CLI stdout summary retains the prior fields; `extract()` now returns the strict manifest.
 
-## Fail-closed validation and limits
+## Fail-closed behavior
 
-Local MP4/MOV/Matroska/WebM only. Limits: 512 MiB, 120 seconds, 14,400 frames, 4096*2160 pixels/frame, sufficient free disk for conservative 4 bytes/pixel/frame. Extract all frames, no resizing or FPS resampling. ffprobe must report no errors and supply original PTS equal to best-effort PTS; ffmpeg uses `-copyts`, `-fps_mode passthrough`, `-xerror`, `-err_detect explode`, and `showinfo`. Compare presentation index and exact timestamp fractions against ffprobe, compare decoded PNG sequence/count and any declared `nb_frames`, check PNG signatures and hashes, then publish manifest and frames as a directory only after success. Failed runs do not publish a partial output directory. Use short clips if limits fail; do not discard frames to pass. Stream declared resolution/PTS/count disagreements, including legitimate MP4 edit lists, are conservatively rejected until a separate supported policy is audited. A decoder can silently accept some damaged sources; a trusted original hash and/or independent count is essential. No reconstruction of hidden game state or combat-time alignment.
+Local MP4/MOV/Matroska/WebM only. Existing limits unchanged: 512 MiB, 120 seconds, 14400 frames, 4096*2160 pixels/frame and sufficient free disk. Select the first video stream, no autorotate/resizing/resampling. Verify raw PTS equals best-effort integer PTS, constant dimensions, monotonic PTS, declared frame count if present, and exact rational FFmpeg showinfo PTS vs FFprobe. Recheck input bytes, PNG sequence/signature/hashes. Publish manifest, receipt and PNG together only after validation in a temporary directory. Do not overwrite existing output. Some valid edit-list clips may be conservatively rejected. FFprobe decimal representation is an additional output requirement, not a tolerance for raw validation. Trusted source hash and independent annotation are still required for evidence.
 
-## Remote retrieval
+## F001 verification
 
-This CLI deliberately does not embed credentials or download from URLs. Drive/GitHub connectors can discover project files and may return authenticated file references; if a file reference cannot be materialized by the session, download to local storage via the provider UI and run the CLI. Do not publish the reference or signed URL. See HANDOFF for the current observed connector tests and blockers. Do not infer raw download from a successful metadata lookup.
+See F001-HANDOFF.md and tests/test_timestamp_regression.py. The four fixtures (24 FPS, 60 FPS, VFR and nonzero PTS) exercise the actual CLI with independently checked FFprobe values. The existing tests retain their validation assertions, with receipt metadata assertions migrated to the separate file. All media and logs remain outside Git. The two previously delivered real clips were not regenerated.

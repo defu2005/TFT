@@ -41,7 +41,28 @@ class MediaTests(unittest.TestCase):
 
     def manifest(self, result):
         self.assertEqual(result.returncode, 0, result.stderr)
-        return json.loads((self.out / 'manifest.json').read_text())
+        doc = json.loads((self.out / 'manifest.json').read_text())
+        self.assertEqual(set(doc), {'schema', 'video_sha256', 'stream', 'frames'})
+        self.assertEqual(set(doc['stream']), {'width', 'height'})
+        for frame in doc['frames']:
+            self.assertEqual(set(frame), {'index', 'file', 'pts_ms', 'relative_ms'})
+        return doc
+
+    def receipt(self, doc):
+        receipt = json.loads((self.out / 'receipt.json').read_text())
+        self.assertEqual(receipt['schema'], 'a01.media_ingest.receipt.v1')
+        self.assertEqual(receipt['video_sha256'], doc['video_sha256'])
+        self.assertEqual(receipt['manifest_sha256'], sha(self.out / 'manifest.json'))
+        self.assertEqual(receipt['frame_count'], len(doc['frames']))
+        self.assertEqual((receipt['stream']['width'], receipt['stream']['height']),
+                         (doc['stream']['width'], doc['stream']['height']))
+        self.assertEqual(len(receipt['frames']), len(doc['frames']))
+        for frame, evidence in zip(doc['frames'], receipt['frames']):
+            self.assertEqual((evidence['index'], evidence['file']), (frame['index'], frame['file']))
+            self.assertEqual(evidence['sha256'], sha(self.out / frame['file']))
+            self.assertEqual(Decimal(evidence['ffprobe_best_effort_timestamp_time']) * 1000,
+                             Decimal(frame['pts_ms']))
+        return receipt
 
     def reject(self, result, code):
         self.assertEqual(result.returncode, 1, result.stderr)
@@ -52,20 +73,22 @@ class MediaTests(unittest.TestCase):
         doc = self.manifest(self.cli())
         self.assertEqual(doc['schema'], 'tft.combat.frames.v1')
         self.assertEqual(doc['video_sha256'], sha(self.video))
-        self.assertEqual(doc['frame_count'], 3)
+        receipt = self.receipt(doc)
+        self.assertEqual(receipt['frame_count'], 3)
         self.assertEqual([Decimal(f['pts_ms']) for f in doc['frames']], [0, 40, 120])
         self.assertEqual([Decimal(f['relative_ms']) for f in doc['frames']], [0, 40, 120])
         self.assertEqual([f['index'] for f in doc['frames']], [0, 1, 2])
-        self.assertEqual([f['pts'] for f in doc['frames']], [0, 40, 120])
-        self.assertEqual(doc['stream']['time_base'], '1/1000')
-        for f in doc['frames']:
+        self.assertEqual([f['pts'] for f in receipt['frames']], [0, 40, 120])
+        self.assertEqual(receipt['stream']['time_base'], '1/1000')
+        for f in receipt['frames']:
             image = self.out / f['file']
             self.assertEqual(image.read_bytes()[:8], b'\x89PNG\r\n\x1a\n')
             self.assertEqual(f['sha256'], sha(image))
-        self.assertEqual(doc['source']['kind'], 'synthetic')
-        self.assertFalse(doc['source']['eligible_for_real_evidence'])
-        self.assertIsNone(doc['cut_offset_ms'])
-        self.assertTrue(all(f['source_ms'] is None for f in doc['frames']))
+        self.assertEqual(receipt['source']['kind'], 'synthetic')
+        self.assertFalse(receipt['source']['eligible_for_real_evidence'])
+        self.assertIsNone(receipt['cut_offset_ms'])
+        self.assertTrue(all(f['source_ms'] is None for f in receipt['frames']))
+        self.assertEqual(receipt['source_mapping'], {'kind': 'unknown', 'verified': False})
 
     def test_cut_offset(self):
         video = make_video(self.work / 'shift.mkv', '-f', 'lavfi', '-i',
@@ -74,7 +97,11 @@ class MediaTests(unittest.TestCase):
                            '-c:v', 'ffv1')
         doc = self.manifest(self.cli(video, extra=('--cut-offset-ms', '1500')))
         self.assertEqual([Decimal(f['pts_ms']) for f in doc['frames']], [80, 120, 200])
-        self.assertEqual([Decimal(f['source_ms']) for f in doc['frames']], [1500, 1540, 1620])
+        receipt = self.receipt(doc)
+        self.assertEqual([Decimal(f['source_ms']) for f in receipt['frames']], [1500, 1540, 1620])
+        self.assertEqual(Decimal(receipt['cut_offset_ms']), Decimal('1500'))
+        self.assertEqual(receipt['source_mapping'],
+                         {'kind': 'declared_contiguous_offset', 'verified': False})
         self.assertEqual([Decimal(f['relative_ms']) for f in doc['frames']], [0, 40, 120])
 
     def test_bad_hash(self):
@@ -130,8 +157,9 @@ class MediaTests(unittest.TestCase):
                          'testsrc2=size=64x48:rate=25:duration=0.12',
                          '-c:v', 'libx264', '-movflags', '+faststart')
         doc = self.manifest(self.cli(mp4))
-        self.assertEqual(doc['stream']['codec_name'], 'h264')
-        self.assertEqual(doc['video_size_bytes'], mp4.stat().st_size)
+        receipt = self.receipt(doc)
+        self.assertEqual(receipt['stream']['codec_name'], 'h264')
+        self.assertEqual(receipt['video_size_bytes'], mp4.stat().st_size)
         self.assertEqual([Decimal(f['pts_ms']) for f in doc['frames']], [0, 40, 80])
 
 

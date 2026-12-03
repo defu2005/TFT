@@ -35,7 +35,7 @@ def sha(path):
 
 
 def decimal_string(fraction):
-    # Exact integer PTS + time_base are canonical; decimal ms may repeat.
+    # Receipt-only declared source offset/mapping; not the canonical PTS oracle.
     with localcontext() as ctx:
         ctx.prec = 50
         return format(Decimal(fraction.numerator) / Decimal(fraction.denominator), 'f')
@@ -107,7 +107,7 @@ def extract(video, output, expected_sha256, *, kind, source_url=None, rights=Non
         fail('CLIP_LIMIT', 'limit 120 seconds, 14400 frames and 4096x2160 pixels')
 
     rows = probe(src, '-show_frames', '-show_entries',
-                 'frame=pts,best_effort_timestamp,width,height')['frames']
+                 'frame=pts,best_effort_timestamp,best_effort_timestamp_time,width,height')['frames']
     if not rows or len(rows) > MAX_FRAMES:
         fail('CLIP_LIMIT' if rows else 'DECODE_FAILED', 'no frames or frame limit exceeded')
     if count is not None and count != len(rows):
@@ -119,7 +119,15 @@ def extract(video, output, expected_sha256, *, kind, source_url=None, rights=Non
             raise ValueError('estimated PTS or varying resolution')
         if ticks != sorted(ticks):
             raise ValueError('nonmonotonic')
-    except (KeyError, TypeError, ValueError):
+        # Canonical V1 uses the actual FFprobe decimal representation, not
+        # a separately rounded rational conversion. Preserve both in receipt.
+        printed_times = [f['best_effort_timestamp_time'] for f in rows]
+        if any(not isinstance(t, str) for t in printed_times):
+            raise ValueError('missing decimal timestamp')
+        pts_ms = [Decimal(t) * 1000 for t in printed_times]
+        if any(not t.is_finite() for t in pts_ms) or pts_ms != sorted(pts_ms):
+            raise ValueError('invalid decimal timestamp')
+    except (KeyError, TypeError, ValueError, InvalidOperation):
         fail('DECODE_FAILED', 'missing/estimated/nonmonotonic PTS or changing dimensions')
     times = [Fraction(t) * tb for t in ticks]
     if times[-1] - times[0] > MAX_SECONDS:
@@ -155,26 +163,35 @@ def extract(video, output, expected_sha256, *, kind, source_url=None, rights=Non
             fail('DECODE_FAILED', 'decoded frame sequence is incomplete')
         if sha(src) != digest or src.stat().st_size != size:
             fail('HASH_MISMATCH', 'input changed during decoding')
-        frames = []
-        for i, (p, t) in enumerate(zip(paths, times)):
+        frames, receipt_frames = [], []
+        for i, p in enumerate(paths):
             with p.open('rb') as f:
                 if f.read(8) != b'\x89PNG\r\n\x1a\n':
                     fail('DECODE_FAILED', 'invalid PNG header')
-            relative = (t - times[0]) * 1000
-            frames.append({'index': i, 'file': p.name, 'pts': ticks[i],
-                           'pts_ms': decimal_string(t * 1000),
-                           'relative_ms': decimal_string(relative),
-                           'source_ms': None if offset is None else decimal_string(offset + relative),
-                           'sha256': sha(p)})
+            relative = pts_ms[i] - pts_ms[0]
+            frames.append({'index': i, 'file': p.name,
+                           'pts_ms': format(pts_ms[i], 'f'),
+                           'relative_ms': format(relative, 'f')})
+            receipt_frames.append({'index': i, 'file': p.name, 'pts': ticks[i],
+                                   'ffprobe_best_effort_timestamp_time': printed_times[i],
+                                   'source_ms': None if offset is None else decimal_string(offset + Fraction(relative)),
+                                   'sha256': sha(p)})
         doc = {'schema': 'tft.combat.frames.v1', 'video_sha256': digest,
-               'video_size_bytes': size, 'frame_count': len(frames),
-               'stream': {k: stream[k] for k in ('width', 'height', 'codec_name', 'time_base', 'index')},
-               'format_duration_seconds': str(duration),
-               'source': {'kind': kind, 'url': source_url, 'rights': rights, 'set': set_id,
-                          'patch': patch, 'eligible_for_real_evidence': False},
-               'cut_offset_ms': None if offset is None else decimal_string(offset),
-               'frames': frames}
-        (frames_dir / 'manifest.json').write_text(json.dumps(doc, indent=2) + '\n', encoding='utf-8')
+               'stream': {'width': w, 'height': h}, 'frames': frames}
+        manifest = frames_dir / 'manifest.json'
+        manifest.write_text(json.dumps(doc, indent=2) + '\n', encoding='utf-8')
+        receipt = {'schema': 'a01.media_ingest.receipt.v1', 'video_sha256': digest,
+                   'manifest_sha256': sha(manifest),
+                   'video_size_bytes': size, 'frame_count': len(frames),
+                   'stream': {k: stream[k] for k in ('width', 'height', 'codec_name', 'time_base', 'index')},
+                   'format_duration_seconds': str(duration),
+                   'source': {'kind': kind, 'url': source_url, 'rights': rights, 'set': set_id,
+                              'patch': patch, 'eligible_for_real_evidence': False},
+                   'cut_offset_ms': None if offset is None else decimal_string(offset),
+                   'source_mapping': {'kind': 'unknown' if offset is None else 'declared_contiguous_offset',
+                                      'verified': False},
+                   'frames': receipt_frames}
+        (frames_dir / 'receipt.json').write_text(json.dumps(receipt, indent=2) + '\n', encoding='utf-8')
         if out.exists() or out.is_symlink():
             fail('OUTPUT_EXISTS', 'output appeared during decoding')
         frames_dir.rename(out)
@@ -192,12 +209,13 @@ def main():
     try:
         doc = extract(a.video, a.output, a.sha256, kind=a.kind, source_url=a.source_url,
                       rights=a.rights, set_id=a.set_id, patch=a.patch, cut_offset_ms=a.cut_offset_ms)
+        receipt = json.loads((Path(a.output) / 'receipt.json').read_text(encoding='utf-8'))
     except (MediaError, OSError, KeyError, ValueError) as e:
         print(str(e), file=sys.stderr)
         return 1
     print(json.dumps({'schema': doc['schema'], 'video_sha256': doc['video_sha256'],
-                      'video_size_bytes': doc['video_size_bytes'], 'frame_count': doc['frame_count'],
-                      'stream': doc['stream'], 'source_kind': doc['source']['kind']}))
+                      'video_size_bytes': receipt['video_size_bytes'], 'frame_count': receipt['frame_count'],
+                      'stream': receipt['stream'], 'source_kind': receipt['source']['kind']}))
     return 0
 
 
