@@ -27,6 +27,12 @@ Verify the match boundaries visually. Record the last pre-match frame, first in-
 
 Freeze the same upload manifest for A and B. Give every MP4 part a sequence number, filename, byte count, SHA-256, half-open source frame `core`, half-open source frame `context` (including any overlap), source/transport time bases and a verified PTS mapping covering every decoded transport frame. Verify that the concatenated cores cover the match exactly once, each context contains its core and every part fits the actual byte limit. If a part is too large, subdivide its core before freezing either run. If the mapping is not affine, store explicit transport PTS to source frame/PTS pairs.
 
+For consecutive video parts made by stream copy without overlap, verify the entire source envelope before assigning the narrower scoring core. From the installed skill folder, run the command below with the parts in playback order and the selected upload byte limit. The report records decoded PTS mapping, frame ranges, and file hashes. The check also hashes decoded frames in order so adjacent parts with identical timestamp cadence cannot be swapped silently. Keep the report in private storage. This tool rejects changes to decoded pixels and does not cover re-encoding or overlapping parts.
+
+```bash
+python3 scripts/verify_transport.py SOURCE.ts PART_001.mp4 PART_002.mp4 --max-bytes MAX_BYTES > transport-proof.json
+```
+
 Treat overlap as context. For an event crossing a boundary, use the earliest possible source frame to choose its owning core and retain the whole supported interval. Deduplicate by source frame and subject, preserve disagreements as conflicts and retain unreviewed gaps when aggregating. A decode-only pass or minute anchors alone cannot certify semantic coverage. Record phase coverage and every part that failed to load.
 
 For A, do not attach PNGs. Freeze the same evidence filenames and hashes in both runs' manifests. For strict verification, the scorer may reproduce PNGs from the pinned source offline and place them beside the verifier frame map. Preserve raw chat JSON byte-for-byte and report missing or incorrect references as validation failures. Offline extraction alone does not prove the chat inspected MP4 pixels.
