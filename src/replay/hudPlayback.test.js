@@ -815,3 +815,59 @@ test("scout mode does not reissue a roll from a camera-only shop version change"
   }
   assert.deepEqual(replay.rows.filter(row => row.type === "suggestion").map(row => row.at.frame), [0, 60])
 })
+
+test("replay and screen samples publish the same observation contract and keep empty separate from unknown", async () => {
+  for (const source of ["replay", "screen"]) {
+    const { rows, done, detector, ocr, shopAt, ocrAt } = controlledReplay(250, 2, null, true)
+    try {
+      shopAt(0, 0, null, { context: ownPlanning })
+      ocrAt(0, 0, 4, { shopSlots: [{ kind: "empty" }, null, { id: "varus", cost: 1, price: null }],
+        timeBase: [1, 1000], ...(source === "screen" && { captureStartedAtMs: 1000, capturedAtMs: 1010 }) })
+    } finally {
+      ocr.finish()
+      detector.finish()
+      await done
+    }
+    const { observation, decisionDurationMs } = rows.find(row => row.type === "hud")
+    assert.equal(decisionDurationMs, 2)
+    assert.equal(observation.schemaVersion, "tft.runtime.observation.v1")
+    assert.equal(observation.source, source)
+    assert.deepEqual(observation.at, { frame: 0, pts: 90000, timeBase: [1, 1000], mediaTimeMs: 0,
+      ...(source === "screen" && { captureStartedAtMs: 1000, capturedAtMs: 1010 }) })
+    assert.equal(observation.context.phase, "planning")
+    assert.equal(observation.shop.length, 5)
+    assert.deepEqual(observation.shop[0], { status: "observed", value: { kind: "empty" }, reason: null })
+    assert.deepEqual(observation.shop[1], { status: "unknown", value: null, reason: "shop_slot_unreadable" })
+    assert.deepEqual(observation.shop[2].value.price, { status: "unknown", value: null, reason: "shop_price_unreadable" })
+    assert.equal(observation.shop[2].value.tier.value, 1)
+    assert.equal(Object.hasOwn(observation, "action"), false)
+  }
+})
+
+test("a repeated live read followed by a shop change withdraws before one new suggestion", async () => {
+  const { ocr, detector, rows, done, ocrAt, shopAt } = controlledReplay(250, 0, null, true)
+  try {
+    shopAt(0, 0, 17, { context: ownPlanning })
+    ocrAt(0, 0, 4)
+    shopAt(1, 17, 34, { context: ownPlanning })
+    ocrAt(1, 17, 21)
+    shopAt(2, 34, 51, { context: ownPlanning, pendingChange: true })
+    ocrAt(2, 34, 39)
+    shopAt(3, 51, 68, { context: ownPlanning, type: "shopChange", shopVersion: 1, slot: 1 })
+    ocrAt(3, 51, 55, { shopSlots: [{ id: "replacement", cost: 2, price: 2 }, ...hud.shopSlots.slice(1)] })
+    shopAt(4, 68, null, { context: ownPlanning })
+    ocrAt(4, 68, 72, { shopSlots: [{ id: "replacement", cost: 2, price: 2 }, ...hud.shopSlots.slice(1)] })
+  } finally {
+    ocr.finish()
+    detector.finish()
+    await done
+  }
+  const events = rows.flatMap(row => {
+    if (row.type === "invalidate" && row.reason === "shop_changed") return [[row.type, row.suggestionFrame]]
+    if (row.type === "staleOcrDropped") return [[row.reason, row.frame]]
+    if (["suggestion", "suggestionRefresh"].includes(row.type)) return [[row.type, row.at.frame]]
+    return []
+  })
+  assert.deepEqual(events, [["suggestion", 0], ["suggestionRefresh", 1],
+    ["invalidate", 0], ["shop_version_changed", 2], ["suggestion", 3], ["suggestionRefresh", 4]])
+})

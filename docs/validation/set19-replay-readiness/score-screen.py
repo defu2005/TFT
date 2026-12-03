@@ -70,6 +70,9 @@ def score(rows, stride, expected_frames, expected_fps=None):
         "capture_ms": timing(row["capturedAtMs"] - row["captureStartedAtMs"] for row in frames),
         "capture_ready_to_ocr_received_ms": timing(row["ocrReceivedAtMs"] - row["capturedAtMs"]
                                                      for row in measured_ocr),
+        "capture_ready_to_detector_ms": timing(row["detectedAtMs"] - row["capturedAtMs"] for row in frames),
+        "engine_decision_ms": timing(row["decisionDurationMs"] for row in hud.values()
+                                     if "decisionDurationMs" in row),
         "ocr_recognition_ms": timing(row["recognitionLatencyMs"] for row in measured_ocr),
         "ocr_received_to_suggestion_ms": timing(row["emittedAtMs"] - row["ocrReceivedAtMs"]
                                                  for row in suggestions),

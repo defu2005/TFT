@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url"
 import { parseArgs } from "node:util"
 import { createHudCombinedDecider, createHudRollDecider, createHudXpDecider } from "../src/replay/realtimeReplay.js"
 import { ScoutBoardCache, scoutPosition } from "../src/replay/scoutBoard.js"
+import { runtimeObservation } from "../src/replay/runtimeObservation.js"
 import { ShopVersionGate } from "../src/replay/shopVersion.js"
 
 const hudFacts = ["stage", "round", "gold", "hp", "level", "rerollPrice", "benchFreeSlot"]
@@ -291,7 +292,9 @@ export async function replayHud({ ocr, detector, decide, maxAgeMs, emit, now = D
       if (!reason) {
         const currentHud = observedBenchSlot !== undefined && hud.benchFreeSlot !== observedBenchSlot
           ? { ...hud, benchFreeSlot: null } : hud
+        const decisionStartedAtMs = now()
         const result = decide(currentHud)
+        entry.decisionDurationMs = now() - decisionStartedAtMs
         // Deciding can cross a frame boundary while the detector record waits on stdout.
         reason = holdReason(hud)
         if (!reason && lastPublishedPts !== null && hud.pts < lastPublishedPts) {
@@ -369,14 +372,17 @@ export async function replayHud({ ocr, detector, decide, maxAgeMs, emit, now = D
         dropOcr({ hud: record, receivedAtMs: now() }, "older_hud_after_newer_state")
         return
       }
-      publishHud(record, decide(record))
+      const decisionStartedAtMs = now()
+      const result = decide(record)
+      publishHud(record, result, {}, { decisionDurationMs: now() - decisionStartedAtMs })
     }
   }
 
   function publishHud(hud, result, received, entry) {
     const captureVersion = versionGate.versionAt(hud.pts)
     if (!entry?.reported) {
-      emit({ type: "hud", ...hud, ...(detector && { capturedShopVersion: captureVersion, ...received }) })
+      emit({ type: "hud", ...hud, ...(detector && { capturedShopVersion: captureVersion, ...received }),
+        observation: runtimeObservation(hud, contextObservation), decisionDurationMs: entry?.decisionDurationMs })
       if (entry) entry.reported = true
     }
     // A camera cut can change the pixel shop version without changing any offer.
