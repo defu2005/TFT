@@ -126,11 +126,11 @@ def main():
     args = parser.parse_args()
     if min(args.stride, args.fps, args.seconds) < 1:
         parser.error("stride, fps and seconds must be positive")
-    with args.trace.open() as trace:
+    with args.trace.open(encoding="utf-8") as trace:
         rows = list(map(json.loads, trace))
     result = score(rows, args.stride, args.fps * args.seconds, args.fps)
     if args.terminal_timings is not None:
-        with args.terminal_timings.open() as terminal:
+        with args.terminal_timings.open(encoding="utf-8") as terminal:
             result["terminal"] = score_terminal(rows, list(map(json.loads, terminal)))
     print(json.dumps(result, indent=2))
 

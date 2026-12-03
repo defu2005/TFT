@@ -18,15 +18,24 @@ python -c "from PIL import ImageGrab; print(ImageGrab.grab().size)"
 cargo build --locked --release --manifest-path rust/shop-change/Cargo.toml
 ```
 
-Ví dụ dưới dùng PowerShell 7 để giữ JSONL UTF-8 khi lưu trace. Để TFT hoặc nguồn ảnh cần thử ở màn hình chính. Phần terminal nên nằm ngoài vùng HUD.
+Để TFT ở màn hình chính và đặt cửa sổ terminal ngoài vùng HUD đang đo, chẳng hạn trên màn hình phụ. Lệnh chạy dùng trực tiếp Node, có thể gọi từ PowerShell. Chọn tên thư mục kết quả mới ở mỗi lượt.
 
 ```powershell
 $profile = "scripts/hud-campaign/un33d-2946880569-game2-combined-1080p.json"
 $config = "src/data/fixtures/set19-live-game2/auto-context-config.json"
-node scripts/replay-set19-hud.js --screen-primary --screen-width 1920 --screen-height 1080 --screen-fps 15 --screen-seconds 25 --stride 2 --max-age-ms 450 --profile $profile --config $config --combined-pilot --auto-context |
-  Tee-Object -FilePath screen-primary.jsonl |
-  node scripts/show-set19-suggestions.js --live-clock --timings terminal-primary.jsonl
-python docs/validation/set19-replay-readiness/score-screen.py screen-primary.jsonl --stride 2 --fps 15 --seconds 25 --terminal-timings terminal-primary.jsonl
+node scripts/run-set19-screen-pilot.js --output "screen-primary-01" --profile $profile --config $config
 ```
 
-Để nghiệm thu trên máy chơi, chạy lần lượt ca mua, roll và XP có ghi mốc màn hình. Kiểm gợi ý đang hiện trước thao tác và biến mất khi bằng chứng không còn hợp lệ. Báo số slot bỏ, số gợi ý, lý do từ chối và độ trễ theo từng nhóm. Chọn tên log terminal mới ở mỗi lượt. Số đo terminal kết thúc ở lần ghi stdout, còn thời gian render trên màn hình cần phép đo riêng. [Bộ chấm và số đo capture Cloud](set19-realtime-backlog.md)
+Mặc định chạy 25 giây ở 1920×1080 và 15 Hz. Có thể đổi bằng `--seconds`, `--width`, `--height`, `--fps` và `--stride`. Chọn hình học khớp profile đã căn. Lệnh dùng cùng luồng OCR, detector, guard và terminal như hai CLI hiện có. Trong thư mục đầu ra:
+
+- `capture.jsonl` giữ trace đầy đủ gồm gợi ý và lý do thu hồi.
+- `terminal.jsonl` giữ dấu thời gian callback ghi thẻ.
+- `score.json` nối hai log và tính thời gian theo từng tầng, số slot hụt và gợi ý ngoài ngữ cảnh.
+- `session.json` ghi đối số, nền tảng, hash profile/config và tình trạng phiên.
+- `capture.stderr.log` giữ lỗi capture nếu phiên lỗi.
+
+Để nghiệm thu trên máy chơi, chạy lần lượt ca mua, roll và XP có ghi mốc trên màn hình. Kiểm gợi ý đang hiện trước thao tác và biến mất khi bằng chứng không còn hợp lệ. Đối chiếu thao tác thực tế với trace. Trạng thái `scored` xác nhận trace đủ cấu trúc để tính điểm. Số đo terminal kết thúc ở callback ghi stdout.
+
+## Kiểm tra lệnh đóng gói
+
+Chạy clip roll đã lưu qua Xorg dummy 1920×1080, bắt đầu phát ở giây 6. Lệnh mới chạy 12 giây, 15 Hz, OCR stride 2. Kết quả thu 162/180 slot, phát 3 gợi ý roll và có đủ 3 xác nhận ghi thẻ. p50/p95 từ bắt đầu chụp đến ghi xong thẻ là 91,87/95,56 ms. Có 3 lần thu hồi và 0 gợi ý ở ngữ cảnh không hợp lệ hoặc sau khi capture đóng. Lượt này dùng Linux và clip phát lại. Phép nghiệm thu trong client Windows vẫn cần trace từ máy chơi.

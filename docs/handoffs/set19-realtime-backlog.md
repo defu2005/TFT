@@ -52,7 +52,7 @@ python3 scripts/benchmark-set19-shop-freshness.py summarize \
 | Task | Đã làm và phần còn cần nghiệm thu |
 | --- | --- |
 | 1–3 | Tích hợp replay, chấm lại shop/XP, thêm observation chung và kiểm chuỗi thu hồi khi shop đổi. |
-| 4–6 | Đo capture X11 trên desktop ảo và có giao diện terminal. Cần đo đến đầu ra hiển thị ở máy chơi, thêm profile đúng máy và chạy thử trong trận thật. |
+| 4–6 | Có giao diện terminal và một lệnh tạo trace capture, log terminal và báo cáo độ trễ. Đã chạy trọn lệnh trên desktop ảo Linux. Cần profile đúng máy và một lượt Windows trong trận thật. [Lệnh chạy thử](set19-primary-screen-capture.md) |
 | 7–11 | Có gói scout chạy lại, báo từng ô thiếu và kiểm transfer. Profile round 4-5 không nhận ra 5 mốc danh tính ở sân portal round 2-6, guard giữ đóng. Ca dương vẫn cần bản quay đủ hai bàn 28 ô và ô đích rõ sau khi về nhà. [Kiểm định scout và cách quay](../validation/set19-scout-holdout/offline-acceptance.md) |
 | 12–14 | Tách dữ liệu quyết định khỏi nhãn hành động, tạo dataset pilot theo nhóm VOD và job CPU tái tạo được. Các ca tổng hợp giữ riêng. Bộ xuất ban đầu có 5 train, 3 validation, 1 test và 4 synthetic. Sau khi đối chiếu ảnh gốc, tập test có thêm 6 XP và 1 roll. Hai job chạy lại cho kết quả trùng từng byte. [Dữ liệu và job CPU](../training-data.md) |
 | 15–16 | Có baseline, ranker offline và thống kê từng điều kiện đầu vào. Train có 1/4 mẫu đủ dữ kiện với mục tiêu roll cố định và 0 mẫu được engine đề xuất cả hai hành động. Test xác nhận patch và shop trên 7/7 mẫu. Với mục tiêu roll cố định, baseline khớp thao tác đã ghi ở 7/7 mẫu, mỗi mẫu chỉ có một ứng viên. Pilot chưa fit được model. [Đánh giá ranker](set19-offline-ranker.md) |
