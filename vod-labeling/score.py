@@ -154,6 +154,10 @@ def event_counts(truth, submitted, tolerance):
     for submitted_index, reference_index in sorted(detected.items(), key=lambda row: row[1]):
         trial, gold = submitted[submitted_index], truth[reference_index]
         errors = {"reference_index": reference_index, "submitted_index": submitted_index}
+        overlap_start = max(trial["start"]["frame"], gold["start"]["frame"])
+        overlap_end = min(trial["end"]["frame"], gold["end"]["frame"])
+        intersection = max(0, overlap_end - overlap_start + 1)
+        errors["interval_iou"] = intersection / (width(trial) + width(gold) - intersection)
         for bound in ("start", "end"):
             for coord in ("frame", "pts"):
                 if coord in trial[bound] and coord in gold[bound]:
@@ -172,7 +176,39 @@ def event_counts(truth, submitted, tolerance):
     }
 
 
-def score(answer, submitted, tolerance_frames=0):
+def score_no_event_windows(windows, submitted, frame_count):
+    claims = defaultdict(list)
+    for event in submitted:
+        if event["status"] in ("observed", "inferred"):
+            claims[event["type"]].append(event)
+
+    cases = {}
+    for window in windows:
+        case_id = window["case_id"]
+        if not isinstance(case_id, str) or not case_id.strip() or case_id in cases:
+            raise ValueError("no-event window needs a unique nonempty case_id")
+        event_type = window["type"]
+        if not isinstance(event_type, str) or not event_type.strip():
+            raise ValueError(f"{case_id}: no-event window needs an event type")
+        start, end = window["range"]
+        if type(start) is not int or type(end) is not int or not 0 <= start < end:
+            raise ValueError(f"{case_id}: invalid half-open no-event range")
+        if frame_count is not None and end > frame_count:
+            raise ValueError(f"{case_id}: no-event range extends beyond source")
+        filters = {key: window[key] for key in ("owner", "subject") if key in window}
+        false_claims = sum(
+            event["start"]["frame"] < end and start <= event["end"]["frame"]
+            and all(event.get(key) == value for key, value in filters.items())
+            for event in claims[event_type]
+        )
+        cases[case_id] = {"case_id": case_id, "type": event_type, "range": [start, end],
+                          "false_claims": false_claims}
+    clean = sum(case["false_claims"] == 0 for case in cases.values())
+    return {"clean": clean, "registered": len(cases), "accuracy": ratio(clean, len(cases)),
+            "by_case": list(cases.values())}
+
+
+def score(answer, submitted, tolerance_frames=0, *, frame_count=None):
     if tolerance_frames < 0:
         raise ValueError("frame tolerance cannot be negative")
     if answer.get("source_sha256") != submitted.get("source_sha256"):
@@ -181,6 +217,9 @@ def score(answer, submitted, tolerance_frames=0):
     truth = [row for row in answer["events"] if row["status"] == "observed"]
     actual = [row for row in submitted["events"] if row["status"] == "observed"]
     counts = event_counts(truth, actual, tolerance_frames)
+    counts["no_event_windows"] = score_no_event_windows(
+        answer.get("no_event_windows", []), submitted["events"], frame_count,
+    )
     counts["groups"] = {
         event_type: event_counts(
             [event for event in truth if event["type"] == event_type],
@@ -206,7 +245,7 @@ def main():
         submitted = read_json(args.submitted)
         for labels in (locked, submitted):
             validate_labels(labels, frame_map, args.frame_map.parent)
-        report = score(locked, submitted, args.tolerance_frames)
+        report = score(locked, submitted, args.tolerance_frames, frame_count=len(frame_map["pts"]))
     except (ValueError, OSError, KeyError) as error:
         parser.exit(1, f"{error}\n")
     print(json.dumps(report, indent=2))

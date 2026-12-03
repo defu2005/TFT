@@ -100,6 +100,25 @@ class ScoreTests(unittest.TestCase):
         result = score({"observations": [], "events": []}, {"observations": [], "events": []})
         self.assertIsNone(result["events"]["recall"])
 
+    def test_registered_no_event_windows_count_only_overlapping_eligible_claims(self):
+        locked = {
+            "observations": [],
+            "events": [],
+            "no_event_windows": [
+                {"case_id": "quiet-shop", "type": "reroll", "range": [40, 50]},
+                {"case_id": "quiet-combat", "type": "reroll", "range": [60, 70]},
+            ],
+        }
+        submitted = {"observations": [], "events": [
+            {"type": "reroll", "status": "inferred", "start": {"frame": 49}, "end": {"frame": 50}},
+            {"type": "reroll", "status": "observed", "start": {"frame": 70}, "end": {"frame": 70}},
+            {"type": "buy", "status": "observed", "start": {"frame": 65}, "end": {"frame": 65}},
+        ]}
+        negative = score(locked, submitted)["events"]["no_event_windows"]
+        self.assertEqual((negative["clean"], negative["registered"]), (1, 2))
+        self.assertEqual(negative["by_case"][0]["false_claims"], 1)
+        self.assertEqual(negative["by_case"][1]["false_claims"], 0)
+
     def test_wide_event_counts_as_detected_but_not_localized(self):
         def event(start, end):
             return {"type": "reroll", "status": "observed", "owner": "pov", "subject": None,
@@ -109,6 +128,7 @@ class ScoreTests(unittest.TestCase):
         result = score(answer, wide, tolerance_frames=2)["events"]
         self.assertEqual(result["matched"], 1)
         self.assertEqual(result["matched_endpoint_errors"][0]["start_abs_frame"], 660)
+        self.assertEqual(result["matched_endpoint_errors"][0]["interval_iou"], 1 / 1200)
         self.assertEqual(result["localization"]["matched"], 0)
         self.assertEqual(result["groups"]["reroll"]["localization"]["recall"], 0)
         close = dict(answer, events=[event(658, 662)])
