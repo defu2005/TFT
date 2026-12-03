@@ -1,0 +1,91 @@
+{
+  "source": {
+    "vod_url": "https://www.twitch.tv/videos/2946880569",
+    "media_sha256": "575465a7c5c1e2ac0557630b02dec1aceb023db14a4d3ff6a010b813c8ae82b7",
+    "stream_index": 1,
+    "width": 1920,
+    "height": 1080,
+    "time_base": [
+      1,
+      1000000
+    ],
+    "first_pts": 3874033000,
+    "frame_count": 1800
+  },
+  "media_file": "scout.mp4",
+  "vod_interval_ns": [
+    3810000000000,
+    3840000000000
+  ],
+  "source_fps": "60/1",
+  "calibration_frames": [
+    {
+      "frame": 294,
+      "pts": 3878933000
+    },
+    {
+      "frame": 1128,
+      "pts": 3892833000
+    }
+  ],
+  "labels": [
+    {
+      "frame": 162,
+      "pts": 3876733000,
+      "view": "transition",
+      "owner": null,
+      "unit": null,
+      "image_sha256": "f7a15f43cec12f1fe06c1a87f2df26b3af067b3852913be0e148137da32492ca"
+    },
+    {
+      "frame": 300,
+      "pts": 3879033000,
+      "view": "scouting",
+      "owner": "opponent-blue",
+      "unit": {
+        "id": "gragas",
+        "row": 3,
+        "col": 0
+      },
+      "image_sha256": "fa14160e240a72a229822f2beb1c5e094126e2d9162bd2dc74d2ddf71915793a"
+    },
+    {
+      "frame": 306,
+      "pts": 3879133000,
+      "view": "scouting",
+      "owner": null,
+      "unit": null,
+      "image_sha256": "46497fee6a58c34959d93621ad11f25894e574dce2ea6790820069bb57e7f065"
+    },
+    {
+      "frame": 510,
+      "pts": 3882533000,
+      "view": "occluded",
+      "owner": "self",
+      "unit": null,
+      "image_sha256": "2c4377b2ff706f78f5f3835d76c2e184d5b50aa5d33b407f6cda5b68350f1eb8"
+    },
+    {
+      "frame": 900,
+      "pts": 3889033000,
+      "view": "scouting",
+      "owner": "opponent-blue",
+      "unit": {
+        "id": "gragas",
+        "row": 3,
+        "col": 0
+      },
+      "image_sha256": "26140b1a41bfc2534ec0486a50b48f0b4646f52f21db1728d9f0a46066cdc902"
+    },
+    {
+      "frame": 1140,
+      "pts": 3893033000,
+      "view": "self",
+      "owner": "self",
+      "unit": null,
+      "image_sha256": "44b0c528b8e4f8a4b68c8120fc283f56ff40f90d63298d06dece90d662773262"
+    }
+  ],
+  "expected_confirmed_moves": 0,
+  "notes": "Blue arena owner is the highlighted fourth leaderboard slot in both scout views; alias avoids embedding the player handle. Front-right Gragas stays in the same tile. Other units are unlabelled. The red arena is out of profile."
+}
