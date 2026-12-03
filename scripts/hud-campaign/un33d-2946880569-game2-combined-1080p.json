@@ -311,5 +311,28 @@
         "min_correlation": 0.9
       }
     ]
+  },
+  "hp_rank_rows": {
+    "anchor_row": 7,
+    "row_count": 8,
+    "row_step": 0.074074074,
+    "portrait": {
+      "box": [
+        0.9625,
+        0.619444444,
+        0.982291667,
+        0.650925926
+      ],
+      "signature": "d0d4d8cedaeaeed9dfe0c9adbcedddbcdea2b7eef3ede3bae6e8e2e7e8dcc092cac4bbb2d4968669bcbbbaa877815b93b4b7b1ad9a4f3d8f94a1a59d8e644e74"
+    },
+    "badge": {
+      "box": [
+        0.927083333,
+        0.62037037,
+        0.934375,
+        0.643518519
+      ],
+      "signature": "2218113e662c15181d436647181718176a4719161918181773191717181818181f171817181818185b161717181818187c1d1417171717184d5f321516181818"
+    }
   }
 }

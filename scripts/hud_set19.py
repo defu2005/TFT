@@ -117,6 +117,43 @@ def parse_fields(rows):
     }
 
 
+class RankedHp:
+    def __init__(self, config, hp_box, valid_box):
+        row_count = config.get("row_count")
+        anchor_row = config.get("anchor_row")
+        step = config.get("row_step")
+        if (type(row_count) is not int or not 1 <= row_count <= 8 or
+                type(anchor_row) is not int or not 1 <= anchor_row <= row_count or
+                type(step) not in (int, float) or not 0 < step < 1):
+            raise ValueError("hp_rank_rows requires a valid anchor row, row count and row step")
+        portrait = config.get("portrait", {})
+        badge = config.get("badge", {})
+        self.portrait = decode_signature(portrait.get("signature"))
+        self.badge = decode_signature(badge.get("signature"))
+        templates = [hp_box, portrait.get("box"), badge.get("box")]
+        if not all(map(valid_box, templates)):
+            raise ValueError("hp_rank_rows requires valid portrait and badge boxes")
+        self.boxes = []
+        for row in range(1, row_count + 1):
+            offset = (row - anchor_row) * step
+            self.boxes.extend([left, top + offset, right, bottom + offset]
+                              for left, top, right, bottom in templates)
+        if not all(map(valid_box, self.boxes)):
+            raise ValueError("hp_rank_rows extends beyond the viewport")
+
+    def locate(self, image, boxes):
+        matches = []
+        for row, i in enumerate(range(0, len(boxes), 3), start=1):
+            hp, portrait, badge = boxes[i:i + 3]
+            if (matches_signature(image.crop(portrait), self.portrait, max_error=24, min_correlation=.89)
+                    and matches_signature(image.crop(badge), self.badge, max_error=24, min_correlation=.85)):
+                matches.append((row, hp))
+        if len(matches) == 1:
+            row, hp = matches[0]
+            return hp, {"rankRow": row, "reason": "confirmed"}
+        return None, {"rankRow": None, "reason": "ambiguous_row" if matches else "row_missing"}
+
+
 class Set19HudReader(HudReader):
     def __init__(self, profile):
         super().__init__(profile, set_number=19)
@@ -141,6 +178,8 @@ class Set19HudReader(HudReader):
                     if not self.valid_box(self.lift_search_box):
                         raise ValueError("shop_empty lift_search requires normalized bounds")
             self.bench_regions = bench_vacancy_regions(self.profile.get("bench_empty"))
+            ranked_hp = self.profile.get("hp_rank_rows")
+            self.ranked_hp = RankedHp(ranked_hp, self.profile["hp"], self.valid_box) if ranked_hp is not None else None
         except ValueError:
             self.close()
             raise
@@ -159,10 +198,12 @@ class Set19HudReader(HudReader):
         return [gold, level, *self.shop_text_boxes, *shop_and_prices[5:],
                 *(self.profile[name] for name in FIELD_NAMES), *self.empty_boxes,
                 *([self.lift_search_box] if self.lift_search_box is not None else []),
-                *(box for box, _, _ in self.bench_regions)]
+                *(box for box, _, _ in self.bench_regions),
+                *(self.ranked_hp.boxes if self.ranked_hp else [])]
 
     def read_crops(self, image, boxes):
-        bench_start = len(boxes) - len(self.bench_regions)
+        rank_start = len(boxes) - (len(self.ranked_hp.boxes) if self.ranked_hp else 0)
+        bench_start = rank_start - len(self.bench_regions)
         shop_end = bench_start - (self.lift_search_box is not None)
         field_end = shop_end - len(self.empty_boxes)
         field_start = field_end - len(FIELD_NAMES)
@@ -196,9 +237,13 @@ class Set19HudReader(HudReader):
                 slots[i] = {"kind": "empty"}
             hud = {**hud, "shopSlots": slots}
         if self.bench_regions:
-            vacancy = observed_bench_slot(image.crop, self.bench_regions, boxes[bench_start:])
+            vacancy = observed_bench_slot(image.crop, self.bench_regions, boxes[bench_start:rank_start])
             hud = {**hud, "benchFreeSlot": vacancy}
-        regions = [image.crop(box) for box in boxes[field_start:field_end]]
+        hp_box, *field_boxes = boxes[field_start:field_end]
+        if self.ranked_hp:
+            hp_box, hp_observation = self.ranked_hp.locate(image, boxes[rank_start:])
+        regions = [image.crop(box) if box is not None else Image.new("RGB", (2, 2))
+                   for box in [hp_box, *field_boxes]]
         masks = [text_row(channel, threshold=cutoff, height=75)
                  for region in regions
                  for channel, cutoff in ((ImageOps.grayscale(region), 155), (darkest_channel(region), 125))]
@@ -208,4 +253,9 @@ class Set19HudReader(HudReader):
             tiles = [ImageOps.expand(masks[i], border=16, fill=255) for i in visible]
             for i, row in zip(visible, self.recognize(tiles, len(tiles), single_line=True)):
                 readings[i] = row
-        return {**hud, **parse_fields([readings[i:i + 2] for i in range(0, len(readings), 2)])}
+        fields = parse_fields([readings[i:i + 2] for i in range(0, len(readings), 2)])
+        if self.ranked_hp:
+            if hp_box is not None and fields["hp"] is None:
+                hp_observation["reason"] = "digits_unobserved"
+            fields["hpObservation"] = hp_observation
+        return {**hud, **fields}

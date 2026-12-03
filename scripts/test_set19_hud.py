@@ -11,6 +11,47 @@ from hud_set19 import Set19HudReader, parse_fields
 
 
 class Set19HudTests(unittest.TestCase):
+    def test_hp_row_requires_unique_portrait_and_badge_after_moving(self):
+        portrait = bytes(([20] * 4 + [240] * 4) * 8)
+        badge = bytes([20] * 32 + [240] * 32)
+        profile = {
+            **dict.fromkeys(("stage_round", "xp", "reroll_price"), [0, 0, .25, .5]),
+            "hp": [.25, 0, .5, .5],
+            "hp_rank_rows": {
+                "anchor_row": 1, "row_count": 2, "row_step": .5,
+                "portrait": {"box": [.5, 0, .75, .5], "signature": portrait.hex()},
+                "badge": {"box": [.75, 0, 1, .5], "signature": badge.hex()},
+            },
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "profile.json"
+            path.write_text(json.dumps(profile))
+            reader = Set19HudReader(path)
+            self.addCleanup(reader.close)
+            image = Image.new("L", (32, 16), 40)
+            image.paste(230, (10, 1, 13, 7))
+            image.paste(230, (10, 9, 13, 15))
+
+            def show_rank(row):
+                image.paste(Image.frombytes("L", (8, 8), portrait), (16, row * 8))
+                image.paste(Image.frombytes("L", (8, 8), badge), (24, row * 8))
+
+            output = {"hudDetected": True, "shopSlots": [None] * 5}
+            with patch.object(HudReader, "read_crops", return_value=output), \
+                    patch.object(reader, "recognize", side_effect=lambda _, count, **kwargs: [("33", 99)] * count):
+                show_rank(0)
+                self.assertEqual(reader.read(image)["hpObservation"], {"rankRow": 1, "reason": "confirmed"})
+                show_rank(1)
+                duplicate = reader.read(image)
+                self.assertIsNone(duplicate["hp"])
+                self.assertEqual(duplicate["hpObservation"]["reason"], "ambiguous_row")
+                image.paste(40, (16, 0, 32, 8))
+                moved = reader.read(image)
+                self.assertEqual(moved["hpObservation"], {"rankRow": 2, "reason": "confirmed"})
+                self.assertEqual(moved["hp"], 33)
+                image.paste(40, (24, 8, 32, 16))
+                self.assertIsNone(reader.read(image)["hp"])
+
     def test_bench_vacancy_requires_visible_tile_pattern(self):
         tile = bytes(range(64))
         box = [0, 0, 1, 1]
