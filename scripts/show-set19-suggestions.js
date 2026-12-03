@@ -1,5 +1,6 @@
-import { readFileSync } from "node:fs"
+import { closeSync, openSync, readFileSync, writeSync } from "node:fs"
 import { createInterface } from "node:readline"
+import { parseArgs } from "node:util"
 
 const catalog = JSON.parse(readFileSync(new URL("../src/data/set19-hud.json", import.meta.url), "utf8"))
 const unitNames = new Map(catalog.champions.map(({ id, name }) => [id, name]))
@@ -40,13 +41,19 @@ function formatSuggestion(event) {
 
 async function displaySuggestions() {
   const { stdin, stdout } = process
-  if (stdin.isTTY || process.argv.includes("--help")) {
-    stdout.write("Usage: node scripts/replay-set19-hud.js [options] | node scripts/show-set19-suggestions.js\n")
+  const { values } = parseArgs({ options: {
+    "live-clock": { type: "boolean" }, timings: { type: "string" }, help: { type: "boolean" },
+  } })
+  if (stdin.isTTY || values.help) {
+    stdout.write("Usage: node scripts/replay-set19-hud.js [options] | node scripts/show-set19-suggestions.js [--live-clock] [--timings NEW.jsonl]\n")
     return
   }
 
+  const live = values["live-clock"]
+  if (values.timings && !live) throw Error("--timings requires --live-clock and a same-host live pipe")
+  const timingFile = values.timings ? openSync(values.timings, "wx") : undefined
   const interactive = stdout.isTTY && process.env.TERM !== "dumb"
-  const draw = body => stdout.write(interactive ? `\x1b[H\x1b[J${cardTitle}\n\n${body}\n` : `${body}\n\n`)
+  const draw = (body, done) => stdout.write(interactive ? `\x1b[H\x1b[J${cardTitle}\n\n${body}\n` : `${body}\n\n`, done)
   const lines = createInterface({ input: stdin, crlfDelay: Infinity })
   let latestRevision = -1
   let active
@@ -59,9 +66,8 @@ async function displaySuggestions() {
     draw(`No active suggestion · ${text(reason).replaceAll("_", " ")}`)
   }
 
-  function scheduleExpiry(event) {
+  function scheduleExpiry(event, remaining) {
     clearTimeout(expiry)
-    const remaining = event.validUntilMediaMs - event.emittedAtMediaMs
     active.deadline = performance.now() + remaining
     active.sourceDeadline = event.validUntilMediaMs
     expiry = setTimeout(() => withdraw("state_expired"), Math.ceil(remaining))
@@ -83,6 +89,7 @@ async function displaySuggestions() {
   try {
     for await (const line of lines) {
       if (!line.trim()) continue
+      const receivedAtMs = Date.now()
       const event = JSON.parse(line)
       if (active && performance.now() >= active.deadline) withdraw("state_expired")
       if (event.type === "invalidate") {
@@ -93,10 +100,14 @@ async function displaySuggestions() {
       }
       if (!Number.isFinite(event.emittedAtMediaMs) || !Number.isFinite(event.validUntilMediaMs) ||
           event.validUntilMediaMs <= event.emittedAtMediaMs) continue
+      const issuedLifetimeMs = event.validUntilMediaMs - event.emittedAtMediaMs
+      if (live && (!Number.isFinite(event.emittedAtMs) || event.emittedAtMs > receivedAtMs)) continue
+      const remaining = issuedLifetimeMs - (live ? receivedAtMs - event.emittedAtMs : 0)
+      if (remaining <= 0) continue
       if (event.type === "suggestionRefresh") {
         if (active && event.suggestionFrame === active.frame && event.stateRevision === active.revision &&
             event.emittedAtMediaMs >= active.emittedAtMediaMs && event.emittedAtMediaMs < active.sourceDeadline &&
-            event.validUntilMediaMs > active.sourceDeadline) scheduleExpiry(event)
+            event.validUntilMediaMs > active.sourceDeadline) scheduleExpiry(event, remaining)
         continue
       }
       if (event.type !== "suggestion" || !Number.isInteger(event.at?.frame) ||
@@ -105,14 +116,23 @@ async function displaySuggestions() {
       if (!card) continue
       latestRevision = event.stateRevision
       active = { frame: event.at.frame, revision: latestRevision, emittedAtMediaMs: event.emittedAtMediaMs }
-      scheduleExpiry(event)
-      draw(card)
+      scheduleExpiry(event, remaining)
+      if (timingFile === undefined) {
+        draw(card)
+      } else {
+        await new Promise((resolve, reject) => draw(card, error => error ? reject(error) : resolve()))
+        const { emittedAtMs, stateRevision, at, action } = event
+        const written = { type: "suggestionWritten", frame: at.frame, pts: at.pts, stateRevision, action,
+          emittedAtMs, receivedAtMs, writtenAtMs: Date.now(), output: interactive ? "tty" : "stream" }
+        writeSync(timingFile, JSON.stringify(written) + "\n")
+      }
     }
   } finally {
     withdraw("stream_ended")
     if (interactive) stdout.write("\x1b[?1049l")
     process.off("SIGINT", stop)
     process.off("SIGTERM", stop)
+    if (timingFile !== undefined) closeSync(timingFile)
   }
 }
 

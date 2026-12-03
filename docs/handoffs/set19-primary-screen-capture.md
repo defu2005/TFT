@@ -25,8 +25,8 @@ $profile = "scripts/hud-campaign/un33d-2946880569-game2-combined-1080p.json"
 $config = "src/data/fixtures/set19-live-game2/auto-context-config.json"
 node scripts/replay-set19-hud.js --screen-primary --screen-width 1920 --screen-height 1080 --screen-fps 15 --screen-seconds 25 --stride 2 --max-age-ms 450 --profile $profile --config $config --combined-pilot --auto-context |
   Tee-Object -FilePath screen-primary.jsonl |
-  node scripts/show-set19-suggestions.js
-python docs/validation/set19-replay-readiness/score-screen.py screen-primary.jsonl --stride 2 --fps 15 --seconds 25
+  node scripts/show-set19-suggestions.js --live-clock --timings terminal-primary.jsonl
+python docs/validation/set19-replay-readiness/score-screen.py screen-primary.jsonl --stride 2 --fps 15 --seconds 25 --terminal-timings terminal-primary.jsonl
 ```
 
-Để nghiệm thu trên máy chơi, chạy lần lượt ca mua, roll và XP có ghi mốc màn hình. Kiểm gợi ý đang hiện trước thao tác và biến mất khi bằng chứng không còn hợp lệ. Báo số slot bỏ, số gợi ý, lý do từ chối và độ trễ theo từng nhóm. Độ trễ trình bày trên máy chơi cần phép đo hiển thị riêng. [Bộ chấm và số đo capture Cloud](set19-realtime-backlog.md)
+Để nghiệm thu trên máy chơi, chạy lần lượt ca mua, roll và XP có ghi mốc màn hình. Kiểm gợi ý đang hiện trước thao tác và biến mất khi bằng chứng không còn hợp lệ. Báo số slot bỏ, số gợi ý, lý do từ chối và độ trễ theo từng nhóm. Chọn tên log terminal mới ở mỗi lượt. Số đo terminal kết thúc ở lần ghi stdout, còn thời gian render trên màn hình cần phép đo riêng. [Bộ chấm và số đo capture Cloud](set19-realtime-backlog.md)

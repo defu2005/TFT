@@ -16,6 +16,14 @@ Terminal hiện một gợi ý đang hoạt động, gồm hành động, mục 
 
 `suggestionRefresh` gia hạn gợi ý đang hiện khi khớp revision và frame gốc. `invalidate` thu hồi gợi ý tương ứng. Hết hạn hoặc hết luồng cũng xóa gợi ý. Khi lưu luồng rồi đọc lại từ tệp, các bản ghi chạy theo tốc độ đọc của tệp.
 
+## Đo tới lúc ghi thẻ
+
+Khi pipe trực tiếp trên cùng máy, thêm `--live-clock` để trừ thời gian truyền khỏi hạn gợi ý. Gợi ý đến sau hạn bị bỏ qua. Có thể thêm `--timings terminal.jsonl` với một tên tệp mới. Mỗi dòng ghi thời điểm Node phát gợi ý, terminal bắt đầu xử lý bản ghi và callback stdout xác nhận ghi xong thẻ. Mỗi thẻ ghi một dòng `suggestionWritten`. Lần gia hạn giữ thẻ và không ghi thêm dòng. Khi phát lại trace đã lưu, dùng chế độ mặc định.
+
+Bộ chấm nối log terminal với trace capture bằng revision, frame, PTS và giờ phát. Kết quả đo tới lúc callback ghi stdout hoàn tất. Độ trễ render của terminal và màn hình vật lý nằm ngoài phép đo này.
+
+Lượt Cloud phát clip Un33d qua desktop ảo, capture 25 giây ở 15 Hz và pipe vào terminal giả lập. Cả 3 gợi ý roll đều có bản ghi hoàn tất. p50/p95 từ phát sự kiện đến ghi xong thẻ là 2/3 ms, từ bắt đầu chụp đến ghi xong thẻ là 83,23/126,24 ms. Cỡ mẫu là 3 cho mỗi cặp số. Có 0 gợi ý sai ngữ cảnh hoặc sau khi capture kết thúc.
+
 ## Kiểm thử
 
 - `npm test` đạt 272/272, gồm 5 ca mới kiểm nhãn của bốn hành động, gia hạn, thu hồi cũ, hết hạn và kết thúc luồng.

@@ -1,6 +1,9 @@
 import assert from "node:assert/strict"
 import { spawn, spawnSync } from "node:child_process"
 import { once } from "node:events"
+import { mkdtempSync, readFileSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import test from "node:test"
 
@@ -90,4 +93,28 @@ test("expired suggestions are skipped and an active suggestion is cleared at end
   assert.doesNotMatch(output, /Buy Varus/)
   assert.match(output, /Buy Vayne/)
   assert.match(output, /No active suggestion · stream ended/)
+})
+
+test("live display drops expired transport events and writes one completion record per card", t => {
+  const dir = mkdtempSync(join(tmpdir(), "tft-display-"))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const timings = join(dir, "timings.jsonl")
+  const now = Date.now()
+  const result = spawnSync(process.execPath, [script, "--live-clock", "--timings", timings], {
+    input: ndjson(suggestion(1, { emittedAtMs: now - 5000 }),
+      suggestion(2, { emittedAtMs: now, validUntilMediaMs: 5230 }),
+      { type: "suggestionRefresh", suggestionFrame: 12, stateRevision: 2,
+        emittedAtMs: now, emittedAtMediaMs: 290, validUntilMediaMs: 6200 }),
+    encoding: "utf8",
+  })
+  assert.equal(result.status, 0, result.stderr)
+  assert.equal(result.stdout.match(/Buy Varus/g)?.length, 1)
+  const entries = readFileSync(timings, "utf8").trim().split("\n").map(JSON.parse)
+  assert.equal(entries.length, 1)
+  const [entry] = entries
+  assert.equal(entry.type, "suggestionWritten")
+  assert.equal(entry.stateRevision, 2)
+  assert.equal(entry.frame, 12)
+  assert.equal(entry.emittedAtMs, now)
+  assert.ok(entry.writtenAtMs >= entry.receivedAtMs && entry.receivedAtMs >= now)
 })

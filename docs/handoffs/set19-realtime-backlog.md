@@ -8,7 +8,7 @@ Bản ghi HUD cũ vẫn mang các trường đã có để các scorer đang dù
 
 Ca mua Varus, roll miễn phí và roll 2 vàng đều qua bộ chấm ở mốc `1a8c1ce` và sau hợp đồng quan sát `f4a5e5e`. Lượt sau thay đổi có lời khuyên đúng trước 1/1 mốc ở mỗi ca shop. Ca mua XP đúng trước 7/7 mốc, còn hiệu lực ở 4/7, và có 0 phát gợi ý cũ qua các mốc giao dịch. Ca shop và XP dùng chính sách replay đang có và clip gốc có hash khóa. Không dùng các kết quả này để suy ra độ trễ ở client TFT.
 
-[Giao diện terminal](set19-suggestion-display.md) đọc trực tiếp JSONL. Nó giữ một thẻ, gia hạn trên `suggestionRefresh` mà không vẽ lại, và dọn thẻ khi thu hồi, hết hạn hoặc đóng luồng. Smoke trên trace XP của tích hợp đã đối chiếu 6 thẻ và 6 lần dọn thẻ. Độ trễ hiển thị chưa đo.
+[Giao diện terminal](set19-suggestion-display.md) đọc trực tiếp JSONL. Nó giữ một thẻ, gia hạn trên `suggestionRefresh` mà không vẽ lại, và dọn thẻ khi thu hồi, hết hạn hoặc đóng luồng. Smoke trên trace XP của tích hợp đã đối chiếu 6 thẻ và 6 lần dọn thẻ. Đã bổ sung phép đo tới callback ghi thẻ trong [bàn giao terminal](set19-suggestion-display.md#đo-tới-lúc-ghi-thẻ).
 
 ## Capture trên desktop ảo
 

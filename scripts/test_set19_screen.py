@@ -43,6 +43,23 @@ class Set19ScreenTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             score([edge, edge], stride=1, expected_frames=1)
 
+    def test_terminal_timings_are_unique_and_match_the_issued_suggestion(self):
+        script = Path(__file__).resolve().parents[1] / "docs/validation/set19-replay-readiness/score-screen.py"
+        score = runpy.run_path(str(script))["score_terminal"]
+        rows = [{"type": "hud", "frame": 5, "captureStartedAtMs": 1000},
+                {"type": "suggestion", "at": {"frame": 5, "pts": 5}, "stateRevision": 8,
+                 "action": "roll", "emittedAtMs": 1080}]
+        completion = {"type": "suggestionWritten", "frame": 5, "pts": 5, "stateRevision": 8,
+                      "action": "roll", "emittedAtMs": 1080, "receivedAtMs": 1082,
+                      "writtenAtMs": 1085, "output": "tty"}
+        result = score(rows, [completion])
+        self.assertEqual(result["emit_to_written_ms"], {"samples": 1, "p50": 5, "p95": 5})
+        self.assertEqual(result["capture_start_to_written_ms"]["p50"], 85)
+        with self.assertRaises(ValueError):
+            score(rows, [completion, completion])
+        with self.assertRaises(ValueError):
+            score(rows, [{**completion, "emittedAtMs": 1079}])
+
     def test_lost_display_or_changed_size_is_closed(self):
         def disconnected():
             raise OSError("display lost")

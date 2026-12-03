@@ -83,17 +83,56 @@ def score(rows, stride, expected_frames, expected_fps=None):
     }
 
 
+
+def score_terminal(rows, completions):
+    issued = {(row["stateRevision"], row["at"]["frame"]): row for row in rows
+              if row["type"] == "suggestion"}
+    hud = {row["frame"]: row for row in rows if row["type"] == "hud"}
+    seen = set()
+    outputs = Counter()
+    pipe, write, engine_to_written, capture_to_written = [], [], [], []
+    for completed in completions:
+        key = completed["stateRevision"], completed["frame"]
+        original = issued.get(key)
+        if (completed["type"] != "suggestionWritten" or original is None or key in seen
+                or completed["action"] != original["action"] or completed["pts"] != original["at"]["pts"]
+                or completed["emittedAtMs"] != original["emittedAtMs"]
+                or completed["output"] not in ("stream", "tty")):
+            raise ValueError("terminal completion does not match a unique issued suggestion")
+        emitted, received, written = (completed[name] for name in ("emittedAtMs", "receivedAtMs", "writtenAtMs"))
+        if (not all(isinstance(value, (int, float)) and math.isfinite(value)
+                    for value in (emitted, received, written)) or not emitted <= received <= written):
+            raise ValueError("terminal completion has inconsistent timestamps")
+        seen.add(key)
+        outputs[completed["output"]] += 1
+        pipe.append(received - emitted)
+        write.append(written - received)
+        engine_to_written.append(written - emitted)
+        capture = hud.get(key[1], {}).get("captureStartedAtMs")
+        if capture is not None:
+            capture_to_written.append(written - capture)
+    return {"issued": len(issued), "written": len(seen), "not_confirmed_written": len(issued) - len(seen),
+            "output": dict(outputs), "emit_to_receive_ms": timing(pipe), "receive_to_written_ms": timing(write),
+            "emit_to_written_ms": timing(engine_to_written),
+            "capture_start_to_written_ms": timing(capture_to_written)}
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("trace", type=Path)
     parser.add_argument("--stride", type=int, required=True)
     parser.add_argument("--fps", type=int, required=True)
     parser.add_argument("--seconds", type=int, required=True)
+    parser.add_argument("--terminal-timings", type=Path)
     args = parser.parse_args()
     if min(args.stride, args.fps, args.seconds) < 1:
         parser.error("stride, fps and seconds must be positive")
     with args.trace.open() as trace:
-        print(json.dumps(score(list(map(json.loads, trace)), args.stride, args.fps * args.seconds, args.fps), indent=2))
+        rows = list(map(json.loads, trace))
+    result = score(rows, args.stride, args.fps * args.seconds, args.fps)
+    if args.terminal_timings is not None:
+        with args.terminal_timings.open() as terminal:
+            result["terminal"] = score_terminal(rows, list(map(json.loads, terminal)))
+    print(json.dumps(result, indent=2))
 
 
 if __name__ == "__main__":
