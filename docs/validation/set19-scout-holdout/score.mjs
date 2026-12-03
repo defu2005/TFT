@@ -51,6 +51,30 @@ export function verifyVisualMove(reference, labels) {
     guard28: reference.guard_28 }
 }
 
+function verifyBenchPlacement(reference, owner, labels) {
+  const before = labels.get(reference.before_frame)
+  const after = labels.get(reference.after_frame)
+  const { from, to, champion } = reference
+  const occupants = (frame, zone, at) => (frame.units ?? []).filter(unit => unit.zone === zone && at(unit))
+  const benchSlot = unit => unit.bench_slot === from.slot
+  const boardTile = unit => equalTile(unit, to)
+  const witnessed = units => units.length === 1 &&
+    units[0].identity_status === "observed" && units[0].champion === champion
+  if (!before || !after || !owner || !champion || reference.kind !== "bench_to_board" ||
+      from.zone !== "bench" || !valid(from.slot, 8) || to.zone !== "board" ||
+      before.frame >= after.frame || before.pts >= after.pts || before.round !== after.round ||
+      [before, after].some(label => label.opponent !== owner || label.view !== "scout" || label.phase !== "planning") ||
+      !reference.destination_empty_before || !reference.source_empty_after ||
+      !witnessed(occupants(before, "bench", benchSlot)) || !witnessed(occupants(after, "board", boardTile)) ||
+      occupants(before, "board", boardTile).length || occupants(after, "bench", benchSlot).length ||
+      !before.empty_cells?.some(boardTile) || !after.empty_bench_slots?.includes(from.slot)) {
+    throw new Error("Frozen bench placement lacks consistent owner, champion, time, or vacancy evidence")
+  }
+  return { kind: reference.kind, owner, champion, round: before.round, from,
+    to: { zone: "board", ...ownerToPilot(to.row, to.col) },
+    before: { frame: before.frame, pts: before.pts }, after: { frame: after.frame, pts: after.pts } }
+}
+
 const observed = reading => reading?.status === "observed" && reading.evidence_ids?.length
   ? reading.value : null
 
@@ -210,6 +234,8 @@ export function score(manifest, trace) {
     const localPositions = positions.filter(entry => inWindows(entry, positionWindows) ||
       inWindows({ frame: entry.row.scoutEvidence?.afterAt?.frame }, scoutWindows))
     const visualMove = item.move?.last_old_frame != null ? verifyVisualMove(item.move, labels) : undefined
+    const visualPlacement = item.observed_placement
+      ? verifyBenchPlacement(item.observed_placement, item.opponent, labels) : undefined
     const expected = item.move?.guard_28 === false ? 0 : item.expected_position_delta ?? 0
     const expectedPositions = item.move?.guard_28 === false ? 0 : item.expected_new_position_suggestions
     const problems = []
@@ -255,7 +281,7 @@ export function score(manifest, trace) {
     }
     return {
       id: item.id, status: problems.length ? "fail" : missing.length ? "unscored" : "pass",
-      moves: localChanges.length, positionSuggestions: localPositions.length, visualMove,
+      moves: localChanges.length, positionSuggestions: localPositions.length, visualMove, visualPlacement,
       boardLabels: labelled, unmatchedBoardFrames: mismatches.map(row => row.frame),
       missingFrames: missing.length, firstMissingFrames: missing.slice(0, 12), problems, scoutWindows, positionWindows,
     }

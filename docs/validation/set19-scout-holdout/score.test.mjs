@@ -128,6 +128,16 @@ test("Bard evidence preserves a bench slot and maps only the board destination",
   assert.equal(before.units[0].bench_slot, 2)
   assert.deepEqual(verifiedImageLabels(before), [])
   assert.deepEqual(verifiedImageLabels(after), [{ id: "bard", row: 1, col: 1 }])
+  const report = score(labels, []).cases[0]
+  assert.deepEqual(report.visualPlacement, {
+    kind: "bench_to_board", owner: "blue-arrow-r47", champion: "bard", round: "4-7",
+    from: { zone: "bench", slot: 2 }, to: { zone: "board", row: 1, col: 1 },
+    before: { frame: 135, pts: 498160440 }, after: { frame: 285, pts: 498385440 },
+  })
+  assert.equal(report.status, "unscored")
+  after.empty_bench_slots = []
+  assert.throws(() => score(labels, []), /placement.*vacancy/)
+
 })
 
 test("real consecutive PNG labels prove Braum's front-row move and both vacancies", () => {
