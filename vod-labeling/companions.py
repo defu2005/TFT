@@ -1,12 +1,14 @@
 """Validate source-bound rich labels and declared clip coverage."""
 
 import argparse
+import json
 from collections import defaultdict
 from pathlib import Path
 
 from validate import EVENT_DETAILS, check_asset, check_point, file_sha256, image_index, read_json, validate_input
 
 READING_STATES = {"observed", "inferred", "obscured", "ambiguous", "untested", "not_applicable", "conflict"}
+POV_ECONOMY_FIELDS = {"gold", "level", "xp", "reroll_price"}
 COVERAGE_STATES = {"reviewed", "obscured", "ambiguous", "unreviewed", "not_applicable"}
 EXTRA_EVENTS = {
     "refresh", "shop_lock", "xp_tick", "unlock", "loot_reveal", "loot_claim", "item_transfer",
@@ -138,6 +140,32 @@ def validate_coverage(coverage, frame_map, labels=None, required_fields=()):
                 raise ValueError(f"{field}: observed frame {frame} lacks reviewed coverage")
 
 
+
+def validate_projection(base, labels):
+    """Check visible Coach economy values against the same-frame POV labels."""
+    owners = {"pov", base["match"]["pov_player_id"]} - {None}
+    economy = defaultdict(list)
+    for row in labels["observations"]:
+        if row["region"] == "economy" and row["field"] in POV_ECONOMY_FIELDS and row.get("owner") in owners:
+            economy[(row["frame"], row["field"])].append(row)
+
+    for snapshot in base["snapshots"]:
+        frame = snapshot["at"]["frame"]
+        for field in sorted(POV_ECONOMY_FIELDS & snapshot["self"].keys()):
+            projection = snapshot["self"][field]
+            if projection["status"] not in ("observed", "inferred"):
+                continue
+            sources = economy[(frame, field)]
+            if len(sources) != 1:
+                raise ValueError(f"frame {frame}: self.{field} needs exactly one same-frame POV economy label")
+            source = sources[0]
+            eligible = (source["status"] == "observed" or
+                        projection["status"] == source["status"] == "inferred")
+            if (not eligible or
+                    json.dumps(projection["value"], sort_keys=True) != json.dumps(source["value"], sort_keys=True)):
+                raise ValueError(f"frame {frame}: self.{field} conflicts with the POV economy label")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
@@ -156,6 +184,7 @@ def main():
         validate_input(base, frame_map, args.frame_map.parent, labeling_profile=True)
         validate_labels(rich, frame_map, args.frame_map.parent)
         validate_coverage(coverage, frame_map, rich, args.required_field)
+        validate_projection(base, rich)
         core = base["source"]["core"]
         if coverage["core"] != [core["start_frame"], core["end_frame_exclusive"]]:
             raise ValueError("coverage and Coach input must declare the same owned core")

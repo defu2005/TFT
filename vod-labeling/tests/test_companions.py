@@ -1,6 +1,6 @@
 import unittest
 
-from companions import validate_coverage, validate_labels
+from companions import validate_coverage, validate_labels, validate_projection
 
 
 class CompanionTests(unittest.TestCase):
@@ -75,3 +75,26 @@ class CompanionTests(unittest.TestCase):
             validate_labels(self.labels, self.frame_map)
         self.labels["observations"][1]["subject"] = "far-side:r0c0"
         validate_labels(self.labels, self.frame_map)
+
+    def test_observed_pov_economy_must_match_same_frame_rich_label(self):
+        base = {"match": {"pov_player_id": "self"}, "snapshots": [{
+            "at": {"frame": 1, "pts": 200}, "self": {"gold": {"status": "observed", "value": 25}},
+        }]}
+        row = dict(self.labels["observations"][0], region="economy", field="gold",
+                   subject="gold", owner="pov", value=25)
+        labels = dict(self.labels, observations=[row])
+        validate_projection(base, labels)
+        for damage in ({"owner": "opponent"}, {"frame": 2}, {"value": 26},
+                       {"status": "obscured", "value": None}):
+            labels["observations"] = [dict(row, **damage)]
+            with self.assertRaisesRegex(ValueError, "gold"):
+                validate_projection(base, labels)
+        labels["observations"] = [row, dict(row, owner="self", subject="another-reading", value=26)]
+        with self.assertRaisesRegex(ValueError, "gold"):
+            validate_projection(base, labels)
+
+    def test_projection_can_keep_unobserved_fields_missing(self):
+        base = {"match": {"pov_player_id": "self"}, "snapshots": [{
+            "at": {"frame": 1, "pts": 200}, "self": {"gold": {"status": "obscured", "value": None}},
+        }]}
+        validate_projection(base, self.labels)

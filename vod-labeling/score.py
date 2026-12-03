@@ -67,7 +67,7 @@ def event_key(event):
     return event["type"], event.get("owner"), event.get("subject")
 
 
-def event_counts(truth, submitted, tolerance):
+def match_events(truth, submitted, within_window):
     # Reassign a competing match to another usable prediction before calling it missing.
     prediction_for = {}
 
@@ -76,8 +76,7 @@ def event_counts(truth, submitted, tolerance):
         for j, right in enumerate(submitted):
             if j in used or event_key(left) != event_key(right):
                 continue
-            if (left["start"]["frame"] > right["end"]["frame"] + tolerance
-                    or right["start"]["frame"] > left["end"]["frame"] + tolerance):
+            if not within_window(left, right):
                 continue
             used.add(j)
             if j not in prediction_for or assign(prediction_for[j], used):
@@ -87,7 +86,22 @@ def event_counts(truth, submitted, tolerance):
 
     for i in range(len(truth)):
         assign(i, set())
-    correct = len(prediction_for)
+    return prediction_for
+
+
+def event_counts(truth, submitted, tolerance):
+    def overlaps(left, right):
+        return (left["start"]["frame"] <= right["end"]["frame"] + tolerance
+                and right["start"]["frame"] <= left["end"]["frame"] + tolerance)
+
+    def endpoints_close(left, right):
+        return all(abs(left[bound]["frame"] - right[bound]["frame"]) <= tolerance
+                   for bound in ("start", "end"))
+
+    detected = match_events(truth, submitted, overlaps)
+    localized = len(match_events(truth, submitted, endpoints_close))
+    correct = len(detected)
+
     def width(event):
         return event["end"]["frame"] - event["start"]["frame"] + 1
 
@@ -95,8 +109,10 @@ def event_counts(truth, submitted, tolerance):
         "expected": len(truth), "submitted": len(submitted), "matched": correct,
         "missed": len(truth) - correct, "extra": len(submitted) - correct,
         "recall": ratio(correct, len(truth)), "precision": ratio(correct, len(submitted)),
-        "mean_matched_submission_width_frames": ratio(sum(width(submitted[j]) for j in prediction_for), correct),
-        "matches_wider_than_reference": sum(width(submitted[j]) > width(truth[i]) for j, i in prediction_for.items()),
+        "mean_matched_submission_width_frames": ratio(sum(width(submitted[j]) for j in detected), correct),
+        "matches_wider_than_reference": sum(width(submitted[j]) > width(truth[i]) for j, i in detected.items()),
+        "localization": {"matched": localized, "recall": ratio(localized, len(truth)),
+                         "precision": ratio(localized, len(submitted))},
     }
 
 

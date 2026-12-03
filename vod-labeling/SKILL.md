@@ -15,6 +15,7 @@ description: Label visible Teamfight Tactics Set 19 match frames and events from
 
 - Xác định POV, đích camera, chủ sân, pha, hai bên đang đánh, rồi chủ thể riêng của shop, HUD vàng/XP, bench, tộc, leaderboard, tooltip và recap.
 - Ghi `observed` khi ảnh ở đúng mốc cho thấy giá trị và chủ thể. Khi không rõ, dùng `ambiguous`, `obscured` hoặc trạng thái thích hợp cùng lý do. Khi scout làm mất HUD vàng, giá trị trong đoạn mất HUD là `null`. HP còn nhìn thấy trên leaderboard chỉ gắn với đúng hàng.
+- Với `self.gold`, `self.level`, `self.xp` và `self.reroll_price` đã đọc được, xuất đúng một nhãn trong vùng `economy` ở cùng frame với chủ thể POV, cùng tên trường và giá trị. Cấp trên bảng tên linh thú lưu ở vùng riêng.
 - Ở planning, ghi từng ô đã rà theo hướng chủ bàn. `empty` là thấy trống, `occupied` là thấy có quân, còn ô chưa đủ ảnh dùng giá trị `null`. Tên, sao và đồ là các chứng cứ riêng.
 - Ở combat, dùng track riêng cho từng quân, kể cả bản sao. Ghi phe, trạng thái sống/chết và vị trí theo thời gian. Tách ô xếp ban đầu khỏi tọa độ sau khi di chuyển. Tách cast, impact, sát thương hiện trên ảnh, khiên, hồi máu và kết quả. Để nguồn hoặc đích chưa rõ nếu ảnh không xác nhận.
 - Khi có lớp UI cũ trên cảnh mới, giữ những trường vẫn được chứng minh. Chủ sân có thể đổi trước nhãn UI. Màu sân, linh thú hoặc nút quay về chỉ là từng dấu hiệu, cần đối chiếu với tên và HUD.

@@ -64,3 +64,17 @@ class ScoreTests(unittest.TestCase):
     def test_absent_event_group_does_not_claim_recall(self):
         result = score({"observations": [], "events": []}, {"observations": [], "events": []})
         self.assertIsNone(result["events"]["recall"])
+
+    def test_wide_event_counts_as_detected_but_not_localized(self):
+        def event(start, end):
+            return {"type": "reroll", "status": "observed", "owner": "pov", "subject": None,
+                    "start": {"frame": start}, "end": {"frame": end}}
+        answer = {"source_sha256": "test", "observations": [], "events": [event(660, 660)]}
+        wide = dict(answer, events=[event(0, 1199)])
+        result = score(answer, wide, tolerance_frames=2)["events"]
+        self.assertEqual(result["matched"], 1)
+        self.assertEqual(result["localization"]["matched"], 0)
+        self.assertEqual(result["groups"]["reroll"]["localization"]["recall"], 0)
+        close = dict(answer, events=[event(658, 662)])
+        result = score(answer, close, tolerance_frames=2)["events"]
+        self.assertEqual(result["localization"]["matched"], 1)
