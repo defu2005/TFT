@@ -295,6 +295,21 @@
       "if": {"properties": {"enumeration": {"const": "partial"}}, "required": ["enumeration"]},
       "then": {"properties": {"units": {"minItems": 1}}}
     },
+    "item_inventory": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["enumeration", "occupied_slots"],
+      "properties": {
+        "enumeration": {"enum": ["partial", "complete"]},
+        "occupied_slots": {
+          "type": "object",
+          "propertyNames": {"pattern": "^(0|[1-9][0-9]*)$"},
+          "additionalProperties": {"$ref": "#/$defs/identity_reading"}
+        }
+      },
+      "if": {"properties": {"enumeration": {"const": "partial"}}, "required": ["enumeration"]},
+      "then": {"properties": {"occupied_slots": {"minProperties": 1}}}
+    },
     "state": {
       "type": "object",
       "additionalProperties": false,
@@ -397,6 +412,12 @@
               "allOf": [
                 {"$ref": "#/$defs/observation"},
                 {"properties": {"value": {"anyOf": [{"$ref": "#/$defs/roster"}, {"type": "null"}]}}}
+              ]
+            },
+            "item_inventory": {
+              "allOf": [
+                {"$ref": "#/$defs/observation"},
+                {"properties": {"value": {"anyOf": [{"$ref": "#/$defs/item_inventory"}, {"type": "null"}]}}}
               ]
             },
             "traits": {

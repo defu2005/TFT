@@ -12,6 +12,8 @@ Dùng [`tft.vod.input.v1`](../schemas/tft.vod.input.v1.schema.json) làm hợp �
 
 Mỗi quan sát có dạng `{status, value, evidence_ids, reason}`. `observed` và `inferred` cần giá trị và bằng chứng. `obscured`, `ambiguous`, `untested`, `not_applicable` và `conflict` giữ `value: null` và lý do. Trường đã thấy có thể mang giá trị `0`. Ô shop thấy trống ghi `{"kind":"empty"}`. Thẻ tướng và thẻ đặc biệt có `kind` riêng. Bậc tướng và giá mua là hai quan sát độc lập. Khi biết tên hiển thị nhưng chưa xác minh ID theo patch, điền tên và để ID trống. Đội hình nhìn được một phần dùng `enumeration: "partial"` và giữ danh sách những quân đã thấy. Chỉ dùng danh sách rỗng khi thấy đủ để xác nhận trống.
 
+`self.item_inventory` là quan sát tùy chọn về đồ chưa gắn trên khay. Khóa ô là chỉ số từ 0 theo thứ tự khay hiện trên màn hình. Ô có đồ nhưng chưa rõ tên có giá trị định danh thiếu quan sát. Với `partial`, ô không ghi vẫn chưa biết. Với `complete`, một danh sách ô có đồ rỗng xác nhận khay trống. Khi không xác định được khay, dùng trạng thái thiếu quan sát và `value: null`. Đồ đã gắn lưu trong `unit.items`. [Ca VOD trang bị](handoffs/set19-item-inventory.md)
+
 Khi bảng chọn lõi hiện, `self.augment_offer` có thể ghi ba lựa chọn và trạng thái nút reroll từng ô. Lõi đã sở hữu nằm trong `self.augments`. Bảng tạm ẩn giữ giá trị thiếu quan sát thay vì ba ô rỗng. [Ca VOD chọn lõi](handoffs/set19-augment-offers.md)
 
 `self.reroll_price` là quan sát tùy chọn về giá trên nút roll. Giá 0 là lượt miễn phí đã quan sát. Để giá chưa biết ở trạng thái thiếu nếu nút bị che. Giá trên nút là đầu vào, còn chênh lệch vàng sau giao dịch là bằng chứng để gắn nhãn sự kiện.

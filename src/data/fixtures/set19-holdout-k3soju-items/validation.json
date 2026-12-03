@@ -1,0 +1,8 @@
+{
+  "media_file": "planning-combat.ts",
+  "source_fps": "60/1",
+  "vod_interval_ns": [
+    3046000000000,
+    3076000000000
+  ]
+}

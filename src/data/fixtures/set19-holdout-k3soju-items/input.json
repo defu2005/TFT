@@ -1,0 +1,451 @@
+{
+  "schema_version": "tft.vod.input.v1",
+  "data_kind": "vod",
+  "source": {
+    "vod_url": "https://www.twitch.tv/videos/2947165302",
+    "media_sha256": "44d41a124af0220180df7f84c38c2c9d4d9d3203fe4df8e38543335e2eb5618a",
+    "stream_index": 1,
+    "width": 1920,
+    "height": 1080,
+    "time_base": [
+      1,
+      90000
+    ],
+    "first_pts": 279722970,
+    "frame_count": 1800,
+    "vod_id": "twitch/2947165302",
+    "vod_anchor": {
+      "pts": 279722970,
+      "vod_ns": 3046000000000,
+      "status": "estimated",
+      "evidence_ids": [
+        "public-vod"
+      ]
+    },
+    "core": {
+      "start_frame": 820,
+      "end_frame_exclusive": 1381
+    }
+  },
+  "producer": {
+    "name": "codex-manual-vod-review",
+    "version": "1",
+    "method": "manual"
+  },
+  "match": {
+    "id": null,
+    "pov_player_id": "self",
+    "set": {
+      "status": "inferred",
+      "value": "19",
+      "evidence_ids": [
+        "public-vod",
+        "patch-19-1"
+      ],
+      "reason": "The public broadcast shows Set 19 traits after Riot released Prismatic Tour."
+    },
+    "patch": {
+      "status": "inferred",
+      "value": "19.1",
+      "evidence_ids": [
+        "public-vod",
+        "patch-19-1"
+      ],
+      "reason": "The public broadcast started after the 19.1 release. No client build string is visible in this clip."
+    }
+  },
+  "evidence": [
+    {
+      "id": "public-vod",
+      "kind": "reference",
+      "locator": "https://www.twitch.tv/videos/2947165302",
+      "sha256": null
+    },
+    {
+      "id": "patch-19-1",
+      "kind": "reference",
+      "locator": "https://teamfighttactics.leagueoflegends.com/en-us/news/game-updates/teamfight-tactics-patch-19-1/",
+      "sha256": null
+    },
+    {
+      "id": "frame-820",
+      "kind": "frame",
+      "at": {
+        "frame": 820,
+        "pts": 280952910
+      },
+      "sha256": "b4a96d77e74a288baae6ca3dd3de49d0a4a02c29eaf8ce36ccca6889a2007d68",
+      "asset": "evidence/frame-820.png"
+    },
+    {
+      "id": "frame-1380",
+      "kind": "frame",
+      "at": {
+        "frame": 1380,
+        "pts": 281792970
+      },
+      "sha256": "3feba73506125d21271075f62a53160de22c94fee35f85fe1f699932bf942800",
+      "asset": "evidence/frame-1380.png"
+    }
+  ],
+  "snapshots": [
+    {
+      "id": "items-820",
+      "at": {
+        "frame": 820,
+        "pts": 280952910
+      },
+      "view": {
+        "status": "observed",
+        "value": "self",
+        "evidence_ids": [
+          "frame-820"
+        ],
+        "reason": null
+      },
+      "stage": {
+        "status": "observed",
+        "value": 4,
+        "evidence_ids": [
+          "frame-820"
+        ],
+        "reason": null
+      },
+      "round": {
+        "status": "observed",
+        "value": 5,
+        "evidence_ids": [
+          "frame-820"
+        ],
+        "reason": null
+      },
+      "phase": {
+        "status": "observed",
+        "value": "planning",
+        "evidence_ids": [
+          "frame-820"
+        ],
+        "reason": null
+      },
+      "timer_s": {
+        "status": "untested",
+        "value": null,
+        "evidence_ids": [
+          "frame-820"
+        ],
+        "reason": "Field not assessed in this item inventory fixture."
+      },
+      "self": {
+        "gold": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [
+            "frame-820"
+          ],
+          "reason": "Field not assessed in this item inventory fixture."
+        },
+        "hp": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [
+            "frame-820"
+          ],
+          "reason": "Field not assessed in this item inventory fixture."
+        },
+        "level": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [
+            "frame-820"
+          ],
+          "reason": "Field not assessed in this item inventory fixture."
+        },
+        "xp": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [
+            "frame-820"
+          ],
+          "reason": "Field not assessed in this item inventory fixture."
+        },
+        "board": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [
+            "frame-820"
+          ],
+          "reason": "Field not assessed in this item inventory fixture."
+        },
+        "bench": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [
+            "frame-820"
+          ],
+          "reason": "Field not assessed in this item inventory fixture."
+        },
+        "traits": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [
+            "frame-820"
+          ],
+          "reason": "Field not assessed in this item inventory fixture."
+        },
+        "augments": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [
+            "frame-820"
+          ],
+          "reason": "Field not assessed in this item inventory fixture."
+        },
+        "shop": [
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [
+              "frame-820"
+            ],
+            "reason": "Field not assessed in this item inventory fixture."
+          },
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [
+              "frame-820"
+            ],
+            "reason": "Field not assessed in this item inventory fixture."
+          },
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [
+              "frame-820"
+            ],
+            "reason": "Field not assessed in this item inventory fixture."
+          },
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [
+              "frame-820"
+            ],
+            "reason": "Field not assessed in this item inventory fixture."
+          },
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [
+              "frame-820"
+            ],
+            "reason": "Field not assessed in this item inventory fixture."
+          }
+        ],
+        "item_inventory": {
+          "status": "observed",
+          "value": {
+            "enumeration": "partial",
+            "occupied_slots": {
+              "2": {
+                "status": "observed",
+                "value": {
+                  "id": null,
+                  "display_name": "Chain Vest"
+                },
+                "evidence_ids": [
+                  "frame-820"
+                ],
+                "reason": null
+              }
+            }
+          },
+          "evidence_ids": [
+            "frame-820"
+          ],
+          "reason": "Tooltip identifies slot 2. Other occupied slots are outside the labelled inventory."
+        }
+      },
+      "opponent_board": {
+        "status": "not_applicable",
+        "value": null,
+        "evidence_ids": [
+          "frame-820"
+        ],
+        "reason": "No scout roster is labelled at this frame."
+      }
+    },
+    {
+      "id": "items-1380",
+      "at": {
+        "frame": 1380,
+        "pts": 281792970
+      },
+      "view": {
+        "status": "observed",
+        "value": "combat",
+        "evidence_ids": [
+          "frame-1380"
+        ],
+        "reason": null
+      },
+      "stage": {
+        "status": "observed",
+        "value": 4,
+        "evidence_ids": [
+          "frame-1380"
+        ],
+        "reason": null
+      },
+      "round": {
+        "status": "observed",
+        "value": 5,
+        "evidence_ids": [
+          "frame-1380"
+        ],
+        "reason": null
+      },
+      "phase": {
+        "status": "observed",
+        "value": "combat",
+        "evidence_ids": [
+          "frame-1380"
+        ],
+        "reason": null
+      },
+      "timer_s": {
+        "status": "untested",
+        "value": null,
+        "evidence_ids": [
+          "frame-1380"
+        ],
+        "reason": "Field not assessed in this item inventory fixture."
+      },
+      "self": {
+        "gold": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [
+            "frame-1380"
+          ],
+          "reason": "Field not assessed in this item inventory fixture."
+        },
+        "hp": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [
+            "frame-1380"
+          ],
+          "reason": "Field not assessed in this item inventory fixture."
+        },
+        "level": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [
+            "frame-1380"
+          ],
+          "reason": "Field not assessed in this item inventory fixture."
+        },
+        "xp": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [
+            "frame-1380"
+          ],
+          "reason": "Field not assessed in this item inventory fixture."
+        },
+        "board": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [
+            "frame-1380"
+          ],
+          "reason": "Field not assessed in this item inventory fixture."
+        },
+        "bench": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [
+            "frame-1380"
+          ],
+          "reason": "Field not assessed in this item inventory fixture."
+        },
+        "traits": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [
+            "frame-1380"
+          ],
+          "reason": "Field not assessed in this item inventory fixture."
+        },
+        "augments": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [
+            "frame-1380"
+          ],
+          "reason": "Field not assessed in this item inventory fixture."
+        },
+        "shop": [
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [
+              "frame-1380"
+            ],
+            "reason": "Field not assessed in this item inventory fixture."
+          },
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [
+              "frame-1380"
+            ],
+            "reason": "Field not assessed in this item inventory fixture."
+          },
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [
+              "frame-1380"
+            ],
+            "reason": "Field not assessed in this item inventory fixture."
+          },
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [
+              "frame-1380"
+            ],
+            "reason": "Field not assessed in this item inventory fixture."
+          },
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [
+              "frame-1380"
+            ],
+            "reason": "Field not assessed in this item inventory fixture."
+          }
+        ],
+        "item_inventory": {
+          "status": "ambiguous",
+          "value": null,
+          "evidence_ids": [
+            "frame-1380"
+          ],
+          "reason": "An icon is attached to the pointer. The current unequipped inventory and the dragged item identity were not established."
+        }
+      },
+      "opponent_board": {
+        "status": "not_applicable",
+        "value": null,
+        "evidence_ids": [
+          "frame-1380"
+        ],
+        "reason": "No scout roster is labelled at this frame."
+      }
+    }
+  ],
+  "events": []
+}
