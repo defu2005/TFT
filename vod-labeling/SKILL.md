@@ -15,6 +15,7 @@ description: Label visible Teamfight Tactics Set 19 match frames and events from
 
 - Xác định POV, đích camera, chủ sân, pha, hai bên đang đánh, rồi chủ thể riêng của shop, HUD vàng/XP, bench, tộc, leaderboard, tooltip và recap.
 - Ghi `observed` khi ảnh ở đúng mốc cho thấy giá trị và chủ thể. Khi không rõ, dùng `ambiguous`, `obscured` hoặc trạng thái thích hợp cùng lý do. Khi scout làm mất HUD vàng, giá trị trong đoạn mất HUD là `null`. HP còn nhìn thấy trên leaderboard chỉ gắn với đúng hàng.
+- Với HUD chung của round, đặt `owner: "match"` cho `round.stage`, `round.round`, `round.phase` và `round.timer_s`. Với skin sân thấy rõ nhưng chưa biết chủ sân, ghi `camera.arena_skin` với `owner: "scene"` và ghi danh tính chủ sân ở một nhãn riêng. Khi chủ thể của một trường thuộc người chơi chưa rõ, giữ giá trị chính thức là `null`, ghi `ambiguous` cùng dấu hiệu nhìn thấy trong `reason`.
 - Với `self.gold`, `self.level`, `self.xp` và `self.reroll_price` đã đọc được, xuất đúng một nhãn trong vùng `economy` ở cùng frame với chủ thể POV, cùng tên trường và giá trị. Cấp trên bảng tên linh thú lưu ở vùng riêng.
 - Ở planning, ghi từng ô đã rà theo hướng chủ bàn. `empty` là thấy trống, `occupied` là thấy có quân, còn ô chưa đủ ảnh dùng giá trị `null`. Tên, sao và đồ là các chứng cứ riêng.
 - Ở combat, dùng track riêng cho từng quân, kể cả bản sao. Ghi phe, trạng thái sống/chết và vị trí theo thời gian. Tách ô xếp ban đầu khỏi tọa độ sau khi di chuyển. Tách cast, impact, sát thương hiện trên ảnh, khiên, hồi máu và kết quả. Để nguồn hoặc đích chưa rõ nếu ảnh không xác nhận.
@@ -23,9 +24,17 @@ description: Label visible Teamfight Tactics Set 19 match frames and events from
 ## Sự kiện và chứng cứ
 
 - Lưu ảnh trước, khoảng thay đổi nhìn thấy và ảnh sau ổn định. Không quy thời điểm nhìn thấy về thời điểm click hay server. Khi chỉ có hai ảnh biên, ghi khoảng và bỏ trống thứ tự chưa biết.
+- `timing.from` của `bounded` là frame sớm nhất sự kiện có thể đã xảy ra. Nếu frame 40 còn trạng thái cũ và frame 41 bắt đầu thấy đổi, snapshot trước ở 40, khoảng sự kiện là `[41, 41]` hoặc `first_visible.at = 41`. Nếu chỉ biết trạng thái cũ ở 40 và mới ở 47, dùng `[41, 47]`. Chép PTS của mỗi frame từ bảng nguồn. Nếu không tìm được snapshot trước hợp lệ, để ID trước là `null`; không sửa thời gian để giữ ID.
 - Đối chiếu shop, vàng, XP, bench và hiệu ứng để phân biệt mua, bán, roll miễn phí/trả tiền, refresh tự nhiên, khóa shop, kéo trả thẻ, merge, XP tự tăng và mua XP. Giá nhìn thấy, bậc tướng, chênh lệch vàng và nguồn nhận là các trường riêng.
 - Xác nhận lời mời, preview và lúc nhận thật khi có unlock, loot, encounter hay lõi. Planner ghi đội dự kiến, recap ghi thống kê quá khứ.
 - Giữ bằng chứng của feature ra quyết định ở trước hành động. Ghi ảnh tương lai ở nhãn hành động hoặc kết quả. Khi ghép đoạn, dùng PTS gốc để tháo trùng ở vùng chồng biên và giữ nguyên các khoảng chưa quan sát.
+
+## Tự kiểm trước khi trả tệp
+
+1. Mọi nhãn `observed` có bằng chứng cùng frame và `owner` cụ thể. Mọi nhãn `inferred` có chủ thể cùng lý do. Tách HUD chung khỏi các trường thuộc người chơi.
+2. Với mỗi nhãn `observed`, ghép đúng khóa `region.field` vào coverage. Mốc đó phải nằm trong một khoảng `reviewed` của khóa. Nếu cùng frame có một ô rõ và một ô mơ hồ, ghi `reviewed` cho mốc của trường đã kiểm và giữ trạng thái từng ô trên nhãn chi tiết. Chỉ ghi những mốc thực sự đã xem.
+3. Đối chiếu từng sự kiện. Snapshot trước phải ở frame nhỏ hơn cả mốc đầu khoảng. Snapshot sau phải ở mốc cuối khoảng hoặc muộn hơn. Kiểm lại PTS và vai trò của bằng chứng đối với các trường `*_before` và `*_after`.
+4. Khi có terminal, chạy `preflight.py` hoặc validator được cấp. Khi thiếu terminal, tự kiểm theo ba bước trên và ghi rõ chưa chạy validator.
 
 ## Trả tệp
 

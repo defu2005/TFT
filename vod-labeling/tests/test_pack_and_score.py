@@ -28,6 +28,21 @@ class PackTests(unittest.TestCase):
                 self.assertTrue((root / "pack" / image["asset"]).is_file())
 
 
+    def test_dense_selection_keeps_all_frame_pts_and_asset_hashes(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "input.mp4"
+            subprocess.run(
+                ["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=32x32:rate=60:duration=3",
+                 "-c:v", "mpeg4", str(source)], check=True,
+            )
+            manifest = build_pack(source, root / "dense", range(180))
+            single = build_pack(source, root / "single", [65])
+            self.assertEqual([row["frame"] for row in manifest["images"]], list(range(180)))
+            self.assertEqual([row["pts"] for row in manifest["images"]], manifest["pts"])
+            self.assertEqual(manifest["images"][65], next(row for row in single["images"] if row["frame"] == 65))
+
+
 class ScoreTests(unittest.TestCase):
     def test_correct_value_for_wrong_owner_is_an_error(self):
         answer = {"observations": [

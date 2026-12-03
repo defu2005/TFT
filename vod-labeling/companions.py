@@ -16,6 +16,19 @@ EXTRA_EVENTS = {
 }
 
 
+SHARED_FIELD_OWNERS = {
+    **{("round", key): "match" for key in ("stage", "round", "phase", "timer_s")},
+    ("camera", "arena_skin"): "scene",
+}
+SHARED_OWNERS = set(SHARED_FIELD_OWNERS.values())
+KNOWN_READING_STATES = {"observed", "inferred"}
+
+
+def needs_owner(row):
+    owner = row.get("owner")
+    return row["status"] in KNOWN_READING_STATES and (not isinstance(owner, str) or not owner.strip())
+
+
 def require_text(value, label):
     if not isinstance(value, str) or not value.strip():
         raise ValueError(f"{label} must be nonempty text")
@@ -58,8 +71,14 @@ def validate_labels(labels, frame_map, asset_root=None):
         status, value = row["status"], row["value"]
         if status not in READING_STATES:
             raise ValueError(f"{key}: unsupported observation status")
-        if status in ("observed", "inferred"):
-            require_text(owner, "observation owner")
+        if needs_owner(row):
+            raise ValueError(f"{key}: observation owner must be nonempty text")
+        shared_owner = SHARED_FIELD_OWNERS.get((row["region"], row["field"]))
+        if owner in SHARED_OWNERS and owner != shared_owner:
+            raise ValueError(f"{key}: owner {owner!r} is reserved for shared display fields")
+        if status in KNOWN_READING_STATES:
+            if shared_owner is not None and owner != shared_owner:
+                raise ValueError(f"{key}: shared field needs owner {shared_owner!r}")
             if value is None:
                 raise ValueError(f"{key}: {status} observation must carry a value")
         elif value is not None:
@@ -130,15 +149,24 @@ def validate_coverage(coverage, frame_map, labels=None, required_fields=()):
         if next_frame != end:
             raise ValueError(f"{field}: coverage gap at end of core")
     if labels is not None:
-        for row in labels["observations"]:
-            frame = row["frame"]
-            field = f"{row['region']}.{row['field']}"
-            if not start <= frame < end or row["status"] != "observed":
-                continue
-            if not any(e["status"] == "reviewed" and e["range"][0] <= frame < e["range"][1]
-                       for e in fields.get(field, [])):
-                raise ValueError(f"{field}: observed frame {frame} lacks reviewed coverage")
+        conflict = next(coverage_conflicts(coverage, labels), None)
+        if conflict is not None:
+            field, frame = conflict
+            raise ValueError(f"{field}: observed frame {frame} lacks reviewed coverage")
 
+
+def coverage_conflicts(coverage, labels):
+    start, end = coverage["core"]
+    fields = coverage["fields"]
+    observed = {
+        (f"{row['region']}.{row['field']}", row["frame"])
+        for row in labels["observations"]
+        if row["status"] == "observed" and start <= row["frame"] < end
+    }
+    for field, frame in sorted(observed):
+        if not any(item["status"] == "reviewed" and item["range"][0] <= frame < item["range"][1]
+                   for item in fields.get(field, [])):
+            yield field, frame
 
 
 def validate_projection(base, labels):
@@ -166,6 +194,12 @@ def validate_projection(base, labels):
                 raise ValueError(f"frame {frame}: self.{field} conflicts with the POV economy label")
 
 
+def check_core(base, coverage):
+    core = base["source"]["core"]
+    if coverage["core"] != [core["start_frame"], core["end_frame_exclusive"]]:
+        raise ValueError("coverage and Coach input must declare the same owned core")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
@@ -185,9 +219,7 @@ def main():
         validate_labels(rich, frame_map, args.frame_map.parent)
         validate_coverage(coverage, frame_map, rich, args.required_field)
         validate_projection(base, rich)
-        core = base["source"]["core"]
-        if coverage["core"] != [core["start_frame"], core["end_frame_exclusive"]]:
-            raise ValueError("coverage and Coach input must declare the same owned core")
+        check_core(base, coverage)
     except (ValueError, OSError, KeyError, TypeError) as error:
         parser.exit(1, f"{error}\n")
     print("Valid input.json, labels.json and coverage.json against the supplied source map.")

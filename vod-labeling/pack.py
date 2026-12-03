@@ -42,7 +42,7 @@ def select_frames(pts, time_base, reviewed_frames):
     return sorted(chosen)
 
 
-def extract(path, directory, frames, pts):
+def extract_batch(path, directory, frames, pts):
     expression = "+".join(fr"eq(n\,{frame})" for frame in frames)
     command = [
         "ffmpeg", "-hide_banner", "-loglevel", "info", "-nostats", "-copyts", "-i", str(path),
@@ -63,6 +63,16 @@ def extract(path, directory, frames, pts):
         (directory / f"image-{i:06d}.png").rename(output)
         images.append({"frame": frame, "pts": pts[frame], "asset": asset, "sha256": file_sha256(output)})
     return images
+
+
+def extract(path, directory, frames, pts):
+    # Bound the depth and length of FFmpeg's expression for dense selections.
+    batch_size = 48
+    return [
+        image
+        for offset in range(0, len(frames), batch_size)
+        for image in extract_batch(path, directory, frames[offset:offset + batch_size], pts)
+    ]
 
 
 def build_pack(path, output, frames=()):

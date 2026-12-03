@@ -1,0 +1,70 @@
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+
+from companions import validate_labels
+from preflight import diagnose, diagnose_directory
+
+
+class PreflightTests(unittest.TestCase):
+    def setUp(self):
+        self.base = json.loads(Path(__file__).with_name("vod-input-v1.example.json").read_text())
+        source = self.base["source"]
+        self.frame_map = {key: source[key] for key in ("media_sha256", "time_base", "stream_index", "width", "height")}
+        self.frame_map["pts"] = [1500 * frame for frame in range(120)]
+        self.labels = {
+            "source_sha256": source["media_sha256"],
+            "observations": [
+                {"frame": 60, "pts": 90000, "region": "economy", "field": "gold",
+                 "owner": None, "status": "observed", "value": 32, "evidence": []},
+                {"frame": 61, "pts": 91500, "region": "board", "field": "items",
+                 "owner": "pov", "status": "observed", "value": [], "evidence": []},
+            ],
+            "events": [],
+        }
+        self.coverage = {
+            "source_sha256": source["media_sha256"], "core": [0, 120], "frames_decoded": 120,
+            "fields": {"economy.gold": [{"range": [0, 120], "status": "unreviewed", "reason": "Unconfirmed."}]},
+        }
+
+    def test_reports_each_ab_failure_in_one_run_without_mutating_inputs(self):
+        event = self.base["events"][0]
+        event["timing"] = {
+            "kind": "bounded", "from": {"frame": 60, "pts": 90000}, "through": {"frame": 61, "pts": 91500},
+        }
+        before = json.dumps((self.base, self.labels, self.coverage))
+        result = diagnose(self.base, self.labels, self.coverage, self.frame_map)
+        self.assertFalse(result["valid"])
+        self.assertEqual(len(result["events"]), 1)
+        self.assertIn("before snapshot crosses event window", result["events"][0]["error"])
+        self.assertEqual(result["owners"], [{"frame": 60, "region": "economy", "field": "gold", "subject": None}])
+        self.assertEqual(result["coverage_conflicts"], [
+            {"field": "board.items", "frame": 61}, {"field": "economy.gold", "frame": 60},
+        ])
+        self.assertEqual(json.dumps((self.base, self.labels, self.coverage)), before)
+
+    def test_accepts_explicit_shared_scope_for_round_only(self):
+        self.frame_map["images"] = [{"frame": 60, "pts": 90000, "asset": "frame.png"}]
+        row = dict(self.labels["observations"][0], region="round", field="stage",
+                   value=4, owner="match", evidence=["frame.png"])
+        labels = dict(self.labels, observations=[row])
+        validate_labels(labels, self.frame_map)
+        row["owner"] = "pov"
+        with self.assertRaisesRegex(ValueError, "needs owner 'match'"):
+            validate_labels(labels, self.frame_map)
+        row.update(region="economy", field="gold", owner="match")
+        with self.assertRaisesRegex(ValueError, "reserved"):
+            validate_labels(labels, self.frame_map)
+
+    def test_unreadable_input_does_not_hide_other_checks(self):
+        with TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            (directory / "labels.json").write_text(json.dumps(self.labels))
+            (directory / "coverage.json").write_text(json.dumps(self.coverage))
+            result = diagnose_directory(directory, self.frame_map)
+        self.assertFalse(result["valid"])
+        self.assertIn("input.json", result["checks"]["input.json"])
+        self.assertIn("requires readable input.json", result["checks"]["owned_core"])
+        self.assertEqual(len(result["owners"]), 1)
+        self.assertEqual(len(result["coverage_conflicts"]), 2)

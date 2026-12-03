@@ -9,12 +9,13 @@ From the repository root with Python 3.11+, FFmpeg and FFprobe:
 ```bash
 python -m pip install -r vod-labeling/requirements.txt
 python vod-labeling/pack.py SOURCE.ts RUN/pack --frame 240 --frame 600
+python vod-labeling/preflight.py RUN/result --frame-map RUN/pack/frame-map.json
 python vod-labeling/companions.py RUN/result --frame-map RUN/pack/frame-map.json --source-media SOURCE.ts
 python vod-labeling/score.py PRIVATE/locked-labels.json RUN/result/labels.json --frame-map RUN/pack/frame-map.json --tolerance-frames 2
 PYTHONPATH=vod-labeling python -m unittest discover -s vod-labeling/tests -v
 ```
 
-The pack decodes all native frames for timestamps and exports untouched PNGs at one-second anchors and requested frame numbers. Use native-FPS candidate scans and extra frames around changes before claiming event coverage. The pack records its semantic review count as zero. Pass repeated `--required-field region.field` options to enforce the review scope for coverage. Give both sides distinct location keys, such as `near-side:r0c0` and `far-side:r0c0`, independent of which player owns each side. Preserve the original media and its hash if you remux an MP4 for upload. Record and verify the transport-to-source PTS transform at every frame.
+The pack decodes all native frames for timestamps and exports untouched PNGs at one-second anchors and requested frame numbers. Use native-FPS candidate scans and extra frames around changes before claiming event coverage. The pack records its semantic review count as zero. Dense selections are extracted in bounded batches to avoid the FFmpeg filter expression limit. Each batch decodes from the start of its clip, so use short clips for dense, long-source review. Pass repeated `--required-field region.field` options to enforce the review scope for coverage. Give both sides distinct location keys, such as `near-side:r0c0` and `far-side:r0c0`, independent of which player owns each side. Preserve the original media and its hash if you remux an MP4 for upload. Record and verify the transport-to-source PTS transform at every frame.
 
 By default the pack owns its whole clip. For adjacent input files, assign disjoint half-open cores in the v1 `source.core` and coverage. Overlap is context. Reconcile events against the original source PTS before merging. Keep each interval of missing visibility after reconciliation.
 
@@ -25,6 +26,14 @@ By default the pack owns its whole clip. For adjacent input files, assign disjoi
 - `coverage.json` contains `source_sha256`, clip `core` as `[from, until)`, `frames_decoded` and `fields`. Each field lists contiguous `{"range":[from,until],"status":"reviewed"}` entries covering the core. Other statuses are `obscured`, `ambiguous`, `unreviewed` and `not_applicable`, each with a reason. Declare gaps even when a field never appears. `reviewed` requires actual semantic inspection of that field across the interval.
 
 For a known Coach `self.gold`, `self.level`, `self.xp` or `self.reroll_price`, include exactly one matching rich `economy` label at the same frame. Use the same field name, the POV player ID or the alias `pov`, and the Coach value shape. A rich inferred label can support an inferred projection. A nameplate reading belongs to its own region. Keep the economy field unknown when its panel is hidden.
+
+## Check the three files before scoring
+
+The preflight command checks the three files independently and returns a JSON report, including when a submission file is missing or unreadable. It lists the first semantic timing, evidence or labeling-profile error per event, rows missing an owner, and distinct frame/field coverage conflicts. Schema errors appear in the input-file check. A failed check exits with code 1 and leaves the submission unchanged. Supply the trusted source frame map next to the reproduced PNG evidence. Run the strict companion validator before ingest.
+
+- **Event frames.** If frame 40 still shows the old state and frame 47 shows the new state, the inclusive possible event interval is `[41, 47]`. Frame 40 is eligible as `before_snapshot_id`. Use the native source PTS of frames 41 and 47 for those interval endpoints. An adjacent visual cut may instead use `first_visible` at 41. Evidence of an earlier state remains separate from the first visible change and the settled frame.
+- **Owner.** Use the actual player or the `pov` alias for player fields. The reserved owner `match` is for `round.stage`, `round.round`, `round.phase` and `round.timer_s`. Use `scene` for `camera.arena_skin`. An observed skin can coexist with an ambiguous arena owner. When ownership of a player field is unresolved, keep the observation ambiguous with a null value and describe the visual cue in its reason.
+- **Coverage.** Every observed in-core `region.field` row must fall within a `reviewed` range for that exact key. For example, one observed trait count beside an unreadable one makes the field at that frame reviewed. Keep each trait's own status in `labels.json`. A reviewed image at frame 47 supports `[47, 48)` only unless the field was also inspected on more frames.
 
 ## Blind pilot
 

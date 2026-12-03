@@ -145,8 +145,12 @@ def check_event(event, source_core, snapshots, evidence, pts, labeling_profile):
         if snapshot is None:
             raise ValueError(f"{identifier}: unknown {role} snapshot {ref}")
         frame = snapshot["at"]["frame"]
-        if (role == "before" and frame >= start) or (role == "after" and frame < end):
-            raise ValueError(f"{identifier}: {role} snapshot crosses event window")
+        if role == "before" and frame >= start:
+            raise ValueError(f"{identifier}: before snapshot crosses event window "
+                             f"(frame {frame} must be earlier than {start})")
+        if role == "after" and frame < end:
+            raise ValueError(f"{identifier}: after snapshot crosses event window "
+                             f"(frame {frame} must be at or after {end})")
     details = event["details"]
     missing = set(EVENT_DETAILS[event["type"]]) - details.keys()
     if labeling_profile and missing:
