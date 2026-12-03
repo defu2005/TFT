@@ -1,0 +1,423 @@
+{
+  "format": "set19-scout-holdout",
+  "version": 1,
+  "source": {
+    "vod_id": "twitch/2947165302",
+    "vod_url": "https://www.twitch.tv/videos/2947165302",
+    "streamer": "k3soju",
+    "set": 19,
+    "patch": "19.1",
+    "patch_status": "inferred",
+    "playlist_url": "https://d2vi6trrdongqn.cloudfront.net/e8dab110dc606a5bc16f_k3soju_321412564830_1796227598/chunked/index-dvr.m3u8",
+    "segments": [
+      "214.ts",
+      "215.ts"
+    ],
+    "vod_interval_s": [
+      "2160.000",
+      "2180.000"
+    ],
+    "media_sha256": "be12309ac9863efe4dd10b93c2cc8f2b6470ad0d418f19959ea1e3ca654eb041",
+    "stream_index": 1,
+    "width": 1920,
+    "height": 1080,
+    "time_base": "1/90000",
+    "first_pts": 199982970,
+    "frame_count": 1200,
+    "frame_rate": "60/1",
+    "patch_evidence": {
+      "observed": "Tộc và cửa hàng Set 19 trên ảnh, ngày phát theo archive Twitch.",
+      "reference": "https://teamfighttactics.leagueoflegends.com/en-us/news/game-updates/teamfight-tactics-patch-19-1/",
+      "limitation": "Chưa thấy số build hoặc nhãn patch trong clip."
+    }
+  },
+  "coordinate_convention": {
+    "row": "Hàng 0 sát đường giữa, hàng 3 sát hàng chờ của chủ bàn.",
+    "col": "Cột 0 đến 6 đi từ trái sang phải khi đứng phía chủ bàn và nhìn vào giữa. Khi scout với chủ bàn ở đầu xa, cột 0 ở bên phải ảnh.",
+    "foot_px": "Điểm x,y xấp xỉ của chân hoặc tâm đế trong ảnh 1920×1080; dùng để kiểm nhãn bằng mắt.",
+    "unlabelled_cells": "unknown",
+    "duplicate_matching": "ambiguous"
+  },
+  "annotation_method": "Đọc frame 1920×1080 ở FPS gốc trước khi xem detector. Đánh dấu riêng đủ 28 ô mỗi ảnh.",
+  "opponents": [
+    {
+      "id": "portal-90",
+      "evidence": "Sân tím có cổng xoáy lá xanh, cấp 4 và 90 HP, cùng thanh tên trên ảnh."
+    }
+  ],
+  "frames": [
+    {
+      "frame": 720,
+      "view": "scout",
+      "opponent": "portal-90",
+      "round": "2-6",
+      "phase": "planning",
+      "evidence": "Vòng cổng xanh trên sân tím, linh thú và nhãn cấp 4 khớp hàng 90 HP. Đồng hồ round 2-6 còn 3 giây.",
+      "board_coverage": "partial",
+      "units": [
+        {"row": 0, "col": 4, "evidence": "Súng nước xanh vàng lớn và trang phục Beach Pop khớp Graves; cùng thanh máu và biểu tượng vật phẩm trước/sau.", "champion": "graves", "identity_status": "observed", "zone": "board", "foot_px": [854, 383]}
+      ],
+      "empty_cells": [
+        {"row": 0, "col": 0, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 0, "col": 1, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 0, "col": 2, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 0, "col": 3, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 0, "col": 5, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 0, "col": 6, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 2, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 3, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 5, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 6, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 2, "col": 3, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 2, "col": 4, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 2, "col": 5, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 2, "col": 6, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 3, "col": 2, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 3, "col": 3, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 3, "col": 4, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 3, "col": 5, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 3, "col": 6, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."}
+      ],
+      "unknown_cells": [
+        {"row": 1, "col": 0, "evidence": "Vòng xanh, thân quân, hoặc thanh máu chồng lên tâm ô."},
+        {"row": 1, "col": 1, "evidence": "Vòng xanh, thân quân, hoặc thanh máu chồng lên tâm ô."},
+        {"row": 1, "col": 4, "evidence": "Thanh máu và biểu tượng trang bị của Graves nằm sát tâm ô."},
+        {"row": 2, "col": 0, "evidence": "Vòng xanh, thân quân, hoặc thanh máu chồng lên tâm ô."},
+        {"row": 2, "col": 1, "evidence": "Vòng xanh, thân quân, hoặc thanh máu chồng lên tâm ô."},
+        {"row": 2, "col": 2, "evidence": "Vòng xanh, thân quân, hoặc thanh máu chồng lên tâm ô."},
+        {"row": 3, "col": 0, "evidence": "Vòng xanh, thân quân, hoặc thanh máu chồng lên tâm ô."},
+        {"row": 3, "col": 1, "evidence": "Vòng xanh, thân quân, hoặc thanh máu chồng lên tâm ô."}
+      ],
+      "pts": 201062970,
+      "png_sha256": "5c39e0f3ef6fe27fab8ce3765e6ef5a54759808f0f588d7a5b6c48645f1b28b2"
+    },
+    {
+      "frame": 750,
+      "view": "scout",
+      "opponent": "portal-90",
+      "round": "2-6",
+      "phase": "planning",
+      "evidence": "Cùng sân và chủ bàn, giữa lượt đầu. Súng nước xanh vàng và thanh vật phẩm của Graves ở sát tâm ô hàng sau trong cụm vòng xanh. Quân lớn hồng trắng đứng tại vùng đích của lần quan sát frame 800.",
+      "board_coverage": "partial",
+      "units": [
+        {"row": 2, "col": 2, "evidence": "Súng nước xanh vàng và biểu tượng vật phẩm khớp frame 720 và 800. Chân nằm trong ô sáng bên trái cụm phải ảnh.", "champion": "graves", "identity_status": "observed", "zone": "board", "foot_px": [1062, 266]}
+      ],
+      "empty_cells": [
+        {"row": 0, "col": 0, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 0, "col": 1, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 0, "col": 2, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 0, "col": 3, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 0, "col": 5, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 0, "col": 6, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 2, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 3, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 4, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 5, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 6, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 2, "col": 3, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 2, "col": 4, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 2, "col": 5, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 2, "col": 6, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 3, "col": 2, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 3, "col": 3, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 3, "col": 4, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 3, "col": 5, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 3, "col": 6, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."}
+      ],
+      "unknown_cells": [
+        {"row": 0, "col": 4, "evidence": "Vòng xanh, thân quân, hoặc thanh máu chồng lên tâm ô."},
+        {"row": 1, "col": 0, "evidence": "Vòng xanh, thân quân, hoặc thanh máu chồng lên tâm ô."},
+        {"row": 1, "col": 1, "evidence": "Vòng xanh, thân quân, hoặc thanh máu chồng lên tâm ô."},
+        {"row": 2, "col": 0, "evidence": "Vòng xanh, thân quân, hoặc thanh máu chồng lên tâm ô."},
+        {"row": 2, "col": 1, "evidence": "Vòng xanh, thân quân, hoặc thanh máu chồng lên tâm ô."},
+        {"row": 3, "col": 0, "evidence": "Vòng xanh, thân quân, hoặc thanh máu chồng lên tâm ô."},
+        {"row": 3, "col": 1, "evidence": "Vòng xanh, thân quân, hoặc thanh máu chồng lên tâm ô."}
+      ],
+      "pts": 201107970,
+      "png_sha256": "6d9be5a1ab68ab15ce3778eb9c1cc6015325ea7b40e898b09a70dbebe94b03ea"
+    },
+    {
+      "frame": 795,
+      "view": "scout",
+      "opponent": "portal-90",
+      "round": "2-6",
+      "phase": "planning",
+      "evidence": "Cùng sân vòng cổng và chủ bàn 90 HP cấp 4 sau khi sang sân khác rồi quay lại; đồng hồ 2-6 còn 2 giây.",
+      "board_coverage": "partial",
+      "units": [
+        {"row": 1, "col": 1, "evidence": "Súng nước xanh vàng lớn và trang phục Beach Pop khớp Graves; cùng thanh máu và biểu tượng vật phẩm trước/sau.", "champion": "graves", "identity_status": "observed", "zone": "board", "foot_px": [1122, 324]}
+      ],
+      "empty_cells": [
+        {"row": 0, "col": 0, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 0, "col": 1, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 0, "col": 2, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 0, "col": 3, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 0, "col": 5, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 0, "col": 6, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 2, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 3, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 4, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 5, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 6, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 2, "col": 3, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 2, "col": 4, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 2, "col": 5, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 2, "col": 6, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 3, "col": 2, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 3, "col": 3, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 3, "col": 4, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 3, "col": 5, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 3, "col": 6, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."}
+      ],
+      "unknown_cells": [
+        {"row": 0, "col": 4, "evidence": "Vòng xanh còn ở ô nguồn, chưa xác nhận ô trống từ ảnh này."},
+        {"row": 1, "col": 0, "evidence": "Vòng xanh, thân quân, hoặc thanh máu chồng lên tâm ô."},
+        {"row": 2, "col": 0, "evidence": "Vòng xanh, thân quân, hoặc thanh máu chồng lên tâm ô."},
+        {"row": 2, "col": 1, "evidence": "Vòng xanh, thân quân, hoặc thanh máu chồng lên tâm ô."},
+        {"row": 2, "col": 2, "evidence": "Vòng xanh, thân quân, hoặc thanh máu chồng lên tâm ô."},
+        {"row": 3, "col": 0, "evidence": "Vòng xanh, thân quân, hoặc thanh máu chồng lên tâm ô."},
+        {"row": 3, "col": 1, "evidence": "Vòng xanh, thân quân, hoặc thanh máu chồng lên tâm ô."}
+      ],
+      "pts": 201175470,
+      "png_sha256": "1af6f680b16efbc5175d9c4167bd2fd9ad9dc92e00d69a413857dfdba5afe41c"
+    },
+    {
+      "frame": 800,
+      "view": "scout",
+      "opponent": "portal-90",
+      "round": "2-6",
+      "phase": "planning",
+      "evidence": "Cùng sân vòng cổng và chủ bàn 90 HP cấp 4 sau khi sang sân khác rồi quay lại; đồng hồ 2-6 còn 2 giây.",
+      "board_coverage": "partial",
+      "units": [
+        {"row": 1, "col": 1, "evidence": "Súng nước xanh vàng lớn và trang phục Beach Pop khớp Graves; cùng thanh máu và biểu tượng vật phẩm trước/sau.", "champion": "graves", "identity_status": "observed", "zone": "board", "foot_px": [1122, 324]}
+      ],
+      "empty_cells": [
+        {"row": 0, "col": 0, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 0, "col": 1, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 0, "col": 2, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 0, "col": 3, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 0, "col": 5, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 0, "col": 6, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 2, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 3, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 4, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 5, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 6, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 2, "col": 3, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 2, "col": 4, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 2, "col": 5, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 2, "col": 6, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 3, "col": 2, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 3, "col": 3, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 3, "col": 4, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 3, "col": 5, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 3, "col": 6, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."}
+      ],
+      "unknown_cells": [
+        {"row": 0, "col": 4, "evidence": "Vòng xanh còn ở ô nguồn, chưa xác nhận ô trống từ ảnh này."},
+        {"row": 1, "col": 0, "evidence": "Vòng xanh, thân quân, hoặc thanh máu chồng lên tâm ô."},
+        {"row": 2, "col": 0, "evidence": "Vòng xanh, thân quân, hoặc thanh máu chồng lên tâm ô."},
+        {"row": 2, "col": 1, "evidence": "Vòng xanh, thân quân, hoặc thanh máu chồng lên tâm ô."},
+        {"row": 2, "col": 2, "evidence": "Vòng xanh, thân quân, hoặc thanh máu chồng lên tâm ô."},
+        {"row": 3, "col": 0, "evidence": "Vòng xanh, thân quân, hoặc thanh máu chồng lên tâm ô."},
+        {"row": 3, "col": 1, "evidence": "Vòng xanh, thân quân, hoặc thanh máu chồng lên tâm ô."}
+      ],
+      "pts": 201182940,
+      "png_sha256": "575cfe870677ac72b772894b2337658df8535438a7e9827f09d27b6a23164e6e"
+    },
+    {
+      "frame": 810,
+      "view": "scout",
+      "opponent": "portal-90",
+      "round": "2-6",
+      "phase": "planning",
+      "evidence": "Cùng sân vòng cổng và chủ bàn 90 HP cấp 4 sau khi sang sân khác rồi quay lại; đồng hồ 2-6 còn 2 giây.",
+      "board_coverage": "partial",
+      "units": [
+        {"row": 1, "col": 1, "evidence": "Súng nước xanh vàng lớn và trang phục Beach Pop khớp Graves; cùng thanh máu và biểu tượng vật phẩm trước/sau.", "champion": "graves", "identity_status": "observed", "zone": "board", "foot_px": [1122, 324]}
+      ],
+      "empty_cells": [
+        {"row": 0, "col": 0, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 0, "col": 1, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 0, "col": 2, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 0, "col": 3, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 0, "col": 5, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 0, "col": 6, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 2, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 3, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 4, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 5, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 6, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 2, "col": 3, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 2, "col": 4, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 2, "col": 5, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 2, "col": 6, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 3, "col": 2, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 3, "col": 3, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 3, "col": 4, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 3, "col": 5, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 3, "col": 6, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."}
+      ],
+      "unknown_cells": [
+        {"row": 0, "col": 4, "evidence": "Vòng xanh còn ở ô nguồn, chưa xác nhận ô trống từ ảnh này."},
+        {"row": 1, "col": 0, "evidence": "Vòng xanh, thân quân, hoặc thanh máu chồng lên tâm ô."},
+        {"row": 2, "col": 0, "evidence": "Vòng xanh, thân quân, hoặc thanh máu chồng lên tâm ô."},
+        {"row": 2, "col": 1, "evidence": "Vòng xanh, thân quân, hoặc thanh máu chồng lên tâm ô."},
+        {"row": 2, "col": 2, "evidence": "Vòng xanh, thân quân, hoặc thanh máu chồng lên tâm ô."},
+        {"row": 3, "col": 0, "evidence": "Vòng xanh, thân quân, hoặc thanh máu chồng lên tâm ô."},
+        {"row": 3, "col": 1, "evidence": "Vòng xanh, thân quân, hoặc thanh máu chồng lên tâm ô."}
+      ],
+      "pts": 201197970,
+      "png_sha256": "5fa7c90d507950da28a926325e511ed7f5085820c8bcab931d809075585e2e6c"
+    },
+    {
+      "frame": 840,
+      "view": "self",
+      "opponent": null,
+      "round": "2-6",
+      "phase": "planning",
+      "evidence": "Sân xanh tím của k3soju, cửa hàng hiện và chỉ số 0/4; đồng hồ round 2-6 còn 1 giây.",
+      "self_confirmed": true,
+      "board_coverage": "partial",
+      "units": [],
+      "empty_cells": [
+        {"row": 0, "col": 0, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 0, "col": 1, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 0, "col": 2, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 0, "col": 4, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 0, "col": 5, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 0, "col": 6, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 0, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 1, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 2, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 3, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 4, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 5, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 6, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 2, "col": 0, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 2, "col": 1, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 2, "col": 2, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 2, "col": 3, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 2, "col": 4, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 2, "col": 5, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 2, "col": 6, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 3, "col": 0, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 3, "col": 1, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 3, "col": 2, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 3, "col": 3, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 3, "col": 4, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 3, "col": 5, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 3, "col": 6, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."}
+      ],
+      "unknown_cells": [
+        {"row": 0, "col": 3, "evidence": "Cổng sáng và chỉ số 0/4 đè phần ô giữa ảnh."}
+      ],
+      "pts": 201242970,
+      "png_sha256": "5a66f9892a5091c6152f06286188dd38544206f476a48a3cd3c264e88860b92e"
+    },
+    {
+      "frame": 855,
+      "view": "self",
+      "opponent": null,
+      "round": "2-6",
+      "phase": "planning",
+      "evidence": "Sân xanh tím của k3soju, cửa hàng hiện và chỉ số 0/4; đồng hồ round 2-6 còn 1 giây.",
+      "self_confirmed": true,
+      "board_coverage": "partial",
+      "units": [],
+      "empty_cells": [
+        {"row": 0, "col": 0, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 0, "col": 1, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 0, "col": 2, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 0, "col": 4, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 0, "col": 5, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 0, "col": 6, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 0, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 1, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 2, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 3, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 4, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 5, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 6, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 2, "col": 0, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 2, "col": 1, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 2, "col": 2, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 2, "col": 3, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 2, "col": 4, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 2, "col": 5, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 2, "col": 6, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 3, "col": 0, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 3, "col": 1, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 3, "col": 2, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 3, "col": 3, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 3, "col": 4, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 3, "col": 5, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 3, "col": 6, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."}
+      ],
+      "unknown_cells": [
+        {"row": 0, "col": 3, "evidence": "Cổng sáng và chỉ số 0/4 đè phần ô giữa ảnh."}
+      ],
+      "pts": 201265470,
+      "png_sha256": "ac5ac53d9b5f21cb40ea5c3ba542ee7560bd55e09f160e4c04727fc1530e6a27"
+    }
+  ],
+  "cases": [
+    {
+      "id": "portal-26-insufficient",
+      "scout_intervals": [
+        [
+          720,
+          750
+        ],
+        [
+          795,
+          810
+        ]
+      ],
+      "evidence_frames": [
+        720,
+        750,
+        795,
+        800,
+        810
+      ],
+      "self_frames": [
+        840,
+        855
+      ],
+      "expected_position_delta": 0,
+      "expected_new_position_suggestions": 0,
+      "notes": "Hình gốc cho thấy Graves qua ba vị trí quan sát được, với ô sau cùng ở hàng kế hàng trước. Đích có quân hoặc hiệu ứng trước; nguồn còn hiệu ứng sau."
+    }
+  ],
+  "candidates": [
+    {
+      "id": "portal-26-graves",
+      "before_frame": 720,
+      "intermediate_frame": 750,
+      "after_frame": 800,
+      "home_frame": 840,
+      "observed_champion": "graves",
+      "observed_from": {
+        "row": 0,
+        "col": 4
+      },
+      "observed_intermediate": {
+        "row": 2,
+        "col": 2
+      },
+      "observed_to": {
+        "row": 1,
+        "col": 1
+      },
+      "missing": [
+        "rear_row",
+        "two_complete_rosters",
+        "destination_vacancy",
+        "source_vacancy",
+        "home_frontline_galio"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,313 @@
+{
+  "format": "set19-scout-holdout",
+  "version": 1,
+  "source": {
+    "vod_id": "twitch/2947165302",
+    "vod_url": "https://www.twitch.tv/videos/2947165302",
+    "streamer": "k3soju",
+    "set": 19,
+    "patch": "19.1",
+    "patch_status": "inferred",
+    "playlist_url": "https://d2vi6trrdongqn.cloudfront.net/e8dab110dc606a5bc16f_k3soju_321412564830_1796227598/chunked/index-dvr.m3u8",
+    "segments": [
+      "3516.ts",
+      "3517.ts",
+      "3518.ts"
+    ],
+    "vod_interval_s": [
+      "35425.100",
+      "35455.100"
+    ],
+    "media_sha256": "36719320ee6fc3764dfddbb383692040bdf406953fdef9df524013ecdb67cf0e",
+    "stream_index": 1,
+    "width": 1920,
+    "height": 1080,
+    "time_base": "1/90000",
+    "first_pts": 3193841970,
+    "frame_count": 1800,
+    "frame_rate": "60/1",
+    "patch_evidence": {
+      "observed": "Tộc và cửa hàng Set 19 trên ảnh, ngày phát theo archive Twitch.",
+      "reference": "https://teamfighttactics.leagueoflegends.com/en-us/news/game-updates/teamfight-tactics-patch-19-1/",
+      "limitation": "Chưa thấy số build hoặc nhãn patch trong clip."
+    }
+  },
+  "coordinate_convention": {
+    "row": "Hàng 0 sát đường giữa, hàng 3 sát hàng chờ của chủ bàn.",
+    "col": "Cột 0 đến 6 đi từ trái sang phải khi đứng phía chủ bàn và nhìn vào giữa. Khi scout với chủ bàn ở đầu xa, cột 0 ở bên phải ảnh.",
+    "foot_px": "Điểm x,y xấp xỉ của chân hoặc tâm đế trong ảnh 1920×1080; dùng để kiểm nhãn bằng mắt.",
+    "unlabelled_cells": "unknown",
+    "duplicate_matching": "ambiguous"
+  },
+  "annotation_method": "Đọc frame 1920×1080 ở FPS gốc trước khi xem detector. Đánh dấu riêng đủ 28 ô mỗi ảnh.",
+  "opponents": [
+    {
+      "id": "gold-red-5",
+      "evidence": "Sân sàn vàng, dải đỏ, bố cục và bảng tộc giữ nguyên. Cùng chân dung cấp 8, 5 HP được chọn. Round 5-4 còn 1 giây."
+    }
+  ],
+  "frames": [
+    {
+      "frame": 1000,
+      "view": "scout",
+      "opponent": "gold-red-5",
+      "round": "5-4",
+      "phase": "planning",
+      "evidence": "Sân sàn vàng, dải đỏ, bố cục và bảng tộc giữ nguyên. Cùng chân dung cấp 8, 5 HP được chọn. Round 5-4 còn 1 giây.",
+      "board_coverage": "partial",
+      "units": [
+        {"row": 3, "col": 2, "evidence": "Khiên lớn màu vàng, áo xanh và râu cam của Braum; chân ở cùng tâm ô trong hai lượt.", "champion": "braum", "identity_status": "observed", "zone": "board", "foot_px": [1015, 205]}
+      ],
+      "empty_cells": [
+        {"row": 0, "col": 0, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 0, "col": 1, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 0, "col": 2, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 0, "col": 3, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 0, "col": 5, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 0, "col": 6, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 0, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 1, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 2, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 3, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 4, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 5, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 6, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 2, "col": 1, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 2, "col": 2, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 2, "col": 4, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 2, "col": 5, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 2, "col": 6, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 3, "col": 0, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 3, "col": 1, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."}
+      ],
+      "unknown_cells": [
+        {"row": 0, "col": 4, "evidence": "Có chân quân ở tâm ô hoặc sát tâm; chưa khóa danh tính."},
+        {"row": 2, "col": 0, "evidence": "Giao diện góc phải gần ô, chưa xác nhận biên sân."},
+        {"row": 2, "col": 3, "evidence": "Mô hình lớn phủ tâm ô và ranh giới giữa hai hàng."},
+        {"row": 3, "col": 3, "evidence": "Mô hình lớn phủ tâm ô và ranh giới giữa hai hàng."},
+        {"row": 3, "col": 4, "evidence": "Có chân quân ở tâm ô hoặc sát tâm; chưa khóa danh tính."},
+        {"row": 3, "col": 5, "evidence": "Có chân quân ở tâm ô hoặc sát tâm; chưa khóa danh tính."},
+        {"row": 3, "col": 6, "evidence": "Có chân quân ở tâm ô hoặc sát tâm; chưa khóa danh tính."}
+      ],
+      "pts": 3195341910,
+      "png_sha256": "7896002333c1203d9e7f2ef6711f257ce76350e8a28a6fe00b7afc38db5a6697"
+    },
+    {
+      "frame": 1050,
+      "view": "scout",
+      "opponent": "gold-red-5",
+      "round": "5-4",
+      "phase": "planning",
+      "evidence": "Sân sàn vàng, dải đỏ, bố cục và bảng tộc giữ nguyên. Cùng chân dung cấp 8, 5 HP được chọn. Round 5-4 còn 1 giây.",
+      "board_coverage": "partial",
+      "units": [
+        {"row": 3, "col": 2, "evidence": "Khiên lớn màu vàng, áo xanh và râu cam của Braum; chân ở cùng tâm ô trong hai lượt.", "champion": "braum", "identity_status": "observed", "zone": "board", "foot_px": [1015, 205]}
+      ],
+      "empty_cells": [
+        {"row": 0, "col": 0, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 0, "col": 1, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 0, "col": 2, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 0, "col": 3, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 0, "col": 5, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 0, "col": 6, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 0, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 1, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 2, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 3, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 4, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 5, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 6, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 2, "col": 1, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 2, "col": 2, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 2, "col": 4, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 2, "col": 5, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 2, "col": 6, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 3, "col": 0, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 3, "col": 1, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."}
+      ],
+      "unknown_cells": [
+        {"row": 0, "col": 4, "evidence": "Có chân quân ở tâm ô hoặc sát tâm; chưa khóa danh tính."},
+        {"row": 2, "col": 0, "evidence": "Giao diện góc phải gần ô, chưa xác nhận biên sân."},
+        {"row": 2, "col": 3, "evidence": "Mô hình lớn phủ tâm ô và ranh giới giữa hai hàng."},
+        {"row": 3, "col": 3, "evidence": "Mô hình lớn phủ tâm ô và ranh giới giữa hai hàng."},
+        {"row": 3, "col": 4, "evidence": "Có chân quân ở tâm ô hoặc sát tâm; chưa khóa danh tính."},
+        {"row": 3, "col": 5, "evidence": "Có chân quân ở tâm ô hoặc sát tâm; chưa khóa danh tính."},
+        {"row": 3, "col": 6, "evidence": "Có chân quân ở tâm ô hoặc sát tâm; chưa khóa danh tính."}
+      ],
+      "pts": 3195416970,
+      "png_sha256": "2222b5d5766440ae6bf2306e04dc289599b4cc31beb3cd5ecac5c23a60bb04d2"
+    },
+    {
+      "frame": 1090,
+      "view": "scout",
+      "opponent": "gold-red-5",
+      "round": "5-4",
+      "phase": "planning",
+      "evidence": "Sân sàn vàng, dải đỏ, bố cục và bảng tộc giữ nguyên. Cùng chân dung cấp 8, 5 HP được chọn. Round 5-4 còn 1 giây.",
+      "board_coverage": "partial",
+      "units": [
+        {"row": 3, "col": 2, "evidence": "Khiên lớn màu vàng, áo xanh và râu cam của Braum; chân ở cùng tâm ô trong hai lượt.", "champion": "braum", "identity_status": "observed", "zone": "board", "foot_px": [1015, 205]}
+      ],
+      "empty_cells": [
+        {"row": 0, "col": 0, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 0, "col": 1, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 0, "col": 2, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 0, "col": 3, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 0, "col": 5, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 0, "col": 6, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 0, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 1, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 2, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 3, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 4, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 5, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 6, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 2, "col": 1, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 2, "col": 2, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 2, "col": 4, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 2, "col": 5, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 2, "col": 6, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 3, "col": 0, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 3, "col": 1, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."}
+      ],
+      "unknown_cells": [
+        {"row": 0, "col": 4, "evidence": "Có chân quân ở tâm ô hoặc sát tâm; chưa khóa danh tính."},
+        {"row": 2, "col": 0, "evidence": "Giao diện góc phải gần ô, chưa xác nhận biên sân."},
+        {"row": 2, "col": 3, "evidence": "Mô hình lớn phủ tâm ô và ranh giới giữa hai hàng."},
+        {"row": 3, "col": 3, "evidence": "Mô hình lớn phủ tâm ô và ranh giới giữa hai hàng."},
+        {"row": 3, "col": 4, "evidence": "Có chân quân ở tâm ô hoặc sát tâm; chưa khóa danh tính."},
+        {"row": 3, "col": 5, "evidence": "Có chân quân ở tâm ô hoặc sát tâm; chưa khóa danh tính."},
+        {"row": 3, "col": 6, "evidence": "Có chân quân ở tâm ô hoặc sát tâm; chưa khóa danh tính."}
+      ],
+      "pts": 3195476910,
+      "png_sha256": "df9dd656f89bd995e3e3787f43d5d0b36589231c101a1d22b39aec30d8130f55"
+    },
+    {
+      "frame": 1105,
+      "view": "scout",
+      "opponent": "gold-red-5",
+      "round": "5-4",
+      "phase": "planning",
+      "evidence": "Sân sàn vàng, dải đỏ, bố cục và bảng tộc giữ nguyên. Cùng chân dung cấp 8, 5 HP được chọn. Round 5-4 còn 1 giây.",
+      "board_coverage": "partial",
+      "units": [
+        {"row": 3, "col": 2, "evidence": "Khiên lớn màu vàng, áo xanh và râu cam của Braum; chân ở cùng tâm ô trong hai lượt.", "champion": "braum", "identity_status": "observed", "zone": "board", "foot_px": [1015, 205]}
+      ],
+      "empty_cells": [
+        {"row": 0, "col": 0, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 0, "col": 1, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 0, "col": 2, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 0, "col": 3, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 0, "col": 5, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 0, "col": 6, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 0, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 1, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 2, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 3, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 4, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 5, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 6, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 2, "col": 1, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 2, "col": 2, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 2, "col": 4, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 2, "col": 5, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 2, "col": 6, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 3, "col": 0, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 3, "col": 1, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."}
+      ],
+      "unknown_cells": [
+        {"row": 0, "col": 4, "evidence": "Có chân quân ở tâm ô hoặc sát tâm; chưa khóa danh tính."},
+        {"row": 2, "col": 0, "evidence": "Giao diện góc phải gần ô, chưa xác nhận biên sân."},
+        {"row": 2, "col": 3, "evidence": "Mô hình lớn phủ tâm ô và ranh giới giữa hai hàng."},
+        {"row": 3, "col": 3, "evidence": "Mô hình lớn phủ tâm ô và ranh giới giữa hai hàng."},
+        {"row": 3, "col": 4, "evidence": "Có chân quân ở tâm ô hoặc sát tâm; chưa khóa danh tính."},
+        {"row": 3, "col": 5, "evidence": "Có chân quân ở tâm ô hoặc sát tâm; chưa khóa danh tính."},
+        {"row": 3, "col": 6, "evidence": "Có chân quân ở tâm ô hoặc sát tâm; chưa khóa danh tính."}
+      ],
+      "pts": 3195499410,
+      "png_sha256": "75ad8a80cd166a78709ffd14c56b4b166693c26d89c7dc0fa5301ad69127338f"
+    },
+    {
+      "frame": 1220,
+      "view": "self",
+      "opponent": null,
+      "round": "5-5",
+      "phase": "planning",
+      "evidence": "Shop và sân xanh tím đã trở lại trong round 5-5. Còn thanh tên và thanh máu của chủ sân khác giữa chuyển cảnh.",
+      "self_confirmed": false,
+      "board_coverage": "partial",
+      "units": [],
+      "empty_cells": [],
+      "unknown_cells": [
+        {"row": 0, "col": 0, "evidence": "Chuyển cảnh sang round mới, các lớp hình chồng nhau."},
+        {"row": 0, "col": 1, "evidence": "Chuyển cảnh sang round mới, các lớp hình chồng nhau."},
+        {"row": 0, "col": 2, "evidence": "Chuyển cảnh sang round mới, các lớp hình chồng nhau."},
+        {"row": 0, "col": 3, "evidence": "Chuyển cảnh sang round mới, các lớp hình chồng nhau."},
+        {"row": 0, "col": 4, "evidence": "Chuyển cảnh sang round mới, các lớp hình chồng nhau."},
+        {"row": 0, "col": 5, "evidence": "Chuyển cảnh sang round mới, các lớp hình chồng nhau."},
+        {"row": 0, "col": 6, "evidence": "Chuyển cảnh sang round mới, các lớp hình chồng nhau."},
+        {"row": 1, "col": 0, "evidence": "Chuyển cảnh sang round mới, các lớp hình chồng nhau."},
+        {"row": 1, "col": 1, "evidence": "Chuyển cảnh sang round mới, các lớp hình chồng nhau."},
+        {"row": 1, "col": 2, "evidence": "Chuyển cảnh sang round mới, các lớp hình chồng nhau."},
+        {"row": 1, "col": 3, "evidence": "Chuyển cảnh sang round mới, các lớp hình chồng nhau."},
+        {"row": 1, "col": 4, "evidence": "Chuyển cảnh sang round mới, các lớp hình chồng nhau."},
+        {"row": 1, "col": 5, "evidence": "Chuyển cảnh sang round mới, các lớp hình chồng nhau."},
+        {"row": 1, "col": 6, "evidence": "Chuyển cảnh sang round mới, các lớp hình chồng nhau."},
+        {"row": 2, "col": 0, "evidence": "Chuyển cảnh sang round mới, các lớp hình chồng nhau."},
+        {"row": 2, "col": 1, "evidence": "Chuyển cảnh sang round mới, các lớp hình chồng nhau."},
+        {"row": 2, "col": 2, "evidence": "Chuyển cảnh sang round mới, các lớp hình chồng nhau."},
+        {"row": 2, "col": 3, "evidence": "Chuyển cảnh sang round mới, các lớp hình chồng nhau."},
+        {"row": 2, "col": 4, "evidence": "Chuyển cảnh sang round mới, các lớp hình chồng nhau."},
+        {"row": 2, "col": 5, "evidence": "Chuyển cảnh sang round mới, các lớp hình chồng nhau."},
+        {"row": 2, "col": 6, "evidence": "Chuyển cảnh sang round mới, các lớp hình chồng nhau."},
+        {"row": 3, "col": 0, "evidence": "Chuyển cảnh sang round mới, các lớp hình chồng nhau."},
+        {"row": 3, "col": 1, "evidence": "Chuyển cảnh sang round mới, các lớp hình chồng nhau."},
+        {"row": 3, "col": 2, "evidence": "Chuyển cảnh sang round mới, các lớp hình chồng nhau."},
+        {"row": 3, "col": 3, "evidence": "Chuyển cảnh sang round mới, các lớp hình chồng nhau."},
+        {"row": 3, "col": 4, "evidence": "Chuyển cảnh sang round mới, các lớp hình chồng nhau."},
+        {"row": 3, "col": 5, "evidence": "Chuyển cảnh sang round mới, các lớp hình chồng nhau."},
+        {"row": 3, "col": 6, "evidence": "Chuyển cảnh sang round mới, các lớp hình chồng nhau."}
+      ],
+      "pts": 3195671940,
+      "png_sha256": "795faf0c0d7eefaa3c14459f153fca66956a81c588a4764c06a463ccd3d912c3"
+    }
+  ],
+  "cases": [
+    {
+      "id": "gold-bench-no-board-delta",
+      "scout_intervals": [
+        [
+          1000,
+          1105
+        ]
+      ],
+      "evidence_frames": [
+        1000,
+        1050,
+        1090,
+        1105
+      ],
+      "self_frames": [
+        1220
+      ],
+      "expected_position_delta": 0,
+      "expected_new_position_suggestions": 0,
+      "notes": "Quân xuất hiện tại slot hàng chờ bên phải ảnh. Chưa rõ ô hoặc slot ban đầu; sân mình xuất hiện lại ở round 5-5."
+    }
+  ],
+  "candidates": [
+    {
+      "id": "gold-bench-arrival",
+      "before_frame": 1050,
+      "after_frame": 1090,
+      "home_frame": 1220,
+      "observed_zone": "bench",
+      "missing": [
+        "observed_source_tile",
+        "board_destination",
+        "two_complete_rosters",
+        "home_same_round"
+      ]
+    }
+  ]
+}
