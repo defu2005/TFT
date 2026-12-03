@@ -52,7 +52,7 @@ def probe_media(source, clip):
     check_sha256(clip, source["media_sha256"])
     command = [
         "ffprobe", "-v", "error", "-select_streams", "v:0", "-show_streams", "-show_frames",
-        "-show_entries", "stream=index,width,height,time_base:frame=best_effort_timestamp",
+        "-show_entries", "stream=index,width,height,time_base,r_frame_rate:frame=best_effort_timestamp",
         "-of", "json", str(clip),
     ]
     result = json.loads(subprocess.check_output(command))
@@ -61,6 +61,8 @@ def probe_media(source, clip):
     expected = (source["stream_index"], source["width"], source["height"], source["time_base"])
     if values != expected:
         raise ValueError(f"Video stream does not match the manifest: {values} != {expected}")
+    if "frame_rate" in source and stream["r_frame_rate"] != source["frame_rate"]:
+        raise ValueError("Source frame rate differs from the manifest")
     pts = [int(entry["best_effort_timestamp"]) for entry in result["frames"]]
     if len(pts) != source["frame_count"] or any(a >= b for a, b in zip(pts, pts[1:])):
         raise ValueError("Unexpected frame count or non-monotonic source PTS")

@@ -1,5 +1,7 @@
 # Holdout scout và gợi ý xếp cờ TFT Set 19
 
+Lượt kiểm đủ từng ô có bảng ứng viên, các đoạn VOD đã rà và lệnh chấm riêng. [Bàn giao guard 28 ô](full-board-holdout.md)
+
 Nguồn chấm là Twitch VOD `2947165302` của k3soju, round 4-6. Clip ghép nguyên byte các segment 1080p60 `98.ts` đến `106.ts`, phủ khoảng HLS `[983.633, 1074.650)` giây trên đồng hồ VOD. Các tộc Heartsteel, Pentakill và Juggernaut trên ảnh phù hợp Set 19. Patch 19.1 được suy luận từ nội dung và ngày phát. [VOD k3soju tại 16:32](https://www.twitch.tv/videos/2947165302?t=16m32s) · [Bản vá Riot](https://teamfighttactics.leagueoflegends.com/en-us/news/game-updates/teamfight-tactics-patch-19-1/) · [Điều khoản Twitch](https://www.twitch.tv/p/en/legal/terms-of-service/)
 
 SHA-256 của clip là `eddf29e9db34eb30aeb7eb1d66aea505a4a7f881ce3abc56c6a77752c9fcb3b3`. Frame đếm từ 0 trên video stream index 1, với 5.461 frame và time base `1/90000`. PTS tuyệt đối đầu clip là `94109940`. Dùng bảng PTS trong manifest để ghép log, vì khoảng cách PTS giữa hai frame biến thiên. [Nhãn và hash ảnh](holdout.json)

@@ -1,0 +1,487 @@
+{
+  "format": "set19-scout-holdout",
+  "version": 1,
+  "source": {
+    "vod_id": "twitch/2947165302",
+    "vod_url": "https://www.twitch.tv/videos/2947165302",
+    "streamer": "k3soju",
+    "set": 19,
+    "patch": "19.1",
+    "patch_status": "inferred",
+    "playlist_url": "https://d2vi6trrdongqn.cloudfront.net/e8dab110dc606a5bc16f_k3soju_321412564830_1796227598/chunked/index-dvr.m3u8",
+    "segments": [
+      "302.ts",
+      "303.ts"
+    ],
+    "vod_interval_s": [
+      "3046.000",
+      "3066.000"
+    ],
+    "media_sha256": "a42769ee126f2c7cfd9b6534247ebedad69ed90eb75822f4e1b99a991e0e82f9",
+    "stream_index": 1,
+    "width": 1920,
+    "height": 1080,
+    "time_base": "1/90000",
+    "first_pts": 279722970,
+    "frame_count": 1200,
+    "frame_rate": "60/1",
+    "patch_evidence": {
+      "observed": "Tộc và cửa hàng Set 19 trên ảnh, ngày phát theo archive Twitch.",
+      "reference": "https://teamfighttactics.leagueoflegends.com/en-us/news/game-updates/teamfight-tactics-patch-19-1/",
+      "limitation": "Chưa thấy số build hoặc nhãn patch trong clip."
+    }
+  },
+  "coordinate_convention": {
+    "row": "Hàng 0 sát đường giữa, hàng 3 sát hàng chờ của chủ bàn.",
+    "col": "Cột 0 đến 6 đi từ trái sang phải khi đứng phía chủ bàn và nhìn vào giữa. Khi scout với chủ bàn ở đầu xa, cột 0 ở bên phải ảnh.",
+    "foot_px": "Điểm x,y xấp xỉ của chân hoặc tâm đế trong ảnh 1920×1080; dùng để kiểm nhãn bằng mắt.",
+    "unlabelled_cells": "unknown",
+    "duplicate_matching": "ambiguous"
+  },
+  "annotation_method": "Đọc frame 1920×1080 ở FPS gốc trước khi xem detector. Đánh dấu riêng đủ 28 ô mỗi ảnh.",
+  "opponents": [
+    {
+      "id": "blue-music-36",
+      "evidence": "Sân xanh trang trí nhạc cụ; linh thú vàng và thanh tên cấp 7 khớp hàng 36 HP. Nút về sân hiện, round 4-5 đang đếm ngược."
+    },
+    {
+      "id": "orange-dragon-22",
+      "evidence": "Sân rồng cam và linh thú trắng đen, thanh cấp 8 khớp chủ sân 22 HP được chọn. Round 4-5 đang đếm ngược."
+    }
+  ],
+  "frames": [
+    {
+      "frame": 210,
+      "view": "scout",
+      "opponent": "blue-music-36",
+      "round": "4-5",
+      "phase": "planning",
+      "evidence": "Sân xanh trang trí nhạc cụ; linh thú vàng và thanh tên cấp 7 khớp hàng 36 HP. Nút về sân hiện, round 4-5 đang đếm ngược.",
+      "board_coverage": "partial",
+      "units": [
+        {"row": 2, "col": 3, "evidence": "Khiên lớn màu vàng, áo xanh và râu cam của Braum; chân ở cùng tâm ô trong hai lượt.", "champion": "braum", "identity_status": "observed", "zone": "board", "foot_px": [967, 264]}
+      ],
+      "empty_cells": [
+        {"row": 0, "col": 0, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 0, "col": 1, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 0, "col": 2, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 0, "col": 3, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 0, "col": 5, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 0, "col": 6, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 0, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 1, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 2, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 3, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 4, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 5, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 6, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 2, "col": 0, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 2, "col": 1, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 3, "col": 1, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 3, "col": 2, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 3, "col": 3, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 3, "col": 4, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."}
+      ],
+      "unknown_cells": [
+        {"row": 0, "col": 4, "evidence": "Quân nhỏ tím có đế đứng tại ô; danh tính chưa khóa."},
+        {"row": 2, "col": 2, "evidence": "Có mô hình hoặc vũ khí chồng lên ô; chưa khóa được danh tính hoặc biên ô."},
+        {"row": 2, "col": 4, "evidence": "Có mô hình hoặc vũ khí chồng lên ô; chưa khóa được danh tính hoặc biên ô."},
+        {"row": 2, "col": 5, "evidence": "Có mô hình hoặc vũ khí chồng lên ô; chưa khóa được danh tính hoặc biên ô."},
+        {"row": 2, "col": 6, "evidence": "Hiệu ứng xanh vị trí mép trái che chân và ranh giới hai hàng."},
+        {"row": 3, "col": 0, "evidence": "Có mô hình hoặc vũ khí chồng lên ô; chưa khóa được danh tính hoặc biên ô."},
+        {"row": 3, "col": 5, "evidence": "Có mô hình hoặc vũ khí chồng lên ô; chưa khóa được danh tính hoặc biên ô."},
+        {"row": 3, "col": 6, "evidence": "Hiệu ứng xanh vị trí mép trái che chân và ranh giới hai hàng."}
+      ],
+      "pts": 280037970,
+      "png_sha256": "0dfb202f3b934d89f423fe22bf657e509e1bb4b3451793742a9afb3ee73cb151"
+    },
+    {
+      "frame": 240,
+      "view": "scout",
+      "opponent": "blue-music-36",
+      "round": "4-5",
+      "phase": "planning",
+      "evidence": "Sân xanh trang trí nhạc cụ; linh thú vàng và thanh tên cấp 7 khớp hàng 36 HP. Nút về sân hiện, round 4-5 đang đếm ngược.",
+      "board_coverage": "partial",
+      "units": [
+        {"row": 2, "col": 3, "evidence": "Khiên lớn màu vàng, áo xanh và râu cam của Braum; chân ở cùng tâm ô trong hai lượt.", "champion": "braum", "identity_status": "observed", "zone": "board", "foot_px": [967, 264]}
+      ],
+      "empty_cells": [
+        {"row": 0, "col": 0, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 0, "col": 1, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 0, "col": 2, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 0, "col": 3, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 0, "col": 5, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 0, "col": 6, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 0, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 1, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 2, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 3, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 4, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 5, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 6, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 2, "col": 0, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 2, "col": 1, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 3, "col": 1, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 3, "col": 2, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 3, "col": 3, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 3, "col": 4, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."}
+      ],
+      "unknown_cells": [
+        {"row": 0, "col": 4, "evidence": "Quân nhỏ tím có đế đứng tại ô; danh tính chưa khóa."},
+        {"row": 2, "col": 2, "evidence": "Có mô hình hoặc vũ khí chồng lên ô; chưa khóa được danh tính hoặc biên ô."},
+        {"row": 2, "col": 4, "evidence": "Có mô hình hoặc vũ khí chồng lên ô; chưa khóa được danh tính hoặc biên ô."},
+        {"row": 2, "col": 5, "evidence": "Có mô hình hoặc vũ khí chồng lên ô; chưa khóa được danh tính hoặc biên ô."},
+        {"row": 2, "col": 6, "evidence": "Hiệu ứng xanh vị trí mép trái che chân và ranh giới hai hàng."},
+        {"row": 3, "col": 0, "evidence": "Có mô hình hoặc vũ khí chồng lên ô; chưa khóa được danh tính hoặc biên ô."},
+        {"row": 3, "col": 5, "evidence": "Có mô hình hoặc vũ khí chồng lên ô; chưa khóa được danh tính hoặc biên ô."},
+        {"row": 3, "col": 6, "evidence": "Hiệu ứng xanh vị trí mép trái che chân và ranh giới hai hàng."}
+      ],
+      "pts": 280082970,
+      "png_sha256": "a0b97c27e2feb0003732ebd83721632fd9b6fd1cc80d70a52f3614f6a51356c3"
+    },
+    {
+      "frame": 570,
+      "view": "scout",
+      "opponent": "blue-music-36",
+      "round": "4-5",
+      "phase": "planning",
+      "evidence": "Sân xanh trang trí nhạc cụ; linh thú vàng và thanh tên cấp 7 khớp hàng 36 HP. Nút về sân hiện, round 4-5 đang đếm ngược.",
+      "board_coverage": "partial",
+      "units": [
+        {"row": 2, "col": 3, "evidence": "Khiên lớn màu vàng, áo xanh và râu cam của Braum; chân ở cùng tâm ô trong hai lượt.", "champion": "braum", "identity_status": "observed", "zone": "board", "foot_px": [967, 264]}
+      ],
+      "empty_cells": [
+        {"row": 0, "col": 0, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 0, "col": 1, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 0, "col": 2, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 0, "col": 3, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 0, "col": 5, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 0, "col": 6, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 0, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 1, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 2, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 3, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 4, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 5, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 6, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 2, "col": 0, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 2, "col": 1, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 3, "col": 1, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 3, "col": 2, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 3, "col": 3, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 3, "col": 4, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."}
+      ],
+      "unknown_cells": [
+        {"row": 0, "col": 4, "evidence": "Quân nhỏ tím có đế đứng tại ô; danh tính chưa khóa."},
+        {"row": 2, "col": 2, "evidence": "Có mô hình hoặc vũ khí chồng lên ô; chưa khóa được danh tính hoặc biên ô."},
+        {"row": 2, "col": 4, "evidence": "Có mô hình hoặc vũ khí chồng lên ô; chưa khóa được danh tính hoặc biên ô."},
+        {"row": 2, "col": 5, "evidence": "Có mô hình hoặc vũ khí chồng lên ô; chưa khóa được danh tính hoặc biên ô."},
+        {"row": 2, "col": 6, "evidence": "Hiệu ứng xanh vị trí mép trái che chân và ranh giới hai hàng."},
+        {"row": 3, "col": 0, "evidence": "Có mô hình hoặc vũ khí chồng lên ô; chưa khóa được danh tính hoặc biên ô."},
+        {"row": 3, "col": 5, "evidence": "Có mô hình hoặc vũ khí chồng lên ô; chưa khóa được danh tính hoặc biên ô."},
+        {"row": 3, "col": 6, "evidence": "Hiệu ứng xanh vị trí mép trái che chân và ranh giới hai hàng."}
+      ],
+      "pts": 280577970,
+      "png_sha256": "ce41bba289a533ecac58b23fb6399cf503b35d32ab1fde7272dde805f8770110"
+    },
+    {
+      "frame": 600,
+      "view": "scout",
+      "opponent": "blue-music-36",
+      "round": "4-5",
+      "phase": "planning",
+      "evidence": "Sân xanh trang trí nhạc cụ; linh thú vàng và thanh tên cấp 7 khớp hàng 36 HP. Nút về sân hiện, round 4-5 đang đếm ngược.",
+      "board_coverage": "partial",
+      "units": [
+        {"row": 2, "col": 3, "evidence": "Khiên lớn màu vàng, áo xanh và râu cam của Braum; chân ở cùng tâm ô trong hai lượt.", "champion": "braum", "identity_status": "observed", "zone": "board", "foot_px": [967, 264]}
+      ],
+      "empty_cells": [
+        {"row": 0, "col": 0, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 0, "col": 1, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 0, "col": 2, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 0, "col": 3, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 0, "col": 5, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 0, "col": 6, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 0, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 1, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 2, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 3, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 4, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 5, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 6, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 2, "col": 0, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 2, "col": 1, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 3, "col": 1, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 3, "col": 2, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 3, "col": 3, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 3, "col": 4, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."}
+      ],
+      "unknown_cells": [
+        {"row": 0, "col": 4, "evidence": "Quân nhỏ tím có đế đứng tại ô; danh tính chưa khóa."},
+        {"row": 2, "col": 2, "evidence": "Có mô hình hoặc vũ khí chồng lên ô; chưa khóa được danh tính hoặc biên ô."},
+        {"row": 2, "col": 4, "evidence": "Có mô hình hoặc vũ khí chồng lên ô; chưa khóa được danh tính hoặc biên ô."},
+        {"row": 2, "col": 5, "evidence": "Có mô hình hoặc vũ khí chồng lên ô; chưa khóa được danh tính hoặc biên ô."},
+        {"row": 2, "col": 6, "evidence": "Hiệu ứng xanh vị trí mép trái che chân và ranh giới hai hàng."},
+        {"row": 3, "col": 0, "evidence": "Có mô hình hoặc vũ khí chồng lên ô; chưa khóa được danh tính hoặc biên ô."},
+        {"row": 3, "col": 5, "evidence": "Có mô hình hoặc vũ khí chồng lên ô; chưa khóa được danh tính hoặc biên ô."},
+        {"row": 3, "col": 6, "evidence": "Hiệu ứng xanh vị trí mép trái che chân và ranh giới hai hàng."}
+      ],
+      "pts": 280622970,
+      "png_sha256": "8add1b8d0074aaf888630d232cd241bc8e08583ce0395105edb4d156489cbd99"
+    },
+    {
+      "frame": 660,
+      "view": "scout",
+      "opponent": "orange-dragon-22",
+      "round": "4-5",
+      "phase": "planning",
+      "evidence": "Sân rồng cam và linh thú trắng đen, thanh cấp 8 khớp chủ sân 22 HP được chọn. Round 4-5 đang đếm ngược.",
+      "board_coverage": "partial",
+      "units": [],
+      "empty_cells": [
+        {"row": 0, "col": 0, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 0, "col": 1, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 0, "col": 2, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 0, "col": 4, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 0, "col": 5, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 0, "col": 6, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 0, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 6, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 2, "col": 0, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 2, "col": 1, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 2, "col": 2, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 2, "col": 3, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 2, "col": 5, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 2, "col": 6, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 3, "col": 4, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 3, "col": 5, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 3, "col": 6, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."}
+      ],
+      "unknown_cells": [
+        {"row": 0, "col": 3, "evidence": "Có chân, bóng hoặc vũ khí quân. Danh tính hoặc ranh giới ô chưa được khóa."},
+        {"row": 1, "col": 1, "evidence": "Có chân, bóng hoặc vũ khí quân. Danh tính hoặc ranh giới ô chưa được khóa."},
+        {"row": 1, "col": 2, "evidence": "Có chân, bóng hoặc vũ khí quân. Danh tính hoặc ranh giới ô chưa được khóa."},
+        {"row": 1, "col": 3, "evidence": "Có chân, bóng hoặc vũ khí quân. Danh tính hoặc ranh giới ô chưa được khóa."},
+        {"row": 1, "col": 4, "evidence": "Có chân, bóng hoặc vũ khí quân. Danh tính hoặc ranh giới ô chưa được khóa."},
+        {"row": 1, "col": 5, "evidence": "Có chân, bóng hoặc vũ khí quân. Danh tính hoặc ranh giới ô chưa được khóa."},
+        {"row": 2, "col": 4, "evidence": "Có chân, bóng hoặc vũ khí quân. Danh tính hoặc ranh giới ô chưa được khóa."},
+        {"row": 3, "col": 0, "evidence": "Có chân, bóng hoặc vũ khí quân. Danh tính hoặc ranh giới ô chưa được khóa."},
+        {"row": 3, "col": 1, "evidence": "Có chân, bóng hoặc vũ khí quân. Danh tính hoặc ranh giới ô chưa được khóa."},
+        {"row": 3, "col": 2, "evidence": "Mô hình hoặc thanh máu hàng chờ và hàng sau chồng lên ô."},
+        {"row": 3, "col": 3, "evidence": "Mô hình hoặc thanh máu hàng chờ và hàng sau chồng lên ô."}
+      ],
+      "pts": 280712970,
+      "png_sha256": "43396af0b2342db025bdc26157f997072c28e1c9990d8ad291613a4758f55cc2"
+    },
+    {
+      "frame": 690,
+      "view": "scout",
+      "opponent": "orange-dragon-22",
+      "round": "4-5",
+      "phase": "planning",
+      "evidence": "Sân rồng cam và linh thú trắng đen, thanh cấp 8 khớp chủ sân 22 HP được chọn. Round 4-5 đang đếm ngược.",
+      "board_coverage": "partial",
+      "units": [],
+      "empty_cells": [
+        {"row": 0, "col": 0, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 0, "col": 1, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 0, "col": 2, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 0, "col": 4, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 0, "col": 5, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 0, "col": 6, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 0, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 1, "col": 6, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 2, "col": 0, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 2, "col": 1, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 2, "col": 2, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 2, "col": 3, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 2, "col": 5, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 2, "col": 6, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 3, "col": 4, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 3, "col": 5, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."},
+        {"row": 3, "col": 6, "evidence": "Tâm và nền của ô hiện rõ, không có chân hoặc đế quân."}
+      ],
+      "unknown_cells": [
+        {"row": 0, "col": 3, "evidence": "Có chân, bóng hoặc vũ khí quân. Danh tính hoặc ranh giới ô chưa được khóa."},
+        {"row": 1, "col": 1, "evidence": "Có chân, bóng hoặc vũ khí quân. Danh tính hoặc ranh giới ô chưa được khóa."},
+        {"row": 1, "col": 2, "evidence": "Có chân, bóng hoặc vũ khí quân. Danh tính hoặc ranh giới ô chưa được khóa."},
+        {"row": 1, "col": 3, "evidence": "Có chân, bóng hoặc vũ khí quân. Danh tính hoặc ranh giới ô chưa được khóa."},
+        {"row": 1, "col": 4, "evidence": "Có chân, bóng hoặc vũ khí quân. Danh tính hoặc ranh giới ô chưa được khóa."},
+        {"row": 1, "col": 5, "evidence": "Có chân, bóng hoặc vũ khí quân. Danh tính hoặc ranh giới ô chưa được khóa."},
+        {"row": 2, "col": 4, "evidence": "Có chân, bóng hoặc vũ khí quân. Danh tính hoặc ranh giới ô chưa được khóa."},
+        {"row": 3, "col": 0, "evidence": "Có chân, bóng hoặc vũ khí quân. Danh tính hoặc ranh giới ô chưa được khóa."},
+        {"row": 3, "col": 1, "evidence": "Có chân, bóng hoặc vũ khí quân. Danh tính hoặc ranh giới ô chưa được khóa."},
+        {"row": 3, "col": 2, "evidence": "Mô hình hoặc thanh máu hàng chờ và hàng sau chồng lên ô."},
+        {"row": 3, "col": 3, "evidence": "Mô hình hoặc thanh máu hàng chờ và hàng sau chồng lên ô."}
+      ],
+      "pts": 280757970,
+      "png_sha256": "a9f857f5403feefeaf2294ef4f70504863a64cfb2aec842727228d81ad38e24e"
+    },
+    {
+      "frame": 810,
+      "view": "self",
+      "opponent": null,
+      "round": "4-5",
+      "phase": "planning",
+      "evidence": "Sân nhà xanh tím; shop, 8/8 và vòng chân dung k3soju hiện; đồng hồ planning còn 4 giây.",
+      "self_confirmed": true,
+      "board_coverage": "partial",
+      "units": [],
+      "empty_cells": [],
+      "unknown_cells": [
+        {"row": 0, "col": 0, "evidence": "Chưa khóa tâm ô và danh tính trên góc camera sân mình."},
+        {"row": 0, "col": 1, "evidence": "Chưa khóa tâm ô và danh tính trên góc camera sân mình."},
+        {"row": 0, "col": 2, "evidence": "Chưa khóa tâm ô và danh tính trên góc camera sân mình."},
+        {"row": 0, "col": 3, "evidence": "Chưa khóa tâm ô và danh tính trên góc camera sân mình."},
+        {"row": 0, "col": 4, "evidence": "Chưa khóa tâm ô và danh tính trên góc camera sân mình."},
+        {"row": 0, "col": 5, "evidence": "Chưa khóa tâm ô và danh tính trên góc camera sân mình."},
+        {"row": 0, "col": 6, "evidence": "Chưa khóa tâm ô và danh tính trên góc camera sân mình."},
+        {"row": 1, "col": 0, "evidence": "Chưa khóa tâm ô và danh tính trên góc camera sân mình."},
+        {"row": 1, "col": 1, "evidence": "Chưa khóa tâm ô và danh tính trên góc camera sân mình."},
+        {"row": 1, "col": 2, "evidence": "Chưa khóa tâm ô và danh tính trên góc camera sân mình."},
+        {"row": 1, "col": 3, "evidence": "Chưa khóa tâm ô và danh tính trên góc camera sân mình."},
+        {"row": 1, "col": 4, "evidence": "Chưa khóa tâm ô và danh tính trên góc camera sân mình."},
+        {"row": 1, "col": 5, "evidence": "Chưa khóa tâm ô và danh tính trên góc camera sân mình."},
+        {"row": 1, "col": 6, "evidence": "Chưa khóa tâm ô và danh tính trên góc camera sân mình."},
+        {"row": 2, "col": 0, "evidence": "Chưa khóa tâm ô và danh tính trên góc camera sân mình."},
+        {"row": 2, "col": 1, "evidence": "Chưa khóa tâm ô và danh tính trên góc camera sân mình."},
+        {"row": 2, "col": 2, "evidence": "Chưa khóa tâm ô và danh tính trên góc camera sân mình."},
+        {"row": 2, "col": 3, "evidence": "Chưa khóa tâm ô và danh tính trên góc camera sân mình."},
+        {"row": 2, "col": 4, "evidence": "Chưa khóa tâm ô và danh tính trên góc camera sân mình."},
+        {"row": 2, "col": 5, "evidence": "Chưa khóa tâm ô và danh tính trên góc camera sân mình."},
+        {"row": 2, "col": 6, "evidence": "Chưa khóa tâm ô và danh tính trên góc camera sân mình."},
+        {"row": 3, "col": 0, "evidence": "Chưa khóa tâm ô và danh tính trên góc camera sân mình."},
+        {"row": 3, "col": 1, "evidence": "Chưa khóa tâm ô và danh tính trên góc camera sân mình."},
+        {"row": 3, "col": 2, "evidence": "Chưa khóa tâm ô và danh tính trên góc camera sân mình."},
+        {"row": 3, "col": 3, "evidence": "Chưa khóa tâm ô và danh tính trên góc camera sân mình."},
+        {"row": 3, "col": 4, "evidence": "Chưa khóa tâm ô và danh tính trên góc camera sân mình."},
+        {"row": 3, "col": 5, "evidence": "Chưa khóa tâm ô và danh tính trên góc camera sân mình."},
+        {"row": 3, "col": 6, "evidence": "Chưa khóa tâm ô và danh tính trên góc camera sân mình."}
+      ],
+      "pts": 280937970,
+      "png_sha256": "81ab6325933d7272be282bde031bf363813f4327f5769fed1fef77e1097dd43c"
+    },
+    {
+      "frame": 840,
+      "view": "self",
+      "opponent": null,
+      "round": "4-5",
+      "phase": "planning",
+      "evidence": "Sân nhà xanh tím; shop, 8/8 và vòng chân dung k3soju hiện; đồng hồ planning còn 4 giây.",
+      "self_confirmed": true,
+      "board_coverage": "partial",
+      "units": [],
+      "empty_cells": [],
+      "unknown_cells": [
+        {"row": 0, "col": 0, "evidence": "Chưa khóa tâm ô và danh tính trên góc camera sân mình."},
+        {"row": 0, "col": 1, "evidence": "Chưa khóa tâm ô và danh tính trên góc camera sân mình."},
+        {"row": 0, "col": 2, "evidence": "Chưa khóa tâm ô và danh tính trên góc camera sân mình."},
+        {"row": 0, "col": 3, "evidence": "Chưa khóa tâm ô và danh tính trên góc camera sân mình."},
+        {"row": 0, "col": 4, "evidence": "Chưa khóa tâm ô và danh tính trên góc camera sân mình."},
+        {"row": 0, "col": 5, "evidence": "Chưa khóa tâm ô và danh tính trên góc camera sân mình."},
+        {"row": 0, "col": 6, "evidence": "Chưa khóa tâm ô và danh tính trên góc camera sân mình."},
+        {"row": 1, "col": 0, "evidence": "Chưa khóa tâm ô và danh tính trên góc camera sân mình."},
+        {"row": 1, "col": 1, "evidence": "Chưa khóa tâm ô và danh tính trên góc camera sân mình."},
+        {"row": 1, "col": 2, "evidence": "Chưa khóa tâm ô và danh tính trên góc camera sân mình."},
+        {"row": 1, "col": 3, "evidence": "Chưa khóa tâm ô và danh tính trên góc camera sân mình."},
+        {"row": 1, "col": 4, "evidence": "Chưa khóa tâm ô và danh tính trên góc camera sân mình."},
+        {"row": 1, "col": 5, "evidence": "Chưa khóa tâm ô và danh tính trên góc camera sân mình."},
+        {"row": 1, "col": 6, "evidence": "Chưa khóa tâm ô và danh tính trên góc camera sân mình."},
+        {"row": 2, "col": 0, "evidence": "Chưa khóa tâm ô và danh tính trên góc camera sân mình."},
+        {"row": 2, "col": 1, "evidence": "Chưa khóa tâm ô và danh tính trên góc camera sân mình."},
+        {"row": 2, "col": 2, "evidence": "Chưa khóa tâm ô và danh tính trên góc camera sân mình."},
+        {"row": 2, "col": 3, "evidence": "Chưa khóa tâm ô và danh tính trên góc camera sân mình."},
+        {"row": 2, "col": 4, "evidence": "Chưa khóa tâm ô và danh tính trên góc camera sân mình."},
+        {"row": 2, "col": 5, "evidence": "Chưa khóa tâm ô và danh tính trên góc camera sân mình."},
+        {"row": 2, "col": 6, "evidence": "Chưa khóa tâm ô và danh tính trên góc camera sân mình."},
+        {"row": 3, "col": 0, "evidence": "Chưa khóa tâm ô và danh tính trên góc camera sân mình."},
+        {"row": 3, "col": 1, "evidence": "Chưa khóa tâm ô và danh tính trên góc camera sân mình."},
+        {"row": 3, "col": 2, "evidence": "Chưa khóa tâm ô và danh tính trên góc camera sân mình."},
+        {"row": 3, "col": 3, "evidence": "Chưa khóa tâm ô và danh tính trên góc camera sân mình."},
+        {"row": 3, "col": 4, "evidence": "Chưa khóa tâm ô và danh tính trên góc camera sân mình."},
+        {"row": 3, "col": 5, "evidence": "Chưa khóa tâm ô và danh tính trên góc camera sân mình."},
+        {"row": 3, "col": 6, "evidence": "Chưa khóa tâm ô và danh tính trên góc camera sân mình."}
+      ],
+      "pts": 280982970,
+      "png_sha256": "af68c6f5dd905dae76747e85322cdf7791e63a99fa16b843d1779a44c3c87238"
+    }
+  ],
+  "cases": [
+    {
+      "id": "return-blue-music",
+      "scout_intervals": [
+        [
+          210,
+          240
+        ],
+        [
+          570,
+          600
+        ]
+      ],
+      "evidence_frames": [
+        210,
+        240,
+        570,
+        600
+      ],
+      "self_frames": [
+        810,
+        840
+      ],
+      "expected_position_delta": 0,
+      "expected_new_position_suggestions": 0,
+      "notes": "Braum giữ nguyên ô ở hai lượt cùng đối thủ, có xen lượt sân khác."
+    },
+    {
+      "id": "switch-blue-orange",
+      "scout_intervals": [
+        [
+          570,
+          600
+        ],
+        [
+          660,
+          690
+        ]
+      ],
+      "evidence_frames": [
+        570,
+        600,
+        660,
+        690
+      ],
+      "self_frames": [
+        810,
+        840
+      ],
+      "expected_position_delta": 0,
+      "expected_new_position_suggestions": 0,
+      "notes": "Đổi từ chủ sân nhạc xanh 36 HP sang chủ sân rồng cam 22 HP, cùng round."
+    }
+  ],
+  "candidates": [
+    {
+      "id": "return-blue-music",
+      "before_frame": 210,
+      "after_frame": 600,
+      "home_frame": 810,
+      "missing": [
+        "two_complete_rosters",
+        "confirmed_home_galio_and_target"
+      ]
+    },
+    {
+      "id": "switch-blue-orange",
+      "before_frame": 600,
+      "after_frame": 660,
+      "home_frame": 810,
+      "missing": [
+        "same_owner",
+        "two_complete_rosters",
+        "confirmed_home_galio_and_target"
+      ]
+    }
+  ]
+}
