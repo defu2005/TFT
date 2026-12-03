@@ -1,0 +1,253 @@
+{
+  "un33d": {
+    "file": "un33d-long.mp4",
+    "sha256": "99f2faa8ea101de64ada8ef8760b3d8c9b8d9c34a71578450f98e09497a2706d",
+    "time_base": "1/1000000",
+    "frame_count": 11400,
+    "first_pts": 3694033000,
+    "baseline_commit": "e9558fc6a8dbe5fde214bcc25c69670dce6900ca",
+    "fade_closed": {
+      "start_frame": 6410,
+      "end_frame": 6427,
+      "start_pts": 3800866000,
+      "end_pts": 3801149000
+    },
+    "calibration": [
+      {
+        "frame": 9600,
+        "pts": 3854033000,
+        "hp": 33,
+        "rank_row": 7,
+        "evidence": "Own pink and cream portrait in the enlarged badge, same HP as opponent."
+      }
+    ],
+    "grade": [
+      {
+        "frame": 9606,
+        "pts": 3854133000,
+        "hp": 33,
+        "rank_row": 7,
+        "evidence": "Own portrait is on the seventh row before the swap."
+      },
+      {
+        "frame": 9612,
+        "pts": 3854233000,
+        "hp": 33,
+        "rank_row": 7,
+        "evidence": "Own portrait is on the seventh row before the swap."
+      },
+      {
+        "frame": 9618,
+        "pts": 3854333000,
+        "hp": 33,
+        "rank_row": 7,
+        "evidence": "Own portrait is on the seventh row before the swap."
+      },
+      {
+        "frame": 9623,
+        "pts": 3854416000,
+        "hp": 33,
+        "rank_row": 7,
+        "evidence": "Own portrait is on the seventh row before the swap."
+      },
+      {
+        "frame": 9624,
+        "pts": 3854433000,
+        "hp": null,
+        "rank_row": null,
+        "evidence": "Rows are animating and the self badge appears edge-on."
+      },
+      {
+        "frame": 9625,
+        "pts": 3854449000,
+        "hp": 33,
+        "rank_row": 6,
+        "evidence": "Own portrait is on the sixth row after swapping with redliss."
+      },
+      {
+        "frame": 9630,
+        "pts": 3854533000,
+        "hp": 33,
+        "rank_row": 6,
+        "evidence": "Own portrait is on the sixth row after swapping with redliss."
+      },
+      {
+        "frame": 9642,
+        "pts": 3854733000,
+        "hp": 33,
+        "rank_row": 6,
+        "evidence": "Own portrait is on the sixth row after swapping with redliss."
+      },
+      {
+        "frame": 9654,
+        "pts": 3854933000,
+        "hp": 33,
+        "rank_row": 6,
+        "evidence": "Own portrait is on the sixth row after swapping with redliss."
+      },
+      {
+        "frame": 9660,
+        "pts": 3855033000,
+        "hp": 33,
+        "rank_row": 6,
+        "evidence": "Own portrait is on the sixth row after swapping with redliss."
+      },
+      {
+        "frame": 10480,
+        "pts": 3868699000,
+        "hp": 33,
+        "rank_row": 6,
+        "evidence": "Own rank badge remains sixth after the round transition."
+      },
+      {
+        "frame": 10540,
+        "pts": 3869699000,
+        "hp": 33,
+        "rank_row": 6,
+        "evidence": "Own rank badge remains sixth after the round transition."
+      },
+      {
+        "frame": 10600,
+        "pts": 3870699000,
+        "hp": 33,
+        "rank_row": 6,
+        "evidence": "Own rank badge remains sixth after the round transition."
+      },
+      {
+        "frame": 10660,
+        "pts": 3871699000,
+        "hp": 33,
+        "rank_row": 6,
+        "evidence": "Own rank badge remains sixth after the round transition."
+      },
+      {
+        "frame": 10720,
+        "pts": 3872699000,
+        "hp": 33,
+        "rank_row": 6,
+        "evidence": "Own rank badge remains sixth after the round transition."
+      },
+      {
+        "frame": 10780,
+        "pts": 3873699000,
+        "hp": 33,
+        "rank_row": 6,
+        "evidence": "Own rank badge remains sixth after the round transition."
+      },
+      {
+        "frame": 10840,
+        "pts": 3874699000,
+        "hp": 33,
+        "rank_row": 6,
+        "evidence": "Own rank badge remains sixth after the round transition."
+      },
+      {
+        "frame": 10900,
+        "pts": 3875699000,
+        "hp": 33,
+        "rank_row": 6,
+        "evidence": "Own rank badge remains sixth after the round transition."
+      }
+    ]
+  },
+  "setsuko": {
+    "file": "readiness-setsuko.ts",
+    "sha256": "d92f637bf60c4f8380e98a28a7c91caa88c78f50687ce1eb102eb22e0a2e5591",
+    "time_base": "1/90000",
+    "frame_count": 7302,
+    "first_pts": 103025970,
+    "twitch_vod_id": "2947013412",
+    "hls_interval_seconds": [
+      "1082.700",
+      "1204.400"
+    ],
+    "calibration": [
+      {
+        "frame": 0,
+        "pts": 103025970,
+        "hp": 82,
+        "rank_row": 2,
+        "evidence": "Own enlarged badge with the blue portrait."
+      }
+    ],
+    "grade": [
+      {
+        "frame": 600,
+        "pts": 103925970,
+        "hp": 82,
+        "rank_row": 2,
+        "evidence": "Own blue portrait and 82 on the enlarged rank badge."
+      },
+      {
+        "frame": 1200,
+        "pts": 104825970,
+        "hp": 82,
+        "rank_row": 2,
+        "evidence": "Own blue portrait and 82 on the enlarged rank badge."
+      },
+      {
+        "frame": 1800,
+        "pts": 105725970,
+        "hp": 82,
+        "rank_row": 2,
+        "evidence": "Own blue portrait and 82 on the enlarged rank badge."
+      },
+      {
+        "frame": 2400,
+        "pts": 106625970,
+        "hp": 82,
+        "rank_row": 2,
+        "evidence": "Own blue portrait and 82 on the enlarged rank badge."
+      },
+      {
+        "frame": 3000,
+        "pts": 107525970,
+        "hp": 82,
+        "rank_row": 2,
+        "evidence": "Own blue portrait and 82 on the enlarged rank badge."
+      },
+      {
+        "frame": 3600,
+        "pts": 108425970,
+        "hp": 82,
+        "rank_row": 2,
+        "evidence": "Own blue portrait and 82 on the enlarged rank badge."
+      },
+      {
+        "frame": 4800,
+        "pts": 110225970,
+        "hp": 82,
+        "rank_row": 2,
+        "evidence": "Own blue portrait and 82 on the enlarged rank badge."
+      },
+      {
+        "frame": 5400,
+        "pts": 111125970,
+        "hp": 82,
+        "rank_row": 2,
+        "evidence": "Own blue portrait and 82 on the enlarged rank badge."
+      },
+      {
+        "frame": 6000,
+        "pts": 112025970,
+        "hp": 82,
+        "rank_row": 2,
+        "evidence": "Own blue portrait and 82 on the enlarged rank badge."
+      },
+      {
+        "frame": 6600,
+        "pts": 112925970,
+        "hp": 82,
+        "rank_row": 2,
+        "evidence": "Own blue portrait and 82 on the enlarged rank badge."
+      },
+      {
+        "frame": 7200,
+        "pts": 113825970,
+        "hp": 82,
+        "rank_row": 2,
+        "evidence": "Own blue portrait and 82 on the enlarged rank badge."
+      }
+    ]
+  }
+}
