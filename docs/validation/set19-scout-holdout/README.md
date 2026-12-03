@@ -55,3 +55,5 @@ Rà nguồn k3soju ở `04:10–41:40` trên ảnh lấy mẫu 2 Hz, dùng nút 
 - Các VOD Setsuko và Scarra trả 403 ở playlist CDN sau khi yêu cầu phát công khai trả danh sách chất lượng. Chưa rà được hình của hai nguồn đó. [Setsuko](https://www.twitch.tv/videos/2947013412) · [Scarra](https://www.twitch.tv/videos/2946515910)
 
 Bộ khóa có hai ca chấm hành vi và hai ca kiểm bỏ qua. Còn thiếu một cặp scout xác nhận cùng quân đổi ô và ca gợi ý xếp cờ đầu cuối trên VOD thật.
+
+Đối chiếu hệ tọa độ với pilot, ca Braum/Bard mới và lệnh chạy bộ chấm nằm trong [bàn giao kiểm định đổi ô](real-move-validation.md).
