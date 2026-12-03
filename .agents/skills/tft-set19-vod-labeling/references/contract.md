@@ -26,6 +26,18 @@ By default the pack owns its whole clip. For adjacent input files, assign disjoi
 
 For a known Coach `self.gold`, `self.level`, `self.xp` or `self.reroll_price`, include exactly one matching rich `economy` label at the same frame. Use the same field name, the POV player ID or the alias `pov`, and the Coach value shape. A rich inferred label can support an inferred projection. A nameplate reading belongs to its own region. Keep the economy field unknown when its panel is hidden.
 
+### Small synthetic example
+
+The example reads gold only at frame 1 and declares the other two frames unreviewed for `economy.gold`. Its PNG is a synthetic HUD swatch. The source hash is a fixture placeholder, so this example does not verify any source video. Use the example to see the shape of [input.json](examples/input.json), [labels.json](examples/labels.json), [coverage.json](examples/coverage.json), and [frame-map.json](examples/frame-map.json).
+
+```bash
+demo_dir=$(mktemp -d)
+cp "$SKILL_DIR"/references/examples/*.json "$demo_dir"/
+base64 -d "$SKILL_DIR/references/examples/frame-000001.png.b64" > "$demo_dir/frame-000001.png"
+python3 "$SKILL_DIR/scripts/preflight.py" "$demo_dir" --frame-map "$demo_dir/frame-map.json" --required-field economy.gold
+python3 "$SKILL_DIR/scripts/companions.py" "$demo_dir" --frame-map "$demo_dir/frame-map.json" --required-field economy.gold
+```
+
 ## Check the three files before scoring
 
 The preflight command checks the three files independently and returns a JSON report, including when a submission file is missing or unreadable. It lists the first semantic timing, evidence or labeling-profile error per event, rows missing an owner, and distinct frame/field coverage conflicts. Schema errors appear in the input-file check. A failed check exits with code 1 and leaves the submission unchanged. Supply the trusted source frame map next to the reproduced PNG evidence. Run the strict companion validator before ingest.

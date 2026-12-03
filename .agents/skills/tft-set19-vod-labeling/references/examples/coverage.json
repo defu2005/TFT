@@ -1,0 +1,35 @@
+{
+  "source_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+  "core": [
+    0,
+    3
+  ],
+  "frames_decoded": 3,
+  "fields": {
+    "economy.gold": [
+      {
+        "range": [
+          0,
+          1
+        ],
+        "status": "unreviewed",
+        "reason": "Only frame 1 is pictured."
+      },
+      {
+        "range": [
+          1,
+          2
+        ],
+        "status": "reviewed"
+      },
+      {
+        "range": [
+          2,
+          3
+        ],
+        "status": "unreviewed",
+        "reason": "Only frame 1 is pictured."
+      }
+    ]
+  }
+}
