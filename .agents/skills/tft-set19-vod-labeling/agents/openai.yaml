@@ -1,0 +1,4 @@
+interface:
+  display_name: "Label TFT Set 19 VOD"
+  short_description: "Label TFT VOD and validate Coach datasets"
+  default_prompt: "Use $tft-set19-vod-labeling to label this TFT clip and return three Coach files."

@@ -1,0 +1,229 @@
+"""Validate source-bound rich labels and declared clip coverage."""
+
+import argparse
+import json
+from collections import defaultdict
+from pathlib import Path
+
+from validate import EVENT_DETAILS, check_asset, check_point, file_sha256, image_index, read_json, validate_input
+
+READING_STATES = {"observed", "inferred", "obscured", "ambiguous", "untested", "not_applicable", "conflict"}
+POV_ECONOMY_FIELDS = {"gold", "level", "xp", "reroll_price"}
+COVERAGE_STATES = {"reviewed", "obscured", "ambiguous", "unreviewed", "not_applicable"}
+EXTRA_EVENTS = {
+    "refresh", "shop_lock", "xp_tick", "unlock", "loot_reveal", "loot_claim", "item_transfer",
+    "cast_impact", "damage", "shield", "heal", "summon", "death", "resurrect",
+}
+
+
+SHARED_FIELD_OWNERS = {
+    **{("round", key): "match" for key in ("stage", "round", "phase", "timer_s")},
+    ("camera", "arena_skin"): "scene",
+}
+SHARED_OWNERS = set(SHARED_FIELD_OWNERS.values())
+KNOWN_READING_STATES = {"observed", "inferred"}
+
+
+def needs_owner(row):
+    owner = row.get("owner")
+    return row["status"] in KNOWN_READING_STATES and (not isinstance(owner, str) or not owner.strip())
+
+
+def require_text(value, label):
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f"{label} must be nonempty text")
+
+
+def source_matches(document, frame_map):
+    if document.get("source_sha256") != frame_map["media_sha256"]:
+        raise ValueError("companion source SHA-256 differs from frame map")
+
+
+def validate_labels(labels, frame_map, asset_root=None):
+    source_matches(labels, frame_map)
+    pts = frame_map["pts"]
+    assets = defaultdict(set)
+    images = image_index(frame_map, pts)
+    for asset, (frame, _) in images.items():
+        assets[frame].add(asset)
+    checked_assets = set()
+
+    def verify_assets(references):
+        if asset_root is None:
+            return
+        for asset in set(references) - checked_assets:
+            check_asset({"asset": asset, "sha256": images[asset][1]}, Path(asset_root).resolve())
+            checked_assets.add(asset)
+
+    seen = set()
+    for row in labels["observations"]:
+        frame = check_point(row, pts)
+        for key in ("region", "field"):
+            require_text(row[key], key)
+        owner, subject = row.get("owner"), row.get("subject")
+        for key, value in (("owner", owner), ("subject", subject)):
+            if value is not None:
+                require_text(value, key)
+        key = frame, row["region"], row["field"], subject
+        if key in seen:
+            raise ValueError(f"duplicate observation at {key}")
+        seen.add(key)
+        status, value = row["status"], row["value"]
+        if status not in READING_STATES:
+            raise ValueError(f"{key}: unsupported observation status")
+        if needs_owner(row):
+            raise ValueError(f"{key}: observation owner must be nonempty text")
+        shared_owner = SHARED_FIELD_OWNERS.get((row["region"], row["field"]))
+        if owner in SHARED_OWNERS and owner != shared_owner:
+            raise ValueError(f"{key}: owner {owner!r} is reserved for shared display fields")
+        if status in KNOWN_READING_STATES:
+            if shared_owner is not None and owner != shared_owner:
+                raise ValueError(f"{key}: shared field needs owner {shared_owner!r}")
+            if value is None:
+                raise ValueError(f"{key}: {status} observation must carry a value")
+        elif value is not None:
+            raise ValueError(f"{key}: unconfirmed value must be null")
+        if status != "observed":
+            require_text(row.get("reason"), "observation reason")
+        else:
+            evidence = row.get("evidence", [])
+            if not evidence or any(asset not in assets[frame] for asset in evidence):
+                raise ValueError(f"{key}: observed label needs evidence at its source frame")
+            verify_assets(evidence)
+        if row["region"] == "planning_board" and row["field"] == "cell":
+            cell = subject.rsplit(":", 1)[-1] if subject else ""
+            if len(cell) != 4 or cell[0] != "r" or (
+                cell[1] not in "0123" or cell[2] != "c" or cell[3] not in "0123456"
+            ):
+                raise ValueError(f"{key}: planning cell must use r0c0 through r3c6")
+            if value is not None and value not in ("empty", "occupied"):
+                raise ValueError(f"{key}: use empty, occupied, or null for a planning cell")
+
+    for row in labels["events"]:
+        start, end = check_point(row["start"], pts), check_point(row["end"], pts)
+        if end < start or row["type"] not in EVENT_DETAILS.keys() | EXTRA_EVENTS:
+            raise ValueError("invalid companion event type or interval")
+        if row["status"] not in {"observed", "inferred", "ambiguous"}:
+            raise ValueError("invalid companion event status")
+        if row["status"] == "observed":
+            require_text(row.get("owner"), "event owner")
+            evidence = row.get("evidence", [])
+            referenced = {asset for frame in range(start, end + 1) for asset in assets.get(frame, ())}
+            if not evidence or not set(evidence) <= referenced:
+                raise ValueError("observed companion event needs event-window evidence")
+            verify_assets(evidence)
+        else:
+            require_text(row.get("reason"), "event reason")
+
+
+def validate_coverage(coverage, frame_map, labels=None, required_fields=()):
+    source_matches(coverage, frame_map)
+    start, end = coverage["core"]
+    size = len(frame_map["pts"])
+    decoded = coverage["frames_decoded"]
+    if any(type(number) is not int for number in (start, end, decoded)) or (
+        not 0 <= start < end <= size or decoded != size
+    ):
+        raise ValueError("coverage core or decoded frame count differs from source")
+    fields = coverage["fields"]
+    if not isinstance(fields, dict) or not fields:
+        raise ValueError("coverage must declare at least one field")
+    missing = set(required_fields) - fields.keys()
+    if missing:
+        raise ValueError(f"undeclared coverage fields: {', '.join(sorted(missing))}")
+    for field, ranges in fields.items():
+        require_text(field, "coverage field")
+        next_frame = start
+        for entry in ranges:
+            left, right = entry["range"]
+            if any(type(number) is not int for number in (left, right)) or (
+                left != next_frame or not left < right <= end
+            ):
+                raise ValueError(f"{field}: coverage gap or overlap at frame {next_frame}")
+            status = entry["status"]
+            if status not in COVERAGE_STATES:
+                raise ValueError(f"{field}: unsupported coverage status {status}")
+            if status != "reviewed":
+                require_text(entry.get("reason"), "coverage reason")
+            next_frame = right
+        if next_frame != end:
+            raise ValueError(f"{field}: coverage gap at end of core")
+    if labels is not None:
+        conflict = next(coverage_conflicts(coverage, labels), None)
+        if conflict is not None:
+            field, frame = conflict
+            raise ValueError(f"{field}: observed frame {frame} lacks reviewed coverage")
+
+
+def coverage_conflicts(coverage, labels):
+    start, end = coverage["core"]
+    fields = coverage["fields"]
+    observed = {
+        (f"{row['region']}.{row['field']}", row["frame"])
+        for row in labels["observations"]
+        if row["status"] == "observed" and start <= row["frame"] < end
+    }
+    for field, frame in sorted(observed):
+        if not any(item["status"] == "reviewed" and item["range"][0] <= frame < item["range"][1]
+                   for item in fields.get(field, [])):
+            yield field, frame
+
+
+def validate_projection(base, labels):
+    """Check visible Coach economy values against the same-frame POV labels."""
+    owners = {"pov", base["match"]["pov_player_id"]} - {None}
+    economy = defaultdict(list)
+    for row in labels["observations"]:
+        if row["region"] == "economy" and row["field"] in POV_ECONOMY_FIELDS and row.get("owner") in owners:
+            economy[(row["frame"], row["field"])].append(row)
+
+    for snapshot in base["snapshots"]:
+        frame = snapshot["at"]["frame"]
+        for field in sorted(POV_ECONOMY_FIELDS & snapshot["self"].keys()):
+            projection = snapshot["self"][field]
+            if projection["status"] not in ("observed", "inferred"):
+                continue
+            sources = economy[(frame, field)]
+            if len(sources) != 1:
+                raise ValueError(f"frame {frame}: self.{field} needs exactly one same-frame POV economy label")
+            source = sources[0]
+            eligible = (source["status"] == "observed" or
+                        projection["status"] == source["status"] == "inferred")
+            if (not eligible or
+                    json.dumps(projection["value"], sort_keys=True) != json.dumps(source["value"], sort_keys=True)):
+                raise ValueError(f"frame {frame}: self.{field} conflicts with the POV economy label")
+
+
+def check_core(base, coverage):
+    core = base["source"]["core"]
+    if coverage["core"] != [core["start_frame"], core["end_frame_exclusive"]]:
+        raise ValueError("coverage and Coach input must declare the same owned core")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("directory", type=Path)
+    parser.add_argument("--frame-map", type=Path, required=True)
+    parser.add_argument("--source-media", type=Path)
+    parser.add_argument("--required-field", action="append", default=[],
+                        help="Require declared coverage for this region.field (repeatable).")
+    args = parser.parse_args()
+    try:
+        frame_map = read_json(args.frame_map)
+        if args.source_media and file_sha256(args.source_media) != frame_map["media_sha256"]:
+            raise ValueError("source media bytes differ from frame map")
+        base = read_json(args.directory / "input.json")
+        rich = read_json(args.directory / "labels.json")
+        coverage = read_json(args.directory / "coverage.json")
+        validate_input(base, frame_map, args.frame_map.parent, labeling_profile=True)
+        validate_labels(rich, frame_map, args.frame_map.parent)
+        validate_coverage(coverage, frame_map, rich, args.required_field)
+        validate_projection(base, rich)
+        check_core(base, coverage)
+    except (ValueError, OSError, KeyError, TypeError) as error:
+        parser.exit(1, f"{error}\n")
+    print("Valid input.json, labels.json and coverage.json against the supplied source map.")
+
+
+if __name__ == "__main__":
+    main()
