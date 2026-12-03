@@ -1,0 +1,108 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:tft-coach:training-example:v1",
+  "title": "TFT Coach causal training example V1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "id", "split", "provenance", "features", "label"],
+  "properties": {
+    "schema_version": {"const": "tft.training.example.v1"},
+    "id": {"$ref": "#/$defs/sha256"},
+    "split": {"enum": ["train", "validation", "test", "synthetic"]},
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "data_kind", "group_id", "clip_id", "media_sha256", "vod_id", "vod_url", "match_id",
+        "pov_player_id", "set", "patch", "time_base", "vod_anchor", "event_id",
+        "before_snapshot_id", "before_at", "feature_evidence", "masked_features", "evidence"
+      ],
+      "properties": {
+        "data_kind": {"enum": ["vod", "synthetic"]},
+        "group_id": {"$ref": "#/$defs/sha256"},
+        "clip_id": {"$ref": "#/$defs/sha256"},
+        "media_sha256": {"$ref": "#/$defs/sha256"},
+        "vod_id": {"type": "string", "minLength": 1},
+        "vod_url": {"type": ["string", "null"]},
+        "match_id": {"type": ["string", "null"]},
+        "pov_player_id": {"type": ["string", "null"]},
+        "set": {"$ref": "urn:tft-coach:vod-input:v1#/$defs/text_reading"},
+        "patch": {"$ref": "urn:tft-coach:vod-input:v1#/$defs/text_reading"},
+        "time_base": {"$ref": "urn:tft-coach:vod-input:v1#/$defs/source/properties/time_base"},
+        "vod_anchor": {"$ref": "urn:tft-coach:vod-input:v1#/$defs/source/properties/vod_anchor"},
+        "event_id": {"type": "string", "minLength": 1},
+        "before_snapshot_id": {"type": "string", "minLength": 1},
+        "before_at": {"$ref": "urn:tft-coach:vod-input:v1#/$defs/point"},
+        "feature_evidence": {
+          "type": "object",
+          "additionalProperties": {"$ref": "#/$defs/evidence_ids"}
+        },
+        "masked_features": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
+        "evidence": {"type": "array", "items": {"$ref": "urn:tft-coach:vod-input:v1#/$defs/evidence"}}
+      }
+    },
+    "features": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["view", "stage", "round", "phase", "timer_s", "self", "opponent_board"],
+      "properties": {
+        "view": {"$ref": "#/$defs/reading"},
+        "stage": {"$ref": "#/$defs/reading"},
+        "round": {"$ref": "#/$defs/reading"},
+        "phase": {"$ref": "#/$defs/reading"},
+        "timer_s": {"$ref": "#/$defs/reading"},
+        "opponent_board": {"$ref": "#/$defs/reading"},
+        "self": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["gold", "hp", "level", "xp", "shop", "board", "bench", "traits", "augments"],
+          "properties": {
+            "gold": {"$ref": "#/$defs/reading"},
+            "hp": {"$ref": "#/$defs/reading"},
+            "level": {"$ref": "#/$defs/reading"},
+            "xp": {"$ref": "#/$defs/reading"},
+            "reroll_price": {"$ref": "#/$defs/reading"},
+            "shop": {"type": "array", "minItems": 5, "maxItems": 5, "items": {"$ref": "#/$defs/reading"}},
+            "board": {"$ref": "#/$defs/reading"},
+            "bench": {"$ref": "#/$defs/reading"},
+            "traits": {"$ref": "#/$defs/reading"},
+            "augments": {"$ref": "#/$defs/reading"}
+          }
+        }
+      }
+    },
+    "label": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["action", "status", "details", "timing", "evidence_ids", "reason", "after"],
+      "properties": {
+        "action": {"enum": ["buy", "reroll", "buy_xp"]},
+        "status": {"enum": ["observed", "inferred"]},
+        "details": {"$ref": "urn:tft-coach:vod-input:v1#/$defs/event/properties/details"},
+        "timing": {"$ref": "urn:tft-coach:vod-input:v1#/$defs/event/properties/timing"},
+        "evidence_ids": {"$ref": "#/$defs/evidence_ids"},
+        "reason": {"type": ["string", "null"]},
+        "after": {"anyOf": [{"$ref": "urn:tft-coach:vod-input:v1#/$defs/state"}, {"type": "null"}]}
+      }
+    }
+  },
+  "if": {"properties": {"split": {"const": "synthetic"}}},
+  "then": {"properties": {"provenance": {"properties": {"data_kind": {"const": "synthetic"}}}}},
+  "else": {"properties": {"provenance": {"properties": {"data_kind": {"const": "vod"}}}}},
+  "$defs": {
+    "sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "evidence_ids": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "minLength": 1}},
+    "reading": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "value"],
+      "properties": {
+        "status": {"enum": ["observed", "inferred", "obscured", "ambiguous", "untested", "not_applicable", "conflict"]},
+        "value": {}
+      },
+      "if": {"properties": {"status": {"enum": ["observed", "inferred"]}}},
+      "then": {"properties": {"value": {"not": {"type": "null"}}}},
+      "else": {"properties": {"value": {"type": "null"}}}
+    }
+  }
+}

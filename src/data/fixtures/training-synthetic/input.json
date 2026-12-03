@@ -1,0 +1,790 @@
+{
+  "schema_version": "tft.vod.input.v1",
+  "data_kind": "synthetic",
+  "source": {
+    "vod_id": "training-synthetic",
+    "vod_url": null,
+    "media_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "stream_index": 0,
+    "width": 1920,
+    "height": 1080,
+    "time_base": [1, 90000],
+    "frame_count": 8,
+    "first_pts": 0,
+    "vod_anchor": null,
+    "core": {
+      "start_frame": 0,
+      "end_frame_exclusive": 8
+    }
+  },
+  "producer": {
+    "name": "synthetic-training-fixture",
+    "version": "1",
+    "method": "manual"
+  },
+  "match": {
+    "id": "training-synthetic-match",
+    "pov_player_id": "self",
+    "set": {"status": "untested", "value": null, "evidence_ids": [], "reason": "Fixture"},
+    "patch": {"status": "untested", "value": null, "evidence_ids": [], "reason": "Fixture"}
+  },
+  "evidence": [
+    {
+      "id": "frame-0",
+      "kind": "frame",
+      "at": {
+        "frame": 0,
+        "pts": 0
+      },
+      "sha256": "6e75336fd35de81a25aaa5093d5bc5c6605f8f0f101029ab7cc22bad30f18e9b",
+      "asset": "frame-0.png"
+    },
+    {
+      "id": "frame-1",
+      "kind": "frame",
+      "at": {
+        "frame": 1,
+        "pts": 1500
+      },
+      "sha256": "4f82aa74e2b401211bfbb995838f614cd0ca235bd6fd84f891cb5fc6aacc22be",
+      "asset": "frame-1.png"
+    },
+    {
+      "id": "frame-2",
+      "kind": "frame",
+      "at": {
+        "frame": 2,
+        "pts": 3000
+      },
+      "sha256": "c7672454d7126433c680663bff84ade17286008970e74b152b63e67b9c75a5e8",
+      "asset": "frame-2.png"
+    },
+    {
+      "id": "frame-3",
+      "kind": "frame",
+      "at": {
+        "frame": 3,
+        "pts": 4500
+      },
+      "sha256": "9e62da779c37992eead77c83006e72a95eb4e5deeb79b5e701de313605dafce1",
+      "asset": "frame-3.png"
+    },
+    {
+      "id": "frame-4",
+      "kind": "frame",
+      "at": {
+        "frame": 4,
+        "pts": 6000
+      },
+      "sha256": "362066b69db10c30341add9d2593ab4b30a846726d47be5d1d1cd041907a829e",
+      "asset": "frame-4.png"
+    },
+    {
+      "id": "frame-5",
+      "kind": "frame",
+      "at": {
+        "frame": 5,
+        "pts": 7500
+      },
+      "sha256": "f4437f05bfb71a47532f87f688c162151d5704e38c0a0ca5894a117a89d2558b",
+      "asset": "frame-5.png"
+    }
+  ],
+  "snapshots": [
+    {
+      "id": "sample-0",
+      "at": {
+        "frame": 0,
+        "pts": 0
+      },
+      "view": {"status": "observed", "value": "self", "evidence_ids": ["frame-0"], "reason": null},
+      "stage": {"status": "observed", "value": 3, "evidence_ids": ["frame-0"], "reason": null},
+      "round": {"status": "observed", "value": 2, "evidence_ids": ["frame-0"], "reason": null},
+      "phase": {"status": "observed", "value": "planning", "evidence_ids": ["frame-0"], "reason": null},
+      "timer_s": {"status": "observed", "value": 10, "evidence_ids": ["frame-0"], "reason": null},
+      "opponent_board": {"status": "untested", "value": null, "evidence_ids": [], "reason": "Outside the fixture scenario."},
+      "self": {
+        "gold": {"status": "observed", "value": 30, "evidence_ids": ["frame-0"], "reason": null},
+        "xp": {
+          "status": "observed",
+          "value": {
+            "current": 0,
+            "needed": 20
+          },
+          "evidence_ids": ["frame-0"],
+          "reason": null
+        },
+        "level": {"status": "observed", "value": 6, "evidence_ids": ["frame-0"], "reason": null},
+        "hp": {"status": "observed", "value": 74, "evidence_ids": ["frame-0"], "reason": null},
+        "shop": [
+          {
+            "status": "observed",
+            "value": {
+              "kind": "empty"
+            },
+            "evidence_ids": ["frame-0"],
+            "reason": null
+          },
+          {
+            "status": "observed",
+            "value": {
+              "kind": "empty"
+            },
+            "evidence_ids": ["frame-0"],
+            "reason": null
+          },
+          {
+            "status": "observed",
+            "value": {
+              "kind": "empty"
+            },
+            "evidence_ids": ["frame-0"],
+            "reason": null
+          },
+          {
+            "status": "observed",
+            "value": {
+              "kind": "empty"
+            },
+            "evidence_ids": ["frame-0"],
+            "reason": null
+          },
+          {
+            "status": "observed",
+            "value": {
+              "kind": "empty"
+            },
+            "evidence_ids": ["frame-0"],
+            "reason": null
+          }
+        ],
+        "board": {"status": "untested", "value": null, "evidence_ids": [], "reason": "Outside the fixture scenario."},
+        "bench": {"status": "untested", "value": null, "evidence_ids": [], "reason": "Outside the fixture scenario."},
+        "traits": {"status": "untested", "value": null, "evidence_ids": [], "reason": "Outside the fixture scenario."},
+        "augments": {"status": "untested", "value": null, "evidence_ids": [], "reason": "Outside the fixture scenario."},
+        "reroll_price": {"status": "observed", "value": 0, "evidence_ids": ["frame-0"], "reason": null}
+      }
+    },
+    {
+      "id": "sample-1",
+      "at": {
+        "frame": 1,
+        "pts": 1500
+      },
+      "view": {"status": "observed", "value": "self", "evidence_ids": ["frame-1"], "reason": null},
+      "stage": {"status": "observed", "value": 3, "evidence_ids": ["frame-1"], "reason": null},
+      "round": {"status": "observed", "value": 2, "evidence_ids": ["frame-1"], "reason": null},
+      "phase": {"status": "observed", "value": "planning", "evidence_ids": ["frame-1"], "reason": null},
+      "timer_s": {"status": "observed", "value": 10, "evidence_ids": ["frame-1"], "reason": null},
+      "opponent_board": {"status": "untested", "value": null, "evidence_ids": [], "reason": "Outside the fixture scenario."},
+      "self": {
+        "gold": {"status": "observed", "value": 30, "evidence_ids": ["frame-1"], "reason": null},
+        "xp": {
+          "status": "observed",
+          "value": {
+            "current": 0,
+            "needed": 20
+          },
+          "evidence_ids": ["frame-1"],
+          "reason": null
+        },
+        "level": {"status": "observed", "value": 6, "evidence_ids": ["frame-1"], "reason": null},
+        "hp": {"status": "observed", "value": 74, "evidence_ids": ["frame-1"], "reason": null},
+        "shop": [
+          {
+            "status": "observed",
+            "value": {
+              "kind": "empty"
+            },
+            "evidence_ids": ["frame-1"],
+            "reason": null
+          },
+          {
+            "status": "observed",
+            "value": {
+              "kind": "empty"
+            },
+            "evidence_ids": ["frame-1"],
+            "reason": null
+          },
+          {
+            "status": "observed",
+            "value": {
+              "kind": "champion",
+              "identity": {
+                "status": "observed",
+                "value": {
+                  "id": "SyntheticFreeRollUnit",
+                  "display_name": "Synthetic Free Roll Unit"
+                },
+                "evidence_ids": ["frame-1"],
+                "reason": null
+              },
+              "cost_tier": {"status": "observed", "value": 1, "evidence_ids": ["frame-1"], "reason": null},
+              "price": {"status": "observed", "value": 1, "evidence_ids": ["frame-1"], "reason": null}
+            },
+            "evidence_ids": ["frame-1"],
+            "reason": null
+          },
+          {
+            "status": "observed",
+            "value": {
+              "kind": "empty"
+            },
+            "evidence_ids": ["frame-1"],
+            "reason": null
+          },
+          {
+            "status": "observed",
+            "value": {
+              "kind": "empty"
+            },
+            "evidence_ids": ["frame-1"],
+            "reason": null
+          }
+        ],
+        "board": {"status": "untested", "value": null, "evidence_ids": [], "reason": "Outside the fixture scenario."},
+        "bench": {"status": "untested", "value": null, "evidence_ids": [], "reason": "Outside the fixture scenario."},
+        "traits": {"status": "untested", "value": null, "evidence_ids": [], "reason": "Outside the fixture scenario."},
+        "augments": {"status": "untested", "value": null, "evidence_ids": [], "reason": "Outside the fixture scenario."}
+      }
+    },
+    {
+      "id": "sample-2",
+      "at": {
+        "frame": 2,
+        "pts": 3000
+      },
+      "view": {"status": "observed", "value": "self", "evidence_ids": ["frame-2"], "reason": null},
+      "stage": {"status": "observed", "value": 3, "evidence_ids": ["frame-2"], "reason": null},
+      "round": {"status": "observed", "value": 2, "evidence_ids": ["frame-2"], "reason": null},
+      "phase": {"status": "observed", "value": "planning", "evidence_ids": ["frame-2"], "reason": null},
+      "timer_s": {"status": "observed", "value": 9, "evidence_ids": ["frame-3"], "reason": null},
+      "opponent_board": {"status": "untested", "value": null, "evidence_ids": [], "reason": "Outside the fixture scenario."},
+      "self": {
+        "gold": {"status": "observed", "value": 30, "evidence_ids": ["frame-2"], "reason": null},
+        "xp": {
+          "status": "observed",
+          "value": {
+            "current": 0,
+            "needed": 20
+          },
+          "evidence_ids": ["frame-2"],
+          "reason": null
+        },
+        "level": {"status": "observed", "value": 6, "evidence_ids": ["frame-2"], "reason": null},
+        "hp": {"status": "observed", "value": 74, "evidence_ids": ["frame-2"], "reason": null},
+        "shop": [
+          {
+            "status": "observed",
+            "value": {
+              "kind": "empty"
+            },
+            "evidence_ids": ["frame-2"],
+            "reason": null
+          },
+          {
+            "status": "observed",
+            "value": {
+              "kind": "empty"
+            },
+            "evidence_ids": ["frame-2"],
+            "reason": null
+          },
+          {
+            "status": "observed",
+            "value": {
+              "kind": "empty"
+            },
+            "evidence_ids": ["frame-2"],
+            "reason": null
+          },
+          {
+            "status": "observed",
+            "value": {
+              "kind": "empty"
+            },
+            "evidence_ids": ["frame-2"],
+            "reason": null
+          },
+          {
+            "status": "observed",
+            "value": {
+              "kind": "empty"
+            },
+            "evidence_ids": ["frame-2"],
+            "reason": null
+          }
+        ],
+        "board": {"status": "untested", "value": null, "evidence_ids": [], "reason": "Outside the fixture scenario."},
+        "bench": {"status": "untested", "value": null, "evidence_ids": [], "reason": "Outside the fixture scenario."},
+        "traits": {"status": "untested", "value": null, "evidence_ids": [], "reason": "Outside the fixture scenario."},
+        "augments": {"status": "untested", "value": null, "evidence_ids": [], "reason": "Outside the fixture scenario."}
+      }
+    },
+    {
+      "id": "sample-3",
+      "at": {
+        "frame": 3,
+        "pts": 4500
+      },
+      "view": {"status": "observed", "value": "self", "evidence_ids": ["frame-3"], "reason": null},
+      "stage": {"status": "observed", "value": 3, "evidence_ids": ["frame-3"], "reason": null},
+      "round": {"status": "observed", "value": 2, "evidence_ids": ["frame-3"], "reason": null},
+      "phase": {"status": "observed", "value": "planning", "evidence_ids": ["frame-3"], "reason": null},
+      "timer_s": {"status": "observed", "value": 9, "evidence_ids": ["frame-3"], "reason": null},
+      "opponent_board": {"status": "untested", "value": null, "evidence_ids": [], "reason": "Outside the fixture scenario."},
+      "self": {
+        "gold": {"status": "observed", "value": 26, "evidence_ids": ["frame-3"], "reason": null},
+        "xp": {
+          "status": "observed",
+          "value": {
+            "current": 4,
+            "needed": 20
+          },
+          "evidence_ids": ["frame-3"],
+          "reason": null
+        },
+        "level": {"status": "observed", "value": 6, "evidence_ids": ["frame-3"], "reason": null},
+        "hp": {"status": "observed", "value": 74, "evidence_ids": ["frame-3"], "reason": null},
+        "shop": [
+          {
+            "status": "observed",
+            "value": {
+              "kind": "empty"
+            },
+            "evidence_ids": ["frame-3"],
+            "reason": null
+          },
+          {
+            "status": "observed",
+            "value": {
+              "kind": "empty"
+            },
+            "evidence_ids": ["frame-3"],
+            "reason": null
+          },
+          {
+            "status": "observed",
+            "value": {
+              "kind": "empty"
+            },
+            "evidence_ids": ["frame-3"],
+            "reason": null
+          },
+          {
+            "status": "observed",
+            "value": {
+              "kind": "empty"
+            },
+            "evidence_ids": ["frame-3"],
+            "reason": null
+          },
+          {
+            "status": "observed",
+            "value": {
+              "kind": "empty"
+            },
+            "evidence_ids": ["frame-3"],
+            "reason": null
+          }
+        ],
+        "board": {"status": "untested", "value": null, "evidence_ids": [], "reason": "Outside the fixture scenario."},
+        "bench": {"status": "untested", "value": null, "evidence_ids": [], "reason": "Outside the fixture scenario."},
+        "traits": {"status": "untested", "value": null, "evidence_ids": [], "reason": "Outside the fixture scenario."},
+        "augments": {"status": "untested", "value": null, "evidence_ids": [], "reason": "Outside the fixture scenario."}
+      }
+    },
+    {
+      "id": "sample-4",
+      "at": {
+        "frame": 4,
+        "pts": 6000
+      },
+      "view": {"status": "observed", "value": "self", "evidence_ids": ["frame-4"], "reason": null},
+      "stage": {"status": "observed", "value": 3, "evidence_ids": ["frame-4"], "reason": null},
+      "round": {"status": "observed", "value": 2, "evidence_ids": ["frame-4"], "reason": null},
+      "phase": {"status": "observed", "value": "planning", "evidence_ids": ["frame-4"], "reason": null},
+      "timer_s": {"status": "observed", "value": 10, "evidence_ids": ["frame-4"], "reason": null},
+      "opponent_board": {"status": "untested", "value": null, "evidence_ids": [], "reason": "Outside the fixture scenario."},
+      "self": {
+        "gold": {"status": "observed", "value": 26, "evidence_ids": ["frame-4"], "reason": null},
+        "xp": {
+          "status": "observed",
+          "value": {
+            "current": 4,
+            "needed": 20
+          },
+          "evidence_ids": ["frame-4"],
+          "reason": null
+        },
+        "level": {"status": "observed", "value": 6, "evidence_ids": ["frame-4"], "reason": null},
+        "hp": {"status": "observed", "value": 74, "evidence_ids": ["frame-4"], "reason": null},
+        "shop": [
+          {
+            "status": "observed",
+            "value": {
+              "kind": "champion",
+              "identity": {
+                "status": "observed",
+                "value": {
+                  "id": "SyntheticUnit",
+                  "display_name": "Synthetic Unit"
+                },
+                "evidence_ids": ["frame-4"],
+                "reason": null
+              },
+              "cost_tier": {"status": "observed", "value": 2, "evidence_ids": ["frame-4"], "reason": null},
+              "price": {"status": "observed", "value": 2, "evidence_ids": ["frame-4"], "reason": null}
+            },
+            "evidence_ids": ["frame-4"],
+            "reason": null
+          },
+          {
+            "status": "observed",
+            "value": {
+              "kind": "empty"
+            },
+            "evidence_ids": ["frame-4"],
+            "reason": null
+          },
+          {
+            "status": "observed",
+            "value": {
+              "kind": "empty"
+            },
+            "evidence_ids": ["frame-4"],
+            "reason": null
+          },
+          {
+            "status": "observed",
+            "value": {
+              "kind": "empty"
+            },
+            "evidence_ids": ["frame-4"],
+            "reason": null
+          },
+          {
+            "status": "observed",
+            "value": {
+              "kind": "empty"
+            },
+            "evidence_ids": ["frame-4"],
+            "reason": null
+          }
+        ],
+        "board": {"status": "untested", "value": null, "evidence_ids": [], "reason": "Outside the fixture scenario."},
+        "bench": {
+          "status": "observed",
+          "value": {
+            "owner_id": {"status": "observed", "value": "self", "evidence_ids": ["frame-4"], "reason": null},
+            "enumeration": "complete",
+            "units": [
+              {
+                "track_id": "unit-0",
+                "kind": {"status": "observed", "value": "champion", "evidence_ids": ["frame-4"], "reason": null},
+                "identity": {
+                  "status": "observed",
+                  "value": {
+                    "id": "SyntheticUnit",
+                    "display_name": "Synthetic Unit"
+                  },
+                  "evidence_ids": ["frame-4"],
+                  "reason": null
+                },
+                "stars": {"status": "observed", "value": 1, "evidence_ids": ["frame-4"], "reason": null},
+                "items": {"status": "untested", "value": null, "evidence_ids": [], "reason": "Outside the fixture scenario."},
+                "position": {
+                  "status": "observed",
+                  "value": {
+                    "zone": "bench",
+                    "slot": 0
+                  },
+                  "evidence_ids": ["frame-4"],
+                  "reason": null
+                }
+              },
+              {
+                "track_id": "unit-1",
+                "kind": {"status": "observed", "value": "champion", "evidence_ids": ["frame-4"], "reason": null},
+                "identity": {
+                  "status": "observed",
+                  "value": {
+                    "id": "SyntheticUnit",
+                    "display_name": "Synthetic Unit"
+                  },
+                  "evidence_ids": ["frame-4"],
+                  "reason": null
+                },
+                "stars": {"status": "observed", "value": 1, "evidence_ids": ["frame-4"], "reason": null},
+                "items": {"status": "untested", "value": null, "evidence_ids": [], "reason": "Outside the fixture scenario."},
+                "position": {
+                  "status": "observed",
+                  "value": {
+                    "zone": "bench",
+                    "slot": 1
+                  },
+                  "evidence_ids": ["frame-4"],
+                  "reason": null
+                }
+              },
+              {
+                "track_id": "unit-2",
+                "kind": {"status": "observed", "value": "champion", "evidence_ids": ["frame-4"], "reason": null},
+                "identity": {"status": "untested", "value": null, "evidence_ids": [], "reason": "Outside the fixture scenario."},
+                "stars": {"status": "untested", "value": null, "evidence_ids": [], "reason": "Outside the fixture scenario."},
+                "items": {"status": "untested", "value": null, "evidence_ids": [], "reason": "Outside the fixture scenario."},
+                "position": {
+                  "status": "observed",
+                  "value": {
+                    "zone": "bench",
+                    "slot": 2
+                  },
+                  "evidence_ids": ["frame-4"],
+                  "reason": null
+                }
+              },
+              {
+                "track_id": "unit-3",
+                "kind": {"status": "observed", "value": "champion", "evidence_ids": ["frame-4"], "reason": null},
+                "identity": {"status": "untested", "value": null, "evidence_ids": [], "reason": "Outside the fixture scenario."},
+                "stars": {"status": "untested", "value": null, "evidence_ids": [], "reason": "Outside the fixture scenario."},
+                "items": {"status": "untested", "value": null, "evidence_ids": [], "reason": "Outside the fixture scenario."},
+                "position": {
+                  "status": "observed",
+                  "value": {
+                    "zone": "bench",
+                    "slot": 3
+                  },
+                  "evidence_ids": ["frame-4"],
+                  "reason": null
+                }
+              },
+              {
+                "track_id": "unit-4",
+                "kind": {"status": "observed", "value": "champion", "evidence_ids": ["frame-4"], "reason": null},
+                "identity": {"status": "untested", "value": null, "evidence_ids": [], "reason": "Outside the fixture scenario."},
+                "stars": {"status": "untested", "value": null, "evidence_ids": [], "reason": "Outside the fixture scenario."},
+                "items": {"status": "untested", "value": null, "evidence_ids": [], "reason": "Outside the fixture scenario."},
+                "position": {
+                  "status": "observed",
+                  "value": {
+                    "zone": "bench",
+                    "slot": 4
+                  },
+                  "evidence_ids": ["frame-4"],
+                  "reason": null
+                }
+              },
+              {
+                "track_id": "unit-5",
+                "kind": {"status": "observed", "value": "champion", "evidence_ids": ["frame-4"], "reason": null},
+                "identity": {"status": "untested", "value": null, "evidence_ids": [], "reason": "Outside the fixture scenario."},
+                "stars": {"status": "untested", "value": null, "evidence_ids": [], "reason": "Outside the fixture scenario."},
+                "items": {"status": "untested", "value": null, "evidence_ids": [], "reason": "Outside the fixture scenario."},
+                "position": {
+                  "status": "observed",
+                  "value": {
+                    "zone": "bench",
+                    "slot": 5
+                  },
+                  "evidence_ids": ["frame-4"],
+                  "reason": null
+                }
+              },
+              {
+                "track_id": "unit-6",
+                "kind": {"status": "observed", "value": "champion", "evidence_ids": ["frame-4"], "reason": null},
+                "identity": {"status": "untested", "value": null, "evidence_ids": [], "reason": "Outside the fixture scenario."},
+                "stars": {"status": "untested", "value": null, "evidence_ids": [], "reason": "Outside the fixture scenario."},
+                "items": {"status": "untested", "value": null, "evidence_ids": [], "reason": "Outside the fixture scenario."},
+                "position": {
+                  "status": "observed",
+                  "value": {
+                    "zone": "bench",
+                    "slot": 6
+                  },
+                  "evidence_ids": ["frame-4"],
+                  "reason": null
+                }
+              },
+              {
+                "track_id": "unit-7",
+                "kind": {"status": "observed", "value": "champion", "evidence_ids": ["frame-4"], "reason": null},
+                "identity": {"status": "untested", "value": null, "evidence_ids": [], "reason": "Outside the fixture scenario."},
+                "stars": {"status": "untested", "value": null, "evidence_ids": [], "reason": "Outside the fixture scenario."},
+                "items": {"status": "untested", "value": null, "evidence_ids": [], "reason": "Outside the fixture scenario."},
+                "position": {
+                  "status": "observed",
+                  "value": {
+                    "zone": "bench",
+                    "slot": 7
+                  },
+                  "evidence_ids": ["frame-4"],
+                  "reason": null
+                }
+              },
+              {
+                "track_id": "unit-8",
+                "kind": {"status": "observed", "value": "champion", "evidence_ids": ["frame-4"], "reason": null},
+                "identity": {"status": "untested", "value": null, "evidence_ids": [], "reason": "Outside the fixture scenario."},
+                "stars": {"status": "untested", "value": null, "evidence_ids": [], "reason": "Outside the fixture scenario."},
+                "items": {"status": "untested", "value": null, "evidence_ids": [], "reason": "Outside the fixture scenario."},
+                "position": {
+                  "status": "observed",
+                  "value": {
+                    "zone": "bench",
+                    "slot": 8
+                  },
+                  "evidence_ids": ["frame-4"],
+                  "reason": null
+                }
+              }
+            ]
+          },
+          "evidence_ids": ["frame-4"],
+          "reason": null
+        },
+        "traits": {"status": "untested", "value": null, "evidence_ids": [], "reason": "Outside the fixture scenario."},
+        "augments": {"status": "untested", "value": null, "evidence_ids": [], "reason": "Outside the fixture scenario."}
+      }
+    },
+    {
+      "id": "sample-5",
+      "at": {
+        "frame": 5,
+        "pts": 7500
+      },
+      "view": {"status": "observed", "value": "self", "evidence_ids": ["frame-5"], "reason": null},
+      "stage": {"status": "observed", "value": 3, "evidence_ids": ["frame-5"], "reason": null},
+      "round": {"status": "observed", "value": 2, "evidence_ids": ["frame-5"], "reason": null},
+      "phase": {"status": "observed", "value": "planning", "evidence_ids": ["frame-5"], "reason": null},
+      "timer_s": {"status": "observed", "value": 10, "evidence_ids": ["frame-5"], "reason": null},
+      "opponent_board": {"status": "untested", "value": null, "evidence_ids": [], "reason": "Outside the fixture scenario."},
+      "self": {
+        "gold": {"status": "observed", "value": 24, "evidence_ids": ["frame-5"], "reason": null},
+        "xp": {
+          "status": "observed",
+          "value": {
+            "current": 4,
+            "needed": 20
+          },
+          "evidence_ids": ["frame-5"],
+          "reason": null
+        },
+        "level": {"status": "observed", "value": 6, "evidence_ids": ["frame-5"], "reason": null},
+        "hp": {"status": "observed", "value": 74, "evidence_ids": ["frame-5"], "reason": null},
+        "shop": [
+          {
+            "status": "observed",
+            "value": {
+              "kind": "empty"
+            },
+            "evidence_ids": ["frame-5"],
+            "reason": null
+          },
+          {
+            "status": "observed",
+            "value": {
+              "kind": "empty"
+            },
+            "evidence_ids": ["frame-5"],
+            "reason": null
+          },
+          {
+            "status": "observed",
+            "value": {
+              "kind": "empty"
+            },
+            "evidence_ids": ["frame-5"],
+            "reason": null
+          },
+          {
+            "status": "observed",
+            "value": {
+              "kind": "empty"
+            },
+            "evidence_ids": ["frame-5"],
+            "reason": null
+          },
+          {
+            "status": "observed",
+            "value": {
+              "kind": "empty"
+            },
+            "evidence_ids": ["frame-5"],
+            "reason": null
+          }
+        ],
+        "board": {"status": "untested", "value": null, "evidence_ids": [], "reason": "Outside the fixture scenario."},
+        "bench": {"status": "untested", "value": null, "evidence_ids": [], "reason": "Outside the fixture scenario."},
+        "traits": {"status": "untested", "value": null, "evidence_ids": [], "reason": "Outside the fixture scenario."},
+        "augments": {"status": "untested", "value": null, "evidence_ids": [], "reason": "Outside the fixture scenario."}
+      }
+    }
+  ],
+  "events": [
+    {
+      "id": "synthetic-reroll",
+      "type": "reroll",
+      "status": "observed",
+      "timing": {
+        "kind": "first_visible",
+        "at": {
+          "frame": 1,
+          "pts": 1500
+        },
+        "settled_at": null
+      },
+      "evidence_ids": ["frame-0", "frame-1"],
+      "reason": null,
+      "before_snapshot_id": "sample-0",
+      "after_snapshot_id": "sample-1",
+      "details": {
+        "price": {"status": "observed", "value": 0, "evidence_ids": ["frame-0"], "reason": null}
+      }
+    },
+    {
+      "id": "synthetic-buy_xp",
+      "type": "buy_xp",
+      "status": "observed",
+      "timing": {
+        "kind": "first_visible",
+        "at": {
+          "frame": 3,
+          "pts": 4500
+        },
+        "settled_at": null
+      },
+      "evidence_ids": ["frame-2", "frame-3"],
+      "reason": null,
+      "before_snapshot_id": "sample-2",
+      "after_snapshot_id": "sample-3",
+      "details": {
+        "price": {"status": "observed", "value": 4, "evidence_ids": ["frame-2"], "reason": null},
+        "gold_after": {"status": "observed", "value": 26, "evidence_ids": ["frame-3"], "reason": null}
+      }
+    },
+    {
+      "id": "synthetic-buy",
+      "type": "buy",
+      "status": "observed",
+      "timing": {
+        "kind": "first_visible",
+        "at": {
+          "frame": 5,
+          "pts": 7500
+        },
+        "settled_at": null
+      },
+      "evidence_ids": ["frame-4", "frame-5"],
+      "reason": null,
+      "before_snapshot_id": "sample-4",
+      "after_snapshot_id": "sample-5",
+      "details": {
+        "shop_slot": {"status": "observed", "value": 1, "evidence_ids": ["frame-5"], "reason": null},
+        "price": {"status": "observed", "value": 2, "evidence_ids": ["frame-4"], "reason": null}
+      }
+    }
+  ]
+}
