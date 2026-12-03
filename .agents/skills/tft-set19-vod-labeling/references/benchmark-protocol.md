@@ -1,0 +1,78 @@
+# Set 19 VOD benchmark protocol
+
+This is a registration and scoring protocol. It is not evidence that a benchmark has run. Acceptance requires multiple fresh Extra High sessions, valid raw files, 100% in every frozen domain, and a score reproduced in an independent Cloud.
+
+## Register each revision before running models
+
+Record the benchmark/revision, protocol/schema/prompt/package/validator/scorer SHA-256, full command lines, source VOD and match IDs, creator, exact segments and VOD time interval, Set/patch and whether each is observed or inferred, rights basis, split, case IDs, required fields/intervals, annotation and adjudication revision, sealed-key location, and retention period.
+
+For every source and run, record original media and transport hashes, dimensions, native decoded FPS, stream index, frame count, source time base, first/last PTS, `frame-map.json` hash, each image hash, exact source-to-transport PTS transformation, model/mode as displayed, authorized account/workspace, request ID/chat ID in private storage, UTC start/end, attachment names/hashes, actually inspected frames, media pixel-access evidence, raw output hashes, package version, command and runtime. A public URL does not establish rights to upload or redistribute media. Keep private URLs, credentials, media, raw outputs and gold labels out of public GitHub.
+
+## Current source candidates and split
+
+| Source | Known facts and hashes | Assignment and status |
+|---|---|---|
+| `twitch/2947165302`, k3soju | Existing repo holdout: Set 19; patch 19.1 inferred; 1080p60; 5,461 frames; `1/90000`; first PTS `94109940`; media SHA-256 `eddf29e9db34eb30aeb7eb1d66aea505a4a7f881ce3abc56c6a77752c9fcb3b3`. Separate scout pilot: 1,200 frames; `1/90000`; first PTS `279722970`; source SHA-256 `a42769ee126f2c7cfd9b6534247ebedad69ed90eb75822f4e1b99a991e0e82f9`; transport MP4 SHA-256 `b85745708d94084ac2482c1ba08471183d14d6c9882452ba5e29899695b3ea18`. | Holdout only. Keep all cuts, matches, scenes and re-encodes from this VOD together. The 20-second scout is a capability pilot, not full-domain acceptance. Verify hashes before use and obtain upload rights. |
+| `twitch/2930356089` | Issue #15 records candidate PBE intervals `[3000,3020)` and `[7200,7220)`, 1,200 frames each, 23 images per interval, MP4 PTS checked against TS. | Dev only, keep both intervals together. PBE build, Set/patch and rights remain unverified. Exclude from Set 19 acceptance until independently established. |
+
+These candidates do not make a qualified multi-VOD Set 19 benchmark. Register additional distinct VODs and matches. Split by VOD, then match. Every scene, extracted interval, image pack and repeated chat from one VOD stays in one partition. Keep a fully unseen source VOD as final holdout. Do not use holdout in prompt examples, rubric tuning, development, or key creation exposed to a model.
+
+Decode every native frame to establish the source PTS table. Preserve FFprobe output, FFmpeg version/command, extraction manifest and transport transform. Verify the transform at each submitted frame. Do not equate playback time, MP4 frame index and source PTS without that verification.
+
+## Required case registry
+
+Freeze case IDs and denominator counts for each required `region.field` before any model output is viewed. Register source VOD/match, core interval, expected owner/subject, gold evidence frames and hashes, visibility/status, event or no-event target, and domain. Required domains:
+
+1. Round, stage, phase, timer, and transitions.
+2. POV, camera target, arena owner, scout start/end, lobby HP, player rows and elimination.
+3. Gold, level, XP, reroll price, hidden HUD, buy XP versus automatic XP.
+4. Five shop slots, empty/occupied/occluded, identity, tier/price, reroll, lock, buy and sell.
+5. Bench and board hexes, orientation, visibility, identity, star, item, movement, merge and summons.
+6. Traits/counts, augments, selection/reroll, encounters/unlocks, item equip/craft/transfer.
+7. Combat tracks and sides, position, alive, cast, impact, damage, shield, healing and result.
+8. Short events and confirmed no-event spans.
+9. Clear, low-resolution, crop/HUD change, overlap/effects, fast change, stale HUD, partial/full occlusion, ambiguous ownership, unknown and abstention cases.
+
+Every domain needs positive, difficult/negative, occluded/abstain, and no-event cases. If a source does not contain a required case, mark it `untested`, add a suitable VOD, and do not claim that domain passed.
+
+## Gold annotation and dispute review
+
+Two annotators independently label source frames without model outputs. Preserve both original files. Each observation includes source frame/PTS, region, field, owner, subject, status, value, evidence image hash and reason. Each event includes last verified before frame, narrowest supported inclusive interval, first verified after frame, endpoint PTS, owner, type, evidence hashes and unresolved cause.
+
+An adjudicator reviews disagreements plus all owner, hidden-state, abstention, PTS and event-boundary cases. Log both labels, evidence, adjudicated label/status, rationale, reviewer and timestamp. If video cannot resolve a value, lock `ambiguous`, `obscured` or `unknown` with null. Never force certainty to inflate a score. Seal gold and its hash outside public Git and all model chats. Give the scorer read-only access only after all runs finish.
+
+## Frozen rubric and scores
+
+Freeze rubric, eligible cells, tolerance and exact denominators in the benchmark revision before unblinding. Any edit creates a new revision and requires rerunning every session.
+
+Report per field and domain with raw numerators and denominators:
+
+- Exact value/identity TP, FP, FN, and TN only for explicitly enumerated negatives. Report precision, recall and accuracy. Zero denominator means `unmeasured`.
+- Owner and subject accuracy separately, wrong-owner errors, wrong shop slot/hex/track, duplicate economy projections, unsupported inferences, false observations on obscured/unknown gold, missed visible facts, and false abstentions.
+- Coverage as reviewed required frame-field cells / frozen required cells. Abstention recall and false-abstention rate use their own eligible denominators.
+- Event one-to-one precision/recall, missed and duplicate events, inclusive-interval IoU, start/end absolute frame and PTS error, interval width, and boundary violations. Count no-event windows.
+- Input/schema, evidence-reference, frame/PTS, coverage, strict companion and preflight validity per run.
+
+Acceptance is conjunctive. Every mandatory run must return all three files, pass preflight and strict companion checks, have no prohibited owner/PTS/evidence/coverage defects, and attain 100% for every frozen domain. Do not average domains or runs. Missing, unreadable, invalid or incomplete results remain failures. Do not change denominators after seeing model output.
+
+## A/B execution and independent reproduction
+
+Use independent, brand-new ChatGPT Business chats at Extra High for A and B. Confirm the active authorized account/workspace and displayed model/mode for each. Both get byte-identical prompt, schema, run manifest, MP4, frame-map, core and rubric. A gets no images. B gets the same files plus only the registered PNG evidence pack. No run sees gold, another run's answer, or post-hoc feedback. Repeat enough independent chats on each path to test stability. Log every attempt, including failures.
+
+Require visible video details at registered start/middle/end and one randomly chosen registered frame checked against source pixels. For B, record every opened image filename/frame. A file picker result, attachment name, metadata or codec does not prove pixel access. Rejected/missing/unreadable media is `FAIL` or `BLOCKED` for that path. A separately authorized fallback is its own experiment.
+
+Preserve raw `input.json`, `labels.json`, `coverage.json` without repairs. In private scoring storage, run and archive:
+
+```bash
+python3 .agents/skills/tft-set19-vod-labeling/scripts/preflight.py RUN_DIR --frame-map RUN_DIR/frame-map.json
+python3 .agents/skills/tft-set19-vod-labeling/scripts/companions.py RUN_DIR --frame-map RUN_DIR/frame-map.json --source-media SOURCE_MEDIA
+python3 .agents/skills/tft-set19-vod-labeling/scripts/score.py SEALED_GOLD.json RUN_DIR/labels.json --frame-map RUN_DIR/frame-map.json --tolerance-frames FROZEN_TOLERANCE
+```
+
+Another Cloud independently verifies the pinned hashes and repeats the same commands. Confirm source, transport, frame-map, package, prompt, rubric, gold and output hashes. Shared worker storage does not count as independent reproduction.
+
+## Reporting and exit
+
+The private report includes request/run table and case × field × session matrix, raw TP/FP/FN/TN, numerator/denominator, precision/recall/accuracy, coverage, abstention, ownership errors, PTS/boundary error, validator results, runtime, account/workspace/model/mode, attachment/pixel-access failures, package SHA and exact commands. The public handoff includes sanitized request IDs, code/protocol SHA, aggregate counts and blockers only.
+
+Complete only when all registered mandatory cases ran in multiple fresh independent Extra High chats, every run passes preflight and strict checks, every frozen per-domain criterion is 100%, and an independent Cloud reproduces the scores from the pinned hashes. Otherwise keep the goal active and record the exact missing right, source, run, validator or score. Limit claims to the tested sources, account/workspace, model/mode and revisions.
