@@ -143,3 +143,41 @@ test("real consecutive PNG labels prove Braum's front-row move and both vacancie
   frames.get(289).empty_cells = []
   assert.throws(() => verifyVisualMove(expected, frames), /vacancy/)
 })
+
+test("a locked positioning case verifies the self tile and a witnessed empty destination", () => {
+  const locked = structuredClone(manifest)
+  locked.cases[0].position = {
+    unit: "galio", from: { row: 0, col: 4 }, to: { row: 0, col: 3 },
+    condition: "if_facing_scouted_opponent",
+  }
+  const rows = trace()
+  const suggestion = rows.at(-1)
+  const at = frame(11, "self")
+  const source = { zone: "board", row: 3, col: 4 }
+  const target = { zone: "board", row: 3, col: 3 }
+  const observed = value => ({ status: "observed", value, evidence_ids: ["synthetic"] })
+  Object.assign(suggestion, {
+    unitId: "galio", from: source, to: target, condition: "if_facing_scouted_opponent", selfBoardAt: at,
+  })
+  const self = rows.find(row => row.type === "boardObservation" && row.frame === at.frame).boardObservation
+  self.owner = "self"
+  self.self = { board: observed({ owner_id: observed("self"), units: [
+    { identity: observed({ id: "galio" }), position: observed(source) },
+  ] }) }
+  self.empty_cells = [observed(target)]
+  assert.equal(score(locked, rows).cases[0].status, "pass")
+  suggestion.to = { ...target, col: 5 }
+  assert.equal(score(locked, rows).cases[0].status, "fail")
+  suggestion.to = target
+  self.empty_cells = []
+  assert.equal(score(locked, rows).cases[0].status, "fail")
+  self.empty_cells = [observed(target)]
+  suggestion.selfBoardAt = { ...at, pts: at.pts + 1 }
+  assert.equal(score(locked, rows).cases[0].status, "fail")
+  const beforeScoutMove = frame(5, "self")
+  const context = rows.find(row => row.type === "contextObservation" && row.frame === beforeScoutMove.frame)
+  Object.assign(context, beforeScoutMove)
+  rows.find(row => row.type === "boardObservation" && row.frame === beforeScoutMove.frame).boardObservation = self
+  suggestion.selfBoardAt = beforeScoutMove
+  assert.equal(score(locked, rows).cases[0].status, "fail")
+})

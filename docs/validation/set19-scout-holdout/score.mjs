@@ -101,6 +101,29 @@ function confirmsMove(before, after, move) {
     old.get(key(move.to)) === null && next.get(key(move.from)) === null
 }
 
+function confirmsPosition(row, reference, boards, contexts) {
+  const from = ownerToPilot(reference.from.row, reference.from.col)
+  const to = ownerToPilot(reference.to.row, reference.to.col)
+  const evidence = boards.get(row.selfBoardAt?.frame)
+  if (row.unitId !== reference.unit || row.condition !== reference.condition ||
+      row.from?.zone !== "board" || row.to?.zone !== "board" ||
+      !equalTile(row.from, from) || !equalTile(row.to, to) || !evidence ||
+      row.selfBoardAt.pts !== evidence.pts || clock(row.selfBoardAt) !== clock(evidence) ||
+      evidence.frame <= row.scoutEvidence?.afterAt?.frame ||
+      evidence.mediaTimeMs > row.emittedAtMediaMs || !home(contexts.get(evidence.frame))) return false
+  const record = evidence.boardObservation
+  const roster = observed(record?.self?.board)
+  if (record?.owner !== "self" || observed(roster?.owner_id) !== "self" ||
+      !Array.isArray(roster?.units) || !Array.isArray(record.empty_cells)) return false
+  const units = roster.units.filter(unit => observed(unit.identity)?.id === reference.unit)
+  const onTile = (reading, tile) => {
+    const position = observed(reading)
+    return position?.zone === "board" && equalTile(position, tile)
+  }
+  return units.length === 1 && onTile(units[0].position, from) &&
+    record.empty_cells.some(cell => onTile(cell, to)) && !roster.units.some(unit => onTile(unit.position, to))
+}
+
 function sameMove(a, b) {
   return a?.owner === b.owner && a.id === b.id && equalTile(a.from, b.from) && equalTile(a.to, b.to) &&
     a.beforeAt?.frame === b.beforeAt.frame && a.beforeAt.pts === b.beforeAt.pts &&
@@ -214,6 +237,9 @@ export function score(manifest, trace) {
           !Number.isFinite(row.emittedAtMediaMs) ||
           row.emittedAtMediaMs < boards.get(localChanges[0].frame).mediaTimeMs) {
         problems.push("position suggestion has wrong timing, context, or scout evidence")
+      }
+      if (item.position && !confirmsPosition(row, item.position, boards, contexts)) {
+        problems.push("position suggestion differs from the frozen self unit, destination, or vacancy evidence")
       }
     }
     const labelled = item.evidence_frames.filter(n => boards.has(n)).map(n => ({
