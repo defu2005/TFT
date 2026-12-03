@@ -1,0 +1,9 @@
+{
+  "nodeMajor": 22,
+  "pythonMajor": 3,
+  "pythonMinor": 12,
+  "sources": {
+    "node": "package-lock.json khóa mức engines cao nhất là node >= 20 (node_modules/@hono/node-server, dependency của @modelcontextprotocol/sdk). Dòng được khóa cho CI là Node 22.",
+    "python": "tft-sim/pyproject.toml yêu cầu Python >= 3.11. docs/hud-reader.md yêu cầu Python 3.10 trở lên. Dòng được khóa cho CI là CPython 3.12."
+  }
+}
