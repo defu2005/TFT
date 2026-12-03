@@ -1,0 +1,18 @@
+# A17 pool/shop mock (A17-mock-v1)
+Standalone C++20, standard library only. Not wired into native combat, lobby, RL, or shared contracts. Patch UNKNOWN; invented fixture IDs/odds only.
+
+## Candidate rules (not Riot behavior)
+- Eight players, five independently tier-selected slots. Config has complete explicit basis-point rows for supported levels; missing levels/IDs reject. Tier is 1..5, IDs and prices positive, 1..4096 unique roster entries. Zero copies is explicit, not missing. No defaults for missing real rules.
+- Each champion's available + all shop-reserved + all owned copies equals configured total. Offer is optional ID, blank is not ID zero. Shop reservations and owned inventory are separate. First choose tier, then a uniform available copy in that tier (stable sorted IDs, integer rejection sampling). Slots reserve without replacement; exhausted tier yields blank with no fallback.
+- Refresh returns only the player's unbought reservations before drawing. Reroll charges configured fee; locked automatic refresh is a no-op, manual reroll rejected until unlocked. Buy while locked is allowed. Purchase moves exactly one reserved copy into ownership, checking player, current revision, slot, ID, gold and capacity first. Revision advances only on resample; consumed slots become blank. Capacity is a mock count of raw copies, not TFT bench/board spaces. Sale returns specified copies at purchase price. Elimination returns all owned and reserved copies; no income/other effects. Level change is a trusted external command, no XP or gold rules here.
+- `apply_batch` is one externally delimited logical tick, sorted `(player, sequence)`, duplicate keys or invalid kind rejected before any action. A batch is not a transaction; each action is atomic on logical failure. Lowest player ID wins contention; fairness and tick admission are unresolved. Never split a simultaneous batch into sequential calls. Not thread safe; trusted scheduler serializes. Unknown enum throws; invalid player returns an error. Allocation failure/system exceptions are outside the logical-error contract.
+- SplitMix64 private stream per player; no `std::uniform_int_distribution` platform dependence. No future shop generated or exposed; observing copies a current `View` only. A trusted adapter must bind caller identity and expose only own View/outcome; never expose `Pool`, `audit`, equality, seed, opponent shops or batch results. No full observation contract or policy sandbox. Future legitimate draws can depend on the hidden shared pool; noninterference test concerns current observation only.
+- Gold is uint32; multiplication and totals use uint64, bounded by roster/copy limits. Reject revision wrap and gold addition overflow; sale overflow is unreachable under current closed mock economy but guarded for future changes. No combat, economy income, star combination, shop special offers, duplicators, carousel, patch-specific lock/refresh ordering, elimination timing or fairness claims.
+
+## Reproduce
+```
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j2 && ctest --test-dir build --output-on-failure
+./build/pool_shop_tests sampling_distribution
+cmake -S . -B build-sanitize -DCMAKE_BUILD_TYPE=Debug -DA17_SANITIZE=ON && cmake --build build-sanitize -j2 && ctest --test-dir build-sanitize --output-on-failure
+```
+See `fixtures/synthetic-policy.md` for predeclared test inputs; `HANDOFF.md` for results. A05 must provide versioned pool, roster, odds, provenance and unknown-rule policy; A00/owner must define binding, action order, economy transaction and player-visible observation before integration. No actual data acquired or video compared.

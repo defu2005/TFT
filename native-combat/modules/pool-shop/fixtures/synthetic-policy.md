@@ -1,0 +1,3 @@
+# Synthetic predeclared fixtures, A17-mock-v1
+Not game data; patch UNKNOWN; no external media. All tests use made-up IDs.
+Distribution test: 20,000 independent seed values 0..19999, one first shop slot each, no selection or adjustment after execution. Level 1: tier 1 7500bp, tier 2 2500bp. Tier 1 has ID 11: 3 copies, ID 12: 1 copy; tier 2 ID 21: 4 copies. Expected first-slot probabilities 9/16, 3/16, 4/16. Absolute predeclared tolerance 0.02 for each category (not an estimate of game fidelity). All other slots sampled without replacement; tier exhaustion yields blank, no fallback. Level 2 forces tier 2. For deterministic golden seed tests use 42 and 77, property trace uses 20261203.
