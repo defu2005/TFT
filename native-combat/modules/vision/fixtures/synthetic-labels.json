@@ -1,0 +1,12 @@
+[
+  {"frame_index":0,"field":"board_slot","bbox":[20,10,14,5],"value":{"col":0,"row":0}},
+  {"frame_index":0,"field":"hp_bar_fraction","bbox":[21,11,12,3],"value":0.5},
+  {"frame_index":0,"field":"mana_bar_fraction","bbox":[21,16,12,3],"value":0.25},
+  {"frame_index":0,"field":"shield_bar_fraction","bbox":[21,20,12,3],"value":0.0},
+  {"frame_index":0,"field":"displayed_damage","bbox":[40,50,7,5],"value":52},
+  {"frame_index":0,"field":"damage_type","bbox":[40,50,7,5],"value":"synthetic_red"},
+  {"frame_index":1,"field":"board_slot","bbox":[20,10,14,5],"value":{"col":0,"row":0}},
+  {"frame_index":1,"field":"hp_bar_fraction","bbox":[21,11,12,3],"value":null},
+  {"frame_index":1,"field":"mana_bar_fraction","bbox":[21,16,12,3],"value":0.25},
+  {"frame_index":1,"field":"shield_bar_fraction","bbox":[21,20,12,3],"value":0.0}
+]
