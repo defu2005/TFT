@@ -73,33 +73,44 @@ function observedBenchVacancy(reading, owner) {
   return true
 }
 
+function isSelfPlanning(features) {
+  return observed(features?.phase) === "planning" && observed(features?.view) === "self"
+}
+
+function readEconomy(features, config) {
+  const gold = observed(features?.self?.gold)
+  const hp = observed(features?.self?.hp)
+  const level = observed(features?.self?.level)
+  const stage = observed(features?.stage)
+  if (!integer(gold) || !integer(hp) || !integer(level, 1) || !config.profile.shopOdds[level] || !integer(stage, 1)) return null
+  return { gold, hp, level, stage }
+}
+
+function xpGoldCost(xp, level, config) {
+  const threshold = config.patch === "19.1" && level === 7 ? 60 : config.xpThresholdsByLevel[level]
+  if (!integer(xp?.current) || !integer(xp?.needed, 1) || xp.current >= xp.needed ||
+      threshold !== undefined && xp.needed !== threshold) return null
+  return Math.ceil((xp.needed - xp.current) / XP_PER_PURCHASE) * BUY_XP_COST
+}
+
 function engineCandidates(row, config) {
   const { provenance, features } = row
   const invalid = reason => ({ ranking: [], mechanical: [], vector: null, reason })
   if (observed(provenance.set) !== config.set || observed(provenance.patch) !== config.patch) return invalid("patch_unconfirmed")
-  if (observed(features?.phase) !== "planning" || observed(features?.view) !== "self") return invalid("not_self_planning")
-  const self = features.self
-  const gold = observed(self?.gold)
-  const hp = observed(self?.hp)
-  const level = observed(self?.level)
-  const stage = observed(features.stage)
-  if (!integer(gold) || !integer(hp) || !integer(level, 1) || !config.profile.shopOdds[level] || !integer(stage, 1)) {
-    return invalid("economy_unobserved")
-  }
+  if (!isSelfPlanning(features)) return invalid("not_self_planning")
+  const state = readEconomy(features, config)
+  if (!state) return invalid("economy_unobserved")
+  const { gold, hp, level, stage } = state
+  const { self } = features
 
   const mechanical = []
   const xp = observed(self.xp)
-  const threshold = config.patch === "19.1" && level === 7 ? 60 : config.xpThresholdsByLevel[level]
-  const validXp = integer(xp?.current) && integer(xp?.needed, 1) && xp.current < xp.needed &&
-    (threshold === undefined || xp.needed === threshold)
-  const xpGold = validXp ? Math.ceil((xp.needed - xp.current) / XP_PER_PURCHASE) * BUY_XP_COST : null
-  if (validXp && gold >= BUY_XP_COST) mechanical.push("buy_xp")
+  const xpGold = xpGoldCost(xp, level, config)
+  if (xpGold !== null && gold >= BUY_XP_COST) mechanical.push("buy_xp")
 
   const price = observed(self.reroll_price)
-  const validRollPrice = price === 0 || price === REROLL_COST
-  if (validRollPrice && gold >= price) mechanical.push("reroll")
+  if ((price === 0 || price === REROLL_COST) && gold >= price) mechanical.push("reroll")
 
-  const state = { gold, hp, level, stage }
   const ranking = []
   let xpScore = 0
   if (mechanical.includes("buy_xp")) {
@@ -236,7 +247,43 @@ function candidateDiagnostics(cases) {
     actionValidity: fraction(valid, proposed), abstentionRate: fraction(cases.length - proposed, cases.length), abstentionReasons }
 }
 
-function summarizeHeldout(cases, fit) {
+// Count acquisition prerequisites independently of the strict candidate and fit path.
+function inputReadiness(cases, config) {
+  const counts = { rows: 0, observedPatch: 0, matchingInferredPatch: 0, selfPlanning: 0, economy: 0,
+    affordableXp: 0, affordableRoll: 0, ordinaryShop: 0, ownedBenchVacancy: 0,
+    fixedRollTarget: Boolean(config.target), bothActionInputsExceptPatch: 0 }
+
+  for (const { row, observedScoped } of cases) {
+    if (!observedScoped) continue
+    const { provenance, features } = row
+    const { set, patch } = provenance
+    const observedPatch = observed(set) === config.set && observed(patch) === config.patch
+    const matchingInferredPatch = !observedPatch && set?.value === config.set && patch?.value === config.patch &&
+      [set, patch].every(reading => ["observed", "inferred"].includes(reading.status))
+    const self = features?.self
+    const gold = observed(self?.gold)
+    const level = observed(self?.level)
+    const price = observed(self?.reroll_price)
+    const selfPlanning = isSelfPlanning(features)
+    const economy = readEconomy(features, config) !== null
+    const affordableXp = integer(gold, BUY_XP_COST) && integer(level, 1) &&
+      xpGoldCost(observed(self?.xp), level, config) !== null
+    const affordableRoll = integer(gold) && (price === 0 || price === REROLL_COST) && gold >= price
+    const ordinaryShop = readOrdinaryShop(self?.shop, config.profile) !== null
+    const ownedBenchVacancy = observedBenchVacancy(self?.bench, provenance.pov_player_id)
+    const bothActionInputsExceptPatch = selfPlanning && economy && affordableXp && affordableRoll &&
+      ordinaryShop && ownedBenchVacancy && counts.fixedRollTarget
+
+    counts.rows++
+    for (const [field, present] of Object.entries({ observedPatch, matchingInferredPatch, selfPlanning, economy,
+      affordableXp, affordableRoll, ordinaryShop, ownedBenchVacancy, bothActionInputsExceptPatch })) {
+      if (present) counts[field]++
+    }
+  }
+  return counts
+}
+
+function summarizeHeldout(cases, fit, config) {
   const observed = cases.filter(item => item.observedScoped)
   const found = observed.filter(item => item.candidates.ranking.includes(item.row.label.action))
   const competitive = observed.filter(item => item.candidates.vector !== null)
@@ -251,6 +298,7 @@ function summarizeHeldout(cases, fit) {
     labelCandidateCoverage: fraction(found.length, observed.length),
     competitiveRows: competitive.length,
     engineInputDiagnostics: candidateDiagnostics(cases),
+    inputReadiness: inputReadiness(cases, config),
     engine: evaluateRankings(cases, candidates => candidates.ranking),
     ranker: fit.weights ? evaluateRankings(cases, rankModel) : null,
     uniform: { top1: fraction(uniformTop1, observed.length), mrr: fraction(uniformMrr, observed.length) },
@@ -293,8 +341,9 @@ export function evaluateDataset(rows, configuration, { iterations = 1000 } = {})
   return {
     fit,
     trainingInput: { rows: splits.train.length, groups: new Set(splits.train.map(({ row }) => row.provenance.group_id)).size,
-      observedScoped: splits.train.filter(item => item.observedScoped).length, engine: candidateDiagnostics(splits.train) },
-    heldout: { validation: summarizeHeldout(splits.validation, fit), test: summarizeHeldout(splits.test, fit) },
+      observedScoped: splits.train.filter(item => item.observedScoped).length, engine: candidateDiagnostics(splits.train),
+      inputReadiness: inputReadiness(splits.train, config) },
+    heldout: { validation: summarizeHeldout(splits.validation, fit, config), test: summarizeHeldout(splits.test, fit, config) },
     syntheticRows: splits.synthetic.length,
     latency: {
       engineCandidates: benchmark(heldout, iterations, ({ row }) => engineCandidates(row, config).ranking),

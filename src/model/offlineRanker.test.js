@@ -141,3 +141,30 @@ test("the CLI reads the four exporter files and rejects examples filed under the
   assert.equal(misplaced.status, 1)
   assert.match(misplaced.stderr, /test\.jsonl:1: expected split test/)
 })
+
+test("input readiness measures each prerequisite without using inferred patch rows for fit or scoring", () => {
+  const inferred = example("matching-inferred", "train", "reroll", 20)
+  inferred.provenance.patch.status = "inferred"
+  const missing = example("missing-inputs", "train", "buy_xp", 60, { bench: unknown, reroll_price: unknown })
+  const contradictory = example("different-patch", "test", "buy_xp", 60)
+  contradictory.provenance.patch = { status: "inferred", value: "19.2" }
+  const report = evaluateDataset([inferred, missing, contradictory], config, { iterations: 0 })
+  assert.deepEqual(report.trainingInput.inputReadiness, {
+    rows: 2,
+    observedPatch: 1,
+    matchingInferredPatch: 1,
+    selfPlanning: 2,
+    economy: 2,
+    affordableXp: 2,
+    affordableRoll: 1,
+    ordinaryShop: 2,
+    ownedBenchVacancy: 1,
+    fixedRollTarget: true,
+    bothActionInputsExceptPatch: 1,
+  })
+  assert.equal(report.heldout.test.inputReadiness.matchingInferredPatch, 0)
+  assert.equal(report.heldout.test.inputReadiness.bothActionInputsExceptPatch, 1)
+  assert.equal(report.heldout.test.engine.proposed, 0)
+  assert.equal(report.fit.n, 0)
+  assert.deepEqual(assessCandidates(inferred, config).ranking, [])
+})
