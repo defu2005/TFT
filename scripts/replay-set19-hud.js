@@ -8,7 +8,7 @@ import { parseArgs } from "node:util"
 import { createHudCombinedDecider, createHudRollDecider, createHudXpDecider } from "../src/replay/realtimeReplay.js"
 import { ShopVersionGate } from "../src/replay/shopVersion.js"
 
-export async function replayHud({ ocr, detector, decide, maxAgeMs, emit, now = Date.now, autoContext = false }) {
+export async function replayHud({ ocr, detector, decide, maxAgeMs, emit, now = Date.now, autoContext = false, sessionTimeoutMs }) {
   if (autoContext && !detector) throw Error("automatic context requires the synchronized detector")
   const ready = new Map()
   const finished = new Set()
@@ -30,6 +30,8 @@ export async function replayHud({ ocr, detector, decide, maxAgeMs, emit, now = D
   const versionGate = new ShopVersionGate()
   let rejectPeer
   const peerStopped = new Promise((_, reject) => { rejectPeer = reject })
+  const sessionTimeout = sessionTimeoutMs === undefined ? null
+    : setTimeout(() => rejectPeer(Error("capture session exceeded its deadline")), sessionTimeoutMs)
   const timing = () => {
     const emittedAtMs = now()
     const emittedAtMediaMs = emittedAtMs - playbackStartMs
@@ -160,10 +162,14 @@ export async function replayHud({ ocr, detector, decide, maxAgeMs, emit, now = D
 
   function dropOcr(entry, reason) {
     const { hud } = entry
+    const screenTiming = hud.captureStartedAtMs === undefined ? {} : {
+      captureStartedAtMs: hud.captureStartedAtMs, capturedAtMs: hud.capturedAtMs,
+      recognitionLatencyMs: hud.recognitionLatencyMs,
+    }
     emit({ type: "staleOcrDropped", reason, frame: hud.frame, pts: hud.pts, timeBase: hud.timeBase,
       capturedShopVersion: versionGate.versionAt(hud.pts), currentShopVersion: versionGate.current,
       mediaTimeMs: hud.mediaTimeMs, droppedFrames: hud.droppedFrames, ageMs: now() - hud.scheduledAtMs,
-      ...ocrTiming(entry), ...timing() })
+      ...screenTiming, ...ocrTiming(entry), ...timing() })
   }
 
   function holdReason(hud) {
@@ -239,7 +245,8 @@ export async function replayHud({ ocr, detector, decide, maxAgeMs, emit, now = D
           throw Error("OCR and shop detector disagree on the source clock")
         }
         playbackStartMs = now() + 25
-        emit({ type: "playbackStart", playbackStartMs, firstPts: a.firstPts, timeBase: a.timeBase })
+        emit({ type: "playbackStart", playbackStartMs, firstPts: a.firstPts, timeBase: a.timeBase,
+          ...(a.screenGeometry && { screenGeometry: a.screenGeometry }) })
         const start = JSON.stringify({ playbackStartMs }) + "\n"
         ocr.stdin.end(start)
         detector.stdin.end(start)
@@ -335,6 +342,7 @@ export async function replayHud({ ocr, detector, decide, maxAgeMs, emit, now = D
     await Promise.race([Promise.all(readers), peerStopped])
   } finally {
     stopping = true
+    clearTimeout(sessionTimeout)
     clearTimeout(peerTimeout)
     clearTimeout(contextTimeout)
     clearTimeout(pendingExpiry)
@@ -420,7 +428,12 @@ async function main() {
   const decide = combinedPilot ? createHudCombinedDecider(replayConfig, options)
     : xpPilot ? createHudXpDecider(replayConfig, options) : createHudRollDecider(replayConfig, options)
   if (screen) {
+    const seconds = Number(values["screen-seconds"])
+    if (!Number.isSafeInteger(seconds) || seconds < 1 || seconds * 1000 + 5000 >= 2 ** 31) {
+      throw Error("--screen-seconds must be a positive integer within the session timer range")
+    }
     await replayHud({ ...screenWorkers(values, profile, stride), decide, maxAgeMs, autoContext,
+      sessionTimeoutMs: seconds * 1000 + 5000,
       emit: record => process.stdout.write(JSON.stringify(record) + "\n") })
     return
   }

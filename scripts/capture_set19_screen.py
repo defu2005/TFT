@@ -65,7 +65,7 @@ def stream_frames(args, reader, detector, events, *, grab, clock, start):
             point = {"frame": frame, "pts": frame, "timeBase": time_base, "mediaTimeMs": media_ms, **timing}
             write_record(events, {**result, **point, "detectedAtMs": clock(),
                                   "pendingChange": result.get("pendingChange", False),
-                                  "nextMediaTimeMs": next_ms if frame + 1 < count else None})
+                                  "nextMediaTimeMs": next_ms})
             if pending is not None and pending.done():
                 pending.result()
                 pending = None
@@ -75,6 +75,12 @@ def stream_frames(args, reader, detector, events, *, grab, clock, start):
                 else:
                     pending = ocr.submit(recognize, image, {**point, "scheduledAtMs": scheduled,
                                                             "droppedFrames": skipped})
+        media_end = count * 1000 / fps
+        while (remaining := start + media_end - clock()) > 0:
+            time.sleep(remaining / 1000)
+        write_record(events, {**detector.lose_frame("capture_ended"), "frame": count, "pts": count,
+                              "timeBase": time_base, "mediaTimeMs": media_end, "detectedAtMs": clock(),
+                              "pendingChange": False, "nextMediaTimeMs": None})
         if pending is not None:
             pending.result()
 
@@ -101,7 +107,9 @@ def main():
             def clock():
                 return origin_wall + (time.monotonic_ns() - origin_ticks) / 1_000_000
 
-            ready = {"type": "ready", "firstPts": 0, "timeBase": [1, args.fps]}
+            ready = {"type": "ready", "firstPts": 0, "timeBase": [1, args.fps],
+                     "screenGeometry": {"width": args.width, "height": args.height, "viewport": reader.profile["viewport"],
+                                        "fps": args.fps, "slots": args.fps * args.seconds}}
             write_record(sys.stdout, ready)
             write_record(events, ready)
             start = json.loads(sys.stdin.readline())["playbackStartMs"]

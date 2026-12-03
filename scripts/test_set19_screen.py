@@ -1,8 +1,13 @@
+import io
+import json
+from pathlib import Path
+import runpy
+from types import SimpleNamespace
 import unittest
 
 from PIL import Image
 
-from capture_set19_screen import capture_frame
+from capture_set19_screen import capture_frame, stream_frames
 
 
 class Set19ScreenTests(unittest.TestCase):
@@ -13,6 +18,28 @@ class Set19ScreenTests(unittest.TestCase):
         self.assertIs(observed, frame)
         self.assertEqual(timing, {"captureStartedAtMs": 900, "capturedAtMs": 907})
         self.assertIsNone(reason)
+
+    def test_capture_ends_with_a_closed_observation_at_the_next_source_slot(self):
+        class Detector:
+            def lose_frame(self, reason):
+                return {"type": "shopProgress", "context": {"eligible": False, "reason": reason}}
+
+        events = io.StringIO()
+        args = SimpleNamespace(width=16, height=12, fps=1, seconds=1, stride=1)
+        stream_frames(args, None, Detector(), events, grab=lambda: self.fail("the slot was late"),
+                      clock=lambda: 1000, start=0)
+        rows = [json.loads(line) for line in events.getvalue().splitlines()]
+        self.assertEqual([(row["frame"], row["nextMediaTimeMs"], row["context"]["reason"]) for row in rows],
+                         [(0, 1000, "capture_late"), (1, None, "capture_ended")])
+
+    def test_capture_scorer_rejects_missing_slots_or_terminal_observation(self):
+        script = Path(__file__).resolve().parents[1] / "docs/validation/set19-replay-readiness/score-screen.py"
+        score = runpy.run_path(str(script))["score"]
+        with self.assertRaises(ValueError):
+            score([], stride=1, expected_frames=1)
+        edge = {"type": "contextObservation", "frame": 1, "reason": "capture_ended"}
+        with self.assertRaises(ValueError):
+            score([edge, edge], stride=1, expected_frames=1)
 
     def test_lost_display_or_changed_size_is_closed(self):
         def disconnected():

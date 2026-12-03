@@ -58,7 +58,7 @@ function controlledWorker() {
   return worker
 }
 
-function controlledReplay(maxAgeMs = 250, decisionDelayMs = 0, makeDecider = null, autoContext = false) {
+function controlledReplay(maxAgeMs = 250, decisionDelayMs = 0, makeDecider = null, autoContext = false, sessionTimeoutMs) {
   const ocr = controlledWorker()
   const detector = controlledWorker()
   const rows = []
@@ -66,7 +66,7 @@ function controlledReplay(maxAgeMs = 250, decisionDelayMs = 0, makeDecider = nul
   const now = () => clock
   const decide = makeDecider ? makeDecider(now)
     : createHudRollDecider(config, { assumeBenchSpace: true, maxAgeMs, now })
-  const done = replayHud({ ocr, detector, maxAgeMs, now, autoContext,
+  const done = replayHud({ ocr, detector, maxAgeMs, now, autoContext, sessionTimeoutMs,
     decide(hud) {
       clock += decisionDelayMs
       return decide(hud)
@@ -143,6 +143,23 @@ test("automatic context expires while the detector is silent even with a fresh O
     ocr.finish()
     detector.finish()
     await done
+  }
+})
+
+test("a finite capture session fails when both logical streams stall", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] })
+  const { done, ocr, detector } = controlledReplay(250, 0, null, true, 2000)
+  t.mock.timers.tick(2000)
+  // Finish both even on the old implementation so the test can prove the missing deadline.
+  await Promise.resolve()
+  await Promise.resolve()
+  try {
+    assert.equal(ocr.exitCode, 1)
+    assert.equal(detector.exitCode, 1)
+  } finally {
+    if (ocr.exitCode === null) ocr.finish(0)
+    if (detector.exitCode === null) detector.finish(0)
+    await assert.rejects(done, /capture session exceeded its deadline/)
   }
 })
 

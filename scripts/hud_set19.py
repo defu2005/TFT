@@ -9,6 +9,7 @@ from hud_ocr import HudReader, darkest_channel, text_row
 
 
 FIELD_NAMES = ("hp", "stage_round", "xp", "reroll_price")
+HP_BRIGHT_INK = [255 if value >= 150 else 0 for value in range(256)]
 SIGNATURE_SIZE = (8, 8)
 NAMEPLATE_EDGE = re.compile(rb"\x01+(?:\x00{1,4}\x01+)*")
 
@@ -244,8 +245,16 @@ class Set19HudReader(HudReader):
         hp_box, *field_boxes = boxes[field_start:field_end]
         if self.ranked_hp:
             hp_box, hp_observation = self.ranked_hp.locate(image, boxes[rank_start:])
-        regions = [image.crop(box) if box is not None else Image.new("RGB", (2, 2))
-                   for box in [hp_box, *field_boxes]]
+        hp_region = image.crop(hp_box) if hp_box is not None else Image.new("RGB", (2, 2))
+        if self.ranked_hp and hp_box is not None:
+            # TFT centers the complete HP value in the badge. A surviving digit at
+            # an edge is insufficient, even if both OCR masks read it.
+            bright = darkest_channel(hp_region).point(HP_BRIGHT_INK)
+            ink = bright.getbbox()
+            if ink and abs((ink[0] + ink[2]) / 2 - hp_region.width / 2) > .13 * hp_region.width:
+                hp_region = Image.new("RGB", (2, 2))
+                hp_observation["reason"] = "digits_off_center"
+        regions = [hp_region, *(image.crop(box) for box in field_boxes)]
         masks = [text_row(channel, threshold=cutoff, height=75)
                  for region in regions
                  for channel, cutoff in ((ImageOps.grayscale(region), 155), (darkest_channel(region), 125))]
@@ -257,7 +266,7 @@ class Set19HudReader(HudReader):
                 readings[i] = row
         fields = parse_fields([readings[i:i + 2] for i in range(0, len(readings), 2)])
         if self.ranked_hp:
-            if hp_box is not None and fields["hp"] is None:
+            if hp_observation["reason"] == "confirmed" and fields["hp"] is None:
                 hp_observation["reason"] = "digits_unobserved"
             fields["hpObservation"] = hp_observation
         return {**hud, **fields}

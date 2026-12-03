@@ -49,6 +49,11 @@ class Set19HudTests(unittest.TestCase):
                 moved = reader.read(image)
                 self.assertEqual(moved["hpObservation"], {"rankRow": 2, "reason": "confirmed"})
                 self.assertEqual(moved["hp"], 33)
+                image.paste(40, (8, 8, 16, 16))
+                image.paste(230, (13, 9, 15, 15))
+                obscured = reader.read(image)
+                self.assertIsNone(obscured["hp"])
+                self.assertEqual(obscured["hpObservation"], {"rankRow": 2, "reason": "digits_off_center"})
                 image.paste(40, (24, 8, 32, 16))
                 self.assertIsNone(reader.read(image)["hp"])
                 output["hudDetected"] = False
