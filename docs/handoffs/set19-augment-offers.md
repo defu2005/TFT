@@ -70,3 +70,15 @@ node scripts/replay-set19-hud.js --video "$run/window.ts" \
 Lượt replay xuất 1.980 bản ghi ngữ cảnh và 1.980 quan sát lõi. Chín mốc khớp PTS và giá trị đã khóa. Trong đoạn frame 900–1650, guard kinh tế mở 0 frame và phát 0 gợi ý. Ở frame 1800, guard đã mở lại sau khi về planning.
 
 Lượt capture màn hình chính trên Xorg dummy dùng cùng clip, bắt đầu phát ở giây 14, 15 Hz trong 18 giây. Thu ảnh 269/270 slot, có 152 frame xác nhận bảng chọn lõi và 0 gợi ý kinh tế khi bảng được xác nhận. Log đủ 271 quan sát tính cả slot kết thúc, khi offer được trả về chưa biết. Sáu gợi ý XP xuất hiện ngoài bảng, bộ chấm không phát hiện gợi ý sai ngữ cảnh hoặc sau khi dừng capture.
+
+## Kiểm tập hành động ứng viên
+
+`src/engine/augmentCandidates.js` xác nhận hai bản ghi quan sát và ngữ cảnh có cùng frame, PTS và time base. Cần bảng lõi được xác nhận ở bàn mình. Một lựa chọn cần danh tính đọc được từ ảnh đó. Ứng viên reroll còn cần nút ở trạng thái dùng được, cùng bằng chứng. Hàm tạo tập ứng viên cho bước xếp hạng sau và không được gọi bởi giao diện gợi ý.
+
+```bash
+node scripts/evaluate-augment-candidates.js \
+  --fixture src/data/fixtures/set19-holdout-k3soju-augments/input.json \
+  --trace "$run/replay.jsonl"
+```
+
+Trace k3soju có đủ **4/4** thao tác đã gắn nhãn trong các tập ứng viên trước hành động. Toàn bộ tập ứng viên khớp nhãn ở **6/6** mốc bảng hiện. Số hành động tại các mốc trước ba lần reroll và trước khi chọn lần lượt là 6, 5, 4 và 3. Bảng tạm ẩn, đang tan và đã đóng có **0 ứng viên** ở cả ba mốc. Kết quả đo độ phủ hành động theo dữ kiện nhìn thấy. Chất lượng xếp hạng và lựa chọn tối ưu vẫn chưa được đo.
