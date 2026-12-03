@@ -236,15 +236,17 @@ def verify(e, *, expected_identity=None, expected_sha256=None):
 
 
 def require_field(e, expected_identity, section, entity, field, *, expected_sha256=None, allow_synthetic=False, allow_candidate=False):
+    check(type(allow_synthetic) is bool, 'allow_synthetic', 'boolean required')
+    check(type(allow_candidate) is bool, 'allow_candidate', 'boolean required')
     check(expected_identity is not None, 'identity', 'consumer must pin identity')
     p = verify(e, expected_identity=expected_identity, expected_sha256=expected_sha256)
-    check(p['kind'] != 'synthetic' or allow_synthetic, 'kind', 'synthetic requires explicit opt-in')
+    check(p['kind'] != 'synthetic' or allow_synthetic is True, 'kind', 'synthetic requires explicit opt-in')
     try:
         f = p['records'][section][entity][field]
     except KeyError as err:
         raise ValidationError('required field missing') from err
     check(f['status'] != 'unknown', field, 'required field unknown: '+f['reason'])
-    check(f['status'] != 'candidate' or allow_candidate, field, 'candidate requires explicit opt-in')
+    check(f['status'] != 'candidate' or allow_candidate is True, field, 'candidate requires explicit opt-in')
     return copy.deepcopy(f['value'])
 
 
