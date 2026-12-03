@@ -425,6 +425,39 @@
                 }
               ]
             },
+            "augment_offer": {
+              "allOf": [
+                {"$ref": "#/$defs/observation"},
+                {
+                  "properties": {
+                    "value": {
+                      "anyOf": [
+                        {
+                          "type": "array",
+                          "minItems": 3,
+                          "maxItems": 3,
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": ["identity", "reroll_available"],
+                            "properties": {
+                              "identity": {"$ref": "#/$defs/identity_reading"},
+                              "reroll_available": {
+                                "allOf": [
+                                  {"$ref": "#/$defs/observation"},
+                                  {"properties": {"value": {"type": ["boolean", "null"]}}}
+                                ]
+                              }
+                            }
+                          }
+                        },
+                        {"type": "null"}
+                      ]
+                    }
+                  }
+                }
+              ]
+            },
             "augments": {
               "allOf": [
                 {"$ref": "#/$defs/observation"},
@@ -542,6 +575,12 @@
                     "value": {"anyOf": [{"type": "integer", "minimum": 1, "maximum": 5}, {"type": "null"}]}
                   }
                 }
+              ]
+            },
+            "augment_slot": {
+              "allOf": [
+                {"$ref": "#/$defs/observation"},
+                {"properties": {"value": {"anyOf": [{"type": "integer", "minimum": 1, "maximum": 3}, {"type": "null"}]}}}
               ]
             },
             "price": {"$ref": "#/$defs/nonnegative_reading"},

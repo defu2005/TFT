@@ -1,0 +1,549 @@
+{
+  "schema_version": "tft.vod.input.v1",
+  "data_kind": "vod",
+  "source": {
+    "vod_url": "https://www.twitch.tv/videos/2947165302",
+    "media_sha256": "7452997b3ac3278a1e53563d2507f2d9fb02e697dd33f2eb5ee7eb092202949f",
+    "stream_index": 1,
+    "width": 1920,
+    "height": 1080,
+    "time_base": [1, 90000],
+    "first_pts": 68726970,
+    "frame_count": 6722,
+    "vod_id": "twitch/2947165302",
+    "vod_anchor": {
+      "pts": 68726970,
+      "vod_ns": 701600000000,
+      "status": "estimated",
+      "evidence_ids": ["public-vod"]
+    },
+    "core": {
+      "start_frame": 900,
+      "end_frame_exclusive": 1801
+    }
+  },
+  "producer": {
+    "name": "codex-manual-vod-review",
+    "version": "1",
+    "method": "manual"
+  },
+  "match": {
+    "id": "twitch-2947165302-holdout-game",
+    "pov_player_id": "self",
+    "set": {"status": "inferred", "value": "19", "evidence_ids": ["public-vod", "patch-19-1"], "reason": "The public broadcast shows Set 19 traits after Riot released Prismatic Tour."},
+    "patch": {"status": "inferred", "value": "19.1", "evidence_ids": ["public-vod", "patch-19-1"], "reason": "The public broadcast started after the 19.1 release. No client build string is visible in this clip."}
+  },
+  "evidence": [
+    {
+      "id": "public-vod",
+      "kind": "reference",
+      "locator": "https://www.twitch.tv/videos/2947165302",
+      "sha256": null
+    },
+    {
+      "id": "patch-19-1",
+      "kind": "reference",
+      "locator": "https://teamfighttactics.leagueoflegends.com/en-us/news/game-updates/teamfight-tactics-patch-19-1/",
+      "sha256": null
+    },
+    {
+      "id": "frame-900",
+      "kind": "frame",
+      "at": {"frame": 900, "pts": 70076970},
+      "sha256": "db75be0464f7cef8e5aa97d8931b2a3e485050dbf1d756dd2beccdea69cabc6b",
+      "asset": "evidence/frame-900.png"
+    },
+    {
+      "id": "frame-1110",
+      "kind": "frame",
+      "at": {"frame": 1110, "pts": 70391970},
+      "sha256": "d3ca89e71c3f7593102e80c2f79d2f7b866ac54798614ee3be225d01b2955583",
+      "asset": "evidence/frame-1110.png"
+    },
+    {
+      "id": "frame-1170",
+      "kind": "frame",
+      "at": {"frame": 1170, "pts": 70481970},
+      "sha256": "9f3f6c6eafea510c185f91ab1039d269ba26205c0aaad53098d1257abe56a0ab",
+      "asset": "evidence/frame-1170.png"
+    },
+    {
+      "id": "frame-1320",
+      "kind": "frame",
+      "at": {"frame": 1320, "pts": 70706970},
+      "sha256": "ed560d386c45aded7f444250c2a1902681d953651d1d7ba29a4c447153bc5e36",
+      "asset": "evidence/frame-1320.png"
+    },
+    {
+      "id": "frame-1380",
+      "kind": "frame",
+      "at": {"frame": 1380, "pts": 70796970},
+      "sha256": "01856d99f12dd54415ab411638286d51fe0a9fd320733fe4ddb67ffd355b872f",
+      "asset": "evidence/frame-1380.png"
+    },
+    {
+      "id": "frame-1440",
+      "kind": "frame",
+      "at": {"frame": 1440, "pts": 70886970},
+      "sha256": "53f7814f18a44dce7d5df4fe8d4f72caf32b98145197be030a8708c145031f23",
+      "asset": "evidence/frame-1440.png"
+    },
+    {
+      "id": "frame-1620",
+      "kind": "frame",
+      "at": {"frame": 1620, "pts": 71156970},
+      "sha256": "60a3c24da533922b8d58b102f78300a2f32d841d157ad8248d58cd79867e0753",
+      "asset": "evidence/frame-1620.png"
+    },
+    {
+      "id": "frame-1650",
+      "kind": "frame",
+      "at": {"frame": 1650, "pts": 71201970},
+      "sha256": "7def0ec495fd63089c203f1b3d307f1acd934cca1366933f9ac3c85d8e3f64a0",
+      "asset": "evidence/frame-1650.png"
+    },
+    {
+      "id": "frame-1800",
+      "kind": "frame",
+      "at": {"frame": 1800, "pts": 71426970},
+      "sha256": "d5336b6bdd2d729942d1c9f7a55fa837df69c1ed4276179d963d5bef15527156",
+      "asset": "evidence/frame-1800.png"
+    }
+  ],
+  "snapshots": [
+    {
+      "id": "offer-900",
+      "at": {"frame": 900, "pts": 70076970},
+      "view": {"status": "observed", "value": "augment", "evidence_ids": ["frame-900"], "reason": null},
+      "stage": {"status": "observed", "value": 4, "evidence_ids": ["frame-900"], "reason": null},
+      "round": {"status": "observed", "value": 2, "evidence_ids": ["frame-900"], "reason": null},
+      "phase": {"status": "observed", "value": "augment", "evidence_ids": ["frame-900"], "reason": null},
+      "timer_s": {"status": "untested", "value": null, "evidence_ids": ["frame-900"], "reason": "Field not assessed in this augment fixture"},
+      "self": {
+        "gold": {"status": "untested", "value": null, "evidence_ids": ["frame-900"], "reason": "Field not assessed in this augment fixture"},
+        "hp": {"status": "untested", "value": null, "evidence_ids": ["frame-900"], "reason": "Field not assessed in this augment fixture"},
+        "level": {"status": "untested", "value": null, "evidence_ids": ["frame-900"], "reason": "Field not assessed in this augment fixture"},
+        "xp": {"status": "untested", "value": null, "evidence_ids": ["frame-900"], "reason": "Field not assessed in this augment fixture"},
+        "board": {"status": "untested", "value": null, "evidence_ids": ["frame-900"], "reason": "Field not assessed in this augment fixture"},
+        "bench": {"status": "untested", "value": null, "evidence_ids": ["frame-900"], "reason": "Field not assessed in this augment fixture"},
+        "traits": {"status": "untested", "value": null, "evidence_ids": ["frame-900"], "reason": "Field not assessed in this augment fixture"},
+        "augments": {"status": "untested", "value": null, "evidence_ids": ["frame-900"], "reason": "Field not assessed in this augment fixture"},
+        "shop": [
+          {"status": "untested", "value": null, "evidence_ids": ["frame-900"], "reason": "Field not assessed in this augment fixture"},
+          {"status": "untested", "value": null, "evidence_ids": ["frame-900"], "reason": "Field not assessed in this augment fixture"},
+          {"status": "untested", "value": null, "evidence_ids": ["frame-900"], "reason": "Field not assessed in this augment fixture"},
+          {"status": "untested", "value": null, "evidence_ids": ["frame-900"], "reason": "Field not assessed in this augment fixture"},
+          {"status": "untested", "value": null, "evidence_ids": ["frame-900"], "reason": "Field not assessed in this augment fixture"}
+        ],
+        "augment_offer": {
+          "status": "observed",
+          "value": [
+            {
+              "identity": {"status": "observed", "value": {"id": null, "display_name": "Soul Awakening"}, "evidence_ids": ["frame-900"], "reason": null},
+              "reroll_available": {"status": "observed", "value": true, "evidence_ids": ["frame-900"], "reason": null}
+            },
+            {
+              "identity": {"status": "observed", "value": {"id": null, "display_name": "Commerce Core"}, "evidence_ids": ["frame-900"], "reason": null},
+              "reroll_available": {"status": "observed", "value": true, "evidence_ids": ["frame-900"], "reason": null}
+            },
+            {
+              "identity": {"status": "observed", "value": {"id": null, "display_name": "Call To Chaos"}, "evidence_ids": ["frame-900"], "reason": null},
+              "reroll_available": {"status": "observed", "value": true, "evidence_ids": ["frame-900"], "reason": null}
+            }
+          ],
+          "evidence_ids": ["frame-900"],
+          "reason": null
+        }
+      },
+      "opponent_board": {"status": "untested", "value": null, "evidence_ids": ["frame-900"], "reason": "Field not assessed in this augment fixture"}
+    },
+    {
+      "id": "offer-1110",
+      "at": {"frame": 1110, "pts": 70391970},
+      "view": {"status": "observed", "value": "augment", "evidence_ids": ["frame-1110"], "reason": null},
+      "stage": {"status": "observed", "value": 4, "evidence_ids": ["frame-1110"], "reason": null},
+      "round": {"status": "observed", "value": 2, "evidence_ids": ["frame-1110"], "reason": null},
+      "phase": {"status": "observed", "value": "augment", "evidence_ids": ["frame-1110"], "reason": null},
+      "timer_s": {"status": "untested", "value": null, "evidence_ids": ["frame-1110"], "reason": "Field not assessed in this augment fixture"},
+      "self": {
+        "gold": {"status": "untested", "value": null, "evidence_ids": ["frame-1110"], "reason": "Field not assessed in this augment fixture"},
+        "hp": {"status": "untested", "value": null, "evidence_ids": ["frame-1110"], "reason": "Field not assessed in this augment fixture"},
+        "level": {"status": "untested", "value": null, "evidence_ids": ["frame-1110"], "reason": "Field not assessed in this augment fixture"},
+        "xp": {"status": "untested", "value": null, "evidence_ids": ["frame-1110"], "reason": "Field not assessed in this augment fixture"},
+        "board": {"status": "untested", "value": null, "evidence_ids": ["frame-1110"], "reason": "Field not assessed in this augment fixture"},
+        "bench": {"status": "untested", "value": null, "evidence_ids": ["frame-1110"], "reason": "Field not assessed in this augment fixture"},
+        "traits": {"status": "untested", "value": null, "evidence_ids": ["frame-1110"], "reason": "Field not assessed in this augment fixture"},
+        "augments": {"status": "untested", "value": null, "evidence_ids": ["frame-1110"], "reason": "Field not assessed in this augment fixture"},
+        "shop": [
+          {"status": "untested", "value": null, "evidence_ids": ["frame-1110"], "reason": "Field not assessed in this augment fixture"},
+          {"status": "untested", "value": null, "evidence_ids": ["frame-1110"], "reason": "Field not assessed in this augment fixture"},
+          {"status": "untested", "value": null, "evidence_ids": ["frame-1110"], "reason": "Field not assessed in this augment fixture"},
+          {"status": "untested", "value": null, "evidence_ids": ["frame-1110"], "reason": "Field not assessed in this augment fixture"},
+          {"status": "untested", "value": null, "evidence_ids": ["frame-1110"], "reason": "Field not assessed in this augment fixture"}
+        ],
+        "augment_offer": {
+          "status": "observed",
+          "value": [
+            {
+              "identity": {"status": "observed", "value": {"id": null, "display_name": "Soul Awakening"}, "evidence_ids": ["frame-1110"], "reason": null},
+              "reroll_available": {"status": "observed", "value": true, "evidence_ids": ["frame-1110"], "reason": null}
+            },
+            {
+              "identity": {"status": "observed", "value": {"id": null, "display_name": "Sword Overflow"}, "evidence_ids": ["frame-1110"], "reason": null},
+              "reroll_available": {"status": "observed", "value": false, "evidence_ids": ["frame-1110"], "reason": null}
+            },
+            {
+              "identity": {"status": "observed", "value": {"id": null, "display_name": "Call To Chaos"}, "evidence_ids": ["frame-1110"], "reason": null},
+              "reroll_available": {"status": "observed", "value": true, "evidence_ids": ["frame-1110"], "reason": null}
+            }
+          ],
+          "evidence_ids": ["frame-1110"],
+          "reason": null
+        }
+      },
+      "opponent_board": {"status": "untested", "value": null, "evidence_ids": ["frame-1110"], "reason": "Field not assessed in this augment fixture"}
+    },
+    {
+      "id": "offer-1170",
+      "at": {"frame": 1170, "pts": 70481970},
+      "view": {"status": "observed", "value": "augment", "evidence_ids": ["frame-1170"], "reason": null},
+      "stage": {"status": "observed", "value": 4, "evidence_ids": ["frame-1170"], "reason": null},
+      "round": {"status": "observed", "value": 2, "evidence_ids": ["frame-1170"], "reason": null},
+      "phase": {"status": "observed", "value": "augment", "evidence_ids": ["frame-1170"], "reason": null},
+      "timer_s": {"status": "untested", "value": null, "evidence_ids": ["frame-1170"], "reason": "Field not assessed in this augment fixture"},
+      "self": {
+        "gold": {"status": "untested", "value": null, "evidence_ids": ["frame-1170"], "reason": "Field not assessed in this augment fixture"},
+        "hp": {"status": "untested", "value": null, "evidence_ids": ["frame-1170"], "reason": "Field not assessed in this augment fixture"},
+        "level": {"status": "untested", "value": null, "evidence_ids": ["frame-1170"], "reason": "Field not assessed in this augment fixture"},
+        "xp": {"status": "untested", "value": null, "evidence_ids": ["frame-1170"], "reason": "Field not assessed in this augment fixture"},
+        "board": {"status": "untested", "value": null, "evidence_ids": ["frame-1170"], "reason": "Field not assessed in this augment fixture"},
+        "bench": {"status": "untested", "value": null, "evidence_ids": ["frame-1170"], "reason": "Field not assessed in this augment fixture"},
+        "traits": {"status": "untested", "value": null, "evidence_ids": ["frame-1170"], "reason": "Field not assessed in this augment fixture"},
+        "augments": {"status": "untested", "value": null, "evidence_ids": ["frame-1170"], "reason": "Field not assessed in this augment fixture"},
+        "shop": [
+          {"status": "untested", "value": null, "evidence_ids": ["frame-1170"], "reason": "Field not assessed in this augment fixture"},
+          {"status": "untested", "value": null, "evidence_ids": ["frame-1170"], "reason": "Field not assessed in this augment fixture"},
+          {"status": "untested", "value": null, "evidence_ids": ["frame-1170"], "reason": "Field not assessed in this augment fixture"},
+          {"status": "untested", "value": null, "evidence_ids": ["frame-1170"], "reason": "Field not assessed in this augment fixture"},
+          {"status": "untested", "value": null, "evidence_ids": ["frame-1170"], "reason": "Field not assessed in this augment fixture"}
+        ],
+        "augment_offer": {
+          "status": "observed",
+          "value": [
+            {
+              "identity": {"status": "observed", "value": {"id": null, "display_name": "Belt Overflow"}, "evidence_ids": ["frame-1170"], "reason": null},
+              "reroll_available": {"status": "observed", "value": false, "evidence_ids": ["frame-1170"], "reason": null}
+            },
+            {
+              "identity": {"status": "observed", "value": {"id": null, "display_name": "Sword Overflow"}, "evidence_ids": ["frame-1170"], "reason": null},
+              "reroll_available": {"status": "observed", "value": false, "evidence_ids": ["frame-1170"], "reason": null}
+            },
+            {
+              "identity": {"status": "observed", "value": {"id": null, "display_name": "Call To Chaos"}, "evidence_ids": ["frame-1170"], "reason": null},
+              "reroll_available": {"status": "observed", "value": true, "evidence_ids": ["frame-1170"], "reason": null}
+            }
+          ],
+          "evidence_ids": ["frame-1170"],
+          "reason": null
+        }
+      },
+      "opponent_board": {"status": "untested", "value": null, "evidence_ids": ["frame-1170"], "reason": "Field not assessed in this augment fixture"}
+    },
+    {
+      "id": "offer-1320",
+      "at": {"frame": 1320, "pts": 70706970},
+      "view": {"status": "observed", "value": "self", "evidence_ids": ["frame-1320"], "reason": null},
+      "stage": {"status": "observed", "value": 4, "evidence_ids": ["frame-1320"], "reason": null},
+      "round": {"status": "observed", "value": 2, "evidence_ids": ["frame-1320"], "reason": null},
+      "phase": {"status": "observed", "value": "augment", "evidence_ids": ["frame-1320"], "reason": null},
+      "timer_s": {"status": "untested", "value": null, "evidence_ids": ["frame-1320"], "reason": "Field not assessed in this augment fixture"},
+      "self": {
+        "gold": {"status": "untested", "value": null, "evidence_ids": ["frame-1320"], "reason": "Field not assessed in this augment fixture"},
+        "hp": {"status": "untested", "value": null, "evidence_ids": ["frame-1320"], "reason": "Field not assessed in this augment fixture"},
+        "level": {"status": "untested", "value": null, "evidence_ids": ["frame-1320"], "reason": "Field not assessed in this augment fixture"},
+        "xp": {"status": "untested", "value": null, "evidence_ids": ["frame-1320"], "reason": "Field not assessed in this augment fixture"},
+        "board": {"status": "untested", "value": null, "evidence_ids": ["frame-1320"], "reason": "Field not assessed in this augment fixture"},
+        "bench": {"status": "untested", "value": null, "evidence_ids": ["frame-1320"], "reason": "Field not assessed in this augment fixture"},
+        "traits": {"status": "untested", "value": null, "evidence_ids": ["frame-1320"], "reason": "Field not assessed in this augment fixture"},
+        "augments": {"status": "untested", "value": null, "evidence_ids": ["frame-1320"], "reason": "Field not assessed in this augment fixture"},
+        "shop": [
+          {"status": "untested", "value": null, "evidence_ids": ["frame-1320"], "reason": "Field not assessed in this augment fixture"},
+          {"status": "untested", "value": null, "evidence_ids": ["frame-1320"], "reason": "Field not assessed in this augment fixture"},
+          {"status": "untested", "value": null, "evidence_ids": ["frame-1320"], "reason": "Field not assessed in this augment fixture"},
+          {"status": "untested", "value": null, "evidence_ids": ["frame-1320"], "reason": "Field not assessed in this augment fixture"},
+          {"status": "untested", "value": null, "evidence_ids": ["frame-1320"], "reason": "Field not assessed in this augment fixture"}
+        ],
+        "augment_offer": {"status": "obscured", "value": null, "evidence_ids": ["frame-1320"], "reason": "Offer panel hidden while board is inspected"}
+      },
+      "opponent_board": {"status": "untested", "value": null, "evidence_ids": ["frame-1320"], "reason": "Field not assessed in this augment fixture"}
+    },
+    {
+      "id": "offer-1380",
+      "at": {"frame": 1380, "pts": 70796970},
+      "view": {"status": "observed", "value": "augment", "evidence_ids": ["frame-1380"], "reason": null},
+      "stage": {"status": "observed", "value": 4, "evidence_ids": ["frame-1380"], "reason": null},
+      "round": {"status": "observed", "value": 2, "evidence_ids": ["frame-1380"], "reason": null},
+      "phase": {"status": "observed", "value": "augment", "evidence_ids": ["frame-1380"], "reason": null},
+      "timer_s": {"status": "untested", "value": null, "evidence_ids": ["frame-1380"], "reason": "Field not assessed in this augment fixture"},
+      "self": {
+        "gold": {"status": "untested", "value": null, "evidence_ids": ["frame-1380"], "reason": "Field not assessed in this augment fixture"},
+        "hp": {"status": "untested", "value": null, "evidence_ids": ["frame-1380"], "reason": "Field not assessed in this augment fixture"},
+        "level": {"status": "untested", "value": null, "evidence_ids": ["frame-1380"], "reason": "Field not assessed in this augment fixture"},
+        "xp": {"status": "untested", "value": null, "evidence_ids": ["frame-1380"], "reason": "Field not assessed in this augment fixture"},
+        "board": {"status": "untested", "value": null, "evidence_ids": ["frame-1380"], "reason": "Field not assessed in this augment fixture"},
+        "bench": {"status": "untested", "value": null, "evidence_ids": ["frame-1380"], "reason": "Field not assessed in this augment fixture"},
+        "traits": {"status": "untested", "value": null, "evidence_ids": ["frame-1380"], "reason": "Field not assessed in this augment fixture"},
+        "augments": {"status": "untested", "value": null, "evidence_ids": ["frame-1380"], "reason": "Field not assessed in this augment fixture"},
+        "shop": [
+          {"status": "untested", "value": null, "evidence_ids": ["frame-1380"], "reason": "Field not assessed in this augment fixture"},
+          {"status": "untested", "value": null, "evidence_ids": ["frame-1380"], "reason": "Field not assessed in this augment fixture"},
+          {"status": "untested", "value": null, "evidence_ids": ["frame-1380"], "reason": "Field not assessed in this augment fixture"},
+          {"status": "untested", "value": null, "evidence_ids": ["frame-1380"], "reason": "Field not assessed in this augment fixture"},
+          {"status": "untested", "value": null, "evidence_ids": ["frame-1380"], "reason": "Field not assessed in this augment fixture"}
+        ],
+        "augment_offer": {
+          "status": "observed",
+          "value": [
+            {
+              "identity": {"status": "observed", "value": {"id": null, "display_name": "Belt Overflow"}, "evidence_ids": ["frame-1380"], "reason": null},
+              "reroll_available": {"status": "observed", "value": false, "evidence_ids": ["frame-1380"], "reason": null}
+            },
+            {
+              "identity": {"status": "observed", "value": {"id": null, "display_name": "Sword Overflow"}, "evidence_ids": ["frame-1380"], "reason": null},
+              "reroll_available": {"status": "observed", "value": false, "evidence_ids": ["frame-1380"], "reason": null}
+            },
+            {
+              "identity": {"status": "observed", "value": {"id": null, "display_name": "Call To Chaos"}, "evidence_ids": ["frame-1380"], "reason": null},
+              "reroll_available": {"status": "observed", "value": true, "evidence_ids": ["frame-1380"], "reason": null}
+            }
+          ],
+          "evidence_ids": ["frame-1380"],
+          "reason": null
+        }
+      },
+      "opponent_board": {"status": "untested", "value": null, "evidence_ids": ["frame-1380"], "reason": "Field not assessed in this augment fixture"}
+    },
+    {
+      "id": "offer-1440",
+      "at": {"frame": 1440, "pts": 70886970},
+      "view": {"status": "observed", "value": "augment", "evidence_ids": ["frame-1440"], "reason": null},
+      "stage": {"status": "observed", "value": 4, "evidence_ids": ["frame-1440"], "reason": null},
+      "round": {"status": "observed", "value": 2, "evidence_ids": ["frame-1440"], "reason": null},
+      "phase": {"status": "observed", "value": "augment", "evidence_ids": ["frame-1440"], "reason": null},
+      "timer_s": {"status": "untested", "value": null, "evidence_ids": ["frame-1440"], "reason": "Field not assessed in this augment fixture"},
+      "self": {
+        "gold": {"status": "untested", "value": null, "evidence_ids": ["frame-1440"], "reason": "Field not assessed in this augment fixture"},
+        "hp": {"status": "untested", "value": null, "evidence_ids": ["frame-1440"], "reason": "Field not assessed in this augment fixture"},
+        "level": {"status": "untested", "value": null, "evidence_ids": ["frame-1440"], "reason": "Field not assessed in this augment fixture"},
+        "xp": {"status": "untested", "value": null, "evidence_ids": ["frame-1440"], "reason": "Field not assessed in this augment fixture"},
+        "board": {"status": "untested", "value": null, "evidence_ids": ["frame-1440"], "reason": "Field not assessed in this augment fixture"},
+        "bench": {"status": "untested", "value": null, "evidence_ids": ["frame-1440"], "reason": "Field not assessed in this augment fixture"},
+        "traits": {"status": "untested", "value": null, "evidence_ids": ["frame-1440"], "reason": "Field not assessed in this augment fixture"},
+        "augments": {"status": "untested", "value": null, "evidence_ids": ["frame-1440"], "reason": "Field not assessed in this augment fixture"},
+        "shop": [
+          {"status": "untested", "value": null, "evidence_ids": ["frame-1440"], "reason": "Field not assessed in this augment fixture"},
+          {"status": "untested", "value": null, "evidence_ids": ["frame-1440"], "reason": "Field not assessed in this augment fixture"},
+          {"status": "untested", "value": null, "evidence_ids": ["frame-1440"], "reason": "Field not assessed in this augment fixture"},
+          {"status": "untested", "value": null, "evidence_ids": ["frame-1440"], "reason": "Field not assessed in this augment fixture"},
+          {"status": "untested", "value": null, "evidence_ids": ["frame-1440"], "reason": "Field not assessed in this augment fixture"}
+        ],
+        "augment_offer": {
+          "status": "observed",
+          "value": [
+            {
+              "identity": {"status": "observed", "value": {"id": null, "display_name": "Belt Overflow"}, "evidence_ids": ["frame-1440"], "reason": null},
+              "reroll_available": {"status": "observed", "value": false, "evidence_ids": ["frame-1440"], "reason": null}
+            },
+            {
+              "identity": {"status": "observed", "value": {"id": null, "display_name": "Sword Overflow"}, "evidence_ids": ["frame-1440"], "reason": null},
+              "reroll_available": {"status": "observed", "value": false, "evidence_ids": ["frame-1440"], "reason": null}
+            },
+            {
+              "identity": {"status": "observed", "value": {"id": null, "display_name": "Mad Science"}, "evidence_ids": ["frame-1440"], "reason": null},
+              "reroll_available": {"status": "observed", "value": false, "evidence_ids": ["frame-1440"], "reason": null}
+            }
+          ],
+          "evidence_ids": ["frame-1440"],
+          "reason": null
+        }
+      },
+      "opponent_board": {"status": "untested", "value": null, "evidence_ids": ["frame-1440"], "reason": "Field not assessed in this augment fixture"}
+    },
+    {
+      "id": "offer-1620",
+      "at": {"frame": 1620, "pts": 71156970},
+      "view": {"status": "observed", "value": "augment", "evidence_ids": ["frame-1620"], "reason": null},
+      "stage": {"status": "observed", "value": 4, "evidence_ids": ["frame-1620"], "reason": null},
+      "round": {"status": "observed", "value": 2, "evidence_ids": ["frame-1620"], "reason": null},
+      "phase": {"status": "observed", "value": "augment", "evidence_ids": ["frame-1620"], "reason": null},
+      "timer_s": {"status": "untested", "value": null, "evidence_ids": ["frame-1620"], "reason": "Field not assessed in this augment fixture"},
+      "self": {
+        "gold": {"status": "untested", "value": null, "evidence_ids": ["frame-1620"], "reason": "Field not assessed in this augment fixture"},
+        "hp": {"status": "untested", "value": null, "evidence_ids": ["frame-1620"], "reason": "Field not assessed in this augment fixture"},
+        "level": {"status": "untested", "value": null, "evidence_ids": ["frame-1620"], "reason": "Field not assessed in this augment fixture"},
+        "xp": {"status": "untested", "value": null, "evidence_ids": ["frame-1620"], "reason": "Field not assessed in this augment fixture"},
+        "board": {"status": "untested", "value": null, "evidence_ids": ["frame-1620"], "reason": "Field not assessed in this augment fixture"},
+        "bench": {"status": "untested", "value": null, "evidence_ids": ["frame-1620"], "reason": "Field not assessed in this augment fixture"},
+        "traits": {"status": "untested", "value": null, "evidence_ids": ["frame-1620"], "reason": "Field not assessed in this augment fixture"},
+        "augments": {"status": "untested", "value": null, "evidence_ids": ["frame-1620"], "reason": "Field not assessed in this augment fixture"},
+        "shop": [
+          {"status": "untested", "value": null, "evidence_ids": ["frame-1620"], "reason": "Field not assessed in this augment fixture"},
+          {"status": "untested", "value": null, "evidence_ids": ["frame-1620"], "reason": "Field not assessed in this augment fixture"},
+          {"status": "untested", "value": null, "evidence_ids": ["frame-1620"], "reason": "Field not assessed in this augment fixture"},
+          {"status": "untested", "value": null, "evidence_ids": ["frame-1620"], "reason": "Field not assessed in this augment fixture"},
+          {"status": "untested", "value": null, "evidence_ids": ["frame-1620"], "reason": "Field not assessed in this augment fixture"}
+        ],
+        "augment_offer": {
+          "status": "observed",
+          "value": [
+            {
+              "identity": {"status": "observed", "value": {"id": null, "display_name": "Belt Overflow"}, "evidence_ids": ["frame-1620"], "reason": null},
+              "reroll_available": {"status": "observed", "value": false, "evidence_ids": ["frame-1620"], "reason": null}
+            },
+            {
+              "identity": {"status": "observed", "value": {"id": null, "display_name": "Sword Overflow"}, "evidence_ids": ["frame-1620"], "reason": null},
+              "reroll_available": {"status": "observed", "value": false, "evidence_ids": ["frame-1620"], "reason": null}
+            },
+            {
+              "identity": {"status": "observed", "value": {"id": null, "display_name": "Mad Science"}, "evidence_ids": ["frame-1620"], "reason": null},
+              "reroll_available": {"status": "observed", "value": false, "evidence_ids": ["frame-1620"], "reason": null}
+            }
+          ],
+          "evidence_ids": ["frame-1620"],
+          "reason": null
+        }
+      },
+      "opponent_board": {"status": "untested", "value": null, "evidence_ids": ["frame-1620"], "reason": "Field not assessed in this augment fixture"}
+    },
+    {
+      "id": "offer-1650",
+      "at": {"frame": 1650, "pts": 71201970},
+      "view": {"status": "observed", "value": "augment", "evidence_ids": ["frame-1650"], "reason": null},
+      "stage": {"status": "observed", "value": 4, "evidence_ids": ["frame-1650"], "reason": null},
+      "round": {"status": "observed", "value": 2, "evidence_ids": ["frame-1650"], "reason": null},
+      "phase": {"status": "observed", "value": "augment", "evidence_ids": ["frame-1650"], "reason": null},
+      "timer_s": {"status": "untested", "value": null, "evidence_ids": ["frame-1650"], "reason": "Field not assessed in this augment fixture"},
+      "self": {
+        "gold": {"status": "untested", "value": null, "evidence_ids": ["frame-1650"], "reason": "Field not assessed in this augment fixture"},
+        "hp": {"status": "untested", "value": null, "evidence_ids": ["frame-1650"], "reason": "Field not assessed in this augment fixture"},
+        "level": {"status": "untested", "value": null, "evidence_ids": ["frame-1650"], "reason": "Field not assessed in this augment fixture"},
+        "xp": {"status": "untested", "value": null, "evidence_ids": ["frame-1650"], "reason": "Field not assessed in this augment fixture"},
+        "board": {"status": "untested", "value": null, "evidence_ids": ["frame-1650"], "reason": "Field not assessed in this augment fixture"},
+        "bench": {"status": "untested", "value": null, "evidence_ids": ["frame-1650"], "reason": "Field not assessed in this augment fixture"},
+        "traits": {"status": "untested", "value": null, "evidence_ids": ["frame-1650"], "reason": "Field not assessed in this augment fixture"},
+        "augments": {"status": "untested", "value": null, "evidence_ids": ["frame-1650"], "reason": "Field not assessed in this augment fixture"},
+        "shop": [
+          {"status": "untested", "value": null, "evidence_ids": ["frame-1650"], "reason": "Field not assessed in this augment fixture"},
+          {"status": "untested", "value": null, "evidence_ids": ["frame-1650"], "reason": "Field not assessed in this augment fixture"},
+          {"status": "untested", "value": null, "evidence_ids": ["frame-1650"], "reason": "Field not assessed in this augment fixture"},
+          {"status": "untested", "value": null, "evidence_ids": ["frame-1650"], "reason": "Field not assessed in this augment fixture"},
+          {"status": "untested", "value": null, "evidence_ids": ["frame-1650"], "reason": "Field not assessed in this augment fixture"}
+        ],
+        "augment_offer": {"status": "obscured", "value": null, "evidence_ids": ["frame-1650"], "reason": "Selection animation still visible and buttons unavailable"}
+      },
+      "opponent_board": {"status": "untested", "value": null, "evidence_ids": ["frame-1650"], "reason": "Field not assessed in this augment fixture"}
+    },
+    {
+      "id": "offer-1800",
+      "at": {"frame": 1800, "pts": 71426970},
+      "view": {"status": "observed", "value": "self", "evidence_ids": ["frame-1800"], "reason": null},
+      "stage": {"status": "observed", "value": 4, "evidence_ids": ["frame-1800"], "reason": null},
+      "round": {"status": "observed", "value": 2, "evidence_ids": ["frame-1800"], "reason": null},
+      "phase": {"status": "observed", "value": "planning", "evidence_ids": ["frame-1800"], "reason": null},
+      "timer_s": {"status": "untested", "value": null, "evidence_ids": ["frame-1800"], "reason": "Field not assessed in this augment fixture"},
+      "self": {
+        "gold": {"status": "untested", "value": null, "evidence_ids": ["frame-1800"], "reason": "Field not assessed in this augment fixture"},
+        "hp": {"status": "untested", "value": null, "evidence_ids": ["frame-1800"], "reason": "Field not assessed in this augment fixture"},
+        "level": {"status": "untested", "value": null, "evidence_ids": ["frame-1800"], "reason": "Field not assessed in this augment fixture"},
+        "xp": {"status": "untested", "value": null, "evidence_ids": ["frame-1800"], "reason": "Field not assessed in this augment fixture"},
+        "board": {"status": "untested", "value": null, "evidence_ids": ["frame-1800"], "reason": "Field not assessed in this augment fixture"},
+        "bench": {"status": "untested", "value": null, "evidence_ids": ["frame-1800"], "reason": "Field not assessed in this augment fixture"},
+        "traits": {"status": "untested", "value": null, "evidence_ids": ["frame-1800"], "reason": "Field not assessed in this augment fixture"},
+        "augments": {"status": "untested", "value": null, "evidence_ids": ["frame-1800"], "reason": "Field not assessed in this augment fixture"},
+        "shop": [
+          {"status": "untested", "value": null, "evidence_ids": ["frame-1800"], "reason": "Field not assessed in this augment fixture"},
+          {"status": "untested", "value": null, "evidence_ids": ["frame-1800"], "reason": "Field not assessed in this augment fixture"},
+          {"status": "untested", "value": null, "evidence_ids": ["frame-1800"], "reason": "Field not assessed in this augment fixture"},
+          {"status": "untested", "value": null, "evidence_ids": ["frame-1800"], "reason": "Field not assessed in this augment fixture"},
+          {"status": "untested", "value": null, "evidence_ids": ["frame-1800"], "reason": "Field not assessed in this augment fixture"}
+        ],
+        "augment_offer": {"status": "not_applicable", "value": null, "evidence_ids": ["frame-1800"], "reason": "Selection panel closed and regular shop visible"}
+      },
+      "opponent_board": {"status": "untested", "value": null, "evidence_ids": ["frame-1800"], "reason": "Field not assessed in this augment fixture"}
+    }
+  ],
+  "events": [
+    {
+      "id": "augment_reroll-1110",
+      "type": "augment_reroll",
+      "status": "observed",
+      "timing": {
+        "kind": "bounded",
+        "from": {"frame": 900, "pts": 70076970},
+        "through": {"frame": 1110, "pts": 70391970}
+      },
+      "evidence_ids": ["frame-900", "frame-1110"],
+      "reason": "Only this offer changes and its reroll button is dim in the later frame",
+      "before_snapshot_id": "offer-900",
+      "after_snapshot_id": "offer-1110",
+      "details": {
+        "augment_slot": {"status": "observed", "value": 2, "evidence_ids": ["frame-1110"], "reason": null},
+        "identity": {"status": "observed", "value": {"id": null, "display_name": "Sword Overflow"}, "evidence_ids": ["frame-1110"], "reason": null}
+      }
+    },
+    {
+      "id": "augment_reroll-1170",
+      "type": "augment_reroll",
+      "status": "observed",
+      "timing": {
+        "kind": "bounded",
+        "from": {"frame": 1110, "pts": 70391970},
+        "through": {"frame": 1170, "pts": 70481970}
+      },
+      "evidence_ids": ["frame-1110", "frame-1170"],
+      "reason": "Only this offer changes and its reroll button is dim in the later frame",
+      "before_snapshot_id": "offer-1110",
+      "after_snapshot_id": "offer-1170",
+      "details": {
+        "augment_slot": {"status": "observed", "value": 1, "evidence_ids": ["frame-1170"], "reason": null},
+        "identity": {"status": "observed", "value": {"id": null, "display_name": "Belt Overflow"}, "evidence_ids": ["frame-1170"], "reason": null}
+      }
+    },
+    {
+      "id": "augment_reroll-1440",
+      "type": "augment_reroll",
+      "status": "observed",
+      "timing": {
+        "kind": "bounded",
+        "from": {"frame": 1380, "pts": 70796970},
+        "through": {"frame": 1440, "pts": 70886970}
+      },
+      "evidence_ids": ["frame-1380", "frame-1440"],
+      "reason": "Only this offer changes and its reroll button is dim in the later frame",
+      "before_snapshot_id": "offer-1380",
+      "after_snapshot_id": "offer-1440",
+      "details": {
+        "augment_slot": {"status": "observed", "value": 3, "evidence_ids": ["frame-1440"], "reason": null},
+        "identity": {"status": "observed", "value": {"id": null, "display_name": "Mad Science"}, "evidence_ids": ["frame-1440"], "reason": null}
+      }
+    },
+    {
+      "id": "augment_selection-1650",
+      "type": "augment_selection",
+      "status": "observed",
+      "timing": {
+        "kind": "bounded",
+        "from": {"frame": 1620, "pts": 71156970},
+        "through": {"frame": 1650, "pts": 71201970}
+      },
+      "evidence_ids": ["frame-1620", "frame-1650"],
+      "reason": "The center card remains during the selection fade and its icon is added to the player's augment row",
+      "before_snapshot_id": "offer-1620",
+      "after_snapshot_id": "offer-1650",
+      "details": {
+        "augment_slot": {"status": "observed", "value": 2, "evidence_ids": ["frame-1650"], "reason": null},
+        "identity": {"status": "observed", "value": {"id": null, "display_name": "Sword Overflow"}, "evidence_ids": ["frame-1650"], "reason": null}
+      }
+    }
+  ]
+}

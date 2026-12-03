@@ -12,6 +12,8 @@ Dùng [`tft.vod.input.v1`](../schemas/tft.vod.input.v1.schema.json) làm hợp �
 
 Mỗi quan sát có dạng `{status, value, evidence_ids, reason}`. `observed` và `inferred` cần giá trị và bằng chứng. `obscured`, `ambiguous`, `untested`, `not_applicable` và `conflict` giữ `value: null` và lý do. Trường đã thấy có thể mang giá trị `0`. Ô shop thấy trống ghi `{"kind":"empty"}`. Thẻ tướng và thẻ đặc biệt có `kind` riêng. Bậc tướng và giá mua là hai quan sát độc lập. Khi biết tên hiển thị nhưng chưa xác minh ID theo patch, điền tên và để ID trống. Đội hình nhìn được một phần dùng `enumeration: "partial"` và giữ danh sách những quân đã thấy. Chỉ dùng danh sách rỗng khi thấy đủ để xác nhận trống.
 
+Khi bảng chọn lõi hiện, `self.augment_offer` có thể ghi ba lựa chọn và trạng thái nút reroll từng ô. Lõi đã sở hữu nằm trong `self.augments`. Bảng tạm ẩn giữ giá trị thiếu quan sát thay vì ba ô rỗng. [Ca VOD chọn lõi](handoffs/set19-augment-offers.md)
+
 `self.reroll_price` là quan sát tùy chọn về giá trên nút roll. Giá 0 là lượt miễn phí đã quan sát. Để giá chưa biết ở trạng thái thiếu nếu nút bị che. Giá trên nút là đầu vào, còn chênh lệch vàng sau giao dịch là bằng chứng để gắn nhãn sự kiện.
 
 `frame` đếm từ 0 trong clip, `pts` là tick gốc. `time_base` là cặp `[tử số, mẫu số]` theo giây trên mỗi tick. Nếu có mốc VOD, cộng thời gian chênh theo PTS từ mốc neo để tính thời gian VOD. Không lấy số frame chia FPS. Core dùng khoảng nửa mở. Chỉ ghi snapshot và sở hữu event trong core, dùng frame context ngoài core làm bằng chứng khi cần. Với event `bounded`, `from` và `through` là hai biên bao gồm. `first_visible` ghi thời điểm nhìn thấy thay đổi, thời điểm input thực tế có thể sớm hơn.

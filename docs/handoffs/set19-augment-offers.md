@@ -1,0 +1,36 @@
+# Lựa chọn lõi Set 19 từ VOD
+
+Bộ dữ liệu thêm trường tùy chọn `self.augment_offer` vào hợp đồng VOD. Khi đọc được bảng lựa chọn, trường chứa đúng ba ô từ trái sang phải. Mỗi ô có quan sát tên lõi và trạng thái nút reroll riêng. `false` nghĩa là nút đã được quan sát ở trạng thái không dùng được. Ô chưa đọc được giữ trạng thái thiếu quan sát. Khi bảng tạm ẩn hoặc đang tan sau khi chọn, toàn bộ offer có `value: null` với lý do. Các lõi đã sở hữu tiếp tục nằm ở `self.augments`. Sự kiện có `details.augment_slot` tùy chọn, đánh số 1–3.
+
+[Fixture k3soju](../../src/data/fixtures/set19-holdout-k3soju-augments/input.json) dùng clip gốc 1080p60 đã khóa cho replay, round 4-2. Tên ghi theo chữ trên màn hình. ID danh mục để trống. [Nguồn k3soju](https://www.twitch.tv/videos/2947165302?t=11m42s)
+
+| Frame khóa | Ô trái / giữa / phải | Reroll còn dùng theo ô |
+| --- | --- | --- |
+| 900 | Soul Awakening / Commerce Core / Call To Chaos | Có / Có / Có |
+| 1110 | Soul Awakening / Sword Overflow / Call To Chaos | Có / Hết / Có |
+| 1170 | Belt Overflow / Sword Overflow / Call To Chaos | Hết / Hết / Có |
+| 1320 | Bảng tạm ẩn khi người chơi xem sân | Chưa quan sát |
+| 1380 | Belt Overflow / Sword Overflow / Call To Chaos | Hết / Hết / Có |
+| 1440, 1620 | Belt Overflow / Sword Overflow / Mad Science | Hết / Hết / Hết |
+| 1650 | Thẻ Sword Overflow ở giữa đang tan và biểu tượng tương ứng đã thêm vào hàng lõi | Chưa quan sát |
+| 1800 | Về planning, shop hiện trở lại | Ngoài ngữ cảnh chọn lõi |
+
+Ba lần reroll và một lần chọn được gắn nhãn theo khoảng giữa hai frame có bằng chứng. Nhãn không xác định thời điểm nhấn nút. Fixture kiểm hợp đồng dữ kiện trước quyết định. Đọc offer tự động, xếp hạng lựa chọn và gợi ý lõi trong trận vẫn là các bước riêng.
+
+## Tái tạo
+
+Đặt clip `k3soju-long.ts` với hash đã khóa trong `input.json` vào một thư mục tạm. Python và FFmpeg 7.1.5 xác minh hash clip, PTS và 9 ảnh PNG.
+
+```bash
+python3 - "$run" <<'PY'
+from pathlib import Path
+import runpy
+import sys
+
+tool = runpy.run_path("docs/validation/set19-vod-holdout.py")
+fixture = Path("src/data/fixtures/set19-holdout-k3soju-augments")
+record, plan = tool["load"](fixture)
+tool["evidence"](record, plan, Path(sys.argv[1]))
+PY
+python3 -m unittest discover -s scripts -p test_set19_augment_offers.py
+```
