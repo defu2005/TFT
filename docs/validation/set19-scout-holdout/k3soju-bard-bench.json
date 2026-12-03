@@ -1,0 +1,259 @@
+{
+  "format": "set19-scout-holdout",
+  "version": 1,
+  "source": {
+    "vod_id": "twitch/2947165302",
+    "vod_url": "https://www.twitch.tv/videos/2947165302",
+    "streamer": "k3soju",
+    "set": 19,
+    "patch": "19.1",
+    "patch_status": "inferred",
+    "playlist_url": "https://d2vi6trrdongqn.cloudfront.net/e8dab110dc606a5bc16f_k3soju_321412564830_1796227598/chunked/index-dvr.m3u8",
+    "segments": [
+      "542.ts",
+      "543.ts"
+    ],
+    "vod_interval_s": [
+      "5470.833",
+      "5490.833"
+    ],
+    "media_sha256": "92cab04f23b49ccdc74869c0c4ecad1478cc3449ed76bbc87f1b92f673dfbfea",
+    "stream_index": 1,
+    "width": 1920,
+    "height": 1080,
+    "time_base": "1/90000",
+    "first_pts": 497957940,
+    "frame_count": 1200
+  },
+  "coordinate_convention": {
+    "row": "Hàng 0 sát đường giữa, hàng 3 sát hàng chờ của chủ bàn.",
+    "col": "Cột 0 đến 6 đi từ trái sang phải khi đứng phía chủ bàn và nhìn vào giữa. Khi scout với chủ bàn ở đầu xa, cột 0 ở bên phải ảnh.",
+    "foot_px": "Điểm x,y xấp xỉ của chân hoặc tâm đế trong ảnh 1920×1080; dùng để kiểm nhãn bằng mắt.",
+    "unlabelled_cells": "unknown",
+    "duplicate_matching": "ambiguous"
+  },
+  "opponents": [
+    {
+      "id": "blue-arrow-r47",
+      "evidence": "Cấp 9, 14 HP, linh thú đuôi trắng và sân mũi tên xanh. Thanh tên trên linh thú khớp ở hai lượt."
+    }
+  ],
+  "annotation_method": "Khóa ảnh gốc độc lập với detector. Xác định Bard bằng kèn, mặt nạ và Jazz 2 → 3, đối chiếu danh mục Set 19.",
+  "frames": [
+    {
+      "frame": 120,
+      "pts": 498137940,
+      "png_sha256": "5c979e91b743e39295da995dd9da611d90805051bdd4554ebb5764975f54bdc2",
+      "view": "scout",
+      "opponent": "blue-arrow-r47",
+      "round": "4-7",
+      "phase": "planning",
+      "board_coverage": "partial",
+      "units": [
+        {
+          "champion": "bard",
+          "zone": "bench",
+          "row": null,
+          "col": null,
+          "foot_px": [
+            1146,
+            121
+          ],
+          "identity_status": "observed",
+          "evidence": "Bard có mặt nạ và kèn vàng, áo tối dáng dài. Chân trên đai vàng của hàng chờ xa; ô thứ ba từ phải sang trái ảnh.",
+          "bench_slot": 2
+        }
+      ],
+      "empty_cells": [
+        {
+          "row": 2,
+          "col": 1,
+          "foot_px": [
+            1173,
+            264
+          ],
+          "evidence": "Mặt sàn xanh ở chỗ đặt chân của Bard sau đó hiện rõ, không có chân, đế hoặc quân trên ô."
+        }
+      ],
+      "evidence": "Linh thú đuôi trắng, cấp 9 và 14 HP ở hàng 7, sân mũi tên xanh. Jazz 2. Đồng hồ 4-7 còn 8 giây, quái chưa rời chỗ."
+    },
+    {
+      "frame": 135,
+      "pts": 498160440,
+      "png_sha256": "8ef6ab52b537557c3f471c3ac2d4a4f31e46e9296392aca43b8bde75f5296ed0",
+      "view": "scout",
+      "opponent": "blue-arrow-r47",
+      "round": "4-7",
+      "phase": "planning",
+      "board_coverage": "partial",
+      "units": [
+        {
+          "champion": "bard",
+          "zone": "bench",
+          "row": null,
+          "col": null,
+          "foot_px": [
+            1146,
+            121
+          ],
+          "identity_status": "observed",
+          "evidence": "Bard có mặt nạ và kèn vàng, áo tối dáng dài. Chân trên đai vàng của hàng chờ xa; ô thứ ba từ phải sang trái ảnh.",
+          "bench_slot": 2
+        }
+      ],
+      "empty_cells": [
+        {
+          "row": 2,
+          "col": 1,
+          "foot_px": [
+            1173,
+            264
+          ],
+          "evidence": "Mặt sàn xanh ở chỗ đặt chân của Bard sau đó hiện rõ, không có chân, đế hoặc quân trên ô."
+        }
+      ],
+      "evidence": "Linh thú đuôi trắng, cấp 9 và 14 HP ở hàng 7, sân mũi tên xanh. Jazz 2. Đồng hồ 4-7 còn 8 giây, quái chưa rời chỗ."
+    },
+    {
+      "frame": 150,
+      "pts": 498182940,
+      "png_sha256": "f01754bb685258859398f5ebdc2343261af2142e121e64e63289e7839e58a206",
+      "view": "scout",
+      "opponent": null,
+      "round": "4-7",
+      "phase": "planning",
+      "board_coverage": "unknown",
+      "evidence": "Đã đổi sang sân cỏ, không còn góc nhìn sân mũi tên xanh. Chủ sân này chưa được định danh."
+    },
+    {
+      "frame": 270,
+      "pts": 498362940,
+      "png_sha256": "5273902b7dcf08a2bf2a65931d3e3c2944180ac1bd081df61f8e9dda14085828",
+      "view": "scout",
+      "opponent": "blue-arrow-r47",
+      "round": "4-7",
+      "phase": "planning",
+      "board_coverage": "partial",
+      "units": [
+        {
+          "champion": "bard",
+          "zone": "board",
+          "row": 2,
+          "col": 1,
+          "foot_px": [
+            1173,
+            264
+          ],
+          "identity_status": "observed",
+          "evidence": "Cùng mặt nạ, áo tối, kèn lớn màu vàng. Chân ở hàng thứ ba tính từ đường giữa, ô thứ hai từ phải sang trái ảnh."
+        }
+      ],
+      "empty_bench_slots": [
+        2
+      ],
+      "evidence": "Quay lại sân mũi tên xanh, cùng linh thú và cấp 9 / 14 HP. Jazz tăng lên 3; chỗ Bard đứng cũ trên hàng chờ đã lộ trống. Quái chưa rời chỗ."
+    },
+    {
+      "frame": 285,
+      "pts": 498385440,
+      "png_sha256": "1388c46f1684097c4ddaecc8f5c8c7115b60808873b25dbefcfed43353b77ffc",
+      "view": "scout",
+      "opponent": "blue-arrow-r47",
+      "round": "4-7",
+      "phase": "planning",
+      "board_coverage": "partial",
+      "units": [
+        {
+          "champion": "bard",
+          "zone": "board",
+          "row": 2,
+          "col": 1,
+          "foot_px": [
+            1173,
+            264
+          ],
+          "identity_status": "observed",
+          "evidence": "Cùng mặt nạ, áo tối, kèn lớn màu vàng. Chân ở hàng thứ ba tính từ đường giữa, ô thứ hai từ phải sang trái ảnh."
+        }
+      ],
+      "empty_bench_slots": [
+        2
+      ],
+      "evidence": "Quay lại sân mũi tên xanh, cùng linh thú và cấp 9 / 14 HP. Jazz tăng lên 3; chỗ Bard đứng cũ trên hàng chờ đã lộ trống. Quái chưa rời chỗ."
+    },
+    {
+      "frame": 310,
+      "pts": 498422970,
+      "png_sha256": "2f705361a80c942cb249368fdc7c16284415bef47382fe0f1143c94d2045247d",
+      "view": "scout",
+      "opponent": "blue-arrow-r47",
+      "round": "4-7",
+      "phase": "planning",
+      "board_coverage": "partial",
+      "units": [
+        {
+          "champion": "bard",
+          "zone": "board",
+          "row": 2,
+          "col": 1,
+          "foot_px": [
+            1173,
+            264
+          ],
+          "identity_status": "observed",
+          "evidence": "Cùng mặt nạ, áo tối, kèn lớn màu vàng. Chân ở hàng thứ ba tính từ đường giữa, ô thứ hai từ phải sang trái ảnh."
+        }
+      ],
+      "empty_bench_slots": [
+        2
+      ],
+      "evidence": "Quay lại sân mũi tên xanh, cùng linh thú và cấp 9 / 14 HP. Jazz tăng lên 3; chỗ Bard đứng cũ trên hàng chờ đã lộ trống. Quái chưa rời chỗ."
+    }
+  ],
+  "cases": [
+    {
+      "id": "bard-bench-to-board",
+      "opponent": "blue-arrow-r47",
+      "scout_intervals": [
+        [
+          120,
+          135
+        ],
+        [
+          270,
+          310
+        ]
+      ],
+      "evidence_frames": [
+        120,
+        135,
+        150,
+        270,
+        285,
+        310
+      ],
+      "self_frames": [],
+      "expected_position_delta": 0,
+      "expected_new_position_suggestions": 0,
+      "observed_placement": {
+        "kind": "bench_to_board",
+        "champion": "bard",
+        "before_frame": 135,
+        "after_frame": 285,
+        "from": {
+          "zone": "bench",
+          "slot": 2
+        },
+        "to": {
+          "zone": "board",
+          "row": 2,
+          "col": 1
+        },
+        "destination_empty_before": true,
+        "source_empty_after": true,
+        "guard_28": false
+      },
+      "notes": "Ca trên VOD thật có đưa quân từ hàng chờ lên bàn trong planning PvE. Roster chấm partial. Không xác nhận một lần đổi giữa hai ô trên bàn."
+    }
+  ]
+}

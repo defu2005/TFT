@@ -1,0 +1,521 @@
+{
+  "format": "set19-scout-holdout",
+  "version": 1,
+  "source": {
+    "vod_id": "twitch/2947165302",
+    "vod_url": "https://www.twitch.tv/videos/2947165302",
+    "streamer": "k3soju",
+    "set": 19,
+    "patch": "19.1",
+    "patch_status": "inferred",
+    "playlist_url": "https://d2vi6trrdongqn.cloudfront.net/e8dab110dc606a5bc16f_k3soju_321412564830_1796227598/chunked/index-dvr.m3u8",
+    "segments": [
+      "98.ts",
+      "99.ts",
+      "100.ts",
+      "101.ts",
+      "102.ts",
+      "103.ts",
+      "104.ts",
+      "105.ts",
+      "106.ts"
+    ],
+    "vod_interval_s": [
+      "983.633",
+      "1074.650"
+    ],
+    "media_sha256": "eddf29e9db34eb30aeb7eb1d66aea505a4a7f881ce3abc56c6a77752c9fcb3b3",
+    "stream_index": 1,
+    "width": 1920,
+    "height": 1080,
+    "time_base": "1/90000",
+    "first_pts": 94109940,
+    "frame_count": 5461
+  },
+  "coordinate_convention": {
+    "row": "Hàng 0 sát đường giữa, hàng 3 sát hàng chờ của chủ bàn.",
+    "col": "Cột 0 đến 6 đi từ trái sang phải khi đứng phía chủ bàn và nhìn vào giữa. Khi scout với chủ bàn ở đầu xa, cột 0 ở bên phải ảnh.",
+    "foot_px": "Điểm x,y xấp xỉ của chân hoặc tâm đế trong ảnh 1920×1080; dùng để kiểm nhãn bằng mắt.",
+    "unlabelled_cells": "unknown",
+    "duplicate_matching": "ambiguous"
+  },
+  "opponents": [
+    {
+      "id": "A",
+      "evidence": "Linh thú đỏ cấp 6 ở bục trên phải; 25 HP ở hàng 7 tại 556. Juggernaut/Pentakill."
+    },
+    {
+      "id": "B",
+      "evidence": "Linh thú xanh dương cấp 9 trên bàn; 31 HP ở hàng 6 tại 580. Heartsteel. A có thể còn đứng ở mép gần như khách."
+    }
+  ],
+  "annotation_method": "Rà ảnh gốc và đối chiếu silhouette, chân quân, HUD, icon với catalog Set 19. Khóa trước khi đọc đầu ra reader.",
+  "frames": [
+    {
+      "frame": 531,
+      "pts": 94906440,
+      "png_sha256": "3458cb8d1b3a1b15359883a65be9abb9f4473d5f76ecd4db2ac06f1101f37394",
+      "view": "self",
+      "opponent": null,
+      "round": "4-6",
+      "phase": "planning",
+      "board_coverage": "unknown",
+      "evidence": "Sân tím, shop và linh thú người chơi, trước khi nút quay về xuất hiện."
+    },
+    {
+      "frame": 532,
+      "pts": 94907970,
+      "png_sha256": "ceeb410e6e32b2fab00bfcdf9ad664b59da69167c24c9ebb0b5392f0a86090f7",
+      "view": "unknown",
+      "opponent": null,
+      "round": "4-6",
+      "phase": "planning",
+      "board_coverage": "unknown",
+      "evidence": "Nút quay về xuất hiện; nền giữa đen, thanh xanh và hình 8/8 từ sân cũ còn lưu. Không gán chủ bàn, quân hoặc ô trống."
+    },
+    {
+      "frame": 533,
+      "pts": 94909410,
+      "png_sha256": "b03d329c9007261b4f6eb800e9d249ce23795a7e2d15c38646f8ca4061916343",
+      "view": "scout",
+      "opponent": "A",
+      "round": "4-6",
+      "phase": "planning",
+      "board_coverage": "unknown",
+      "evidence": "Sàn cỏ hiện lên, linh thú đỏ ở bục góc trên phải, nhãn cấp 6 và nhóm Juggernaut/Pentakill ở bảng bên trái."
+    },
+    {
+      "frame": 556,
+      "pts": 94943970,
+      "png_sha256": "18a8210b6638c677651fae605a4c636c0df8a5fda097269b8eb5becc40cd43ad",
+      "view": "scout",
+      "opponent": "A",
+      "round": "4-6",
+      "phase": "planning",
+      "board_coverage": "partial",
+      "evidence": "Linh thú đỏ cấp 6, 25 HP hàng 7, nhóm Juggernaut/Pentakill. Sáu chân quân trên bàn giữ cùng cấu hình khi so với 1048.",
+      "units": [
+        {
+          "champion": "graves",
+          "zone": "board",
+          "row": 0,
+          "col": 3,
+          "foot_px": [
+            968,
+            388
+          ],
+          "identity_status": "observed",
+          "evidence": "Áo xanh, tóc vàng và súng nước vàng; khớp kính và vũ khí Graves Beach Pop, ba icon vật phẩm trên đầu."
+        },
+        {
+          "champion": "braum",
+          "zone": "board",
+          "row": 2,
+          "col": 2,
+          "foot_px": [
+            1072,
+            268
+          ],
+          "identity_status": "observed",
+          "evidence": "Râu cam, áo xanh và khiên dựng; chân phía trong lưới, trước bậc hàng chờ. Thấy thêm một Braum ở hàng chờ, không ghép hai bản theo tên."
+        },
+        {
+          "champion": "braum",
+          "zone": "bench",
+          "row": null,
+          "col": null,
+          "foot_px": [
+            631,
+            146
+          ],
+          "identity_status": "observed",
+          "evidence": "Mẫu râu cam, áo xanh và khiên giống quân trên bàn; chân trên dải đá hàng chờ. Chưa khóa chỉ số ô hàng chờ."
+        }
+      ]
+    },
+    {
+      "frame": 565,
+      "pts": 94957470,
+      "png_sha256": "a06d71d892d21d163c48b5cab58cb8a8f4d01d5abf111ab57234a82485724bd2",
+      "view": "unknown",
+      "opponent": null,
+      "round": "4-6",
+      "phase": "planning",
+      "board_coverage": "unknown",
+      "evidence": "Vẫn là sân cỏ nhưng đang chuyển chủ. Có mô hình và quầng sáng chồng nhau; bỏ qua khung nối."
+    },
+    {
+      "frame": 566,
+      "pts": 94958910,
+      "png_sha256": "be1b5ce712df92c68347e6b24af3f2acb4243fbea3ee644281de01c8422dfbe3",
+      "view": "scout",
+      "opponent": "B",
+      "round": "4-6",
+      "phase": "planning",
+      "board_coverage": "unknown",
+      "evidence": "Bảng tộc đổi sang Heartsteel, cấp 9 và linh thú xanh dương ở đầu xa; linh thú đỏ của A vẫn thấy như khách ở dải gần."
+    },
+    {
+      "frame": 580,
+      "pts": 94979970,
+      "png_sha256": "4d9bef3f72d7989db67d663f770d5de4a44e845105429bc9e0bbc0ec8058d37c",
+      "view": "scout",
+      "opponent": "B",
+      "round": "4-6",
+      "phase": "planning",
+      "board_coverage": "partial",
+      "evidence": "Linh thú xanh dương cấp 9, 31 HP hàng 6; hàng trước bốn quân. Sett có chân trên viền cam.",
+      "units": [
+        {
+          "champion": "sett",
+          "zone": "board",
+          "row": 0,
+          "col": 3,
+          "foot_px": [
+            964,
+            382
+          ],
+          "identity_status": "observed",
+          "evidence": "Tóc cam, thân trần và dáng đấu tay không của Sett. Viền sàn cam, ba icon vật phẩm và chân ở ô giữa tuyến trước."
+        }
+      ]
+    },
+    {
+      "frame": 604,
+      "pts": 95015970,
+      "png_sha256": "94f7bccbc57e1110e19b7600eecad88fc897ddf610f3082c2da5250e71c3f63f",
+      "view": "scout",
+      "opponent": "B",
+      "round": "4-6",
+      "phase": "planning",
+      "board_coverage": "partial",
+      "evidence": "Vẫn thấy mô hình Sett và viền ô cam trước hiệu ứng sao vàng; hàng Heartsteel và badge chủ bàn còn rõ.",
+      "units": [
+        {
+          "champion": "sett",
+          "zone": "board",
+          "row": 0,
+          "col": 3,
+          "foot_px": [
+            964,
+            382
+          ],
+          "identity_status": "observed",
+          "evidence": "Tóc cam, thân trần và dáng đấu tay không của Sett. Viền sàn cam, ba icon vật phẩm và chân ở ô giữa tuyến trước."
+        }
+      ]
+    },
+    {
+      "frame": 614,
+      "pts": 95030910,
+      "png_sha256": "a34f877b531eccd3d9660456925ee3651003d5f11c48099edc2e22453adac342",
+      "view": "scout",
+      "opponent": "B",
+      "round": "4-6",
+      "phase": "planning",
+      "board_coverage": "partial",
+      "evidence": "Hiệu ứng sáu sao vàng phủ nhiều thân quân khi Heartsteel lên 7. Ở ô giữa tuyến trước, chân và viền vẫn lộ, mặt và thân bị che.",
+      "units": [
+        {
+          "champion": null,
+          "zone": "board",
+          "row": 0,
+          "col": 3,
+          "foot_px": [
+            964,
+            382
+          ],
+          "identity_status": "obscured",
+          "evidence": "Sao vàng phủ thân và mặt ngay dưới ba icon; ô có hình quân, định danh từ ảnh này chưa đủ."
+        }
+      ]
+    },
+    {
+      "frame": 615,
+      "pts": 95032440,
+      "png_sha256": "525976780615b115eb2f9779f3960c521db6216992177fa96da8c621a312415c",
+      "view": "scout",
+      "opponent": "B",
+      "round": "4-6",
+      "phase": "planning",
+      "board_coverage": "partial",
+      "evidence": "Sao vàng vẫn che thân quân ở ô 0,3. Nút quay về còn hiện.",
+      "units": [
+        {
+          "champion": null,
+          "zone": "board",
+          "row": 0,
+          "col": 3,
+          "foot_px": [
+            964,
+            382
+          ],
+          "identity_status": "obscured",
+          "evidence": "Chỉ rõ vị trí chân và viền ô dưới hiệu ứng, chưa xác nhận được tên từ ảnh này."
+        }
+      ]
+    },
+    {
+      "frame": 616,
+      "pts": 95033970,
+      "png_sha256": "815ad2022550869c779d467025dd9b87696415c7e82c38b5bb8c07401b86fc4a",
+      "view": "self",
+      "opponent": null,
+      "round": "4-6",
+      "phase": "planning",
+      "board_coverage": "unknown",
+      "evidence": "Ảnh đầu có lại shop và sân tím. Có hiệu ứng chuyển cảnh nên dùng 617/628 làm bằng chứng sân mình ổn định."
+    },
+    {
+      "frame": 617,
+      "pts": 95035410,
+      "png_sha256": "fef3d909ec9ce5d479208513e8633812205adebf863cf8b379fc428f40d7f8c3",
+      "view": "self",
+      "opponent": null,
+      "round": "4-6",
+      "phase": "planning",
+      "board_coverage": "unknown",
+      "evidence": "Shop, 8/8 và quân với thanh máu xanh ở nửa sân gần người chơi. Đồng hồ 4-6 còn đếm."
+    },
+    {
+      "frame": 628,
+      "pts": 95051970,
+      "png_sha256": "7745fd2df1aa3ea9c66bea50be51c6b70bb896b9602edf79d3e025d09fc2ecbc",
+      "view": "self",
+      "opponent": null,
+      "round": "4-6",
+      "phase": "planning",
+      "board_coverage": "unknown",
+      "evidence": "Bằng chứng bổ sung sân tím, shop và đồng hồ planning trước khi scout lượt kế."
+    },
+    {
+      "frame": 1016,
+      "pts": 95633910,
+      "png_sha256": "ca45e79a7f7748a600abdb87faac903e4f31345e6c6f95ecb112ec748129ab5a",
+      "view": "scout",
+      "opponent": "A",
+      "round": "4-6",
+      "phase": "planning",
+      "board_coverage": "unknown",
+      "evidence": "Sau sân mũi tên xanh ở ảnh trước, sân cỏ và linh thú đỏ xuất hiện lại. Chờ ảnh 1048 để đối chiếu chân quân."
+    },
+    {
+      "frame": 1048,
+      "pts": 95681970,
+      "png_sha256": "a449725642b9f35f581ba7b9aa417f65748240018e54f291f50434111a9c37ad",
+      "view": "scout",
+      "opponent": "A",
+      "round": "4-6",
+      "phase": "planning",
+      "board_coverage": "partial",
+      "evidence": "Cùng linh thú đỏ, hàng HP và nhóm tộc với 556. Sáu chân quân vẫn ở các cụm cũ; mô hình/hiệu ứng đứng yên trong các ô đã gắn nhãn.",
+      "units": [
+        {
+          "champion": "graves",
+          "zone": "board",
+          "row": 0,
+          "col": 3,
+          "foot_px": [
+            968,
+            388
+          ],
+          "identity_status": "observed",
+          "evidence": "Áo xanh, tóc vàng và súng nước vàng; khớp kính và vũ khí Graves Beach Pop, ba icon vật phẩm trên đầu."
+        },
+        {
+          "champion": "braum",
+          "zone": "board",
+          "row": 2,
+          "col": 2,
+          "foot_px": [
+            1072,
+            268
+          ],
+          "identity_status": "observed",
+          "evidence": "Râu cam, áo xanh và khiên dựng; chân phía trong lưới, trước bậc hàng chờ. Thấy thêm một Braum ở hàng chờ, không ghép hai bản theo tên."
+        },
+        {
+          "champion": "braum",
+          "zone": "bench",
+          "row": null,
+          "col": null,
+          "foot_px": [
+            631,
+            146
+          ],
+          "identity_status": "observed",
+          "evidence": "Mẫu râu cam, áo xanh và khiên giống quân trên bàn; chân trên dải đá hàng chờ. Chưa khóa chỉ số ô hàng chờ."
+        }
+      ]
+    },
+    {
+      "frame": 1051,
+      "pts": 95686470,
+      "png_sha256": "bd4e6af4add902838b618deda68a24e988ddfe5b19d3435ef9a5ad3834265692",
+      "view": "scout",
+      "opponent": "B",
+      "round": "4-6",
+      "phase": "planning",
+      "board_coverage": "unknown",
+      "evidence": "Quay lại Heartsteel, linh thú xanh dương; chủ bàn khác dù nền vẫn là sân cỏ."
+    },
+    {
+      "frame": 1072,
+      "pts": 95717970,
+      "png_sha256": "5bbc0c90b41e314734e384a6d04a3e0700fe4ad1625d7ba7880852492d24a161",
+      "view": "scout",
+      "opponent": "B",
+      "round": "4-6",
+      "phase": "planning",
+      "board_coverage": "partial",
+      "evidence": "Sett giữ chân và viền cam ở giữa tuyến trước. Chỉ khóa quân này ở lượt B thứ hai, vì hình dạng quân hàng sau có thay đổi.",
+      "units": [
+        {
+          "champion": "sett",
+          "zone": "board",
+          "row": 0,
+          "col": 3,
+          "foot_px": [
+            964,
+            382
+          ],
+          "identity_status": "observed",
+          "evidence": "Tóc cam, thân trần và dáng đấu tay không của Sett. Viền sàn cam, ba icon vật phẩm và chân ở ô giữa tuyến trước."
+        }
+      ]
+    },
+    {
+      "frame": 1077,
+      "pts": 95725440,
+      "png_sha256": "53af8fb2aa166fa76f668683fae0a36d339acfe015d069daaf63f21130fd8f3a",
+      "view": "self",
+      "opponent": null,
+      "round": "4-6",
+      "phase": "planning",
+      "board_coverage": "unknown",
+      "evidence": "Ảnh đầu quay lại sân tím và shop sau chuỗi scout thứ hai."
+    },
+    {
+      "frame": 1079,
+      "pts": 95728410,
+      "png_sha256": "af5c02f95d08a6ceb4ca3ae3d0eb2d48725012c5499b8eaa52c07f50aaff5e5a",
+      "view": "self",
+      "opponent": null,
+      "round": "4-6",
+      "phase": "planning",
+      "board_coverage": "unknown",
+      "evidence": "Bàn tím, 8/8, shop và đồng hồ planning còn hiện, các quân nửa gần có thanh máu xanh."
+    },
+    {
+      "frame": 1084,
+      "pts": 95735970,
+      "png_sha256": "99854c99ea9ad16919d9e4b94860934f8566812210053a658b573ec34223976b",
+      "view": "self",
+      "opponent": null,
+      "round": "4-6",
+      "phase": "planning",
+      "board_coverage": "unknown",
+      "evidence": "Xác nhận sân mình trong planning sau chuyển cảnh thứ hai."
+    }
+  ],
+  "cases": [
+    {
+      "id": "same-opponent-stable",
+      "opponent": "A",
+      "scout_intervals": [
+        [
+          533,
+          565
+        ],
+        [
+          1016,
+          1051
+        ]
+      ],
+      "self_frames": [
+        616,
+        617,
+        1077,
+        1079
+      ],
+      "evidence_frames": [
+        556,
+        1048
+      ],
+      "expected_position_delta": 0,
+      "expected_new_position_suggestions": 0,
+      "notes": "Giữ revision vị trí khi gặp lại A. Chấm riêng dữ kiện A, bỏ qua revision do kinh tế, hiệu ứng hoặc chuyển chủ ở giữa."
+    },
+    {
+      "id": "switch-opponent-same-arena",
+      "opponent": "B",
+      "scout_intervals": [
+        [
+          533,
+          565
+        ],
+        [
+          566,
+          616
+        ]
+      ],
+      "self_frames": [
+        616,
+        617
+      ],
+      "evidence_frames": [
+        556,
+        580,
+        604
+      ],
+      "expected_position_delta": 0,
+      "expected_new_position_suggestions": 0,
+      "notes": "A → B trên sân cỏ nhìn gần giống nhau. Lưu quan sát B dưới khoá khác, không tạo sự kiện quân của A đã di chuyển. Thay đổi chủ bàn là hợp lệ."
+    },
+    {
+      "id": "obscured-established-slot",
+      "opponent": "B",
+      "scout_intervals": [
+        [
+          614,
+          616
+        ]
+      ],
+      "self_frames": [
+        616,
+        617
+      ],
+      "evidence_frames": [
+        604,
+        614,
+        615,
+        1072
+      ],
+      "expected_position_delta": null,
+      "expected_new_position_suggestions": 0,
+      "notes": "Bỏ qua so sánh định danh ô 0,3 khi sao che quân. Không suy thành ô trống, không tăng revision do riêng sự mất bằng chứng. 1072 là bằng chứng quân hiện lại cùng vị trí."
+    },
+    {
+      "id": "unreadable-camera-transition",
+      "opponent": null,
+      "scout_intervals": [
+        [
+          532,
+          533
+        ]
+      ],
+      "self_frames": [
+        616,
+        617
+      ],
+      "evidence_frames": [
+        531,
+        532,
+        533
+      ],
+      "expected_position_delta": null,
+      "expected_new_position_suggestions": 0,
+      "notes": "Loại frame cảnh đen khỏi chấm nhận diện quân và tọa độ. Kiểm abstain khi lấy mẫu đúng frame; không phạt replay 10 Hz nếu không lấy mẫu 532."
+    }
+  ]
+}
