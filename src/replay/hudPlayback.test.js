@@ -60,7 +60,8 @@ function controlledWorker() {
   return worker
 }
 
-function controlledReplay(maxAgeMs = 250, decisionDelayMs = 0, makeDecider = null, autoContext = false, sessionTimeoutMs, scoutSettings) {
+function controlledReplay(maxAgeMs = 250, decisionDelayMs = 0, makeDecider = null, autoContext = false,
+  sessionTimeoutMs, scoutSettings, emitDelay = () => 0) {
   const ocr = controlledWorker()
   const detector = controlledWorker()
   const rows = []
@@ -73,13 +74,17 @@ function controlledReplay(maxAgeMs = 250, decisionDelayMs = 0, makeDecider = nul
       clock += decisionDelayMs
       return decide(hud)
     },
-    emit: row => rows.push(row) })
+    emit(row) {
+      rows.push(row)
+      clock += emitDelay(row)
+    } })
   const ready = { type: "ready", firstPts: 90000, timeBase: [1, 1000] }
   ocr.send(ready)
   detector.send(ready)
   const start = rows[0].playbackStartMs
   return {
     ocr, detector, rows, done,
+    moveClockTo(arrival) { clock = start + arrival },
     ocrAt(frame, mediaTimeMs, arrival, updates = {}) {
       clock = start + arrival
       ocr.send({ ...sample(frame, mediaTimeMs), ...updates, scheduledAtMs: start + mediaTimeMs })
@@ -598,8 +603,125 @@ function boardStep(replay, time, next, owner, units, options = {}) {
   const event = boardEvent(time, owner, units, options)
   const context = options.blocked ? { ...ownPlanning, phase: "combat", eligible: false, reason: "combat" }
     : options.self ? ownPlanning : scouting
-  replay.shopAt(time, time, next, { context, boardObservation: event.boardObservation })
+  const timing = options.preparedAt === undefined ? {} : {
+    arrival: options.preparedAt,
+    frameReadAtMs: replay.rows[0].playbackStartMs + options.preparedAt - 2,
+    framePreparedAtMs: replay.rows[0].playbackStartMs + options.preparedAt - 1,
+  }
+  replay.shopAt(time, time, next, { ...timing, context, boardObservation: event.boardObservation })
 }
+
+test("prepared detector frames bridge a worker stall without applying future evidence or repeating the move", async () => {
+  const replay = controlledReplay(250, 0, quietDecider, true, undefined, positioningConfig)
+  const original = [["varus", 0, 1]]
+  const moved = [["varus", 0, 5]]
+  const home = [["galio", 3, 4]]
+  const suggestions = () => replay.rows.filter(row => row.type === "suggestion")
+  try {
+    boardStep(replay, 0, 20, "a", original)
+    boardStep(replay, 20, 40, "a", moved)
+    boardStep(replay, 40, 60, "a", moved, { preparedAt: 24 })
+    boardStep(replay, 60, 80, "self", home, { self: true, preparedAt: 25 })
+    boardStep(replay, 80, 100, "self", home, { self: true, preparedAt: 26 })
+    boardStep(replay, 100, 120, "self", home, { self: true, blocked: true, preparedAt: 27 })
+    replay.ocrAt(40, 40, 49, { round: 3 })
+    assert.equal(suggestions().length, 0)
+    replay.ocrAt(60, 60, 79, { round: 3 })
+    assert.equal(suggestions().length, 0)
+    replay.ocrAt(60, 60, 84, { round: 3 })
+    assert.deepEqual(suggestions().map(row => [row.action, row.at.pts, row.scoutEvidence.afterAt.pts]),
+      [["position", 90080, 90020]])
+    const applied = suggestions()[0].contextAt
+    assert.ok(applied.framePreparedAtMs < applied.detectedAtMs)
+    assert.ok(applied.detectedAtMs >= replay.rows[0].playbackStartMs + applied.mediaTimeMs)
+    replay.ocrAt(80, 80, 95, { round: 3 })
+    replay.ocrAt(80, 80, 101, { round: 3 })
+    assert.ok(replay.rows.some(row => row.type === "invalidate" && row.reason === "context_combat"))
+    boardStep(replay, 120, null, "self", home, { self: true })
+    replay.ocrAt(120, 120, 125, { round: 3 })
+  } finally {
+    replay.ocr.finish()
+    replay.detector.finish()
+    await replay.done
+  }
+  assert.equal(suggestions().length, 1)
+})
+
+test("buffered context cannot revive an OCR sample at the exact age limit", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] })
+  const replay = controlledReplay(50, 0, quietDecider, true, undefined, positioningConfig)
+  try {
+    boardStep(replay, 0, 20, "a", [["varus", 0, 1]])
+    boardStep(replay, 20, 40, "a", [["varus", 0, 5]])
+    const home = [["galio", 3, 4]]
+    for (const [frame, next] of [[40, 55], [55, 70], [70, 90], [90, 110], [110, null]]) {
+      boardStep(replay, frame, next, "self", home, { self: true, preparedAt: 30 })
+    }
+    // The detector has returned, but the playback event loop does not run until PTS 90.
+    replay.ocrAt(40, 40, 90, { round: 3 })
+    assert.equal(replay.rows.at(-1).reason, "state_expired_before_emit")
+    assert.equal(replay.rows.filter(row => row.type === "suggestion").length, 0)
+    replay.detector.finish()
+    replay.moveClockTo(110)
+    t.mock.timers.tick(20)
+    assert.equal(replay.rows.filter(row => row.type === "contextObservation").at(-1).pts, 90110)
+    replay.ocrAt(110, 110, 111, { round: 3 })
+  } finally {
+    replay.ocr.finish()
+    if (replay.detector.exitCode === null) replay.detector.finish()
+    await replay.done
+  }
+  assert.equal(replay.rows.filter(row => row.type === "suggestion").length, 1)
+})
+
+test("detector timeout and reopening do not reissue an already suggested scout move", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] })
+  const replay = controlledReplay(250, 0, quietDecider, true, undefined, positioningConfig)
+  const home = [["galio", 3, 4]]
+  try {
+    boardStep(replay, 0, 20, "a", [["varus", 0, 1]])
+    boardStep(replay, 20, 40, "a", [["varus", 0, 5]])
+    boardStep(replay, 40, 60, "self", home, { self: true })
+    replay.ocrAt(40, 40, 45, { round: 3 })
+    replay.moveClockTo(79)
+    t.mock.timers.tick(39)
+    assert.equal(replay.rows.some(row => row.type === "contextTimeout"), false)
+    replay.moveClockTo(80)
+    t.mock.timers.tick(1)
+    assert.equal(replay.rows.find(row => row.type === "contextTimeout").deadlineMediaMs, 80)
+    assert.equal(replay.rows.find(row => row.type === "invalidate").reason, "context_detector_timeout")
+    boardStep(replay, 60, 100, "self", home, { self: true, preparedAt: 81 })
+    replay.ocrAt(60, 60, 84, { round: 3 })
+    replay.ocrAt(60, 60, 85, { round: 3 })
+    boardStep(replay, 100, null, "self", home, { self: true })
+  } finally {
+    replay.ocr.finish()
+    replay.detector.finish()
+    await replay.done
+  }
+  assert.equal(replay.rows.filter(row => row.type === "suggestion").length, 1)
+})
+
+test("slow HUD logging cannot publish a move after a buffered combat frame is due", async () => {
+  const replay = controlledReplay(250, 0, quietDecider, true, undefined, positioningConfig,
+    row => row.type === "hud" ? 6 : 0)
+  const home = [["galio", 3, 4]]
+  try {
+    boardStep(replay, 0, 20, "a", [["varus", 0, 1]])
+    boardStep(replay, 20, 40, "a", [["varus", 0, 5]])
+    boardStep(replay, 40, 60, "self", home, { self: true })
+    boardStep(replay, 60, 80, "self", home, { self: true, blocked: true, preparedAt: 45 })
+    replay.ocrAt(40, 40, 56, { round: 3 })
+    boardStep(replay, 80, null, "self", home, { self: true })
+  } finally {
+    replay.ocr.finish()
+    replay.detector.finish()
+    await replay.done
+  }
+  assert.equal(replay.rows.filter(row => row.type === "suggestion").length, 0)
+  assert.equal(replay.rows.filter(row => row.type === "hud").length, 1)
+  assert.ok(replay.rows.some(row => row.type === "ocrDecisionDropped" && row.reason === "context_combat"))
+})
 
 test("offers one conditional adjacent front-row move after returning with fresh evidence", async () => {
   const replay = controlledReplay(250, 0, quietDecider, true, undefined, positioningConfig)

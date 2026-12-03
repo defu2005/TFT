@@ -94,7 +94,8 @@ def score(log, mode, *, validate=False):
               "suggestions": dict(Counter(row["action"] for row in suggestions)),
               "boardOutcomes": dict(Counter(row["reason"] for row in boards)),
               "ocrSamples": len(ocr), "ocrSkipped": ceil(len(contexts) / 6) - len(ocr),
-              "ocrGuardDrops": dict(Counter(row["reason"] for row in ocr if row["type"] == "staleOcrDropped")),
+              "ocrGuardDrops": dict(Counter(row["reason"] for row in records
+                                            if row["type"] in {"staleOcrDropped", "ocrDecisionDropped"})),
               "positionChecks": dict(Counter(row["reason"] for row in records if row["type"] == "positioningCheck")),
               "wrongContextSuggestions": 0}
     labels = json.loads((HERE / "un33d-repeat.json").read_text())

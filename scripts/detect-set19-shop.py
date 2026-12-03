@@ -5,6 +5,7 @@ import argparse
 import json
 import re
 import subprocess
+import sys
 
 from PIL import Image
 
@@ -34,6 +35,7 @@ def main():
     parser.add_argument("--track-bench", action="store_true", help="track the configured bench vacancy")
     parser.add_argument("--track-context", action="store_true", help="track replay phase and player view on each frame")
     parser.add_argument("--scout-profile", type=argparse.FileType("r"), help="read calibrated board observations")
+    parser.add_argument("--prepare-context-ms", type=int, default=0, help="prepare scout replay frames ahead of playback")
     args = parser.parse_args()
     profile = load_profile(args.profile)
     size, time_base, pts = probe_video(args.video)
@@ -44,6 +46,8 @@ def main():
         parser.error("--track-economy requires an XP crop in the profile")
     if args.scout_profile and not args.track_context:
         parser.error("--scout-profile requires --track-context")
+    if args.prepare_context_ms < 0 or (args.prepare_context_ms and not args.scout_profile):
+        parser.error("--prepare-context-ms requires a scout profile and a nonnegative interval")
     board = None
     if args.scout_profile:
         with args.scout_profile as source:
@@ -56,55 +60,80 @@ def main():
         left, top, right, bottom = min(xs), min(ys), max(ends_x), max(ends_y)
     width, height = right - left, bottom - top
     command = ["ffmpeg", "-nostdin", "-hide_banner", "-nostats", "-loglevel", "info",
+               *(["-filter_threads", "1"] if args.prepare_context_ms else []),
                "-xerror", "-copyts", "-threads", "2", "-noautorotate", "-i", args.video,
                "-map", "0:v:0", "-vf", f"showinfo,crop={width}:{height}:{left}:{top}:exact=1,format=rgb24",
                "-fps_mode", "passthrough", "-threads", "2", "-pix_fmt", "rgb24", "-f", "rawvideo", "pipe:1"]
     decoder = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    if args.prepare_context_ms and sys.platform == "linux":
+        import fcntl
+        try:
+            fcntl.fcntl(decoder.stdout, fcntl.F_SETPIPE_SZ, 1024 * 1024)
+        except OSError:
+            pass  # Some runtimes restrict resizing a pipe.
     nbytes = width * height * 3
     time_base_ms = numerator * 1000 / denominator
     pattern = re.compile(rb"showinfo.*\bn:\s*(\d+)\s+pts:\s*(-?\d+)")
+    def read_observation(frame, start_ms=None):
+        source_pts = pts[frame]
+        media_ms = (source_pts - pts[0]) * time_base_ms
+        raw = decoder.stdout.read(nbytes)
+        if len(raw) != nbytes:
+            raise RuntimeError(f"decoder ended before source PTS {source_pts}")
+        actual_pts = None
+        for line in decoder.stderr:
+            match = pattern.search(line)
+            if match:
+                actual_pts = int(match.group(2))
+                break
+        if actual_pts != source_pts:
+            raise RuntimeError(f"decoded PTS {actual_pts} does not match probe PTS {source_pts}")
+        frame_read_at = wall_ms() if args.prepare_context_ms else None
+        image = Image.frombytes("RGB", (width, height), raw)
+
+        def crop(box):
+            x1, y1, x2, y2 = box
+            return image.crop((x1 - left, y1 - top, x2 - left, y2 - top))
+
+        if start_ms is not None:
+            wait_until(start_ms + media_ms)
+        result = detector.observe(crop, source_pts)
+        if board:
+            result["boardObservation"] = board.observe(crop, result["context"], source_pts)
+        if args.sync_playback:
+            if result["type"] == "sample":
+                result["type"] = "shopProgress"
+            next_media_ms = ((pts[frame + 1] - pts[0]) * time_base_ms
+                             if frame + 1 < len(pts) else None)
+            result.update(pts=source_pts, nextMediaTimeMs=next_media_ms,
+                          pendingChange=result.get("pendingChange", False))
+        if frame_read_at is not None:
+            result.update(frameReadAtMs=frame_read_at, framePreparedAtMs=wall_ms())
+        return {**result, "frame": frame, "timeBase": list(time_base), "mediaTimeMs": media_ms}
+
     try:
         with detector:
-            for frame, source_pts in enumerate(pts):
-                raw = decoder.stdout.read(nbytes)
-                if len(raw) != nbytes:
-                    raise RuntimeError(f"decoder ended before source PTS {source_pts}")
-                actual_pts = None
-                for line in decoder.stderr:
-                    match = pattern.search(line)
-                    if match:
-                        actual_pts = int(match.group(2))
+            # Fill the source-time lead before the shared 1× clock starts. Store only observations.
+            initial = [read_observation(0)]
+            if args.prepare_context_ms:
+                for frame, source_pts in enumerate(pts[1:], 1):
+                    if (source_pts - pts[0]) * time_base_ms >= args.prepare_context_ms:
                         break
-                if actual_pts != source_pts:
-                    raise RuntimeError(f"decoded PTS {actual_pts} does not match probe PTS {source_pts}")
-                media_ms = (source_pts - pts[0]) * time_base_ms
-                image = Image.frombytes("RGB", (width, height), raw)
-                def crop(box):
-                    x1, y1, x2, y2 = box
-                    return image.crop((x1 - left, y1 - top, x2 - left, y2 - top))
-
-                if frame > 0:
-                    wait_until(start_ms + media_ms)
-                result = detector.observe(crop, source_pts)
-                if board:
-                    result["boardObservation"] = board.observe(crop, result["context"], source_pts)
-                if frame == 0:
-                    # Rust has consumed the baseline and both decoders can now be ready.
-                    start_ms = playback_start(args.sync_playback, pts[0], time_base)
+                    initial.append(read_observation(frame))
+            start_ms = playback_start(args.sync_playback, pts[0], time_base)
+            for frame, source_pts in enumerate(pts):
+                if args.prepare_context_ms:
+                    media_ms = (source_pts - pts[0]) * time_base_ms
+                    wait_until(start_ms + media_ms - args.prepare_context_ms)
+                if frame < len(initial):
+                    result = initial[frame]
+                else:
+                    result = read_observation(frame, None if args.prepare_context_ms else start_ms)
                 if args.sync_playback or result["type"] != "sample":
-                    if frame == 0:
+                    if frame == 0 and not args.prepare_context_ms:
                         wait_until(start_ms)
-                    if args.sync_playback:
-                        # The next PTS is only a deadline for this observation. Its pixels
-                        # will be processed and reported when that frame becomes due.
-                        next_media_ms = ((pts[frame + 1] - pts[0]) * time_base_ms
-                                         if frame + 1 < len(pts) else None)
-                        if result["type"] == "sample":
-                            result["type"] = "shopProgress"
-                        result.update(pts=source_pts, nextMediaTimeMs=next_media_ms,
-                                      pendingChange=result.get("pendingChange", False))
-                    print(json.dumps({**result, "frame": frame, "timeBase": list(time_base), "mediaTimeMs": media_ms,
-                                      "detectedAtMs": wall_ms()}), flush=True)
+                    result["detectedAtMs"] = wall_ms()
+                    print(json.dumps(result), flush=True)
             if decoder.stdout.read(1) or decoder.wait():
                 raise RuntimeError("decoder output did not match probed frame list")
     finally:
