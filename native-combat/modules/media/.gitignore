@@ -1,0 +1,11 @@
+/scratch/
+__pycache__/
+*.pyc
+*.mp4
+*.mov
+*.m4v
+*.mkv
+*.webm
+*.png
+*.jpg
+*.jpeg
