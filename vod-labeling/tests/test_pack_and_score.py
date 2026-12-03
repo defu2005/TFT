@@ -3,6 +3,7 @@ from pathlib import Path
 import shutil
 import subprocess
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 from pack import build_pack
 from score import score
@@ -36,7 +37,10 @@ class PackTests(unittest.TestCase):
                 ["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=32x32:rate=60:duration=3",
                  "-c:v", "mpeg4", str(source)], check=True,
             )
-            manifest = build_pack(source, root / "dense", range(180))
+            with patch("pack.subprocess.run", wraps=subprocess.run) as run:
+                manifest = build_pack(source, root / "dense", range(180))
+            ffmpeg_extractions = [call for call in run.call_args_list if call.args[0][0] == "ffmpeg"]
+            self.assertEqual(len(ffmpeg_extractions), 1, "dense extraction must decode the input once")
             single = build_pack(source, root / "single", [65])
             self.assertEqual([row["frame"] for row in manifest["images"]], list(range(180)))
             self.assertEqual([row["pts"] for row in manifest["images"]], manifest["pts"])

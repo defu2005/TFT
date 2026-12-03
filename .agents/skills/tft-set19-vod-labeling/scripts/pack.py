@@ -42,15 +42,28 @@ def select_frames(pts, time_base, reviewed_frames):
     return sorted(chosen)
 
 
-def extract_batch(path, directory, frames, pts):
-    expression = "+".join(fr"eq(n\,{frame})" for frame in frames)
+def frame_selection(frames):
+    """Select sorted indices with logarithmic evaluation depth per frame."""
+    if len(frames) == 1:
+        return f"eq(n,{frames[0]})"
+    middle = len(frames) // 2
+    left = frame_selection(frames[:middle])
+    right = frame_selection(frames[middle:])
+    return f"if(lt(n,{frames[middle]}),{left},{right})"
+
+
+def extract(path, directory, frames, pts):
+    # A filter file avoids the argument size limit for long recordings.
+    filter_path = directory / "select-frames.filter"
+    filter_path.write_text(f"select='{frame_selection(frames)}',showinfo\n", encoding="ascii")
     command = [
-        "ffmpeg", "-hide_banner", "-loglevel", "info", "-nostats", "-copyts", "-i", str(path),
-        "-map", "0:v:0", "-vf", f"select={expression},showinfo", "-threads", "2",
+        "ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "info", "-nostats", "-copyts", "-i", str(path),
+        "-map", "0:v:0", "-filter_script:v", str(filter_path), "-threads", "2",
         "-fps_mode", "passthrough", "-frames:v", str(len(frames)), "-start_number", "0",
         str(directory / "image-%06d.png"),
     ]
     run = subprocess.run(command, capture_output=True, text=True)
+    filter_path.unlink()
     if run.returncode:
         raise ValueError(f"FFmpeg extraction failed: {run.stderr.strip().splitlines()[-3:]}")
     decoded_pts = [int(value) for value in SHOWINFO_PTS.findall(run.stderr)]
@@ -63,16 +76,6 @@ def extract_batch(path, directory, frames, pts):
         (directory / f"image-{i:06d}.png").rename(output)
         images.append({"frame": frame, "pts": pts[frame], "asset": asset, "sha256": file_sha256(output)})
     return images
-
-
-def extract(path, directory, frames, pts):
-    # Bound the depth and length of FFmpeg's expression for dense selections.
-    batch_size = 48
-    return [
-        image
-        for offset in range(0, len(frames), batch_size)
-        for image in extract_batch(path, directory, frames[offset:offset + batch_size], pts)
-    ]
 
 
 def build_pack(path, output, frames=()):
