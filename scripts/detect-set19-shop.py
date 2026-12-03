@@ -9,6 +9,7 @@ import subprocess
 from PIL import Image
 
 from hud_ocr import load_profile
+from set19_board import BoardReader
 from set19_frame_detector import FrameDetector
 from set19_replay_clock import playback_start, wait_until, wall_ms
 
@@ -32,6 +33,7 @@ def main():
     parser.add_argument("--track-economy", action="store_true", help="track visual gold, level and XP changes")
     parser.add_argument("--track-bench", action="store_true", help="track the configured bench vacancy")
     parser.add_argument("--track-context", action="store_true", help="track replay phase and player view on each frame")
+    parser.add_argument("--scout-profile", type=argparse.FileType("r"), help="read calibrated board observations")
     args = parser.parse_args()
     profile = load_profile(args.profile)
     size, time_base, pts = probe_video(args.video)
@@ -40,9 +42,18 @@ def main():
         parser.error("HUD tracking requires synchronized playback")
     if args.track_economy and "xp" not in profile:
         parser.error("--track-economy requires an XP crop in the profile")
+    if args.scout_profile and not args.track_context:
+        parser.error("--scout-profile requires --track-context")
+    board = None
+    if args.scout_profile:
+        with args.scout_profile as source:
+            board = BoardReader(json.load(source), size)
     detector = FrameDetector(profile, size, track_economy=args.track_economy,
                              track_bench=args.track_bench, track_context=args.track_context)
     left, top, right, bottom = detector.bounds
+    if board and board.boxes:
+        xs, ys, ends_x, ends_y = zip(detector.bounds, *board.boxes)
+        left, top, right, bottom = min(xs), min(ys), max(ends_x), max(ends_y)
     width, height = right - left, bottom - top
     command = ["ffmpeg", "-nostdin", "-hide_banner", "-nostats", "-loglevel", "info",
                "-xerror", "-copyts", "-threads", "2", "-noautorotate", "-i", args.video,
@@ -75,6 +86,8 @@ def main():
                 if frame > 0:
                     wait_until(start_ms + media_ms)
                 result = detector.observe(crop, source_pts)
+                if board:
+                    result["boardObservation"] = board.observe(crop, result["context"], source_pts)
                 if frame == 0:
                     # Rust has consumed the baseline and both decoders can now be ready.
                     start_ms = playback_start(args.sync_playback, pts[0], time_base)
