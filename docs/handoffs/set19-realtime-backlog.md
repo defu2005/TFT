@@ -54,6 +54,8 @@ python3 scripts/benchmark-set19-shop-freshness.py summarize \
 | 1–3 | Tích hợp replay, chấm lại shop/XP, thêm observation chung và kiểm chuỗi thu hồi khi shop đổi. |
 | 4–6 | Đo capture X11 trên desktop ảo và có giao diện terminal. Cần đo đến đầu ra hiển thị ở máy chơi, thêm profile đúng máy và chạy thử trong trận thật. |
 | 7–11 | Có gói scout chạy lại, báo từng ô thiếu và kiểm transfer. Profile round 4-5 không nhận ra 5 mốc danh tính ở sân portal round 2-6, guard giữ đóng. Ca dương vẫn cần bản quay đủ hai bàn 28 ô và ô đích rõ sau khi về nhà. [Kiểm định scout và cách quay](../validation/set19-scout-holdout/offline-acceptance.md) |
-| 12–14 | Tách dữ liệu quyết định khỏi nhãn hành động, tạo dataset pilot theo nhóm VOD và job CPU tái tạo được. Các ca tổng hợp giữ riêng. |
+| 12–14 | Tách dữ liệu quyết định khỏi nhãn hành động, tạo dataset pilot theo nhóm VOD và job CPU tái tạo được. Các ca tổng hợp giữ riêng. Xuất 5 train, 3 validation, 1 test và 4 synthetic. Hai job chạy lại cho kết quả trùng từng byte. [Dữ liệu và job CPU](../training-data.md) |
 | 15–16 | Có công cụ đo baseline và ranker offline. Pilot hiện có 0 mẫu train với cả hai hành động hợp lệ và 0 nhãn roll/XP quan sát trực tiếp ở heldout. Chưa có model đã fit từ pilot, chưa bật model trong realtime. [Đánh giá ranker](set19-offline-ranker.md) |
 | 17 | Có đường chấm bán quân bench offline với ô, ID và giá bán được xác nhận, gọi engine hiện có. Ca dương dùng fixture dựng. Mở rộng bán, di chuyển, trang bị và lõi trên nguồn thật cần dữ kiện tương ứng. [Bảng độ phủ hành động](set19-action-backlog.md) |
+
+Nhánh tích hợp chạy đạt 291 Node, 69 Python và 10 Rust. Benchmark engine hoàn thành 200.000 quyết định. Benchmark engine đo vòng lặp tổng hợp, còn số đo capture ở trên gồm chi phí nhận dạng và đồng bộ.
