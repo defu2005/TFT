@@ -21,20 +21,19 @@
 - Source Set 19 20-second scout TS: `a42769ee126f2c7cfd9b6534247ebedad69ed90eb75822f4e1b99a991e0e82f9`.
 - MP4 transport: `b85745708d94084ac2482c1ba08471183d14d6c9882452ba5e29899695b3ea18`.
 - Shared frame-map A/B: `98297bc9a2107717d8df086759d3a821a86b2795698fe8f0f79a1be8ab85fe91`.
-- Self-contained Extra High prompt: `eb9962324c0f77a2f7864f2f1e88193c45da078916ed211d3e99ff4873be917f`.
-- Benchmark protocol: `e125f4bf03e8bf14147f3cf0cf27c04ef11edc0b9e3a8194af906841b4727e63`.
+- Self-contained Extra High prompt: `5c585563ab9903c4adf59494f451b00fa8d33feb83b65c6142eb9c280c6a5939`.
+- Benchmark protocol: `56ad7acb9ccef5cd1b0ac8d86fb3af66b7d80458b9f2c118fa5064cf31d9eac2`.
 - Pinned Coach schema: `ca7bc49b033bcc32ef0b67ca0f0a4e96797a2e1ba3ce3da4b878e7b098a2a203`.
 
 ## Rights and blockers
 
 - Local repo, scratch, terminal and unrestricted egress are available in this Cloud. Dependency work can use the declared requirements and existing environment.
-- Permission to upload the real VOD and image pack to PO-managed ChatGPT Business Extra High has been requested and is pending. The public VOD URL and Twitch terms link do not establish this benchmark's upload rights.
-- No approved cross-Cloud private artifact store is identified. `/workspace/scratch` is local only. Raw answers and sealed gold stay there until PO identifies an approved private handoff store.
-- Permission to push a new branch has been requested and is pending. Do not push or open a PR before approval. No merge permission is requested.
+- The PO approved upload to ChatGPT Business, private cross-Cloud transfer and pushing the dev branch. The specific shared store path and the second Cloud's ability to read it still need verification. Keep raw answers and sealed gold in separate private directories.
+- Whole-match candidate `twitch/2947165302`: midpoint sampling showed round 3-2. The first capture moves from loading at local 210 s to round 1-1 at 215 s and ends in 5-2. The extension shows combat at 6-5 at local 595 s and first place on the result screen at 630 s. Approximate VOD bounds are 1705–1710 s for match start and 3881–3916 s for the ending transition. These are seek anchors, not native PTS. Retrieve a contiguous source and verify exact boundaries and transport mapping before registering this holdout.
 - Existing PBE candidate `twitch/2930356089` remains unqualified because its Set/patch and PBE build are unverified.
 - The existing A/B pilot and fixture tests predate this frozen protocol. They are exploratory and cannot satisfy the registered benchmark acceptance condition.
 
-## Next steps after approvals
+## Next steps
 
 1. Register a dataset revision with qualified, VOD-disjoint development and holdout matches, exact field/frame denominators, independent gold annotations, adjudication log, and sealed key outside public Git and all model chats.
 2. Make a separate PO request for each fresh A/B chat with a unique request ID, exact prompt text/hash, authorized input references and hashes, Extra High mode, and required three JSON outputs.
