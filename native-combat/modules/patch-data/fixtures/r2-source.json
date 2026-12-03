@@ -1,0 +1,11 @@
+{
+  "roster": {"r2-unit":{"name":"Synthetic Unit","cost":1,"shop_eligible":true,"trait_ids":["r2-trait"],"ability_ids":["r2-ability"]}},
+  "stars": {"r2-star":{"champion_id":"r2-unit","star":1,"hp_m":100000,"ad_m":12000,"armor":-10,"mr":20,"range_hex":1,"attack_speed_m":1000,"mana_start_m":0,"mana_cap_m":50000,"crit_bp":2500,"crit_mult_bp":14000,"ap_m":1000}},
+  "pool": {"r2-pool":{"champion_id":"r2-unit","copies":10}},
+  "levels": {"r2-level":{"level":1,"xp_to_next":2,"board_cap":1}},
+  "shop_odds": {"r2-shop":{"level_id":"r2-level","costs":[1,2],"odds_bp":[7000,3000]}},
+  "abilities": {"r2-ability":{"name":"Synthetic Hit","champion_id":"r2-unit","description":"Synthetic only"}},
+  "items": {"r2-item":{"name":"Synthetic Item","category":"component","recipe_ids":[],"description":"Synthetic only"}},
+  "traits": {"r2-trait":{"name":"Synthetic Trait","thresholds":[2,4],"description":"Synthetic only"}},
+  "augments": {"r2-augment":{"name":"Synthetic Augment","tier":"test","description":"Synthetic only"}}
+}
