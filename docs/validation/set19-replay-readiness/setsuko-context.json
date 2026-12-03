@@ -1,0 +1,144 @@
+{
+  "source": {
+    "streamer": "setsuko",
+    "vod_url": "https://www.twitch.tv/videos/2947013412",
+    "media_sha256": "d92f637bf60c4f8380e98a28a7c91caa88c78f50687ce1eb102eb22e0a2e5591",
+    "stream_index": 1,
+    "width": 1920,
+    "height": 1080,
+    "time_base": [
+      1,
+      90000
+    ],
+    "first_pts": 103025970,
+    "frame_count": 7302
+  },
+  "media_file": "readiness-setsuko.ts",
+  "vod_interval_ns": [
+    1082700000000,
+    1204400000000
+  ],
+  "source_fps": "60/1",
+  "calibration_frames": [
+    {
+      "frame": 0,
+      "pts": 103025970
+    },
+    {
+      "frame": 5388,
+      "pts": 111107970
+    }
+  ],
+  "intervals": [
+    {
+      "start_frame": 120,
+      "end_frame": 121,
+      "start_pts": 103205970,
+      "end_pts": 103207410,
+      "phase": "planning",
+      "view": "self",
+      "round": "4-1",
+      "evidence": "Own arena, bench and 7/8 shown."
+    },
+    {
+      "start_frame": 1200,
+      "end_frame": 1201,
+      "start_pts": 104825970,
+      "end_pts": 104827410,
+      "phase": "combat",
+      "view": "self",
+      "round": "4-1",
+      "evidence": "Both sides are fighting on the arena."
+    },
+    {
+      "start_frame": 1800,
+      "end_frame": 1801,
+      "start_pts": 105725970,
+      "end_pts": 105727410,
+      "phase": "occluded",
+      "view": "self",
+      "round": "4-1",
+      "evidence": "Sell panel replaces the shop."
+    },
+    {
+      "start_frame": 2400,
+      "end_frame": 2401,
+      "start_pts": 106625970,
+      "end_pts": 106627410,
+      "phase": "combat",
+      "view": "self",
+      "round": "4-1",
+      "evidence": "Combat effects and opposing units on the board."
+    },
+    {
+      "start_frame": 3600,
+      "end_frame": 3601,
+      "start_pts": 108425970,
+      "end_pts": 108427410,
+      "phase": "occluded",
+      "view": "self",
+      "round": null,
+      "evidence": "Augment card covers the middle of the arena."
+    },
+    {
+      "start_frame": 4200,
+      "end_frame": 4201,
+      "start_pts": 109325970,
+      "end_pts": 109327410,
+      "phase": "occluded",
+      "view": "self",
+      "round": "4-2",
+      "evidence": "Choose One overlay replaces planning view."
+    },
+    {
+      "start_frame": 4800,
+      "end_frame": 4801,
+      "start_pts": 110225970,
+      "end_pts": 110227410,
+      "phase": "occluded",
+      "view": "self",
+      "round": "4-2",
+      "evidence": "Armory replaces the shop."
+    },
+    {
+      "start_frame": 5400,
+      "end_frame": 5401,
+      "start_pts": 111125970,
+      "end_pts": 111127410,
+      "phase": "planning",
+      "view": "self",
+      "round": "4-2",
+      "evidence": "Own arena, shop and 8/8 shown."
+    },
+    {
+      "start_frame": 6000,
+      "end_frame": 6001,
+      "start_pts": 112025970,
+      "end_pts": 112027410,
+      "phase": "planning",
+      "view": "self",
+      "round": "4-2",
+      "evidence": "Own arena and 8/8 shown with a small tooltip."
+    },
+    {
+      "start_frame": 6600,
+      "end_frame": 6601,
+      "start_pts": 112925970,
+      "end_pts": 112927410,
+      "phase": "transition",
+      "view": "self",
+      "round": "4-2",
+      "evidence": "Portal opens over the arena."
+    },
+    {
+      "start_frame": 7200,
+      "end_frame": 7201,
+      "start_pts": 113825970,
+      "end_pts": 113827410,
+      "phase": "combat",
+      "view": "unknown",
+      "round": "4-2",
+      "evidence": "Opposing units on another arena; own view is not established."
+    }
+  ]
+}
