@@ -24,6 +24,16 @@ class TrainingDataTests(unittest.TestCase):
         self.assertEqual(Counter(row["label"]["action"] for row in records["test"]),
                          {"buy": 1, "buy_xp": 6, "reroll": 1})
         self.assertTrue(all(row["label"]["status"] == "observed" for row in records["test"]))
+        reroll = next(row for row in records["test"] if row["label"]["action"] == "reroll")
+        provenance = reroll["provenance"]
+        self.assertEqual(provenance["before_at"], {"frame": 492, "pts": 72211410})
+        self.assertEqual(provenance["patch"]["status"], "inferred")
+        self.assertEqual(provenance["feature_evidence"]["self.shop.0.value.identity"],
+                         ["frame-0492", "set19-catalog"])
+        self.assertEqual(provenance["feature_evidence"]["self.bench"], ["frame-0492"])
+        bench = reroll["features"]["self"]["bench"]["value"]
+        self.assertEqual(bench["enumeration"], "complete")
+        self.assertEqual([unit["position"]["value"]["slot"] for unit in bench["units"]], [0])
         self.assertGreater(manifest["skipped"]["missing_before_snapshot"], 0)
         self.assertTrue(all(row["provenance"]["data_kind"] == "synthetic" for row in records["synthetic"]))
 

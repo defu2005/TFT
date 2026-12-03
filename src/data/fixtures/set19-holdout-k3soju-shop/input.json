@@ -2597,12 +2597,12 @@
                 }
               }
             ],
-            "enumeration": "partial"
+            "enumeration": "complete"
           },
           "evidence_ids": [
             "frame-0492"
           ],
-          "reason": null
+          "reason": "All nine bench slots were checked. One champion occupies the leftmost slot. The small tactician is visible separately in front of the right side."
         },
         "board": {
           "status": "untested",

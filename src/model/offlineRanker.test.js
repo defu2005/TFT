@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import { createHash } from "node:crypto"
 import test from "node:test"
 import { readFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { spawnSync } from "node:child_process"
@@ -167,4 +168,41 @@ test("input readiness measures each prerequisite without using inferred patch ro
   assert.equal(report.heldout.test.engine.proposed, 0)
   assert.equal(report.fit.n, 0)
   assert.deepEqual(assessCandidates(inferred, config).ranking, [])
+})
+
+test("accepts catalog-derived shop labels only with pinned catalog and pre-action frame evidence", () => {
+  const row = example("catalog", "test", "reroll", 20)
+  const at = { frame: 60, pts: 90000 }
+  const catalogBytes = readFileSync(new URL("../data/set19-hud.json", import.meta.url))
+  const entry = JSON.parse(catalogBytes).champions.find(unit => unit.id === "elise")
+  const inferred = value => ({ status: "inferred", value })
+  row.features.self.shop[0] = observed({ kind: "champion",
+    identity: inferred({ id: entry.id, display_name: entry.name }),
+    cost_tier: inferred(entry.cost), price: observed(entry.basePrice) })
+  row.provenance.before_at = at
+  row.provenance.evidence = [
+    { id: "now", kind: "frame", at }, { id: "later", kind: "frame", at: { frame: 61, pts: 91500 } },
+    { id: "catalog", kind: "reference", locator: "src/data/set19-hud.json", sha256: createHash("sha256").update(catalogBytes).digest("hex") },
+  ]
+  row.provenance.feature_evidence = {
+    "self.shop.0": ["now"], "self.shop.0.value.price": ["now"],
+    "self.shop.0.value.identity": ["now", "catalog"], "self.shop.0.value.cost_tier": ["now", "catalog"],
+  }
+  assert.deepEqual(assessCandidates(row, config).ranking, ["reroll", "buy_xp"])
+  const invalidCases = [
+    bad => { bad.provenance.evidence[2].sha256 = "unmatched" },
+    bad => { bad.provenance.feature_evidence["self.shop.0.value.cost_tier"] = ["later", "catalog"] },
+    bad => { bad.provenance.feature_evidence["self.shop.0.value.identity"].push("later") },
+    bad => { bad.features.self.shop[0].value.identity.value.display_name = "Gragas" },
+    bad => { bad.features.self.shop[0].value.cost_tier.value = 5 },
+    bad => { bad.features.self.shop[0].value.price.status = "inferred" },
+  ]
+  for (const mutate of invalidCases) {
+    const bad = structuredClone(row)
+    mutate(bad)
+    assert.deepEqual(assessCandidates(bad, config).ranking, ["buy_xp"])
+  }
+  row.provenance.patch.status = "inferred"
+  assert.equal(assessCandidates(row, config).reason, "patch_unconfirmed")
+  assert.equal(evaluateDataset([row], config, { iterations: 0 }).heldout.test.inputReadiness.ordinaryShop, 1)
 })

@@ -1,7 +1,15 @@
+import { createHash } from "node:crypto"
+import { readFileSync } from "node:fs"
 import { performance } from "node:perf_hooks"
 import { buildProfile } from "../data/profileFile.js"
 import { BUY_XP_COST, REROLL_COST, XP_PER_PURCHASE } from "../data/profile.js"
 import { decide, ROLL, XP } from "../engine/decide.js"
+import { isFrameEvidenceAt } from "../data/vodFrame.js"
+
+const catalogBytes = readFileSync(new URL("../data/set19-hud.json", import.meta.url))
+const catalogHash = createHash("sha256").update(catalogBytes).digest("hex")
+const catalog = JSON.parse(catalogBytes)
+const catalogById = new Map(catalog.champions.map(entry => [entry.id, entry]))
 
 const SCHEMA = "tft.training.example.v1"
 const SPLITS = ["train", "validation", "test", "synthetic"]
@@ -39,21 +47,57 @@ function prepareConfig(config) {
   return { profile, set: config.set, patch: config.patch, target, xpThresholdsByLevel, levelUpReserveGold }
 }
 
-function readOrdinaryShop(slots, profile) {
+function catalogWitnesses(provenance, config) {
+  const at = provenance.before_at
+  if (String(catalog.set) !== config.set || catalog.patch !== config.patch ||
+      !integer(at?.frame) || !Number.isSafeInteger(at?.pts) || !Array.isArray(provenance.evidence)) return null
+  const sources = new Map(provenance.evidence.map(entry => [entry?.id, entry]))
+  if (sources.size !== provenance.evidence.length) return null
+  const frames = new Set()
+  const references = new Set()
+  for (const [id, source] of sources) {
+    if (isFrameEvidenceAt(source, at)) frames.add(id)
+    if (source?.kind === "reference" && source.locator === "src/data/set19-hud.json" && source.sha256 === catalogHash) {
+      references.add(id)
+    }
+  }
+
+  return function witnessed(path, needsCatalog) {
+    const ids = provenance.feature_evidence?.[path]
+    return Array.isArray(ids) && ids.some(id => frames.has(id)) &&
+      (!needsCatalog || ids.some(id => references.has(id))) &&
+      ids.every(id => frames.has(id) || needsCatalog && references.has(id))
+  }
+}
+
+function readOrdinaryShop(slots, config, provenance) {
   if (!Array.isArray(slots) || slots.length !== 5) return null
   const shop = []
-  for (const reading of slots) {
+  let witnessed
+  for (const [index, reading] of slots.entries()) {
     const slot = observed(reading)
     if (slot?.kind === "empty") {
       shop.push(null)
       continue
     }
-    const id = observed(slot?.identity)?.id
-    const cost = observed(slot?.cost_tier)
     const price = observed(slot?.price)
-    if (slot?.kind !== "champion" || !nonempty(id) || !integer(cost, 1) || cost > profile.maxCost || !integer(price)) {
-      return null
+    if (slot?.kind !== "champion" || !integer(price)) return null
+
+    let id = observed(slot.identity)?.id
+    let cost = observed(slot.cost_tier)
+    if (slot.identity?.status === "inferred" && slot.cost_tier?.status === "inferred") {
+      const identity = slot.identity.value
+      const entry = catalogById.get(identity?.id)
+      if (!entry || identity.display_name !== entry.name || slot.cost_tier.value !== entry.cost) return null
+
+      witnessed ??= catalogWitnesses(provenance, config)
+      const path = `self.shop.${index}`
+      if (!witnessed?.(path, false) || !witnessed(`${path}.value.price`, false) ||
+          !witnessed(`${path}.value.identity`, true) || !witnessed(`${path}.value.cost_tier`, true)) return null
+      id = entry.id
+      cost = entry.cost
     }
+    if (!nonempty(id) || !integer(cost, 1) || cost > config.profile.maxCost) return null
     shop.push({ id, cost, price })
   }
   return shop
@@ -124,7 +168,7 @@ function engineCandidates(row, config) {
 
   let rollScore = 0
   if (mechanical.includes("reroll") && config.target && observedBenchVacancy(self.bench, provenance.pov_player_id)) {
-    const shop = readOrdinaryShop(self.shop, config.profile)
+    const shop = readOrdinaryShop(self.shop, config, provenance)
     if (shop) {
       const result = decide({ ...state, shop, xpGoldRequired: null, target: config.target,
         freeRolls: price === 0 ? 1 : 0 }, {}, null, undefined, config.profile)
@@ -269,7 +313,7 @@ function inputReadiness(cases, config) {
     const affordableXp = integer(gold, BUY_XP_COST) && integer(level, 1) &&
       xpGoldCost(observed(self?.xp), level, config) !== null
     const affordableRoll = integer(gold) && (price === 0 || price === REROLL_COST) && gold >= price
-    const ordinaryShop = readOrdinaryShop(self?.shop, config.profile) !== null
+    const ordinaryShop = readOrdinaryShop(self?.shop, config, provenance) !== null
     const ownedBenchVacancy = observedBenchVacancy(self?.bench, provenance.pov_player_id)
     const bothActionInputsExceptPatch = selfPlanning && economy && affordableXp && affordableRoll &&
       ordinaryShop && ownedBenchVacancy && counts.fixedRollTarget
