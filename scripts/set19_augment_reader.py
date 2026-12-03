@@ -48,19 +48,22 @@ class AugmentReader:
             return ChoiceRegion(region(item), {label: signatures(values) for label, values in item["templates"].items()})
 
         self.slots = [(choice(slot["card"]), choice(slot["reroll"])) for slot in profile["slots"]]
-        boxes = [anchor.box for anchor in self.anchors] + [part.box for slot in self.slots for part in slot]
-        if len(set(boxes)) != len(boxes) or any(set(reroll.templates) != {"enabled", "disabled"} for _, reroll in self.slots):
+        self.boxes = tuple(anchor.box for anchor in self.anchors) + tuple(part.box for slot in self.slots for part in slot)
+        if len(set(self.boxes)) != len(self.boxes) or any(set(reroll.templates) != {"enabled", "disabled"} for _, reroll in self.slots):
             raise ValueError("augment slots require distinct crops and both reroll states")
 
     def read(self, image, evidence):
         if image.size != self.size:
             return reading(None, evidence, "augment_profile_size_mismatch")
-        if not all(anchor.matches(image.crop, self.error) for anchor in self.anchors):
+        return self.observe(image.crop, evidence)
+
+    def observe(self, crop, evidence):
+        if not all(anchor.matches(crop, self.error) for anchor in self.anchors):
             return reading(None, evidence, "augment_panel_unconfirmed")
         slots = []
         for card, reroll in self.slots:
-            name = card.match(image.crop, self.error, self.margin)
-            button = reroll.match(image.crop, self.error, self.margin)
+            name = card.match(crop, self.error, self.margin)
+            button = reroll.match(crop, self.error, self.margin)
             identity = {"id": None, "display_name": name} if name is not None else None
             slots.append({
                 "identity": reading(identity, evidence, "augment_identity_unreadable" if identity is None else None),

@@ -34,6 +34,7 @@ def main():
     parser.add_argument("--track-economy", action="store_true", help="track visual gold, level and XP changes")
     parser.add_argument("--track-bench", action="store_true", help="track the configured bench vacancy")
     parser.add_argument("--track-context", action="store_true", help="track replay phase and player view on each frame")
+    parser.add_argument("--augment-profile", type=argparse.FileType("r"), help="read calibrated augment offers")
     parser.add_argument("--scout-profile", type=argparse.FileType("r"), help="read calibrated board observations")
     parser.add_argument("--prepare-context-ms", type=int, default=0, help="prepare scout replay frames ahead of playback")
     args = parser.parse_args()
@@ -52,8 +53,13 @@ def main():
     if args.scout_profile:
         with args.scout_profile as source:
             board = BoardReader(json.load(source), size)
+    augment_profile = None
+    if args.augment_profile:
+        with args.augment_profile as source:
+            augment_profile = json.load(source)
     detector = FrameDetector(profile, size, track_economy=args.track_economy,
-                             track_bench=args.track_bench, track_context=args.track_context)
+                             track_bench=args.track_bench, track_context=args.track_context,
+                             augment_profile=augment_profile)
     left, top, right, bottom = detector.bounds
     if board and board.boxes:
         xs, ys, ends_x, ends_y = zip(detector.bounds, *board.boxes)

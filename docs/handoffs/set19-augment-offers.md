@@ -52,3 +52,21 @@ Mẫu hiệu chỉnh là frame 930, 1120, 1195 và 1480. Khi lượt chấm đ�
 Profile chỉ có chữ ký của sáu lõi và bố cục trong clip này. Cần kiểm trên clip khác và ở kích thước game đích trước khi dùng để phát gợi ý. Luồng realtime vẫn dùng guard kinh tế hiện có.
 
 Chạy nguyên profile trên một ảnh Un33d khác VOD, frame 5274, PTS 3781933000 với time base 1/1000000. Bộ đọc nhận bảng đang mở, đúng Belt Overflow và ba nút còn dùng được. Hai lõi ngoài profile, Golden Gamble++ và Pyramid Scheme, được giữ `untested`. Đây là một phép thử chuyển nguồn với một ảnh.
+
+## Ghi quan sát lõi trong replay và capture
+
+Thêm `--augment-profile scripts/hud-campaign/k3soju-2947165302-augment-offers.json` vào lệnh `replay-set19-hud.js` có `--combined-pilot --auto-context`. Dùng cùng cờ cho `--video`, `--screen-primary` hoặc `--screen-display`. Profile yêu cầu đúng kích thước ảnh. Trace phát `augmentObservation` theo từng slot thời gian của detector, kèm frame, PTS, time base và `augmentOffer`. Mẫu mất capture hoặc lúc kết thúc phiên phát quan sát chưa biết. Quan sát đọc được bảng chọn lõi buộc bộ đọc kinh tế đóng và xác nhận lại ngữ cảnh sau đó. Trace này cung cấp dữ kiện để chấm, chưa phát gợi ý chọn lõi.
+
+```bash
+ffmpeg -nostdin -v error -copyts -i "$run/k3soju-long.ts" -map 0:v:0 \
+  -c copy -frames:v 1980 -muxdelay 0 -mpegts_copyts 1 "$run/window.ts"
+node scripts/replay-set19-hud.js --video "$run/window.ts" \
+  --profile scripts/hud-campaign/k3soju-2947165302-set19-holdout.json \
+  --augment-profile scripts/hud-campaign/k3soju-2947165302-augment-offers.json \
+  --config src/data/fixtures/set19-live-game2/auto-context-config.json \
+  --combined-pilot --auto-context --stride 6 --max-age-ms 450 > "$run/replay.jsonl"
+```
+
+Lượt replay xuất 1.980 bản ghi ngữ cảnh và 1.980 quan sát lõi. Chín mốc khớp PTS và giá trị đã khóa. Trong đoạn frame 900–1650, guard kinh tế mở 0 frame và phát 0 gợi ý. Ở frame 1800, guard đã mở lại sau khi về planning.
+
+Lượt capture màn hình chính trên Xorg dummy dùng cùng clip, bắt đầu phát ở giây 14, 15 Hz trong 18 giây. Thu ảnh 269/270 slot, có 152 frame xác nhận bảng chọn lõi và 0 gợi ý kinh tế khi bảng được xác nhận. Log đủ 271 quan sát tính cả slot kết thúc, khi offer được trả về chưa biết. Sáu gợi ý XP xuất hiện ngoài bảng, bộ chấm không phát hiện gợi ý sai ngữ cảnh hoặc sau khi dừng capture.

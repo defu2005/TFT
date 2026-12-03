@@ -1,8 +1,11 @@
+import io
+from types import SimpleNamespace
 import unittest
 
 from PIL import Image
 
 from set19_augment_reader import AugmentReader
+from set19_frame_detector import FrameDetector
 
 
 class AugmentReaderTests(unittest.TestCase):
@@ -45,3 +48,17 @@ class AugmentReaderTests(unittest.TestCase):
         self.patch(1, (0, 0, 0))
         self.assertIsNone(reader.read(self.image, "frame-5")["value"])
         self.assertIsNone(reader.read(Image.new("RGB", (32, 8)), "frame-6")["value"])
+
+    def test_confirmed_panel_overrides_economy_context_and_capture_loss_drops_the_offer(self):
+        detector = FrameDetector({"shop": [[0, 0, 1, 1]] * 5, "viewport": [0, 0, 1, 1]}, self.image.size,
+                                 track_context=True, augment_profile=self.profile)
+        detector.rust = SimpleNamespace(stdin=io.BytesIO(), stdout=io.BytesIO(b'{"type":"sample"}\n'))
+        detector.context.observe = lambda _: {"phase": "planning", "view": "self", "eligible": True,
+                                               "reason": "confirmed", "evidence": ["capacity", "arena", "controls"]}
+        detector.context.readable_frames = 2
+        result = detector.observe(self.image.crop, 90)
+        self.assertEqual(result["augmentOffer"]["evidence_ids"], ["augment-pts-90"])
+        self.assertEqual(result["context"], {"phase": "occluded", "view": "self", "eligible": False,
+                                              "reason": "augment_offer", "evidence": ["augment_offer"]})
+        self.assertEqual(detector.context.readable_frames, 0)
+        self.assertIsNone(detector.lose_frame("capture_late")["augmentOffer"]["value"])

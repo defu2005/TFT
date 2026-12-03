@@ -9,10 +9,11 @@ from PIL import Image, ImageChops
 from hud_ocr import pixel_box
 from hud_set19 import bench_vacancy_regions, observed_bench_slot
 from set19_replay_context import ReplayContext
+from set19_augment_reader import AugmentReader
 
 
 class FrameDetector:
-    def __init__(self, profile, size, *, track_economy=False, track_bench=False, track_context=False):
+    def __init__(self, profile, size, *, track_economy=False, track_bench=False, track_context=False, augment_profile=None):
         self.shop_boxes = []
         for box in profile["shop"]:
             x1, y1, x2, y2 = pixel_box(box, size)
@@ -33,9 +34,14 @@ class FrameDetector:
         if track_context:
             self.context = ReplayContext(profile.get("replay_context"), size,
                                          confirmation_frames=profile.get("replay_context_confirmation_frames", 2))
+        self.augments = AugmentReader(augment_profile) if augment_profile is not None else None
+        if self.augments and (self.context is None or self.augments.size != size):
+            raise ValueError("augment tracking requires automatic context and a matching resolution")
         boxes = self.shop_boxes + self.economy_boxes + self.bench_boxes
         if self.context is not None:
             boxes.extend(self.context.boxes)
+        if self.augments:
+            boxes.extend(self.augments.boxes)
         x1, y1, x2, y2 = zip(*boxes)
         self.bounds = (min(x1), min(y1), max(x2), max(y2))
         self.rust = None
@@ -77,14 +83,24 @@ class FrameDetector:
             self.previous_economy = economy
         if self.bench_boxes:
             result["benchFreeSlot"] = observed_bench_slot(crop, self.bench_regions, self.bench_boxes)
+        if self.augments:
+            result["augmentOffer"] = self.augments.observe(crop, f"augment-pts-{pts}")
         if self.context is not None:
-            result["context"] = self.context.observe(crop)
+            if result.get("augmentOffer", {}).get("value") is not None:
+                self.context.readable_frames = 0
+                result["context"] = {"phase": "occluded", "view": "self", "eligible": False,
+                                     "reason": "augment_offer", "evidence": ["augment_offer"]}
+            else:
+                result["context"] = self.context.observe(crop)
         return result
 
     def lose_frame(self, reason):
         self.previous_economy.clear()
         if self.context is not None:
             self.context.readable_frames = 0
-        return {"type": "shopProgress", "benchFreeSlot": None,
-                "context": {"phase": "unknown", "view": "unknown", "eligible": False,
-                            "reason": reason, "evidence": []}}
+        result = {"type": "shopProgress", "benchFreeSlot": None,
+                  "context": {"phase": "unknown", "view": "unknown", "eligible": False,
+                              "reason": reason, "evidence": []}}
+        if self.augments:
+            result["augmentOffer"] = {"status": "untested", "value": None, "evidence_ids": [], "reason": reason}
+        return result

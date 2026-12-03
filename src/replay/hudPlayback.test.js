@@ -888,3 +888,28 @@ test("primary screen capture is a distinct CLI source", async () => {
   assert.equal(multiple.code, 1)
   assert.match(multiple.stderr, /choose exactly one source/)
 })
+
+test("augment observations keep source PTS and never reopen the economy guard", async () => {
+  const { ocr, detector, rows, done, ocrAt, shopAt } = controlledReplay(250, 0, null, true)
+  const reading = value => ({ status: "observed", value, evidence_ids: ["augment-pts-90017"], reason: null })
+  const offer = reading(Array.from({ length: 3 }, () => ({
+    identity: reading({ id: null, display_name: "Sword Overflow" }), reroll_available: reading(false),
+  })))
+  try {
+    shopAt(0, 0, 17, { context: ownPlanning })
+    ocrAt(0, 0, 4)
+    const context = { view: "self", phase: "occluded", eligible: false, reason: "augment_offer", evidence: ["augment_offer"] }
+    shopAt(1, 17, 34, { context, augmentOffer: offer })
+    ocrAt(1, 17, 23)
+    shopAt(2, 34, null, { context, augmentOffer: offer })
+  } finally {
+    ocr.finish()
+    detector.finish()
+    await done
+  }
+  assert.deepEqual(rows.filter(row => row.type === "augmentObservation").map(row => [row.frame, row.pts, row.augmentOffer]),
+    [[1, 90017, offer], [2, 90034, offer]])
+  assert.deepEqual(rows.filter(row => row.type === "suggestion").map(row => row.at.frame), [0])
+  assert.ok(rows.some(row => row.type === "invalidate" && row.reason === "context_augment_offer"))
+  assert.ok(rows.some(row => row.type === "staleOcrDropped" && row.frame === 1 && row.reason === "context_augment_offer"))
+})

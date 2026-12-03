@@ -173,6 +173,10 @@ export async function replayHud({ ocr, detector, decide, maxAgeMs, emit, now = D
     // Preserve the public detectedAtMs clock contract for events prepared before their PTS.
     if (event.detectedAtMs < playbackStartMs + event.mediaTimeMs) event.detectedAtMs = now()
     if (autoContext) observeContext(event)
+    if (Object.hasOwn(event, "augmentOffer")) {
+      const { frame, pts, mediaTimeMs, timeBase, augmentOffer } = event
+      emit({ type: "augmentObservation", frame, pts, mediaTimeMs, timeBase, augmentOffer, ...timing() })
+    }
     if (scout) {
       const { reason, moves } = scout.observe(event)
       const { pts, frame, mediaTimeMs, timeBase, boardObservation } = event
@@ -537,7 +541,8 @@ function screenWorkers(values, profile, stride) {
   const python = process.platform === "win32" ? "python" : "python3"
   const child = spawn(python, [script, ...source, "--profile", profile,
     "--width", values["screen-width"], "--height", values["screen-height"], "--fps", values["screen-fps"],
-    "--seconds", values["screen-seconds"], "--stride", stride], {
+    "--seconds", values["screen-seconds"], "--stride", stride,
+    ...(values["augment-profile"] ? ["--augment-profile", values["augment-profile"]] : [])], {
     stdio: ["pipe", "pipe", "inherit"],
     env: { OMP_THREAD_LIMIT: "1", ...process.env },
   })
@@ -594,6 +599,7 @@ async function main() {
     "combined-pilot": { type: "boolean", default: false },
     "auto-context": { type: "boolean", default: false },
     "scout-profile": { type: "string" },
+    "augment-profile": { type: "string" },
     "planning-clip": { type: "boolean" },
     "assume-bench-space": { type: "boolean" },
     "rust-shop-guard": { type: "boolean", default: false },
@@ -601,6 +607,7 @@ async function main() {
   const { video, profile, config, stride, "xp-pilot": xpPilot, "combined-pilot": combinedPilot } = values
   const autoContext = values["auto-context"]
   const scoutProfile = values["scout-profile"]
+  const augmentProfile = values["augment-profile"]
   const useRust = combinedPilot || xpPilot || values["rust-shop-guard"]
   const primary = values["screen-primary"]
   const display = values["screen-display"]
@@ -609,8 +616,9 @@ async function main() {
     throw Error("choose exactly one source: --video CLIP, --screen-display DISPLAY, or --screen-primary")
   }
   if (!profile || !config || (xpPilot && combinedPilot)) {
-    throw Error("usage: node scripts/replay-set19-hud.js (--video CLIP | --screen-display DISPLAY | --screen-primary) --profile PROFILE --config CONFIG [--planning-clip | --auto-context] [--scout-profile PROFILE] [--xp-pilot | --combined-pilot] [--level-up-reserve-gold GOLD] [--assume-bench-space] [--stride N] [--max-age-ms MS] [--rust-shop-guard]")
+    throw Error("usage: node scripts/replay-set19-hud.js (--video CLIP | --screen-display DISPLAY | --screen-primary) --profile PROFILE --config CONFIG [--planning-clip | --auto-context] [--scout-profile PROFILE] [--augment-profile PROFILE] [--xp-pilot | --combined-pilot] [--level-up-reserve-gold GOLD] [--assume-bench-space] [--stride N] [--max-age-ms MS] [--rust-shop-guard]")
   }
+  if (augmentProfile && !autoContext) throw Error("--augment-profile requires --auto-context")
   if (screen && !autoContext) throw Error("screen capture requires --combined-pilot --auto-context")
   if (scoutProfile && (!video || !autoContext)) throw Error("--scout-profile requires video and automatic context")
   const maxAgeMs = Number(values["max-age-ms"])
@@ -659,6 +667,7 @@ async function main() {
     "--video", video, "--profile", profile, "--sync-playback",
     ...(combinedPilot || xpPilot ? ["--track-economy"] : []),
     ...(autoContext ? ["--track-context"] : []),
+    ...(augmentProfile ? ["--augment-profile", augmentProfile] : []),
     ...(scoutProfile ? ["--scout-profile", scoutProfile, "--prepare-context-ms", String(scoutLookaheadMs)] : []),
     ...(combinedPilot || replayConfig.purchaseMode === "visible_bench" ? ["--track-bench"] : [])],
     { stdio: ["pipe", "pipe", "inherit"] }) : undefined

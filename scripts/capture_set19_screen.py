@@ -101,6 +101,7 @@ def main():
     source.add_argument("--display")
     source.add_argument("--primary", action="store_true")
     parser.add_argument("--profile", required=True)
+    parser.add_argument("--augment-profile", type=argparse.FileType("r"))
     parser.add_argument("--width", type=int, required=True)
     parser.add_argument("--height", type=int, required=True)
     parser.add_argument("--fps", type=int, required=True)
@@ -109,11 +110,15 @@ def main():
     args = parser.parse_args()
     if min(args.width, args.height, args.fps, args.seconds, args.stride) < 1 or args.fps > 60:
         parser.error("screen capture requires positive dimensions, duration, stride and fps up to 60")
+    augment_profile = None
+    if args.augment_profile:
+        with args.augment_profile as source_file:
+            augment_profile = json.load(source_file)
     reader = Set19HudReader(args.profile)
     try:
         reader.prepare_for_video()
         with FrameDetector(reader.profile, (args.width, args.height), track_economy=True,
-                           track_bench=True, track_context=True) as detector:
+                           track_bench=True, track_context=True, augment_profile=augment_profile) as detector:
             origin_wall, origin_ticks = wall_ms(), time.monotonic_ns()
 
             def clock():
