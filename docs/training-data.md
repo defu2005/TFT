@@ -39,7 +39,19 @@ Có thể lặp `--input path/to/input.json` để chỉ định bộ clip và l
 |---|---:|---:|---|
 | Train | 4 | 5 | 1 mua tướng, 2 mua XP, 2 roll. Cả 5 quan sát được. Hai trận trong cùng một VOD. |
 | Validation | 1 | 3 | 3 roll Scarra suy ra từ shop đổi và vàng giảm. |
-| Test | 2 | 1 | 1 mua tướng k3soju quan sát được. Clip mua XP Setsuko chưa có liên kết snapshot trước hành động. |
+| Test | 2 | 8 | 1 mua tướng và 1 roll k3soju, 6 mua XP Setsuko. Cả 8 quan sát được. |
 | Synthetic | 0 | 4 | 2 mua tướng, 1 mua XP, 1 roll. Có roll miễn phí, XP tăng 4, đủ chín ô hàng chờ và trường timer tham chiếu frame muộn. |
 
-Bộ xuất xem 61 event trong 7 clip thật. Có 41 event hành động thiếu snapshot trước đã liên kết và 11 event UI ngoài phạm vi. CPU replay chạy 9 dòng thật từ 6 clip và 4 dòng tổng hợp từ 2 fixture. VOD được chia theo các clip đã khóa nên kết quả chỉ xác nhận hợp đồng dữ liệu và các ca thử. Kiểm định mô hình cần nhiều VOD độc lập và nhiều nhãn quan sát được cho cả ba hành động. Mã băm và PTS của media đến từ hồ sơ VOD. Trình xuất kiểm cấu trúc, các điểm PTS đã lưu và liên kết chứng cứ trên JSON. [Hồ sơ và giới hạn nguồn VOD](vod-input-schema.md)
+Bộ xuất xem 61 event trong 7 clip thật. Có 34 event hành động thiếu snapshot trước đã liên kết và 11 event UI ngoài phạm vi. CPU replay chạy 16 dòng thật từ 7 clip và 4 dòng tổng hợp từ 2 fixture. VOD được chia theo các clip đã khóa nên kết quả chỉ xác nhận hợp đồng dữ liệu và các ca thử. Kiểm định mô hình cần nhiều VOD độc lập và nhiều nhãn quan sát được cho cả ba hành động. Mã băm và PTS của media đến từ hồ sơ VOD. Trình xuất kiểm cấu trúc, các điểm PTS đã lưu và liên kết chứng cứ trên JSON. [Hồ sơ và giới hạn nguồn VOD](vod-input-schema.md)
+
+
+### Kiểm lại mốc trước hành động
+
+Tái tạo 48 ảnh Setsuko và 56 ảnh k3soju từ hai clip nguồn khớp hash. Ở mỗi cặp dưới đây, mốc gắn link có cùng vàng, cấp và XP hiển thị với ảnh ngay trước mốc thay đổi, và không có event đã gắn nhãn xen giữa. Reroll k3soju còn có cùng shop ở frame 492 và 493, rồi shop đổi và vàng giảm ở frame 494. Link mô tả **trạng thái hiển thị trước thay đổi**, không xác định chính xác thời điểm người chơi nhấn nút. Các event khác giữ nguyên. [Nguồn, mốc, lệnh tái tạo](handoffs/set19-vod-holdout.md)
+
+| Nguồn | Snapshot → mốc thay đổi đầu tiên |
+| --- | --- |
+| Setsuko mua XP | 354→356, 360→363, 408→412, 426→429, 432→437, 480→484 |
+| k3soju roll | 492→494 |
+
+Bảy nhãn mới vào tập test đã khóa theo VOD. Chúng còn mang patch suy luận như nguồn ban đầu. Bộ đánh giá nghiêm ngặt ghi `patch_unconfirmed` cho toàn bộ 8 mẫu test, nên nhãn mới giúp kiểm độ phủ và lý do từ chối. Tập train chưa thay đổi. [Đánh giá ranker](handoffs/set19-offline-ranker.md)

@@ -1,5 +1,6 @@
 from copy import deepcopy
 from hashlib import sha256
+from collections import Counter
 import json
 from pathlib import Path
 import tempfile
@@ -14,12 +15,15 @@ EXAMPLE = ROOT / "src/data/fixtures/vod-input-v1.example.json"
 class TrainingDataTests(unittest.TestCase):
     def test_locked_vod_groups_and_labels(self):
         records, manifest = build_dataset(DEFAULT_INPUTS)
-        self.assertEqual([len(records[name]) for name in ("train", "validation", "test")], [5, 3, 1])
+        self.assertEqual([len(records[name]) for name in ("train", "validation", "test")], [5, 3, 8])
         self.assertTrue(all(row["label"]["status"] == "inferred" for row in records["validation"]))
         self.assertEqual({row["label"]["action"] for row in records["train"]}, {"buy", "buy_xp", "reroll"})
         self.assertEqual({row["provenance"]["vod_id"] for row in records["train"]}, {"twitch/2946880569"})
         self.assertEqual(len({row["provenance"]["match_id"] for row in records["train"]}), 2)
         self.assertEqual(manifest["splits"]["test"]["vod_ids"], ["twitch/2947013412", "twitch/2947165302"])
+        self.assertEqual(Counter(row["label"]["action"] for row in records["test"]),
+                         {"buy": 1, "buy_xp": 6, "reroll": 1})
+        self.assertTrue(all(row["label"]["status"] == "observed" for row in records["test"]))
         self.assertGreater(manifest["skipped"]["missing_before_snapshot"], 0)
         self.assertTrue(all(row["provenance"]["data_kind"] == "synthetic" for row in records["synthetic"]))
 

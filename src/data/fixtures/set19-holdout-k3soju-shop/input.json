@@ -9521,7 +9521,7 @@
         "frame-0494"
       ],
       "reason": "Multiple offers change while gold drops by the displayed reroll price.",
-      "before_snapshot_id": null,
+      "before_snapshot_id": "sample-0492",
       "after_snapshot_id": null,
       "details": {
         "price": {

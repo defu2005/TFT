@@ -33,6 +33,10 @@ In one local run with 10,000 timed calls on Node 24.22.3, heldout candidate eval
 
 Temporary JSON report at `/workspace/scratch/set19-backlog-results/offline-ranker.json`.
 
+## Heldout after linking pre-action observations
+
+The updated exporter has 8 test rows across 2 held-out VODs, including 6 observed XP purchases and 1 observed reroll. The strict evaluator abstains on all 8 inputs with `patch_unconfirmed`. Candidate coverage is 0 on the 7 scoped labels, and no proposal exists to evaluate action validity. The train split is unchanged and the ranker still reports `fit.status: unavailable`. See [verified source frames and links](../training-data.md#kiểm-lại-mốc-trước-hành-động).
+
 ## Verification
 
 `node --test src/model/offlineRanker.test.js` exercises observed and missing inputs, a fixed-target roll, a free roll, bench ownership, a target already in shop, grouped fitting, unchanged default engine behavior, synthetic isolation, leakage and exporter-file parsing. `npm test` covers the Node suite.

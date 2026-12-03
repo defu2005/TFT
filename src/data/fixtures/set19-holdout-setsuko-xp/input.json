@@ -6787,7 +6787,7 @@
         "frame-0356"
       ],
       "reason": "Gold drops by 4 and the displayed XP increases by 4.",
-      "before_snapshot_id": null,
+      "before_snapshot_id": "sample-0354",
       "after_snapshot_id": null,
       "details": {
         "price": {
@@ -6833,7 +6833,7 @@
         "frame-0363"
       ],
       "reason": "Gold drops by 4 and the displayed XP increases by 4.",
-      "before_snapshot_id": null,
+      "before_snapshot_id": "sample-0360",
       "after_snapshot_id": null,
       "details": {
         "price": {
@@ -7017,7 +7017,7 @@
         "frame-0412"
       ],
       "reason": "Gold drops by 4 and the displayed XP increases by 4.",
-      "before_snapshot_id": null,
+      "before_snapshot_id": "sample-0408",
       "after_snapshot_id": null,
       "details": {
         "price": {
@@ -7109,7 +7109,7 @@
         "frame-0429"
       ],
       "reason": "Gold drops by 4 and the displayed XP increases by 4.",
-      "before_snapshot_id": null,
+      "before_snapshot_id": "sample-0426",
       "after_snapshot_id": null,
       "details": {
         "price": {
@@ -7155,7 +7155,7 @@
         "frame-0437"
       ],
       "reason": "Gold drops by 4 and the displayed XP increases by 4.",
-      "before_snapshot_id": null,
+      "before_snapshot_id": "sample-0432",
       "after_snapshot_id": null,
       "details": {
         "price": {
@@ -7293,7 +7293,7 @@
         "frame-0489"
       ],
       "reason": "Gold drops by 4, level changes to 8 and XP rolls to 3. The displayed threshold updates from 60 to 68 at frame 489.",
-      "before_snapshot_id": null,
+      "before_snapshot_id": "sample-0480",
       "after_snapshot_id": null,
       "details": {
         "price": {
