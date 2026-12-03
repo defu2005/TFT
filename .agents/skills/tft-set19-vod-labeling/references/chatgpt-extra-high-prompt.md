@@ -11,6 +11,7 @@ Always attach:
 3. The match-wide `frame-map.json`, including every decoded source frame PTS and each segment-to-source mapping.
 4. The complete match MP4. If it exceeds the attachment limit, attach every numbered consecutive MP4 segment in the run manifest. Do not omit any segment.
 5. The run manifest with request ID, VOD/match identity, Set/patch evidence, full-match interval, time base, hashes, and each segment’s contiguous core, overlap, and source PTS transform.
+6. `contract.md` for the companion JSON shapes and their allowed statuses.
 
 For run B, attach the same full-match files plus all registered PNG evidence images covering the entire match and their image index. For run A, attach no screenshots. A and B must use the same prompt SHA, segment hashes, frame-map SHA, manifest, match interval, and rubric. The whole-match image pack is the only input difference.
 
@@ -35,7 +36,7 @@ At every observation, identify separately the recorder POV, camera target, arena
 READ THE VISIBLE GAME STATE
 Build a timeline for the entire match. Inspect every round, planning/combat phase, transition, and match end for stage, timer, HP, gold, level, XP, reroll price, five shop slots, bench, board hexes, units, stars, items, traits, augments, scouting, lobby HP, combat tracks, short events, and outcome. Use whole-match anchor images/timeline first, then native-FPS review around all changes. Distinguish empty, occupied, and occluded slots. Separate champion name, tier, and shop price. Keep planning hexes separate from transient combat positions. Treat arena appearance, tactician nameplate, player nameplate, and leaderboard as separate evidence.
 
-For every value, use one of `observed`, `inferred`, `ambiguous`, `obscured`, or `unknown` as defined by the attached schema/contract. Include frame-local evidence. An inference needs its reason and supporting observations. For ambiguous, obscured, or unknown values use null where the schema requires it. Never replace an absent observation with a guess.
+Use the schema's status enum for `input.json`. For `labels.json` use `observed`, `inferred`, `ambiguous`, `obscured`, `untested`, `not_applicable`, or `conflict`. Use `untested` for unknown readings that lack inspection and `ambiguous` if inspected pixels do not resolve a reading. Give non-observed rows a reason. Only observed and inferred rows carry a value. An inference needs supporting observations.
 
 EVENTS AND TIME
 Keep the last verified before state, the narrowest supported inclusive event interval, and the first verified after state. If frame 40 is the last frame with the old state and frame 47 shows the new state, the possible event interval is [41,47], not [40,47]. Copy PTS for each endpoint from the frame-map. Do not infer clicks, server timing, purchase causes, natural refresh causes, or XP causes unless visible evidence distinguishes them. A short event can be localized only to the interval supported by inspected frames.
@@ -48,7 +49,7 @@ RETURN EXACTLY THESE THREE FILES
 2. labels.json: detailed observations and events with frame, source PTS, region, field, owner, subject, status, value, evidence filename/frame, and reason when needed.
 3. coverage.json: complete per-field coverage for the run's requested core and rubric.
 
-For known Coach economy fields self.gold, self.level, self.xp, and self.reroll_price, emit exactly one matching rich economy label at the same frame with POV owner and the matching value. Do not emit a numeric value for a hidden HUD.
+For known Coach economy fields self.gold, self.level, self.xp, and self.reroll_price, emit exactly one same-frame rich label with region `economy`, field `gold`, `level`, `xp`, or `reroll_price` respectively, POV owner, and the matching value. Do not emit a numeric value for a hidden HUD.
 
 Before returning, check the three JSON files parse, all referenced files/frame numbers exist, every PTS matches the map, event endpoints use the correct before/after boundary, observed labels have frame-local image evidence, owner fields are set or explicitly ambiguous, and observed region.field entries are covered as reviewed at those frames. Report the check result without claiming a validator ran unless you actually ran one.
 
@@ -61,15 +62,15 @@ The following is only an illustration of one rich observation. Replace every ID 
 
 ```json
 {
-  "frame": 840,
-  "pts": 280982970,
+  "frame": 1,
+  "pts": 1500,
   "region": "economy",
-  "field": "self.gold",
+  "field": "gold",
   "owner": "pov",
   "subject": "pov",
   "status": "observed",
-  "value": 25,
-  "evidence": ["frame-000840.png"],
+  "value": 7,
+  "evidence": ["frame-000001.png"],
   "reason": null
 }
 ```

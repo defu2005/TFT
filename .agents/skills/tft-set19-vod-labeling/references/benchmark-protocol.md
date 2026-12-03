@@ -21,6 +21,16 @@ These are source candidates, not a qualified multi-VOD benchmark. Metadata was r
 
 Decode every native frame to establish the source PTS table. Preserve FFprobe output, FFmpeg version/command, extraction manifest and transport transform. Verify the transform at each submitted frame. Do not equate playback time, MP4 frame index and source PTS without that verification.
 
+## Full match and upload parts
+
+Verify the match boundaries visually. Record the last pre-match frame, first in-match frame and final visible outcome or elimination. A recording ending before the outcome is incomplete. Keep match boundaries independent of transport file cuts.
+
+Freeze the same upload manifest for A and B. Give every MP4 part a sequence number, filename, byte count, SHA-256, half-open source frame `core`, half-open source frame `context` (including any overlap), source/transport time bases and a verified PTS mapping covering every decoded transport frame. Verify that the concatenated cores cover the match exactly once, each context contains its core and every part fits the actual byte limit. If a part is too large, subdivide its core before freezing either run. If the mapping is not affine, store explicit transport PTS to source frame/PTS pairs.
+
+Treat overlap as context. For an event crossing a boundary, use the earliest possible source frame to choose its owning core and retain the whole supported interval. Deduplicate by source frame and subject, preserve disagreements as conflicts and retain unreviewed gaps when aggregating. A decode-only pass or minute anchors alone cannot certify semantic coverage. Record phase coverage and every part that failed to load.
+
+For A, do not attach PNGs. Freeze the same evidence filenames and hashes in both runs' manifests. For strict verification, the scorer may reproduce PNGs from the pinned source offline and place them beside the verifier frame map. Preserve raw chat JSON byte-for-byte and report missing or incorrect references as validation failures. Offline extraction alone does not prove the chat inspected MP4 pixels.
+
 ## Required case registry
 
 Freeze case IDs and denominator counts for each required `region.field` before any model output is viewed. Register source VOD/match, core interval, expected owner/subject, gold evidence frames and hashes, visibility/status, event or no-event target, and domain. Required domains:
