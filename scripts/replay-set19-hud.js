@@ -325,7 +325,9 @@ export async function replayHud({ ocr, detector, decide, maxAgeMs, emit, now = D
     emit({ type: "hud", ...hud, ...(detector && { capturedShopVersion: captureVersion, ...received }) })
     if (hud.hudDetected) {
       let changed = false
-      for (const [key, value] of observedGameFacts(hud, captureVersion)) {
+      // A camera cut can change the pixel shop version without changing any offer.
+      // The version still guards sample freshness during a scout replay.
+      for (const [key, value] of observedGameFacts(hud, scout ? null : captureVersion)) {
         if (value == null || value === lastKnownFacts.get(key)) continue
         lastKnownFacts.set(key, value)
         changed = true
@@ -360,6 +362,11 @@ export async function replayHud({ ocr, detector, decide, maxAgeMs, emit, now = D
     if (result.type === "suggestion" && now() >= validUntilMs) {
       const { at, snapshotId, mediaTimeMs } = result
       result = { type: "abstain", reason: "state_expired_before_emit", at, snapshotId, mediaTimeMs, validUntilMediaMs: null }
+    }
+    if (result.type === "suggestion" && proposal && proposal.move.afterAt.pts > lastPositionedPts &&
+        stateRevision === lastSuggestedRevision) {
+      // Economy may have used the scout revision before the home tile was confirmed.
+      stateRevision++
     }
 
     const active = versionGate.active
@@ -497,7 +504,7 @@ async function main() {
   const useRust = combinedPilot || xpPilot || values["rust-shop-guard"]
   const screen = values["screen-display"]
   if (Boolean(video) === Boolean(screen) || !profile || !config || (xpPilot && combinedPilot)) {
-    throw Error("usage: node scripts/replay-set19-hud.js (--video CLIP | --screen-display DISPLAY) --profile PROFILE --config CONFIG [--planning-clip | --auto-context] [--xp-pilot | --combined-pilot] [--level-up-reserve-gold GOLD] [--assume-bench-space] [--stride N] [--max-age-ms MS] [--rust-shop-guard]")
+    throw Error("usage: node scripts/replay-set19-hud.js (--video CLIP | --screen-display DISPLAY) --profile PROFILE --config CONFIG [--planning-clip | --auto-context] [--scout-profile PROFILE] [--xp-pilot | --combined-pilot] [--level-up-reserve-gold GOLD] [--assume-bench-space] [--stride N] [--max-age-ms MS] [--rust-shop-guard]")
   }
   if (screen && !autoContext) throw Error("screen capture requires --combined-pilot --auto-context")
   if (scoutProfile && (!video || !autoContext)) throw Error("--scout-profile requires video and automatic context")

@@ -45,6 +45,7 @@ class BoardReaderTests(unittest.TestCase):
         self.assertEqual(roster["owner_id"]["value"], "a")
         self.assertEqual(roster["enumeration"], "partial")
         self.assertEqual(len(roster["units"]), 1)
+        self.assertEqual(roster["units"][0]["identity"]["value"], {"id": "gragas", "display_name": None})
         self.assertEqual(roster["units"][0]["position"]["value"],
                          {"zone": "board", "row": 3, "col": 0, "calibration_id": "rotated"})
         self.assertEqual([(x["value"]["row"], x["value"]["col"]) for x in result["empty_cells"]], [(2, 3)])
@@ -72,3 +73,9 @@ class BoardReaderTests(unittest.TestCase):
         self.assertTrue(reader.observe(self.image.crop, context, 10)["confirmedScoutCamera"])
         self.image.paste((0, 0, 0), (0, 30, 10, 40))
         self.assertNotIn("opponent_board", reader.observe(self.image.crop, context, 11))
+
+    def test_distinct_logical_tiles_require_distinct_image_patches(self):
+        cells = self.profile["views"][0]["cells"]
+        cells[1]["box"] = cells[0]["box"]
+        with self.assertRaisesRegex(ValueError, "duplicate board crop"):
+            BoardReader(self.profile, self.image.size)

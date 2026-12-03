@@ -75,9 +75,10 @@ export class ScoutBoardCache {
     }
     this.latestPts = pts
     this.self = null
-    if (context?.phase === "combat") {
+    if (context?.phase === "combat" || context?.evidence?.includes("combat")) {
       this.boards.clear()
       this.selected = null
+      return { moves, reason: "board_context_closed" }
     }
     const scout = context?.view === "scouting" && (["unknown", "planning"].includes(context.phase) ||
       (context.phase === "transition" && record?.confirmedScoutCamera === true))

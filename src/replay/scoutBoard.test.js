@@ -35,3 +35,15 @@ test("opponent, match, round, calibration, and age isolate the comparison", () =
   assert.deepEqual(cache.observe(boardEvent(18, "a", other, { matchId: "other" })).moves, [])
   assert.deepEqual(cache.observe(boardEvent(19, "a", [["varus", 0, 1]], { matchId: "other", round: 4 })).moves, [])
 })
+
+test("combat evidence hidden by a transition clears cached scouting before return", () => {
+  const cache = new ScoutBoardCache()
+  cache.observe(boardEvent(1, "a", [["varus", 0, 1]]))
+  cache.observe(boardEvent(2, "a", [["varus", 0, 5]]))
+  assert.equal(cache.selected.owner, "a")
+  cache.observe({ ...boardEvent(3, "a", [["varus", 0, 5]]),
+    context: { view: "unknown", phase: "transition", evidence: ["transition", "combat"] } })
+  cache.observe(boardEvent(4, "self", [["galio", 3, 4]], { self: true }))
+  assert.equal(cache.selected, null)
+  assert.equal(cache.boards.size, 0)
+})

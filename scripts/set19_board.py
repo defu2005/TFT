@@ -81,6 +81,7 @@ class BoardReader:
             if portal_overlap and (name != "scouting" or len(anchors) < 3):
                 raise ValueError("portal color overlap requires an opponent view and three camera anchors")
             cells = {}
+            cell_boxes = set()
             for cell in view["cells"]:
                 row, col = cell["row"], cell["col"]
                 if type(row) is not int or type(col) is not int or not 0 <= row < 4 or not 0 <= col < 7:
@@ -88,7 +89,11 @@ class BoardReader:
                 position = (3 - row, 6 - col) if orientation == "rot180" else (row, col)
                 if position in cells or not cell["offers"]:
                     raise ValueError("duplicate board cell or missing templates")
-                cells[position] = (box(cell["box"]), {key: signatures(value) for key, value in cell["offers"].items()})
+                bounds = box(cell["box"])
+                if bounds in cell_boxes:
+                    raise ValueError("duplicate board crop")
+                cell_boxes.add(bounds)
+                cells[position] = (bounds, {key: signatures(value) for key, value in cell["offers"].items()})
             self.views.append((name, owner, calibration, anchors, cells, portal_overlap))
         self.boxes = tuple(dict.fromkeys(self.boxes))
 
@@ -122,7 +127,7 @@ class BoardReader:
                 empty.append(position)
             else:
                 units.append({"track_id": f"{evidence}-{row}-{col}", "kind": reading("champion", evidence),
-                              "identity": reading({"id": unit}, evidence), "position": position,
+                              "identity": reading({"id": unit, "display_name": None}, evidence), "position": position,
                               "stars": reading(None, evidence, "stars not read"),
                               "items": reading(None, evidence, "items not read")})
         complete = len(units) + len(empty) == 28

@@ -654,3 +654,42 @@ test("positioning abstains for superseded, expired, occupied, and missing self e
     assert.ok(replay.rows.some(row => row.type === "positioningCheck" && row.reason === expected), expected)
   }
 })
+
+test("newly confirmed self tile can offer positioning after economy used the scout revision", async () => {
+  const replay = controlledReplay(250, 0, null, true, undefined, positioningConfig)
+  try {
+    boardStep(replay, 0, 20, "a", [["varus", 0, 1]])
+    boardStep(replay, 20, 40, "a", [["varus", 0, 5]])
+    boardStep(replay, 40, 60, "self", [["galio", 3, 4]], { self: true, partial: true })
+    replay.ocrAt(40, 40, 45, { round: 3 })
+    boardStep(replay, 60, 80, "self", [["galio", 3, 4]], { self: true })
+    replay.ocrAt(60, 60, 65, { round: 3 })
+    boardStep(replay, 80, null, "self", [["galio", 3, 4]], { self: true })
+    replay.ocrAt(80, 80, 85, { round: 3 })
+  } finally {
+    replay.ocr.finish()
+    replay.detector.finish()
+    await replay.done
+  }
+  const suggestions = replay.rows.filter(row => row.type === "suggestion")
+  assert.deepEqual(suggestions.map(row => row.action), ["roll", "position"])
+  assert.equal(suggestions[1].stateRevision, suggestions[0].stateRevision + 1)
+})
+
+test("scout mode does not reissue a roll from a camera-only shop version change", async () => {
+  const replay = controlledReplay(250, 0, null, true, undefined, positioningConfig)
+  try {
+    boardStep(replay, 0, 20, "self", [["galio", 3, 4]], { self: true })
+    replay.ocrAt(0, 0, 4, { round: 3 })
+    replay.shopAt(20, 20, 40, { context: scouting, type: "shopChange", shopVersion: 1 })
+    boardStep(replay, 40, 60, "self", [["galio", 3, 4]], { self: true })
+    replay.ocrAt(40, 40, 45, { round: 3 })
+    boardStep(replay, 60, null, "self", [["galio", 3, 4]], { self: true })
+    replay.ocrAt(60, 60, 65, { round: 3, gold: 51 })
+  } finally {
+    replay.ocr.finish()
+    replay.detector.finish()
+    await replay.done
+  }
+  assert.deepEqual(replay.rows.filter(row => row.type === "suggestion").map(row => row.at.frame), [0, 60])
+})
