@@ -1,3 +1,6 @@
+from hashlib import sha256
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
 
 from companions import validate_coverage, validate_labels, validate_projection
@@ -48,6 +51,37 @@ class CompanionTests(unittest.TestCase):
         self.labels["observations"][0]["evidence"] = ["frame-000002.png"]
         with self.assertRaisesRegex(ValueError, "evidence"):
             validate_labels(self.labels, self.frame_map)
+
+    def test_video_evidence_uses_verified_source_range_and_bytes(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            video = root / "part-002.mp4"
+            pinned_bytes = b"transport bytes registered by the verifier"
+            video.write_bytes(pinned_bytes)
+            self.frame_map["transports"] = [{
+                "filename": video.name, "source_frame_range": [2, 4],
+                "sha256": sha256(pinned_bytes).hexdigest(),
+            }]
+            observation = self.labels["observations"][0]
+            observation.update(frame=2, pts=305, evidence=[video.name])
+            self.labels["events"] = [{
+                "type": "reroll", "owner": "pov", "status": "observed",
+                "start": {"frame": 2, "pts": 305}, "end": {"frame": 2, "pts": 305},
+                "evidence": [video.name],
+            }]
+            validate_labels(self.labels, self.frame_map, root)
+            observation.update(frame=1, pts=200)
+            with self.assertRaisesRegex(ValueError, "own|evidence"):
+                validate_labels(self.labels, self.frame_map, root)
+            observation.update(frame=2, pts=305)
+            event = self.labels["events"][0]
+            event.update(start={"frame": 1, "pts": 200}, end={"frame": 1, "pts": 200})
+            with self.assertRaisesRegex(ValueError, "event-window"):
+                validate_labels(self.labels, self.frame_map, root)
+            event.update(start={"frame": 2, "pts": 305}, end={"frame": 2, "pts": 305})
+            video.write_bytes(b"altered")
+            with self.assertRaisesRegex(ValueError, "SHA-256"):
+                validate_labels(self.labels, self.frame_map, root)
 
     def test_unknown_cell_cannot_hold_empty(self):
         row = self.labels["observations"][0]

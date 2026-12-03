@@ -4,6 +4,7 @@ import argparse
 import json
 from collections import defaultdict
 from pathlib import Path
+import re
 
 from validate import EVENT_DETAILS, check_asset, check_point, file_sha256, image_index, read_json, validate_input
 
@@ -42,18 +43,34 @@ def source_matches(document, frame_map):
 def validate_labels(labels, frame_map, asset_root=None):
     source_matches(labels, frame_map)
     pts = frame_map["pts"]
-    assets = defaultdict(set)
     images = image_index(frame_map, pts)
-    for asset, (frame, _) in images.items():
-        assets[frame].add(asset)
+    assets = {asset: (frame, frame + 1, checksum) for asset, (frame, checksum) in images.items()}
+    for part in frame_map.get("transports", []):
+        asset = part["filename"]
+        start, until = part["source_frame_range"]
+        checksum = part["sha256"]
+        if (not isinstance(asset, str) or Path(asset).name != asset
+                or Path(asset).suffix.lower() != ".mp4" or asset in assets
+                or type(start) is not int or type(until) is not int
+                or not 0 <= start < until <= len(pts)
+                or not isinstance(checksum, str) or not re.fullmatch(r"[0-9a-f]{64}", checksum)):
+            raise ValueError(f"invalid verified transport evidence: {asset}")
+        assets[asset] = (start, until, checksum)
     checked_assets = set()
 
-    def verify_assets(references):
-        if asset_root is None:
-            return
-        for asset in set(references) - checked_assets:
-            check_asset({"asset": asset, "sha256": images[asset][1]}, Path(asset_root).resolve())
-            checked_assets.add(asset)
+    def has_evidence(references, start, end):
+        if not references:
+            return False
+        for asset in references:
+            if asset not in assets:
+                return False
+            first, until, checksum = assets[asset]
+            if end < first or start >= until:
+                return False
+            if asset_root is not None and asset not in checked_assets:
+                check_asset({"asset": asset, "sha256": checksum}, Path(asset_root).resolve())
+                checked_assets.add(asset)
+        return True
 
     seen = set()
     for row in labels["observations"]:
@@ -86,10 +103,8 @@ def validate_labels(labels, frame_map, asset_root=None):
         if status != "observed":
             require_text(row.get("reason"), "observation reason")
         else:
-            evidence = row.get("evidence", [])
-            if not evidence or any(asset not in assets[frame] for asset in evidence):
+            if not has_evidence(row.get("evidence", []), frame, frame):
                 raise ValueError(f"{key}: observed label needs evidence at its source frame")
-            verify_assets(evidence)
         if row["region"] == "planning_board" and row["field"] == "cell":
             cell = subject.rsplit(":", 1)[-1] if subject else ""
             if len(cell) != 4 or cell[0] != "r" or (
@@ -107,11 +122,8 @@ def validate_labels(labels, frame_map, asset_root=None):
             raise ValueError("invalid companion event status")
         if row["status"] == "observed":
             require_text(row.get("owner"), "event owner")
-            evidence = row.get("evidence", [])
-            referenced = {asset for frame in range(start, end + 1) for asset in assets.get(frame, ())}
-            if not evidence or not set(evidence) <= referenced:
+            if not has_evidence(row.get("evidence", []), start, end):
                 raise ValueError("observed companion event needs event-window evidence")
-            verify_assets(evidence)
         else:
             require_text(row.get("reason"), "event reason")
 

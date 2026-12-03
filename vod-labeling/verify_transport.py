@@ -77,6 +77,7 @@ def verify_transport(source, parts, max_bytes):
             "frames_decoded": cursor,
             "semantic_frames_reviewed": 0,
             "images": [],
+            "transports": records,
         },
         "parts": records,
     }

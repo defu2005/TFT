@@ -35,7 +35,7 @@ python3 scripts/verify_transport.py SOURCE.ts PART_001.mp4 PART_002.mp4 --max-by
 
 Treat overlap as context. For an event crossing a boundary, use the earliest possible source frame to choose its owning core and retain the whole supported interval. Deduplicate by source frame and subject, preserve disagreements as conflicts and retain unreviewed gaps when aggregating. A decode-only pass or minute anchors alone cannot certify semantic coverage. Record phase coverage and every part that failed to load.
 
-For A, do not attach PNGs. Freeze the same evidence filenames and hashes in both runs' manifests. For strict verification, the scorer may reproduce PNGs from the pinned source offline and place them beside the verifier frame map. Preserve raw chat JSON byte-for-byte and report missing or incorrect references as validation failures. Offline extraction alone does not prove the chat inspected MP4 pixels.
+For A, do not attach PNGs. Freeze the same evidence filenames and hashes in both runs' manifests. Put the pinned PNGs and verified MP4 parts beside the verifier frame map before checking the raw outputs. The companion can cite MP4 for an observation or event at a native frame without an indexed PNG. The Coach projection uses indexed PNG evidence. Preserve raw chat JSON byte-for-byte and report missing or incorrect references as validation failures. An offline asset check alone cannot establish that the chat inspected MP4 pixels.
 
 ## Required case registry
 
