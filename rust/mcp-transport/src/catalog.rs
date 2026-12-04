@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
 use crate::read_only::{self, ReadOnlyTool};
+use crate::recent::{self, DecisionSnapshot};
 use crate::rules::RulesConfig;
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
@@ -44,11 +45,22 @@ pub struct NodeAlignedCatalog;
 
 impl NodeAlignedCatalog {
     pub fn with_rules(self, config: RulesConfig) -> impl ToolCatalog {
-        ConfiguredCatalog(config)
+        self.with_offline_config(config, DecisionSnapshot::default())
+    }
+
+    pub fn with_offline_config(
+        self,
+        rules: RulesConfig,
+        decisions: DecisionSnapshot,
+    ) -> impl ToolCatalog {
+        ConfiguredCatalog { rules, decisions }
     }
 }
 
-struct ConfiguredCatalog(RulesConfig);
+struct ConfiguredCatalog {
+    rules: RulesConfig,
+    decisions: DecisionSnapshot,
+}
 
 impl ToolCatalog for ConfiguredCatalog {
     fn tools(&self) -> Vec<ToolDescriptor> {
@@ -61,7 +73,10 @@ impl ToolCatalog for ConfiguredCatalog {
 
     fn call(&self, name: &str, arguments: &Map<String, Value>) -> Option<Value> {
         if name == "tft_rules" {
-            return Some(read_only::tool_text(self.0.response()));
+            return Some(read_only::tool_text(self.rules.response()));
+        }
+        if name == recent::NAME {
+            return Some(self.decisions.call(arguments));
         }
         NodeAlignedCatalog.call(name, arguments)
     }
@@ -79,7 +94,7 @@ impl ToolCatalog for NodeAlignedCatalog {
         let mut tools = NODE_TOOLS.clone();
         for tool in &mut tools {
             let name = tool["name"].as_str().expect("Node tool name");
-            if name != "tft_rules" && ReadOnlyTool::named(name).is_none() {
+            if !matches!(name, "tft_rules" | recent::NAME) && ReadOnlyTool::named(name).is_none() {
                 tool["_meta"] = json!({ "defu2005.github.io/supported": false });
             }
         }
@@ -89,6 +104,9 @@ impl ToolCatalog for NodeAlignedCatalog {
     fn call(&self, name: &str, arguments: &Map<String, Value>) -> Option<Value> {
         if name == "tft_rules" {
             return Some(read_only::tool_text(RulesConfig::default().response()));
+        }
+        if name == recent::NAME {
+            return Some(DecisionSnapshot::default().call(arguments));
         }
         if let Some(tool) = ReadOnlyTool::named(name) {
             return Some(tool.call(name, arguments));

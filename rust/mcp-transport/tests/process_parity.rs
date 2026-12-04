@@ -10,6 +10,9 @@ use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 
+#[path = "recent_oracle/mod.rs"]
+mod recent_oracle;
+
 #[path = "rules_oracle/mod.rs"]
 mod rules_oracle;
 
@@ -263,7 +266,10 @@ fn initialize_tools_list_and_ping_match_node_where_transport_owns_the_field() {
         let mut rust_tool = rust_tool.clone();
         let name = node_tool["name"].as_str().unwrap();
         let meta = rust_tool.as_object_mut().unwrap().remove("_meta");
-        if matches!(name, "tft_interest" | "tft_hit_chance" | "tft_rules") {
+        if matches!(
+            name,
+            "tft_interest" | "tft_hit_chance" | "tft_rules" | "tft_recent_decisions"
+        ) {
             assert_eq!(meta, None, "{name}");
         } else {
             assert_eq!(
@@ -521,7 +527,6 @@ fn all_unported_tools_return_explicitly_unsupported_for_valid_arguments() {
             "tft_evaluate_state",
             json!({"level":4,"gold":20,"hp":75,"stage":2}),
         ),
-        ("tft_recent_decisions", json!({"limit":1})),
         (
             "tft_set_target",
             json!({"target":{"cost":2,"copiesLeft":6,"priority":1}}),
@@ -533,7 +538,6 @@ fn all_unported_tools_return_explicitly_unsupported_for_valid_arguments() {
         valid_cases.as_slice(),
         &[
             ("tft_evaluate_state", json!({})),
-            ("tft_recent_decisions", json!({})),
             ("tft_set_target", json!({})),
             ("tft_set_line", json!({})),
         ],

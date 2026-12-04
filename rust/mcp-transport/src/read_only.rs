@@ -42,12 +42,16 @@ impl ReadOnlyTool {
         };
         match result {
             Ok(text) => tool_text(text),
-            Err(issues) => tool_error(format!(
-                "MCP error -32602: Input validation error: Invalid arguments for tool {name}: {}",
-                issues.join("\n")
-            )),
+            Err(issues) => invalid_arguments(name, &issues),
         }
     }
+}
+
+pub(crate) fn invalid_arguments(name: &str, issues: &[String]) -> Value {
+    tool_error(format!(
+        "MCP error -32602: Input validation error: Invalid arguments for tool {name}: {}",
+        issues.join("\n")
+    ))
 }
 
 pub(crate) fn tool_text(text: String) -> Value {
@@ -136,7 +140,7 @@ fn hit_chance(args: &Map<String, Value>) -> Result<String, Vec<String>> {
 }
 
 /// Dùng số IEEE-754 như JSON.parse. Giữ thứ tự issue của Zod để text lỗi khớp Node.
-fn integer(
+pub(crate) fn integer(
     value: Option<&Value>,
     field: &str,
     min: i64,

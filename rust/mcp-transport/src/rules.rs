@@ -3,12 +3,12 @@
 mod profile;
 
 use std::fs;
-use std::io::{self, Write};
+use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
 use serde::Serialize;
-use serde_json::{json, ser, Value};
+use serde_json::{json, Value};
 
 use crate::read_only::{CAVEAT_ODDS, CHAMPS_PER_COST, MAX_INTEREST, POOL_COPIES, SHOP_ODDS};
 use profile::{Profile, ProfileInfo};
@@ -127,13 +127,7 @@ impl RulesConfig {
             set17: summary,
         };
 
-        let mut bytes = Vec::new();
-        let mut serializer =
-            ser::Serializer::with_formatter(&mut bytes, NodePretty(ser::PrettyFormatter::new()));
-        response
-            .serialize(&mut serializer)
-            .expect("serializable rules response");
-        String::from_utf8(bytes).expect("JSON is UTF-8")
+        crate::node_json::pretty(&response)
     }
 
     fn read_set17(&self) -> Result<Value, String> {
@@ -241,50 +235,4 @@ enum Set17<'a> {
     Error {
         error: &'a str,
     },
-}
-
-// The text is JSON.stringify(value, null, 2). Delegate layout to serde and
-// render IEEE-754 numbers with the ECMAScript number-to-string algorithm.
-struct NodePretty(ser::PrettyFormatter<'static>);
-
-impl ser::Formatter for NodePretty {
-    fn write_f64<W: Write + ?Sized>(&mut self, w: &mut W, value: f64) -> io::Result<()> {
-        w.write_all(ryu_js::Buffer::new().format_finite(value).as_bytes())
-    }
-    fn write_i64<W: Write + ?Sized>(&mut self, w: &mut W, value: i64) -> io::Result<()> {
-        self.write_f64(w, value as f64)
-    }
-    fn write_u64<W: Write + ?Sized>(&mut self, w: &mut W, value: u64) -> io::Result<()> {
-        self.write_f64(w, value as f64)
-    }
-    fn begin_array<W: Write + ?Sized>(&mut self, w: &mut W) -> io::Result<()> {
-        self.0.begin_array(w)
-    }
-    fn end_array<W: Write + ?Sized>(&mut self, w: &mut W) -> io::Result<()> {
-        self.0.end_array(w)
-    }
-    fn begin_array_value<W: Write + ?Sized>(&mut self, w: &mut W, first: bool) -> io::Result<()> {
-        self.0.begin_array_value(w, first)
-    }
-    fn end_array_value<W: Write + ?Sized>(&mut self, w: &mut W) -> io::Result<()> {
-        self.0.end_array_value(w)
-    }
-    fn begin_object<W: Write + ?Sized>(&mut self, w: &mut W) -> io::Result<()> {
-        self.0.begin_object(w)
-    }
-    fn end_object<W: Write + ?Sized>(&mut self, w: &mut W) -> io::Result<()> {
-        self.0.end_object(w)
-    }
-    fn begin_object_key<W: Write + ?Sized>(&mut self, w: &mut W, first: bool) -> io::Result<()> {
-        self.0.begin_object_key(w, first)
-    }
-    fn end_object_key<W: Write + ?Sized>(&mut self, w: &mut W) -> io::Result<()> {
-        self.0.end_object_key(w)
-    }
-    fn begin_object_value<W: Write + ?Sized>(&mut self, w: &mut W) -> io::Result<()> {
-        self.0.begin_object_value(w)
-    }
-    fn end_object_value<W: Write + ?Sized>(&mut self, w: &mut W) -> io::Result<()> {
-        self.0.end_object_value(w)
-    }
 }
