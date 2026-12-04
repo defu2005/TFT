@@ -48,11 +48,7 @@ impl DecisionSnapshot {
         let entries = tail
             .into_iter()
             .rev()
-            .filter_map(|line| serde_json::from_str(&String::from_utf8_lossy(&line)).ok())
-            .map(|mut entry| {
-                order_integer_keys(&mut entry);
-                entry
-            })
+            .filter_map(|line| node_json::parse(&String::from_utf8_lossy(&line)).ok())
             .collect();
         Ok(Self { entries })
     }
@@ -73,27 +69,5 @@ impl DecisionSnapshot {
         read_only::tool_text(node_json::pretty(&Response {
             entries: &self.entries[..limit.min(self.entries.len())],
         }))
-    }
-}
-
-// JSON.stringify emits array-index keys first, in numeric order, then all
-// other keys in insertion order. serde_json preserves insertion order here.
-fn order_integer_keys(value: &mut Value) {
-    match value {
-        Value::Object(object) => {
-            let mut fields: Vec<_> = std::mem::take(object).into_iter().collect();
-            fields.sort_by_key(|(key, _)| {
-                key.parse::<u32>()
-                    .ok()
-                    .filter(|index| index.to_string() == *key)
-                    .unwrap_or(u32::MAX)
-            });
-            for (key, mut value) in fields {
-                order_integer_keys(&mut value);
-                object.insert(key, value);
-            }
-        }
-        Value::Array(values) => values.iter_mut().for_each(order_integer_keys),
-        _ => {}
     }
 }

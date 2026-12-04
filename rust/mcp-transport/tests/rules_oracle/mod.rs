@@ -225,6 +225,16 @@ fn tft_rules_oracle_rejects_bad_startup_data_before_mcp() {
         ("malformed JSON", Some("not-json"), "is not valid JSON"),
         ("missing set", Some("{}"), "file profile cần trường set"),
         (
+            "profile index key precedes ordinary keys",
+            Some(r#"{"set":"x","z":1,"2":1}"#),
+            r#"trường không rõ "2""#,
+        ),
+        (
+            "profile ordinary keys keep insertion order",
+            Some(r#"{"set":"x","z":1,"a":1}"#),
+            r#"trường không rõ "z""#,
+        ),
+        (
             "bad table",
             Some(r#"{"set":"synthetic","base":{"poolCopies":[0]}}"#),
             "poolCopies cần 6 phần tử",
@@ -350,4 +360,40 @@ fn tft_rules_oracle_reads_an_offline_roster_and_reports_file_errors_in_content()
         }
         assert_eq!(actual, expected);
     }
+}
+
+#[test]
+fn tft_rules_orders_nested_set17_keys_like_node() {
+    let (mut node, dir) = node_command(Some(SET17_FAULT));
+    let roster = dir.join("set17.json");
+    fs::write(
+        &roster,
+        r#"{"set":17,"name":{"9":"nine","2":"two","z":[{"b":1,"a":2}]}}"#,
+    )
+    .unwrap();
+    node.env("MCP_TEST_SET17_PATH", &roster);
+    let mut rust = probe_command();
+    rust.arg("--set17-file").arg(&roster);
+
+    let request = rules_request();
+    let node = drive(node, &request);
+    let rust = drive(rust, &request);
+    fs::remove_dir_all(dir).unwrap();
+    let expected = rules_result(&node);
+    let name = expected["set17"]["name"].as_object().unwrap();
+    assert_eq!(
+        name.keys().map(String::as_str).collect::<Vec<_>>(),
+        ["2", "9", "z"]
+    );
+    let regular = name["z"][0].as_object().unwrap();
+    assert_eq!(
+        regular.keys().map(String::as_str).collect::<Vec<_>>(),
+        ["b", "a"]
+    );
+
+    rules_result(&rust);
+    assert_eq!(
+        by_id(&rust.messages, json!(1)),
+        by_id(&node.messages, json!(1))
+    );
 }

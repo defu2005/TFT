@@ -10,6 +10,7 @@ use std::sync::LazyLock;
 use serde::Serialize;
 use serde_json::{json, Value};
 
+use crate::node_json;
 use crate::read_only::{CAVEAT_ODDS, CHAMPS_PER_COST, MAX_INTEREST, POOL_COPIES, SHOP_ODDS};
 use profile::{Profile, ProfileInfo};
 
@@ -65,7 +66,7 @@ impl RulesConfig {
         let profile = match profile_path {
             Some(path) => {
                 let data = fs::read_to_string(path).map_err(|error| file_error(path, &error))?;
-                let data = serde_json::from_str(&data)
+                let data = node_json::parse(&data)
                     .map_err(|error| format!("{}: JSON không hợp lệ: {error}", path.display()))?;
                 Some(Profile::resolve(&data, patch)?)
             }
@@ -127,7 +128,7 @@ impl RulesConfig {
             set17: summary,
         };
 
-        crate::node_json::pretty(&response)
+        node_json::pretty(&response)
     }
 
     fn read_set17(&self) -> Result<Value, String> {
@@ -142,7 +143,7 @@ impl RulesConfig {
 }
 
 fn parse_set17(text: &str, path: &Path) -> Result<Value, String> {
-    let data: Value = serde_json::from_str(text).map_err(|error| {
+    let data = node_json::parse(text).map_err(|error| {
         format!(
             "không đọc được {}: JSON không hợp lệ: {error}",
             path.display()

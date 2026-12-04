@@ -1,7 +1,13 @@
 use std::io::{self, Write};
 
 use serde::Serialize;
-use serde_json::ser;
+use serde_json::{ser, Value};
+
+pub(crate) fn parse(text: &str) -> serde_json::Result<Value> {
+    let mut value = serde_json::from_str(text)?;
+    order_integer_keys(&mut value);
+    Ok(value)
+}
 
 pub(crate) fn pretty(value: &impl Serialize) -> String {
     let mut bytes = Vec::new();
@@ -56,5 +62,27 @@ impl ser::Formatter for NodePretty {
     }
     fn end_object_value<W: Write + ?Sized>(&mut self, w: &mut W) -> io::Result<()> {
         self.0.end_object_value(w)
+    }
+}
+
+// JSON.stringify emits array-index keys first, in numeric order, then all
+// other keys in insertion order. serde_json preserves insertion order here.
+fn order_integer_keys(value: &mut Value) {
+    match value {
+        Value::Object(object) => {
+            let mut fields: Vec<_> = std::mem::take(object).into_iter().collect();
+            fields.sort_by_key(|(key, _)| {
+                key.parse::<u32>()
+                    .ok()
+                    .filter(|index| index.to_string() == *key)
+                    .unwrap_or(u32::MAX)
+            });
+            for (key, mut value) in fields {
+                order_integer_keys(&mut value);
+                object.insert(key, value);
+            }
+        }
+        Value::Array(values) => values.iter_mut().for_each(order_integer_keys),
+        _ => {}
     }
 }
