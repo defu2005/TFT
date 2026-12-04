@@ -76,6 +76,7 @@ python3 "$SKILL_DIR/scripts/companions.py" "$demo_dir" --frame-map "$demo_dir/fr
 
 Use one observation per `(frame, region, field, subject)`. If the players of multiple leaderboard rows cannot be identified, distinguish the rows by their top-to-bottom screen positions, such as `lobby-row-03`. Use null owners for unresolved identities.
 Each evidence item on an observed companion row must cover that row's source frame. A crop from a different frame cannot establish a directly observed owner's identity. If earlier evidence supports an inference, record it as inferred with a reason and preserve the current positional key.
+In companion events, represent the Combat banner as `ui_change` with subject `combat-banner`. Represent a timer reset on its own as a separate `ui_change`. Reserve `combat_start` for a window supported by board evidence that bounds the start of active fighting.
 
 ## Check the three files before scoring
 
