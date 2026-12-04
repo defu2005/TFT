@@ -4,7 +4,8 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from companions import validate_labels
-from preflight import diagnose, diagnose_directory
+from preflight import diagnose, diagnose_directory, registered_scope
+from validate import file_sha256
 
 
 class PreflightTests(unittest.TestCase):
@@ -113,3 +114,25 @@ class PreflightTests(unittest.TestCase):
         self.assertIn("requires readable input.json", result["checks"]["owned_core"])
         self.assertEqual(len(result["owners"]), 1)
         self.assertEqual(len(result["coverage_conflicts"]), 2)
+
+    def test_registered_core_rejects_shrinking_both_output_cores(self):
+        self.base["source"]["core"] = {"start_frame": 0, "end_frame_exclusive": 100}
+        self.coverage["core"] = [0, 100]
+        report = diagnose(self.base, self.labels, self.coverage, self.frame_map, registered_core=(0, 120))
+        self.assertIsNone(report["checks"]["owned_core"])
+        self.assertIn("differs from registered core", report["checks"]["registered_core"])
+
+    def test_registered_scope_refuses_rewritten_frame_map(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "frame-map.json"
+            path.write_text(json.dumps(self.frame_map))
+            manifest = {
+                "common_files": [{"filename": path.name, "sha256": file_sha256(path)}],
+                "source": {"sha256": self.frame_map["media_sha256"]},
+                "time_base": self.frame_map["time_base"], "core": [0, 120], "frames_decoded": 120,
+                "required_fields": ["economy.gold"],
+            }
+            self.assertEqual(registered_scope(manifest, path, self.frame_map), (["economy.gold"], (0, 120)))
+            path.write_text(json.dumps(self.frame_map) + "\n")
+            with self.assertRaisesRegex(ValueError, "SHA-256"):
+                registered_scope(manifest, path, self.frame_map)

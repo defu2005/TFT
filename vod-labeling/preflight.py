@@ -8,7 +8,7 @@ from pathlib import Path
 from companions import (
     check_core, coverage_conflicts, observation_owner_error, validate_coverage, validate_labels, validate_projection,
 )
-from validate import check_event, index, read_json, validate_input
+from validate import check_event, file_sha256, index, read_json, validate_input
 
 VALIDATION_ERRORS = (ValueError, OSError, KeyError, TypeError, IndexError)
 
@@ -73,7 +73,41 @@ def coverage_summary(coverage, frame_map, required_fields):
     }
 
 
-def diagnose(base, labels, coverage, frame_map, assets=None, required_fields=()):
+def check_registered_core(coverage, labels, core):
+    if coverage["core"] != list(core):
+        raise ValueError(f"submitted core {coverage['core']} differs from registered core {list(core)}")
+    start, end = core
+    for row in labels["observations"]:
+        if not start <= row["frame"] < end:
+            raise ValueError(f"observation at frame {row['frame']} falls outside registered core")
+    for event in labels["events"]:
+        if not start <= event["start"]["frame"] < end:
+            raise ValueError(f"event starts at frame {event['start']['frame']} outside registered core")
+
+
+def registered_scope(manifest, frame_map_path, frame_map):
+    frame_map_hash = manifest.get("frame_map_sha256")
+    if frame_map_hash is None:
+        pins = [row["sha256"] for row in manifest["common_files"] if row["filename"] == "frame-map.json"]
+        if len(pins) != 1:
+            raise ValueError("run manifest needs one pinned frame map")
+        frame_map_hash = pins[0]
+    if file_sha256(frame_map_path) != frame_map_hash:
+        raise ValueError("frame map SHA-256 differs from the run manifest")
+    source_hash = manifest["source_sha256"] if "source_sha256" in manifest else manifest["source"]["sha256"]
+    if (source_hash != frame_map["media_sha256"] or manifest["time_base"] != frame_map["time_base"]
+            or manifest["frames_decoded"] != len(frame_map["pts"])):
+        raise ValueError("run manifest source differs from the frame map")
+    start, end = manifest["core"]
+    if type(start) is not int or type(end) is not int or not 0 <= start < end <= len(frame_map["pts"]):
+        raise ValueError("run manifest has an invalid registered core")
+    fields = manifest["required_fields"]
+    if not fields or not all(isinstance(field, str) and field.strip() for field in fields) or len(fields) != len(set(fields)):
+        raise ValueError("run manifest requires unique nonempty coverage fields")
+    return fields, (start, end)
+
+
+def diagnose(base, labels, coverage, frame_map, assets=None, required_fields=(), *, registered_core=None):
     checks = {
         "input.json": validation_error(validate_input, base, frame_map, assets, labeling_profile=True),
         "labels.json": validation_error(validate_labels, labels, frame_map, assets),
@@ -81,7 +115,15 @@ def diagnose(base, labels, coverage, frame_map, assets=None, required_fields=())
         "economy_projection": validation_error(validate_projection, base, labels),
         "owned_core": validation_error(check_core, base, coverage),
     }
+    if registered_core is not None:
+        checks["registered_core"] = validation_error(check_registered_core, coverage, labels, registered_core)
     report = {"valid": all(error is None for error in checks.values()), "checks": checks}
+    if registered_core is not None:
+        report["registered_scope"] = {
+            "core": list(registered_core),
+            "required_fields": list(required_fields),
+            "required_field_frames": len(required_fields) * (registered_core[1] - registered_core[0]),
+        }
     for name, gather in (
         ("events", lambda: list(event_issues(base, frame_map))),
         ("owners", lambda: list(owner_issues(labels))),
@@ -99,7 +141,7 @@ def diagnose(base, labels, coverage, frame_map, assets=None, required_fields=())
 
 
 
-def diagnose_directory(directory, frame_map, assets=None, required_fields=()):
+def diagnose_directory(directory, frame_map, assets=None, required_fields=(), *, registered_core=None):
     documents, read_errors = {}, {}
     for name in ("input.json", "labels.json", "coverage.json"):
         try:
@@ -108,7 +150,7 @@ def diagnose_directory(directory, frame_map, assets=None, required_fields=()):
             documents[name] = None
             read_errors[name] = f"{name}: {error}"
     report = diagnose(documents["input.json"], documents["labels.json"], documents["coverage.json"],
-                      frame_map, assets, required_fields)
+                      frame_map, assets, required_fields, registered_core=registered_core)
     for section, dependencies in (
         ("economy_projection", ("input.json", "labels.json")),
         ("owned_core", ("input.json", "coverage.json")),
@@ -126,10 +168,17 @@ def main():
     parser.add_argument("directory", type=Path)
     parser.add_argument("--frame-map", type=Path, required=True)
     parser.add_argument("--required-field", action="append", default=[])
+    parser.add_argument("--run-manifest", type=Path, help="Enforce the registered frame map, core and coverage fields.")
     args = parser.parse_args()
     try:
-        report = diagnose_directory(args.directory, read_json(args.frame_map),
-                                    args.frame_map.parent, args.required_field)
+        frame_map = read_json(args.frame_map)
+        required, core = args.required_field, None
+        if args.run_manifest:
+            required, core = registered_scope(read_json(args.run_manifest), args.frame_map, frame_map)
+            if args.required_field and set(args.required_field) != set(required):
+                raise ValueError("--required-field must agree with the registered manifest")
+        report = diagnose_directory(args.directory, frame_map, args.frame_map.parent, required,
+                                    registered_core=core)
     except VALIDATION_ERRORS as error:
         parser.exit(1, f"{error}\n")
     print(json.dumps(report, ensure_ascii=False, indent=2))
