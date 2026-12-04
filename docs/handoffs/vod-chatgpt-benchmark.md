@@ -52,3 +52,7 @@
 - Scarra `2946515910` is a development candidate. Its 720p60 source envelope spans VOD seconds `[670,2080)` across 141 consecutive HLS segments. SHA-256 is `c02f2dc939a5bd2628b4fce42bba62a7968680a883a77c5726e54c5d2c2f4491`. A first read verified the opening and placement banner on consecutive native frames. The Team Planner provides a case where the lobby health display remains readable while the modal covers the board and replaces the shop. The HUD has traits consistent with Set 19. Exact patch and independent review are pending.
 - Setsuko `2947013412` is a separate holdout candidate. The 720p60 source envelope spans `[1958.133,4381.333)` across 241 consecutive HLS segments with SHA-256 `a55862f5921da935308a226d0338ceaa6b97fd903b14ea4d509a18c3ab061a41`. It decoded 145,392 strictly increasing PTS values on a `1/90000` time base. A first read found the round 1-1 opening, a 7-1 end-of-combat scene, and an explicit in-game placement banner before the lobby. Exact evidence and proposed bounds are in private scratch for independent review.
 - PO requests `SET19-ATTACH-PROBE-01-A` and `SET19-ATTACH-PROBE-01-B` use a synthetic six-second MP4 to test video upload and pixel access separately from PNG access. The prompt and attachment hashes are in the private handoff. These requests are outside the scored benchmark.
+
+## Combat-action development handoff
+
+See [the continuation handoff](vod-combat-actions.md) for schema decisions, short-clip evidence, fresh-chat results and commands.
