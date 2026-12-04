@@ -7,6 +7,10 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest.mock import patch
+
+from export_scorer import export
+from recorder import capture_pts
 
 from run import BuyCase, Clock, StopCase, Stream, renderer_evidence, synthetic_event_stream
 from window_adapter import InputUncertain, WindowLost
@@ -179,6 +183,36 @@ class RunnerTests(unittest.TestCase):
         renderer_evidence(file, case.card, self.record)
         self.assertEqual(self.log[-1][0], "renderer_written")
         self.assertNotIn("private", self.log[-1][1])
+
+    def test_capture_pts_floors_elapsed_ns_including_half_tick(self):
+        # The first capture is off the global millisecond boundary.
+        first = 12_345_678_901_234_567
+        for elapsed, expected in ((0, 0), (500_000, 0), (999_999, 0), (1_000_000, 1),
+                                  (1_500_000, 1), (1_999_999, 1), (2_000_000, 2)):
+            with self.subTest(elapsed=elapsed):
+                self.assertEqual(capture_pts(first + elapsed, first), expected)
+
+    def test_review_brackets_dispatch_in_nanoseconds_and_exported_microseconds(self):
+        first = 1_000_000
+        captured = [first, first + 1_000_500, first + 2_000_000]
+        frames = [{"clipPtsMs": capture_pts(ns, first)} for ns in captured]
+        rows = [
+            {"type": "run", "monotonicNs": 0, "mode": "synthetic_controlled", "commitSha": "synthetic"},
+            {"type": "clip_frame", "monotonicNs": first},
+            {"type": "suggestion", "monotonicNs": first + 100, "suggestionId": "s", "action": "buy",
+             "slot": 2, "unitId": "SyntheticUnit", "stateRevision": 3, "expiresMonotonicNs": 5_000_000},
+            {"type": "input_attempt", "monotonicNs": 2_000_100, "suggestionId": "s", "attemptId": "buy-1"},
+            {"type": "input_sent", "monotonicNs": 2_000_100, "suggestionId": "s", "attemptId": "buy-1"},
+            {"type": "outcome", "monotonicNs": 4_000_000},
+        ]
+        review = {"attemptId": "buy-1", "clipSha256": "hash", "evidence": "simulator_event",
+                  "action": {"kind": "buy", "unitId": "SyntheticUnit", "slot": 2}}
+        with patch("export_scorer.load_timeline", return_value=rows), \
+             patch("export_scorer.clip_frames", return_value=("hash", frames, captured)):
+            for before, after, expected in ((0, 2, "confirmed"), (1, 2, "unknown"), (0, 1, "unknown")):
+                with self.subTest(before=before, after=after):
+                    result = export(self.directory, {**review, "beforeFrame": before, "afterFrame": after})
+                    self.assertEqual(result[-1]["status"], expected)
 
     @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "media tools unavailable")
     def test_synthetic_cli_clip_timeline(self):

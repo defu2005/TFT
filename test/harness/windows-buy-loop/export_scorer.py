@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 import subprocess
 
-from recorder import clip_sha256
+from recorder import CLIP_TIME_BASE, capture_pts, clip_sha256
 
 
 def require(condition, message):
@@ -38,7 +38,7 @@ def load_timeline(bundle):
 
 def clip_frames(bundle, rows):
     clips = [row for row in rows if row.get("type") == "clip_written"]
-    require(len(clips) == 1 and clips[0].get("file") == "game.mkv" and clips[0].get("timeBase") == [1, 1000],
+    require(len(clips) == 1 and clips[0].get("file") == "game.mkv" and clips[0].get("timeBase") == list(CLIP_TIME_BASE),
             "expected a finalized game.mkv with a 1/1000 time base")
     clip = bundle / "game.mkv"
     digest = clip_sha256(clip)
@@ -50,12 +50,17 @@ def clip_frames(bundle, rows):
             and captured == sorted(set(captured)) and pts == sorted(set(pts))
             and all(rows[0]["monotonicNs"] <= stamp <= row["monotonicNs"] for stamp, row in zip(captured, frames)),
             "invalid frame index or timestamps in the clip timeline")
+    first_captured_ns = captured[0]
+    for frame, (stamp, recorded_pts) in enumerate(zip(captured, pts)):
+        expected_pts = capture_pts(stamp, first_captured_ns)
+        require(recorded_pts == expected_pts,
+                f"frame {frame}: clipPtsMs {recorded_pts} disagrees with capture clock PTS {expected_pts}")
     probe = subprocess.run([
         "ffprobe", "-v", "error", "-select_streams", "v:0",
         "-show_entries", "stream=time_base:frame=best_effort_timestamp", "-of", "json", str(clip),
     ], check=True, capture_output=True, text=True, timeout=60)
     media = json.loads(probe.stdout)
-    require(len(media["streams"]) == 1 and media["streams"][0].get("time_base") == "1/1000"
+    require(len(media["streams"]) == 1 and media["streams"][0].get("time_base") == "{}/{}".format(*CLIP_TIME_BASE)
             and [frame.get("best_effort_timestamp") for frame in media["frames"]] == pts,
             "FFprobe frame/PTS disagree with the clip timeline")
     return digest, frames, captured
@@ -88,7 +93,7 @@ def export(bundle, review=None):
     session = {
         "type": "session", "schemaVersion": "tft.simulator.replay.v1",
         "sessionId": f'{run["commitSha"][:12]}-{origin}', "source": source, "clock": "monotonic_us",
-        "timeBase": [1, 1000], "observationWindowUs": 2_000_000, "clipSha256": digest,
+        "timeBase": list(CLIP_TIME_BASE), "observationWindowUs": 2_000_000, "clipSha256": digest,
         "runnerCommitSha": run["commitSha"], "runnerDirty": run.get("runnerDirty"),
         "runnerMode": mode, "live": rows[-1].get("live", "NOT_RUN"),
     }
@@ -151,8 +156,11 @@ def export(bundle, review=None):
             before, after = review.get("beforeFrame"), review.get("afterFrame")
             evidence = "simulator_event" if source == "synthetic" else "clip_review"
             action = review.get("action")
+            # Check chronology in raw monotonic ns. The scorer also needs the
+            # after-frame to be strictly later after conversion to whole us.
             if (uint(before) and uint(after) and cards[suggestion]["at"]["frame"] <= before < after < len(frames)
-                    and us(captured[before]) <= us(sent) < us(captured[after])
+                    and captured[before] <= sent < captured[after]
+                    and us(sent) < us(captured[after])
                     and review.get("evidence") == evidence
                     and isinstance(action, dict) and action.get("kind") == "buy"
                     and named(action.get("unitId")) and uint(action.get("slot")) and 1 <= action["slot"] <= 5):

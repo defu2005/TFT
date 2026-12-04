@@ -70,6 +70,10 @@ def controlled_bundle(bundle):
     sha = subprocess.check_output(["git", "-C", str(ROOT), "rev-parse", "HEAD"], text=True).strip()
     with (bundle / "timeline.jsonl").open("x", encoding="utf-8") as output, feed.open("rb") as stream:
         def log(kind, **fields):
+            # Keep the capture-clock regression inside the existing log bounds,
+            # including when PNG output takes less than a millisecond.
+            if kind == "clip_frame":
+                time.sleep(0.002)
             print(json.dumps({"type": kind, "monotonicNs": time.monotonic_ns(), **fields}), file=output)
 
         log("run", commitSha=sha, runnerVersion=1, coachReferenceSha=PROTOCOL_REFERENCE,
@@ -165,6 +169,22 @@ def main():
             assert [row["type"] for row in action_rows] == ["actionRequested", "actionDispatched"]
             assert action_rows[0]["tUs"] == action_rows[1]["tUs"]
         score(path, label, verdict, reason)
+
+    with tempfile.TemporaryDirectory() as tmp:
+        shifted = Path(tmp)
+        shutil.copyfile(matched / "game.mkv", shifted / "game.mkv")
+        frames = [row for row in rows if row["type"] == "clip_frame"]
+        changed = frames[review["afterFrame"]]
+        captured_ns = changed["capturedNs"] + 1_000_000
+        assert captured_ns <= changed["monotonicNs"]
+        assert captured_ns < frames[review["afterFrame"] + 1]["capturedNs"]
+        write_rows(shifted / "timeline.jsonl", [
+            {**row, "capturedNs": captured_ns} if row is changed else row for row in rows
+        ])
+        result = export(shifted, shifted / "score.jsonl", matched / "review.json")
+        assert result.returncode == 1 and "disagrees with capture clock PTS" in result.stderr, result.stderr
+        assert not (shifted / "score.jsonl").exists()
+    print("shifted-capture: exporter exits 1 with unchanged clip, hash and PTS")
 
     with tempfile.TemporaryDirectory() as tmp:
         corrupt = Path(tmp)
