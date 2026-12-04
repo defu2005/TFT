@@ -1,0 +1,19 @@
+{
+  "source_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+  "observations": [
+    {
+      "frame": 1,
+      "pts": 1500,
+      "region": "economy",
+      "field": "gold",
+      "owner": "pov",
+      "subject": "pov",
+      "status": "observed",
+      "value": 7,
+      "evidence": [
+        "frame-000001.png"
+      ]
+    }
+  ],
+  "events": []
+}

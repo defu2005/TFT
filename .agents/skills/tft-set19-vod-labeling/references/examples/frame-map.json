@@ -1,0 +1,26 @@
+{
+  "format": "tft.vod.frame-map.v1",
+  "media_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+  "stream_index": 0,
+  "width": 192,
+  "height": 48,
+  "time_base": [
+    1,
+    90000
+  ],
+  "pts": [
+    0,
+    1500,
+    3000
+  ],
+  "frames_decoded": 3,
+  "semantic_frames_reviewed": 1,
+  "images": [
+    {
+      "frame": 1,
+      "pts": 1500,
+      "asset": "frame-000001.png",
+      "sha256": "938458043adc916e3a915f7a04015740b02966180e8ab386c3ed91dae6b468ff"
+    }
+  ]
+}

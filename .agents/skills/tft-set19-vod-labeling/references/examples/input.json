@@ -1,0 +1,186 @@
+{
+  "schema_version": "tft.vod.input.v1",
+  "data_kind": "synthetic",
+  "source": {
+    "vod_id": "synthetic-gold-example",
+    "vod_url": null,
+    "media_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "stream_index": 0,
+    "width": 192,
+    "height": 48,
+    "time_base": [
+      1,
+      90000
+    ],
+    "frame_count": 3,
+    "first_pts": 0,
+    "vod_anchor": null,
+    "core": {
+      "start_frame": 0,
+      "end_frame_exclusive": 3
+    }
+  },
+  "producer": {
+    "name": "documentation sample",
+    "version": "1",
+    "method": "manual"
+  },
+  "match": {
+    "id": "synthetic",
+    "pov_player_id": "pov",
+    "set": {
+      "status": "untested",
+      "value": null,
+      "evidence_ids": [],
+      "reason": "Outside this synthetic example."
+    },
+    "patch": {
+      "status": "untested",
+      "value": null,
+      "evidence_ids": [],
+      "reason": "Outside this synthetic example."
+    }
+  },
+  "evidence": [
+    {
+      "id": "gold-frame",
+      "kind": "frame",
+      "at": {
+        "frame": 1,
+        "pts": 1500
+      },
+      "asset": "frame-000001.png",
+      "sha256": "938458043adc916e3a915f7a04015740b02966180e8ab386c3ed91dae6b468ff"
+    }
+  ],
+  "snapshots": [
+    {
+      "id": "sample-1",
+      "at": {
+        "frame": 1,
+        "pts": 1500
+      },
+      "view": {
+        "status": "untested",
+        "value": null,
+        "evidence_ids": [],
+        "reason": "Outside this synthetic example."
+      },
+      "stage": {
+        "status": "untested",
+        "value": null,
+        "evidence_ids": [],
+        "reason": "Outside this synthetic example."
+      },
+      "round": {
+        "status": "untested",
+        "value": null,
+        "evidence_ids": [],
+        "reason": "Outside this synthetic example."
+      },
+      "phase": {
+        "status": "untested",
+        "value": null,
+        "evidence_ids": [],
+        "reason": "Outside this synthetic example."
+      },
+      "timer_s": {
+        "status": "untested",
+        "value": null,
+        "evidence_ids": [],
+        "reason": "Outside this synthetic example."
+      },
+      "opponent_board": {
+        "status": "untested",
+        "value": null,
+        "evidence_ids": [],
+        "reason": "Outside this synthetic example."
+      },
+      "self": {
+        "gold": {
+          "status": "observed",
+          "value": 7,
+          "evidence_ids": [
+            "gold-frame"
+          ],
+          "reason": null
+        },
+        "hp": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Outside this synthetic example."
+        },
+        "level": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Outside this synthetic example."
+        },
+        "xp": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Outside this synthetic example."
+        },
+        "shop": [
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [],
+            "reason": "Outside this synthetic example."
+          },
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [],
+            "reason": "Outside this synthetic example."
+          },
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [],
+            "reason": "Outside this synthetic example."
+          },
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [],
+            "reason": "Outside this synthetic example."
+          },
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [],
+            "reason": "Outside this synthetic example."
+          }
+        ],
+        "board": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Outside this synthetic example."
+        },
+        "bench": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Outside this synthetic example."
+        },
+        "traits": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Outside this synthetic example."
+        },
+        "augments": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Outside this synthetic example."
+        }
+      }
+    }
+  ],
+  "events": []
+}

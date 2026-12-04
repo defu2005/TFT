@@ -4,7 +4,8 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from companions import validate_labels
-from preflight import diagnose, diagnose_directory
+from preflight import diagnose, diagnose_directory, registered_scope
+from validate import file_sha256
 
 
 class PreflightTests(unittest.TestCase):
@@ -38,7 +39,10 @@ class PreflightTests(unittest.TestCase):
         self.assertFalse(result["valid"])
         self.assertEqual(len(result["events"]), 1)
         self.assertIn("before snapshot crosses event window", result["events"][0]["error"])
-        self.assertEqual(result["owners"], [{"frame": 60, "region": "economy", "field": "gold", "subject": None}])
+        self.assertEqual(result["owners"], [{
+            "frame": 60, "pts": 90000, "region": "economy", "field": "gold", "subject": None,
+            "owner": None, "error": "observation owner must be nonempty text",
+        }])
         self.assertEqual(result["coverage_conflicts"], [
             {"field": "board.items", "frame": 61}, {"field": "economy.gold", "frame": 60},
         ])
@@ -57,6 +61,48 @@ class PreflightTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "reserved"):
             validate_labels(labels, self.frame_map)
 
+    def test_reports_reserved_scene_alias_violations_for_each_camera_row(self):
+        original = self.labels["observations"][0]
+        self.labels["observations"] = [
+            dict(original, region="camera", field="arena_owner", owner="scene"),
+            dict(original, region="camera", field="target", owner="scene",
+                 status="ambiguous", value=None, reason="Target not visible."),
+            dict(original, region="camera", field="arena_skin", owner="scene"),
+            dict(original, region="round", field="stage", owner="pov"),
+        ]
+        result = diagnose(self.base, self.labels, self.coverage, self.frame_map)
+        self.assertEqual([row["field"] for row in result["owners"]], ["arena_owner", "target", "stage"])
+        self.assertEqual(result["owners"][0]["frame"], 60)
+        self.assertEqual(result["owners"][0]["pts"], 90000)
+        self.assertIn("reserved", result["owners"][0]["error"])
+        self.assertIn("needs owner 'match'", result["owners"][2]["error"])
+
+    def test_measures_required_fields_without_credit_for_extra_or_unreviewed_fields(self):
+        self.coverage["fields"]["extra.hud"] = [{"range": [0, 120], "status": "reviewed"}]
+        self.coverage["fields"]["economy.gold"] = [
+            {"range": [0, 1], "status": "reviewed"},
+            {"range": [1, 4], "status": "obscured", "reason": "Covered."},
+            {"range": [4, 120], "status": "unreviewed", "reason": "No review."},
+        ]
+        result = diagnose(self.base, self.labels, self.coverage, self.frame_map,
+                          required_fields=["economy.gold", "round.stage"])
+        self.assertEqual(result["coverage_summary"]["required_field_frames"], 240)
+        self.assertEqual(result["coverage_summary"]["field_frames_by_status"], {
+            "reviewed": 1, "obscured": 3, "unreviewed": 116, "undeclared": 120,
+        })
+        self.assertEqual(result["coverage_summary"]["by_field"], {
+            "economy.gold": {
+                "required_frames": 120,
+                "frames_by_status": {"reviewed": 1, "obscured": 3, "unreviewed": 116},
+                "reviewed_fraction": 1 / 120,
+            },
+            "round.stage": {
+                "required_frames": 120,
+                "frames_by_status": {"undeclared": 120},
+                "reviewed_fraction": 0,
+            },
+        })
+
     def test_unreadable_input_does_not_hide_other_checks(self):
         with TemporaryDirectory() as tmp:
             directory = Path(tmp)
@@ -68,3 +114,36 @@ class PreflightTests(unittest.TestCase):
         self.assertIn("requires readable input.json", result["checks"]["owned_core"])
         self.assertEqual(len(result["owners"]), 1)
         self.assertEqual(len(result["coverage_conflicts"]), 2)
+
+    def test_registered_core_rejects_shrinking_both_output_cores(self):
+        self.base["source"]["core"] = {"start_frame": 0, "end_frame_exclusive": 100}
+        self.coverage["core"] = [0, 100]
+        report = diagnose(self.base, self.labels, self.coverage, self.frame_map, registered_core=(0, 120))
+        self.assertIsNone(report["checks"]["owned_core"])
+        self.assertIn("differs from registered core", report["checks"]["registered_core"])
+
+    def test_missing_labels_still_reports_coverage(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory)
+            (path / "input.json").write_text(json.dumps(self.base))
+            (path / "coverage.json").write_text(json.dumps(self.coverage))
+            report = diagnose_directory(path, self.frame_map, registered_core=(0, 120))
+        self.assertFalse(report["valid"])
+        self.assertIn("labels.json", report["checks"]["labels.json"])
+        self.assertIsNone(report["checks"]["coverage.json"])
+        self.assertEqual(report["coverage_summary"]["field_frames_by_status"], {"unreviewed": 120})
+
+    def test_registered_scope_refuses_rewritten_frame_map(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "frame-map.json"
+            path.write_text(json.dumps(self.frame_map))
+            manifest = {
+                "common_files": [{"filename": path.name, "sha256": file_sha256(path)}],
+                "source": {"sha256": self.frame_map["media_sha256"]},
+                "time_base": self.frame_map["time_base"], "core": [0, 120], "frames_decoded": 120,
+                "required_fields": ["economy.gold"],
+            }
+            self.assertEqual(registered_scope(manifest, path, self.frame_map), (["economy.gold"], (0, 120)))
+            path.write_text(json.dumps(self.frame_map) + "\n")
+            with self.assertRaisesRegex(ValueError, "SHA-256"):
+                registered_scope(manifest, path, self.frame_map)
