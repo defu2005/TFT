@@ -1,6 +1,7 @@
-# Workflow riêng của crate rust/economy-sim. Không sửa baseline của PR #22.
+# Workflow economy-sim và tích hợp queue/audit synthetic.
 # Push chạy đúng file trên commit được đẩy, kể cả khi base của PR chưa merge
 # vào nhánh mặc định. pull_request có thể không chạy trong trường hợp đó.
+# Queue/audit và thay đổi riêng workflow dùng đường push để chạy một lần.
 # workflow_dispatch chỉ bấm được sau khi file này có trên nhánh mặc định.
 name: economy-sim
 
@@ -8,13 +9,14 @@ on:
   push:
     paths:
       - "rust/economy-sim/**"
+      - "scripts/compute-queue/**"
+      - "scripts/economy-pilot/**"
       - ".github/workflows/economy-sim.yml"
       - "src/data/profile.js"
       - "src/engine/odds.js"
   pull_request:
     paths:
       - "rust/economy-sim/**"
-      - ".github/workflows/economy-sim.yml"
       - "src/data/profile.js"
       - "src/engine/odds.js"
   workflow_dispatch:
@@ -43,6 +45,8 @@ jobs:
           git config --global core.eol lf
 
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Checkout lại bằng LF
         shell: bash
@@ -86,3 +90,46 @@ jobs:
       - name: Đối chiếu fixture, CLI và hash
         shell: bash
         run: node rust/economy-sim/tools/ci-verify.mjs
+
+      - uses: actions/setup-python@v5
+        if: matrix.os == 'ubuntu-latest' && github.event_name == 'push'
+        with:
+          python-version: "3.12"
+
+      - name: Kiểm tích hợp lease và audit trên Git remote tạm
+        if: matrix.os == 'ubuntu-latest' && github.event_name == 'push'
+        shell: bash
+        env:
+          QUEUE_SHA: 68631b5c1ad58e13abd9997e9094714ec6394b4f
+          AUDIT_SHA: 82d6b027bdafb0b65fb33f696069dcfa6604a84c
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          printf 'head=%s queue=%s audit=%s\n' "$GITHUB_SHA" "$QUEUE_SHA" "$AUDIT_SHA"
+          git fetch --no-tags --depth=1 origin "$QUEUE_SHA" "$AUDIT_SHA"
+
+          scratch=$(mktemp -d)
+          cleanup() {
+            for oracle in queue audit; do
+              if [[ -f "$scratch/$oracle/.git" ]]; then
+                git worktree remove "$scratch/$oracle"
+              fi
+            done
+            rm -rf -- "$scratch"
+          }
+          trap cleanup EXIT
+          git worktree add --detach "$scratch/queue" "$QUEUE_SHA"
+          git worktree add --detach "$scratch/audit" "$AUDIT_SHA"
+
+          # Exercise the combined layout even before #39 lands on this stack.
+          queue_dir=scripts/compute-queue
+          mkdir -p "$scratch/stack/$queue_dir"
+          if [[ -f "$queue_dir/queue.py" ]]; then
+            cmp "$queue_dir/queue.py" "$scratch/audit/$queue_dir/queue.py"
+          fi
+          cp "$scratch/audit/$queue_dir/queue.py" "$scratch/stack/$queue_dir/"
+          cp "$queue_dir/rust_queue.py" "$queue_dir/test_rust_queue.py" "$scratch/stack/$queue_dir/"
+
+          GIT_ALLOW_PROTOCOL=file python3 "$scratch/stack/$queue_dir/test_rust_queue.py" \
+            "$scratch/queue" "$PWD/rust/economy-sim/target/debug/economy-shard" \
+            --audit-oracle "$scratch/audit" -v
