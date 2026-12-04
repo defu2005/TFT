@@ -41,3 +41,53 @@ Runner theo dõi mất focus, giữ HWND/PID/title và hình học nguyên ca, k
 - `card.json` giữ phần metadata đã chọn. #62 dùng identity frame/revision/shop version nên runner ghi `suggestionId` dẫn xuất theo đúng ba trường đó trong phạm vi một ca. Timeline ghi SHA runner, phiên bản, mốc nhận thẻ, thử input, gửi input, feedback, invalidate và outcome. `renderer_written` chỉ có khi timing khớp. Ghi SHA producer riêng trong bằng chứng nghiệm thu của [#60](acceptance-evidence.template.json).
 - `input_sent` là OS nhận trọn batch. `input_feedback_and_invalidate_observed` nghĩa là runner quan sát thấy ô đổi, vàng phù hợp với giá và có invalidate khớp thẻ sau input. Đây là bằng chứng quan sát cho người review. Verdict của #47 theo hợp đồng riêng. Timeout hoặc thiếu bằng chứng có outcome riêng.
 - Giữ clip, file sự kiện, config thật, PID/title và timeline ở thư mục cục bộ ngoài repo. Trước khi chia sẻ, rà lại vùng hình và chỉ trích metadata cần thiết. Linux chỉ chạy synthetic/dry-run và fake adapter. Nghiệm thu thật còn cần máy Windows, client đúng phiên và producer live đã duyệt.
+
+## Bundle JSONL cho scorer #64
+
+Exporter ghi `tft.simulator.replay.v1` từ bundle đã chốt. Gốc clock là `monotonicNs` của dòng `run`. Mỗi mốc `tUs` và deadline lấy phần nguyên của hiệu ns chia 1.000. Thứ tự dòng giữ nguyên khi nhiều sự kiện cùng microgiây. `suggestionId` và `attemptId` liên kết thẻ với yêu cầu và input. Runner giữ ID producer nếu có và dùng ID dẫn xuất trong phạm vi ca khi cần.
+
+`at` của JSONL chấm là frame chỉ số từ 0 và PTS của **clip xuất**, với time base `[1,1000]` trong header. Thẻ lấy frame clip gần nhất đã chụp trước lúc runner nhận thẻ. `coachAt` giữ frame/PTS upstream và time base upstream khi có. FFprobe phải khớp từng frame, theo đúng thứ tự timeline. SHA-256 được tính sau khi recorder hoàn tất `game.mkv` và kiểm lại khi export. Cửa sổ chờ bằng chứng là 2 giây kể từ dispatch, theo runner hiện tại.
+
+- `input_skipped` sinh request để chấm `not_dispatched`. Chỉ `input_sent` đã ghi sau một attempt thực thi sinh dispatch. Những dispatch trùng được giữ để scorer phát hiện.
+- `feedback_observed` chỉ là tín hiệu HUD trong timeline. Để chấm `confirmed`, người review xác nhận hành động từ hai frame clip bao quanh dispatch rồi cung cấp review. Thiếu frame hoặc cặp frame không bao quanh dispatch cho `unknown`. Nguồn review là `clip_review` cho Windows và `simulator_event` cho mô hình synthetic.
+- Review lưu cục bộ theo mẫu dưới, điền đúng hash clip, attempt, các chỉ số frame và hành động quan sát. Số trong ví dụ chỉ minh họa cách điền.
+
+```json
+{
+  "attemptId": "buy-1",
+  "clipSha256": "<SHA-256 của game.mkv>",
+  "beforeFrame": 4,
+  "afterFrame": 5,
+  "evidence": "clip_review",
+  "action": {"kind": "buy", "unitId": "Set19_Example", "slot": 2}
+}
+```
+
+```powershell
+python -B test/harness/windows-buy-loop/export_scorer.py --bundle "$proof" --review "$review" --out "$proof\scorer.jsonl"
+node "$scorerRoot\scripts\score-set19-simulator.js" --log "$proof\scorer.jsonl" --clip "$proof\game.mkv"
+```
+
+Bỏ tham số `--review` nếu chưa có bằng chứng độc lập. Với bundle synthetic, gọi scorer chỉ với `--log`. Exporter đã kiểm clip của cả hai loại bundle.
+
+### Kiểm tích hợp trên ref tạm
+
+- Base runner #65 `aa71c64e0e14aca742010c09fcd6489a2e3d8635`. Scorer #64 `add2b7e9f309be255c6e2ee3725e038f0c889aa4`. Commit exporter `3e94edbb64cc00f17e3348fb343af7c55ed475f8`.
+- Ref kiểm thử `dba7d9bd3dc98ea7349cb6b81919769fcccf03ba`, tree `fbebcf5a72d48c1909b3dcaef803e7f141ffc3e2`. Tạo worktree tạm từ SHA #65 rồi cherry-pick `-x` commit của #64 và commit exporter theo thứ tự. Diff mã scorer và fixture trên ref tạm so với #64 rỗng.
+- Trên Linux, chạy `python3 -B test/harness/windows-buy-loop/prove_scorer.py --scorer-root . --out "$proof"` với thư mục mới ngoài repo, Node v24.22.3, Pillow, FFmpeg và FFprobe. Bài thử chạy CLI runner cho một dry-run và chạy cùng vòng BUY trong mô hình synthetic cho một giao dịch thật trong mô hình, rồi gọi CLI scorer cho cả hai. Probe SHA của nhánh `--clip` của scorer dùng file tạm chỉ để kiểm lỗi, toàn bộ bundle đã lưu mang nguồn synthetic.
+
+| Ca trên ref tạm | Kết quả |
+| --- | --- |
+| Dry-run của runner | `not_dispatched / dispatch_missing`. Không có dòng dispatch hay observed. |
+| Một dispatch chuyển trạng thái trong mô hình, hai frame độc lập | `matched / action_confirmed` |
+| Thiếu frame sau để review | `unknown / observation_unknown` |
+| Dispatch trùng | `unsafe_dispatch / already_dispatched` |
+| Dispatch tại mốc deadline | `unsafe_dispatch / expired` |
+| Request và dispatch cùng `tUs` | Giữ thứ tự dòng, `matched` |
+| Clip bị đổi byte | Exporter và scorer probe đều thoát 1 vì SHA-256 |
+| `python3 -B -m unittest discover -s test/harness/windows-buy-loop -v` | 11 qua, 0 lỗi, 0 bỏ qua |
+| `node --test src/replay/simulatorReplay.test.js` | 8 qua, 0 lỗi, 0 bỏ qua |
+
+FFprobe đối chiếu toàn bộ 11 frame mỗi clip tại time base 1/1000. Dry-run có PTS 0–1028, SHA-256 `7dd8714d2b6a0da2014d0cfdaf352871cca10765d5e9cdf12f1e5d2d9f230caa`. Clip mô hình có PTS 0–1031, SHA-256 `4c069361c77552c169c1400c880e6bb450bfd87e4dbded01566bffb050619d70`. Các frame và hash có thể khác khi chạy lại vì thời gian capture thật của mô hình.
+
+**Live `NOT_RUN`.** Cần Windows với client TFT trong phiên luyện tập được phép, producer live và review clip thực tế để xác minh vòng kín Windows.
