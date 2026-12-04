@@ -1,5 +1,7 @@
 """End-to-end fixture for Rust leases, with all Git writes confined to temp paths."""
 
+import argparse
+from copy import deepcopy
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import io
@@ -13,6 +15,7 @@ import unittest
 
 
 ORACLE = "68631b5c1ad58e13abd9997e9094714ec6394b4f"
+AUDIT_ORACLE = "82d6b027bdafb0b65fb33f696069dcfa6604a84c"
 HISTORY = "c80d2fd18f2c2e29b865b39162267b3a9d4bca6c"
 REF = "refs/heads/codex/compute-queue"
 BATCH = "rust-queue-synthetic"
@@ -46,7 +49,7 @@ def json_file(file, document):
     file.write_text(json.dumps(document) + "\n", encoding="utf8")
 
 
-class RustQueueTest(unittest.TestCase):
+class QueueFixture(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory(prefix="tft-queue-rust-test-")
         self.addCleanup(temporary.cleanup)
@@ -95,9 +98,9 @@ class RustQueueTest(unittest.TestCase):
     def head(self):
         return git(self.bare, "rev-parse", REF)
 
-    def queue(self, *args, client=None, batch=BATCH, rust=True, error=None):
+    def queue(self, *args, client=None, batch=BATCH, rust=True, error=None, script=None):
         entry = [str(SCRIPT), "--queue-script"] if rust else []
-        result = run(client or self.client, sys.executable, *entry, str(QUEUE),
+        result = run(client or self.client, sys.executable, *entry, str(script or QUEUE),
                      "--remote", "queue", batch, *map(str, args), error=error)
         return json.loads(result) if error is None else result
 
@@ -131,6 +134,8 @@ class RustQueueTest(unittest.TestCase):
         run(ORACLE_DIR, "node", str(runner), "run", str(root))
         return json.loads(run(ORACLE_DIR, "node", str(runner), "summarize", str(root)))
 
+
+class RustQueueTest(QueueFixture):
     def test_claim_resume_submit_and_combine(self):
         self.jobs([(0, 1), (1, 3)])
         self.publish()
@@ -257,13 +262,166 @@ class RustQueueTest(unittest.TestCase):
         self.rejected("claim", "shard-0", "worker", error="exact --describe-run output")
 
 
+class RustAuditTest(QueueFixture):
+    def audit(self, **kwargs):
+        before = self.head()
+        report = self.queue("audit", script=AUDIT_QUEUE, **kwargs)
+        self.assertEqual(self.head(), before)
+        return report
+
+    def submit(self, job, start, end, script=None):
+        script = script or AUDIT_QUEUE
+        lease = self.queue("claim", job, "worker", script=script)["job"]
+        summary = self.tmp / f"{job}.json"
+        self.rust(self.input, start, end, summary)
+        return self.queue("submit", job, "worker", lease["attempt"], summary, script=script)["job"]
+
+    def sync(self):
+        git(self.src, "pull", "-q", "--ff-only", str(self.bare), REF)
+
+    def publish_edit(self):
+        git(self.src, "add", "--", f"compute-queue/{BATCH}")
+        git(self.src, "commit", "-qm", "edit synthetic audit fixture")
+        git(self.src, "push", "-q", str(self.bare), f"HEAD:{REF}")
+
+    def test_audit_accepts_existing_and_new_rust_receipts(self):
+        self.jobs([(0, 1), (1, 3)])
+        self.publish()
+        self.rejected("audit", error="requires the pinned PR #39")
+        self.rejected("audit", rust=False, script=AUDIT_QUEUE, error="shardSize")
+        submitted = self.submit("shard-0", 0, 1, script=QUEUE)
+        self.submit("shard-1", 1, 3)
+        report = self.audit()
+        self.assertTrue(report["ok"])
+        self.assertEqual(report["samples_checked"], 17)
+        self.assertEqual(report["bad_receipts"], [])
+        self.assertEqual(report["fingerprint"],
+                         hashlib.sha256(self.manifest.read_bytes().removesuffix(b"\n")).hexdigest())
+        self.assertEqual(self.audit(), report)
+        combined = self.queue("combine", script=AUDIT_QUEUE)
+        self.assertEqual(combined, self.queue("combine"))
+        self.assertEqual(combined["groups"]["all"]["trialsPerArm"], 85)
+
+        self.sync()
+        receipt_dir = self.root / "results/shard-0"
+        receipt = receipt_dir / f"{submitted['attempt']}.json"
+        (receipt_dir / "duplicate.json").write_bytes(receipt.read_bytes())
+        self.publish_edit()
+        duplicate = self.audit()
+        self.assertFalse(duplicate["ok"])
+        self.assertEqual(duplicate["samples_checked"], 17)
+        self.assertEqual(duplicate["bad_receipts"], [{
+            "job": "shard-0", "codes": ["duplicate"], "detail": "multiple receipt files",
+            "files": sorted([receipt.name, "duplicate.json"]),
+        }])
+
+    def test_audit_reports_missing_jobs_ranges_and_overlaps(self):
+        self.jobs([(0, 1), (1, 3)])
+        self.publish()
+        submitted = self.submit("shard-0", 0, 1)
+        first = self.audit()
+        self.assertFalse(first["ok"])
+        self.assertEqual(first["samples_checked"], 7)
+        self.assertEqual([job["id"] for job in first["missing_jobs"]], ["shard-1"])
+
+        self.sync()
+        receipt_dir = self.root / "results/shard-0"
+        receipt = receipt_dir / f"{submitted['attempt']}.json"
+        (self.root / "jobs/shard-1.json").unlink()
+        json_file(self.root / "jobs/shard-2.json", {"id": "shard-2", "from": 0, "to": 1, "status": "queued"})
+        self.publish_edit()
+        report = self.audit()
+        self.assertFalse(report["ok"])
+        self.assertEqual(report["missing_ranges"], [{"from": 1, "to": 3}])
+        self.assertEqual(report["overlapping_ranges"], [{"from": 0, "to": 1, "jobs": ["shard-0", "shard-2"]}])
+        self.assertEqual(report["bad_receipts"], [])
+        self.assertEqual(report["samples_checked"], 7)
+        self.rejected("combine", script=AUDIT_QUEUE, error="job partition has a gap or overlap")
+
+        receipt.unlink()
+        self.publish_edit()
+        missing = self.audit()
+        self.assertFalse(missing["ok"])
+        self.assertEqual(missing["samples_checked"], 0)
+        self.assertEqual(missing["bad_receipts"],
+                         [{"job": "shard-0", "codes": ["receipt"], "detail": "missing receipt"}])
+
+    def test_audit_reports_corrupt_receipt_bindings(self):
+        self.jobs([(0, 3)])
+        self.publish()
+        job = self.submit("shard-0", 0, 3)
+        self.sync()
+        job_path = self.root / "jobs/shard-0.json"
+        receipt_path = self.root / f"results/shard-0/{job['attempt']}.json"
+        original = json.loads(receipt_path.read_bytes())
+        bad_groups = deepcopy(original["summary"]["groups"])
+        bad_groups["all"]["arms"] = list(bad_groups["all"]["arms"])
+        for code, field, value in [
+            ("checksum", "fingerprint", "0" * 64),
+            ("fingerprint", "fingerprint", "0" * 64),
+            ("provenance", "run", {**original["summary"]["run"], "runner": "different-runner"}),
+            ("schema", "schema", "tft.economy-rust-shard-summary.v2"),
+            ("range", "from", 1),
+            ("summary", "groups", bad_groups),
+        ]:
+            with self.subTest(code=code):
+                receipt = deepcopy(original)
+                receipt["summary"][field] = value
+                # For the binding checks, an internally consistent checksum
+                # must still fail against the batch and its expected runner.
+                if code != "checksum":
+                    data = json.dumps(receipt["summary"], sort_keys=True, separators=(",", ":")).encode()
+                    receipt["sha256"] = hashlib.sha256(data).hexdigest()
+                json_file(receipt_path, receipt)
+                json_file(job_path, {**job, "receipt_sha256": receipt["sha256"]})
+                self.publish_edit()
+                report = self.audit()
+                self.assertFalse(report["ok"])
+                self.assertEqual(report["samples_checked"], 0)
+                self.assertEqual([problem["codes"] for problem in report["bad_receipts"]], [[code]])
+
+    def test_node_audit_and_combine_keep_five_historical_batches(self):
+        self.jobs([(0, 3)])
+        self.historical_batches()
+        self.publish()
+        initial = {}
+        for batch, totals in HISTORICAL.items():
+            with self.subTest(batch=batch):
+                report = self.audit(batch=batch, rust=False)
+                self.assertTrue(report["ok"])
+                self.assertEqual(report["samples_checked"], totals[1])
+                old = self.queue("combine", batch=batch, rust=False)
+                self.assertEqual(self.queue("combine", script=AUDIT_QUEUE, batch=batch, rust=False), old)
+                self.assertEqual(report["fingerprint"], old["fingerprint"])
+                initial[batch] = (report, old)
+        before = self.head()
+        self.submit("shard-0", 0, 3)
+        self.assertTrue(self.audit()["ok"])
+        for batch, (report, combined) in initial.items():
+            self.assertEqual(self.audit(batch=batch, rust=False), report)
+            self.assertEqual(self.queue("combine", script=AUDIT_QUEUE, batch=batch, rust=False), combined)
+        self.assertEqual(git(self.bare, "diff", "--name-only", before, self.head(), "--",
+                             *(f"compute-queue/{batch}" for batch in HISTORICAL)), "")
+
+
 if __name__ == "__main__":
-    if len(sys.argv) < 3:
-        sys.exit("usage: test_rust_queue.py QUEUE_ORACLE_DIR ECONOMY_SHARD_BIN [unittest options]")
-    ORACLE_DIR, BINARY = (Path(argument).resolve() for argument in sys.argv[1:3])
+    parser = argparse.ArgumentParser(add_help=False)
+    parser.add_argument("oracle", type=Path)
+    parser.add_argument("binary", type=Path)
+    parser.add_argument("--audit-oracle", type=Path)
+    inputs, unittest_args = parser.parse_known_args()
+    ORACLE_DIR, BINARY = inputs.oracle.resolve(), inputs.binary.resolve()
     QUEUE = ORACLE_DIR / "scripts/compute-queue/queue.py"
     if git(ORACLE_DIR, "rev-parse", "HEAD") != ORACLE:
         sys.exit(f"expected queue oracle at {ORACLE}")
     git(ORACLE_DIR, "diff", "--exit-code", "HEAD", "--", "scripts/economy-pilot",
         "scripts/compute-queue", "src/data/profile.js", "src/data/rules.js", "src/engine/odds.js")
-    unittest.main(argv=[sys.argv[0], *sys.argv[3:]])
+    suites = ["RustQueueTest"]
+    if inputs.audit_oracle:
+        audit_dir = inputs.audit_oracle.resolve()
+        if git(audit_dir, "rev-parse", "HEAD") != AUDIT_ORACLE:
+            sys.exit(f"expected audit oracle at {AUDIT_ORACLE}")
+        git(audit_dir, "diff", "--exit-code", "HEAD", "--", "scripts/compute-queue/queue.py")
+        AUDIT_QUEUE = audit_dir / "scripts/compute-queue/queue.py"
+        suites.append("RustAuditTest")
+    unittest.main(argv=[sys.argv[0], *unittest_args], defaultTest=suites)
