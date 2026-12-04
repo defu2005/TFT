@@ -75,21 +75,24 @@ def assemble_coverage(plan, submissions, frame_map):
             raise ValueError(f"multiple submissions for planned core {core}")
         by_core[core] = coverage
 
-    merged = {field: [] for field in fields}
+    extras = set().union(*(coverage["fields"] for coverage in by_core.values())) - set(fields)
+    merged = {field: [] for field in (*fields, *sorted(extras))}
+    required = set(fields)
     total_by_status = Counter()
     missing_windows = []
     for core, window_id in windows.items():
         coverage = by_core.get(core)
         if coverage is None:
             missing_windows.append(window_id)
-        for field in fields:
-            entries = (coverage["fields"][field] if coverage else [
-                {"range": list(core), "status": "unreviewed", "reason": "No window submission."},
-            ])
-            for entry in entries:
-                left, right = entry["range"]
-                total_by_status[entry["status"]] += right - left
-                merged[field].append(entry)
+        for field, ledger in merged.items():
+            entries = coverage["fields"].get(field) if coverage else None
+            if entries is None:
+                entries = [{"range": list(core), "status": "unreviewed", "reason": "No window coverage for this field."}]
+            if field in required:
+                for entry in entries:
+                    left, right = entry["range"]
+                    total_by_status[entry["status"]] += right - left
+            ledger.extend(entries)
 
     result = {
         "source_sha256": plan["source_sha256"],

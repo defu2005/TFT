@@ -48,7 +48,17 @@ python "$SKILL_DIR/scripts/review_batch.py" --manifest RUN/run-manifest.json \
 
 The sizes count source frames. Each window declares its half-open core, half-open context, original boundary PTS, verified MP4 parts and optional B images. Supply the exact window specification alongside an adapted prompt that asks for one core. Record observations and coverage only inside that core. Use context to read the previous state or settle a change. Assign a crossing event to the window containing its earliest reported frame, then inspect the adjacent result for duplicates or disagreements.
 
-Run preflight and strict validation on each returned window. To assemble a progress ledger, repeat `--coverage WINDOW/coverage.json` with the same planning arguments. The command rejects duplicate or unplanned cores and leaves every missing window unreviewed in the original match denominator. It assembles coverage only. Reconcile boundary events, track IDs, conflicting readings and Coach references before building a match-wide label set. Keep the window outputs for replay and scoring.
+Run preflight and strict validation on each returned window. To assemble a progress ledger, repeat `--coverage WINDOW/coverage.json` with the same planning arguments. Missing windows stay unreviewed in the original match denominator.
+
+Before merging, reconcile boundary events, player aliases and track IDs from adjacent windows against the source. Keep the producer, match and source headers fixed across windows, with the source core set to the individual window. The first window's evidence references support the merged match header. Within a window, every Coach snapshot reference must resolve locally; keep an unavailable cross-window reference null until it can be linked using reviewed evidence.
+
+```bash
+python "$SKILL_DIR/scripts/merge_windows.py" --manifest RUN/run-manifest.json \
+  --frame-map RUN/frame-map.json --max-frames 1800 --context-frames 120 \
+  --out RUN/merged RUN/windows/frames-*
+```
+
+Merge validates the three files per window and after assembly. It requires one submission per planned core, qualifies reused Coach IDs and updates their references. It rejects companion events with the same type, owner and subject that overlap across windows and flags records outside the authorized core or end of context. Review possible duplicates where the type or identity differs and preserve the original window outputs for replay. Successful merging preserves submitted coverage statuses and does not establish accuracy.
 
 ### Small synthetic example
 
