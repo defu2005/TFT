@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:a21:mock:v1:trajectory",
+  "title": "Synthetic A21 focal-seat trajectory",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "data_kind", "seed", "steps", "rank_reward", "cue_correct", "perturb"],
+  "properties": {
+    "schema": {"const": "a21.mock.v1"},
+    "data_kind": {"const": "synthetic"},
+    "seed": {"type": "integer", "minimum": 0, "maximum": 18446744073709551615},
+    "rank_reward": {"type": "number", "minimum": 0, "maximum": 1},
+    "cue_correct": {"enum": [0, 1]},
+    "perturb": {"type": "boolean"},
+    "steps": {"type": "array", "minItems": 2, "maxItems": 2,
+      "prefixItems": [
+        {"allOf": [{"$ref": "#/$defs/step"}, {"properties": {"phase": {"const": 0}, "cue": {"enum": [0, 1]}, "action": {"const": 2}, "mask": {"const": [false, false, true]}, "probability": {"const": 1}, "reward": {"const": 0}, "done": {"const": false}}}]},
+        {"allOf": [{"$ref": "#/$defs/step"}, {"properties": {"phase": {"const": 1}, "cue": {"type": "null"}, "action": {"enum": [0, 1]}, "mask": {"const": [true, true, false]}, "done": {"const": true}}}]}
+      ], "items": false}
+  },
+  "$defs": {
+    "step": {"type": "object", "additionalProperties": false,
+      "required": ["phase", "cue", "mask", "action", "probability", "reward", "done"],
+      "properties": {"phase": {"enum": [0, 1]}, "cue": {"enum": [null, 0, 1]},
+        "mask": {"type": "array", "minItems": 3, "maxItems": 3, "items": {"type": "boolean"}},
+        "action": {"enum": [0, 1, 2]}, "probability": {"type": "number", "exclusiveMinimum": 0, "maximum": 1},
+        "reward": {"type": "number", "minimum": 0, "maximum": 1}, "done": {"type": "boolean"}}
+    }
+  }
+}
