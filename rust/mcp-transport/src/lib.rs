@@ -10,7 +10,9 @@
 mod catalog;
 mod framing;
 mod message;
+mod node_json;
 mod read_only;
+mod recent;
 mod rules;
 mod session;
 mod stdio;
@@ -21,6 +23,7 @@ pub use message::{
     error_message, RequestId, INTERNAL_ERROR, INVALID_PARAMS, INVALID_REQUEST, METHOD_NOT_FOUND,
     PARSE_ERROR,
 };
+pub use recent::DecisionSnapshot;
 pub use rules::RulesConfig;
 pub use session::{
     ClientInfo, Phase, ServerInfo, Session, LATEST_PROTOCOL_VERSION, PROBE_SERVER_NAME,

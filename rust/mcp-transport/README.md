@@ -17,7 +17,8 @@ Framing là dòng UTF-8 kết thúc bằng LF, chấp nhận CRLF và dùng gi�
 - `tft_interest` trả `gold`, `interest` và `nextThreshold`. Phép ép 32-bit có dấu trong Node được giữ cho cả số vàng lớn.
 - `tft_hit_chance` dùng bảng odds và pool mặc định, 5 ô shop và làm tròn tới ba chữ số thập phân. Kết quả gồm `hitChance` và `caveat`.
 - `tft_rules` trả bảng luật, cấu hình đã áp dụng và tóm tắt Set 17 từ dữ liệu cục bộ.
-- Sáu tool còn lại có `_meta["defu2005.github.io/supported"] = false` trong danh mục. Khi được gọi, chúng trả `result.isError: true` với text `Unsupported tool: <name>`.
+- `tft_recent_decisions` trả phần đuôi snapshot JSONL cục bộ, mới nhất trước.
+- Năm tool còn lại có `_meta["defu2005.github.io/supported"] = false` trong danh mục. Khi được gọi, chúng trả `result.isError: true` với text `Unsupported tool: <name>`.
 
 Hai phép tính trả kết quả với đúng định dạng `content[0].text` của Node. Đối số bên trong object được kiểm theo kiểu, biên và thứ tự lỗi của Zod. Đối số thừa được bỏ qua như Node. Tool không có trong danh mục trả lỗi MCP `Tool <name> not found`.
 
@@ -33,6 +34,12 @@ Probe đọc JSON-RPC qua stdin dạng pipe. `--rules` nhận danh sách cờ ph
 
 Profile sai hoặc cờ lạ làm probe thoát mã 1 trước khi phục vụ MCP. Lỗi đọc hay parse Set 17 xuất hiện trong `set17.error` của kết quả tool. Profile offline chỉ tác động `tft_rules`. Hai phép tính tiếp tục dùng bảng và giới hạn của profile mặc định. Probe không cần Node để chạy. Node chỉ dùng cho đối chiếu trong test.
 
+## Snapshot offline cho `tft_recent_decisions`
+
+Truyền `--decision-log ./decisions.jsonl` khi khởi động probe. Probe mở tệp chỉ đọc một lần trước khi nhận request MCP. Bỏ tùy chọn này hoặc dùng đường dẫn đến tệp chưa tồn tại để trả `entries: []`. Lỗi I/O khác làm probe thoát mã 1 trước stdio. Node vẫn phục vụ lịch sử do coach ghi và cập nhật trong phiên.
+
+Tool nhận `arguments: {}` mặc định 20 bản ghi, hoặc `{"limit": 1}` đến `{"limit": 200}`. Probe chọn 200 dòng không rỗng cuối sau khi tách theo LF rồi bỏ các dòng JSON hỏng. Dòng trống CRLF còn ký tự CR nên chiếm một chỗ trong cửa sổ. Nội dung record giữ các trường lạ. Đổi tệp sau khởi động có hiệu lực ở phiên probe tiếp theo.
+
 ## Khác biệt JSON-RPC có chủ ý
 
 | Tình huống | Node SDK 1.32.2 | Rust probe |
@@ -42,7 +49,7 @@ Profile sai hoặc cờ lạ làm probe thoát mã 1 trước khi phục vụ MC
 | Params sai của `initialize`, `tools/list` hoặc `tools/call` | `-32603` cho lỗi schema ở handler | `-32602` |
 | `tools/call` với `task` | `-32603` | `-32602` |
 
-Method lạ trả `-32601`. Probe hỗ trợ `initialize`, `notifications/initialized`, `ping`, `tools/list` và `tools/call` cho ba tool chỉ đọc trên. Probe không có resources, prompts, logging MCP, sampling, roots, elicitation, tasks hay pagination. Nguồn trận, cache, log quyết định và engine thuộc runtime production.
+Method lạ trả `-32601`. Probe hỗ trợ `initialize`, `notifications/initialized`, `ping`, `tools/list` và `tools/call` cho bốn tool chỉ đọc trên. Probe không có resources, prompts, logging MCP, sampling, roots, elicitation, tasks hay pagination. Nguồn trận, cache, ghi log quyết định và engine thuộc runtime production.
 
 ## Chạy test
 

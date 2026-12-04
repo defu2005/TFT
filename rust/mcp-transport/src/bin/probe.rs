@@ -6,7 +6,7 @@ use std::io::{self, IsTerminal};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use mcp_transport::{serve_stdio, NodeAlignedCatalog, RulesConfig, ServerInfo};
+use mcp_transport::{serve_stdio, DecisionSnapshot, NodeAlignedCatalog, RulesConfig, ServerInfo};
 
 const SOURCE_ENV: &[&str] = &[
     "TFT_SOURCE",
@@ -24,7 +24,7 @@ fn main() -> ExitCode {
         eprintln!("tft-mcp-transport-probe: từ chối khởi động ({reason}). Probe không đọc nguồn trận và không chạy thay tft-coach.");
         return ExitCode::from(2);
     }
-    let config = match offline_config() {
+    let (rules, decisions) = match offline_config() {
         Ok(config) => config,
         Err(error) => {
             eprintln!("tft-mcp-transport-probe: {error}");
@@ -40,7 +40,7 @@ fn main() -> ExitCode {
         return ExitCode::from(2);
     }
     match serve_stdio(
-        NodeAlignedCatalog.with_rules(config),
+        NodeAlignedCatalog.with_offline_config(rules, decisions),
         ServerInfo::probe(),
         io::stdin(),
         io::stdout(),
@@ -68,9 +68,9 @@ fn production_guard() -> Option<String> {
     None
 }
 
-fn offline_config() -> Result<RulesConfig, String> {
+fn offline_config() -> Result<(RulesConfig, DecisionSnapshot), String> {
     let mut args = std::env::args_os().skip(1);
-    let (mut flags, mut patch, mut profile, mut roster) = (None, None, None, None);
+    let (mut flags, mut patch, mut profile, mut roster, mut log) = (None, None, None, None, None);
     while let Some(option) = args.next() {
         let option = option.to_str().ok_or("tên tùy chọn phải là UTF-8")?;
         let slot = match option {
@@ -78,6 +78,7 @@ fn offline_config() -> Result<RulesConfig, String> {
             "--patch" => &mut patch,
             "--profile" => &mut profile,
             "--set17-file" => &mut roster,
+            "--decision-log" => &mut log,
             _ => return Err(format!("tùy chọn không rõ: {option}")),
         };
         if slot.is_some() {
@@ -97,10 +98,16 @@ fn offline_config() -> Result<RulesConfig, String> {
     let flags = flags.map(utf8).transpose()?;
     let patch = patch.map(utf8).transpose()?;
     let profile = profile.map(PathBuf::from);
-    RulesConfig::load(
+    let rules = RulesConfig::load(
         flags.as_deref(),
         profile.as_deref(),
         patch.as_deref(),
         roster.map(PathBuf::from),
-    )
+    )?;
+    let decisions = match log.map(PathBuf::from) {
+        Some(path) => DecisionSnapshot::load(&path)
+            .map_err(|error| format!("không đọc được snapshot {}: {error}", path.display()))?,
+        None => DecisionSnapshot::default(),
+    };
+    Ok((rules, decisions))
 }
