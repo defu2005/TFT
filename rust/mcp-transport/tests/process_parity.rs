@@ -137,6 +137,13 @@ fn node_command() -> (Command, PathBuf) {
     let log = temp_log();
     let dir = log.parent().expect("log dir").to_path_buf();
     let mut command = Command::new("node");
+    for name in COACH_ENV
+        .iter()
+        .copied()
+        .chain(["TFT_PATCH", "TFT_TRAIT_OVERLAY"])
+    {
+        command.env_remove(name);
+    }
     command
         .arg(root.join("src/mcp/server.js"))
         .current_dir(&root)
@@ -244,24 +251,22 @@ fn initialize_tools_list_and_ping_match_node_where_transport_owns_the_field() {
     let rust_tools = rust_tools_msg["result"]["tools"]
         .as_array()
         .expect("rust tools");
-    assert_eq!(node_tools.len(), rust_tools.len());
+    assert_eq!(node_tools.len(), 9);
+    assert_eq!(rust_tools.len(), node_tools.len());
     for (node_tool, rust_tool) in node_tools.iter().zip(rust_tools) {
-        assert_eq!(node_tool["name"], rust_tool["name"]);
-        assert_eq!(node_tool["title"], rust_tool["title"]);
-        assert_eq!(
-            node_tool["description"], rust_tool["description"],
-            "mô tả {}",
-            node_tool["name"]
-        );
-        assert_eq!(node_tool["execution"]["taskSupport"], "forbidden");
-        assert!(rust_tool.get("execution").is_none());
-        assert_eq!(node_tool["inputSchema"]["type"], "object");
-        assert!(node_tool["inputSchema"].get("$schema").is_some());
-        assert_eq!(
-            rust_tool["inputSchema"],
-            json!({"type": "object", "properties": {}})
-        );
-        assert!(rust_tool["inputSchema"].get("$schema").is_none());
+        let mut rust_tool = rust_tool.clone();
+        let name = node_tool["name"].as_str().unwrap();
+        let meta = rust_tool.as_object_mut().unwrap().remove("_meta");
+        if matches!(name, "tft_interest" | "tft_hit_chance") {
+            assert_eq!(meta, None, "{name}");
+        } else {
+            assert_eq!(
+                meta,
+                Some(json!({"defu2005.github.io/supported": false})),
+                "{name}"
+            );
+        }
+        assert_eq!(&rust_tool, node_tool, "{name}");
     }
 
     assert_eq!(rust.messages[2]["id"], "ping-1");
@@ -389,19 +394,175 @@ fn eof_partial_frame_exits_clean_with_no_stdout_frame() {
     assert!(rust.stderr.contains("không phải tft-coach"));
 }
 
+fn call_line(id: usize, params: Value, payload: &mut Vec<u8>) {
+    let frame = json!({ "jsonrpc": "2.0", "id": id, "method": "tools/call", "params": params });
+    writeln!(payload, "{frame}").unwrap();
+}
+
 #[test]
-fn tools_call_is_not_a_fake_decision() {
-    let mut payload = init_line("2025-11-25", json!(1));
-    payload.extend_from_slice(
-        b"{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"tft_status\",\"arguments\":{}}}\n",
-    );
+fn read_only_tool_calls_match_node_including_text_and_validation_errors() {
+    let mut cases = Vec::new();
+    for (arguments, invalid) in [
+        (json!({"gold":0}), false),
+        (json!({"gold":-0.0}), false),
+        (json!({"gold":9}), false),
+        (json!({"gold":10.0}), false),
+        (json!({"gold":49}), false),
+        (json!({"gold":50}), false),
+        (json!({"gold":101,"ignored":true}), false),
+        (json!({"gold":21474836479_i64}), false),
+        (json!({"gold":21474836480_i64}), false),
+        (json!({"gold":9007199254740991_i64}), false),
+        (json!({"gold":-1}), true),
+        (json!({"gold":1.5}), true),
+        (json!({"gold":"50"}), true),
+        (json!({"gold":null}), true),
+        (json!({"gold":9007199254740992_i64}), true),
+        (json!({"gold":-9007199254740992_i64}), true),
+        (json!({}), true),
+    ] {
+        cases.push((
+            json!({"name":"tft_interest","arguments":arguments}),
+            invalid,
+        ));
+    }
+    cases.push((json!({"name":"tft_interest"}), true));
+    cases.push((json!({"name":"unregistered_tool"}), true));
+
+    for level in 1..=11 {
+        for cost in 1..=5 {
+            for copies in [1, 6, 30] {
+                cases.push((
+                    json!({"name":"tft_hit_chance","arguments":{
+                        "level":level,"cost":cost,"copiesLeft":copies
+                    }}),
+                    false,
+                ));
+            }
+        }
+    }
+    for (arguments, invalid) in [
+        (json!({"level":8,"cost":4,"copiesLeft":0}), false),
+        (
+            json!({"level":8,"cost":4,"copiesLeft":6,"champsAtCost":10}),
+            false,
+        ),
+        (
+            json!({"level":1,"cost":1,"copiesLeft":1,"champsAtCost":1}),
+            false,
+        ),
+        (
+            json!({"level":11,"cost":5,"copiesLeft":9007199254740991_i64,
+                "champsAtCost":9007199254740991_i64}),
+            false,
+        ),
+        (json!({"level":12,"cost":4,"copiesLeft":6}), true),
+        (
+            json!({"level":0,"cost":6,"copiesLeft":-1,"champsAtCost":0}),
+            true,
+        ),
+        (
+            json!({"level":9007199254740992_i64,"cost":true,"copiesLeft":{},"champsAtCost":null}),
+            true,
+        ),
+        (
+            json!({"level":8,"cost":4,"copiesLeft":1,"champsAtCost":1.5}),
+            true,
+        ),
+        (json!({}), true),
+    ] {
+        cases.push((
+            json!({"name":"tft_hit_chance","arguments":arguments}),
+            invalid,
+        ));
+    }
+
+    let mut payload = init_line("2025-11-25", json!(0));
+    for (index, (params, _)) in cases.iter().enumerate() {
+        call_line(index + 1, params.clone(), &mut payload);
+    }
+    let node = run_node(&payload);
+    let rust = run_probe(&payload);
+    for outcome in [&node, &rust] {
+        assert_eq!(outcome.code, Some(0), "{}", outcome.stderr);
+        assert_eq!(
+            outcome.messages.len(),
+            cases.len() + 1,
+            "{}",
+            outcome.raw_stdout
+        );
+    }
+    for (index, (params, invalid)) in cases.iter().enumerate() {
+        let id = json!(index + 1);
+        let expected = by_id(&node.messages, id.clone());
+        let actual = by_id(&rust.messages, id);
+        assert_eq!(
+            expected["result"]["isError"].as_bool(),
+            invalid.then_some(true),
+            "{params}"
+        );
+        // JSON-RPC keys may arrive in a different order. The embedded text must match byte for byte.
+        assert_eq!(actual, expected, "{params}");
+    }
+}
+
+#[test]
+fn all_unported_tools_return_explicitly_unsupported() {
+    let names = [
+        "tft_status",
+        "tft_current_decision",
+        "tft_evaluate_state",
+        "tft_rules",
+        "tft_recent_decisions",
+        "tft_set_target",
+        "tft_set_line",
+    ];
+    let mut payload = init_line("2025-11-25", json!(0));
+    for (index, name) in names.iter().enumerate() {
+        call_line(index + 1, json!({"name":name,"arguments":{}}), &mut payload);
+    }
     let rust = run_probe(&payload);
     assert_eq!(rust.code, Some(0), "{}", rust.stderr);
-    assert_eq!(rust.messages.len(), 2, "{}", rust.raw_stdout);
-    assert_eq!(rust.messages[1]["error"]["code"], -32601);
-    assert!(rust.messages[1].get("result").is_none());
-    assert!(!rust.raw_stdout.contains("hold"));
-    assert!(!rust.raw_stdout.contains("\"action\""));
+    assert_eq!(rust.messages.len(), names.len() + 1, "{}", rust.raw_stdout);
+    for (index, name) in names.iter().enumerate() {
+        assert_eq!(
+            by_id(&rust.messages, json!(index + 1))["result"],
+            json!({
+                "isError": true,
+                "content": [{"type":"text","text":format!("Unsupported tool: {name}")}]
+            })
+        );
+    }
+}
+
+#[test]
+fn malformed_tool_call_params_and_task_augmentation_use_invalid_params() {
+    let cases = [
+        json!({}),
+        json!({"name":1}),
+        json!({"name":"tft_interest","arguments":null}),
+        json!({"name":"tft_interest","arguments":[]}),
+        json!({"name":"tft_interest","arguments":{"gold":10},"task":{}}),
+    ];
+    let mut payload = init_line("2025-11-25", json!(0));
+    for (index, params) in cases.into_iter().enumerate() {
+        call_line(index + 1, params, &mut payload);
+    }
+    let node = run_node(&payload);
+    let rust = run_probe(&payload);
+    for outcome in [&node, &rust] {
+        assert_eq!(outcome.code, Some(0), "{}", outcome.stderr);
+        assert_eq!(outcome.messages.len(), 6, "{}", outcome.raw_stdout);
+    }
+    for id in 1..=5 {
+        assert_eq!(by_id(&node.messages, json!(id))["error"]["code"], -32603);
+        assert_eq!(
+            by_id(&rust.messages, json!(id))["error"],
+            json!({
+                "code": -32602, "message": "Invalid params"
+            })
+        );
+    }
 }
 
 #[test]

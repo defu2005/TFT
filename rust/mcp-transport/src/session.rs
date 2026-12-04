@@ -5,7 +5,6 @@
 //! (khác transport HTTP của cùng SDK). Bật [`Session::require_acknowledged`] khi
 //! engine muốn cửa chặt hơn.
 
-use serde::Serialize;
 use serde_json::{json, Map, Value};
 
 use crate::catalog::ToolCatalog;
@@ -13,6 +12,7 @@ use crate::message::{
     decode_line, error_message, result_message, DecodeFail, Incoming, RequestId, INVALID_PARAMS,
     INVALID_REQUEST, METHOD_NOT_FOUND, PARSE_ERROR,
 };
+use crate::read_only::tool_error;
 
 /// Phiên bản mới nhất mà SDK 1.32.2 (`LATEST_PROTOCOL_VERSION`) trả khi client hỏi bản không hỗ trợ.
 pub const LATEST_PROTOCOL_VERSION: &str = "2025-11-25";
@@ -156,7 +156,7 @@ impl<C: ToolCatalog> Session<C> {
             "initialize" => self.initialize(id, params),
             "ping" => result_message(id, json!({})),
             "tools/list" => self.tools_list(id, params),
-            // tools/call và mọi method khác: không thực thi tool, không trả quyết định giả.
+            "tools/call" => self.tools_call(id, params),
             _ => error_message(Some(id), METHOD_NOT_FOUND, "Method not found"),
         }
     }
@@ -214,12 +214,30 @@ impl<C: ToolCatalog> Session<C> {
                 }
             }
         }
-        let tools = self.catalog.tools();
-        #[derive(Serialize)]
-        struct Listed<'a> {
-            tools: &'a [crate::catalog::ToolDescriptor],
+        result_message(id, self.catalog.tools_list())
+    }
+
+    fn tools_call(&self, id: RequestId, params: Option<&Map<String, Value>>) -> Value {
+        let Some(params) = params else {
+            return error_message(Some(id), INVALID_PARAMS, "Invalid params");
+        };
+        let Some(name) = params.get("name").and_then(Value::as_str) else {
+            return error_message(Some(id), INVALID_PARAMS, "Invalid params");
+        };
+        let empty = Map::new();
+        let args = match params.get("arguments") {
+            None => &empty,
+            Some(Value::Object(args)) => args,
+            _ => return error_message(Some(id), INVALID_PARAMS, "Invalid params"),
+        };
+        if params.contains_key("task") || params.get("_meta").is_some_and(|meta| !meta.is_object())
+        {
+            return error_message(Some(id), INVALID_PARAMS, "Invalid params");
         }
-        let result = serde_json::to_value(Listed { tools: &tools }).expect("tool list");
+        let result = self
+            .catalog
+            .call(name, args)
+            .unwrap_or_else(|| tool_error(format!("MCP error -32602: Tool {name} not found")));
         result_message(id, result)
     }
 }
@@ -294,7 +312,7 @@ mod tests {
     }
 
     #[test]
-    fn standard_errors_and_no_tool_execution() {
+    fn standard_errors_and_unsupported_tool() {
         let mut session = session();
         let parse = session.handle_line("not json");
         assert_eq!(parse[0]["error"]["code"], PARSE_ERROR);
@@ -307,8 +325,11 @@ mod tests {
         let call = session.handle_line(
             r#"{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"tft_status","arguments":{}}}"#,
         );
-        assert_eq!(call[0]["error"]["code"], METHOD_NOT_FOUND);
-        assert!(call[0].get("result").is_none());
+        assert_eq!(call[0]["result"]["isError"], true);
+        assert_eq!(
+            call[0]["result"]["content"][0]["text"],
+            "Unsupported tool: tft_status"
+        );
         let bad_init =
             session.handle_line(r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}"#);
         assert_eq!(bad_init[0]["error"]["code"], INVALID_PARAMS);

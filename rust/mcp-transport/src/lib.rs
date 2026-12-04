@@ -1,8 +1,8 @@
 //! Transport MCP qua stdio, bám protocol mà SDK Node `@modelcontextprotocol/sdk` 1.32.2
 //! và `src/mcp/server.js` đang dùng.
 //!
-//! Crate này chỉ đóng khung phiên, framing và JSON-RPC. Danh mục tool đi qua
-//! [`ToolCatalog`]. Không có đường gọi tool, không đọc nguồn trận, không chạy engine.
+//! [`ToolCatalog`] cung cấp danh mục và thực thi hai phép tính chỉ đọc trên profile mặc định.
+//! Crate xử lý phiên, framing và JSON-RPC mà không cần nguồn trận hoặc engine.
 //! Binary `mcp-transport-probe` cố định danh tính probe và từ chối biến môi trường của coach.
 
 #![forbid(unsafe_code)]
@@ -10,6 +10,7 @@
 mod catalog;
 mod framing;
 mod message;
+mod read_only;
 mod session;
 mod stdio;
 

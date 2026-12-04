@@ -1,0 +1,69 @@
+name: rust-mcp-parity
+
+# Push checks the exact PR head even while its base is still a draft branch.
+on:
+  push:
+    paths:
+      - ".github/workflows/rust-mcp-parity.yml"
+      - "rust/mcp-transport/**"
+      - "src/**"
+      - "package.json"
+      - "package-lock.json"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  MCP_NODE_ORACLE: "013450a6d57ad766401660e6999fa92f99cceb42"
+
+jobs:
+  parity:
+    name: MCP parity (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022]
+
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            src
+            rust/mcp-transport
+
+      - name: Verify the Node oracle source and lockfile
+        shell: bash
+        run: |
+          git fetch --no-tags --depth=1 origin "$MCP_NODE_ORACLE"
+          git diff --exit-code "$MCP_NODE_ORACLE" HEAD -- src package.json package-lock.json
+          git diff --exit-code HEAD -- src package.json package-lock.json
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "24.22.3"
+
+      - name: Install locked Node dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Install Rust 1.83.0 and report the runner toolchains
+        shell: bash
+        run: |
+          rustup toolchain install 1.83.0 --profile minimal
+          rustc +1.83.0 -vV
+          node --version
+          npm --version
+          node -p 'process.platform + " " + process.arch'
+          node -p 'require("./node_modules/@modelcontextprotocol/sdk/package.json").version + " / " + require("./node_modules/zod/package.json").version'
+
+      - name: Rust unit and binary tests
+        run: cargo +1.83.0 test --locked --manifest-path rust/mcp-transport/Cargo.toml --lib --bins
+
+      - name: Stdio framing and process parity against Node
+        run: cargo +1.83.0 test --locked --manifest-path rust/mcp-transport/Cargo.toml --test process_parity
