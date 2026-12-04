@@ -172,7 +172,7 @@ fn run_probe(payload: &[u8]) -> Outcome {
 
 fn probe_command() -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_mcp-transport-probe"));
-    for name in COACH_ENV {
+    for name in COACH_ENV.iter().copied().chain(["TFT_PATCH"]) {
         command.env_remove(name);
     }
     command
@@ -263,7 +263,7 @@ fn initialize_tools_list_and_ping_match_node_where_transport_owns_the_field() {
         let mut rust_tool = rust_tool.clone();
         let name = node_tool["name"].as_str().unwrap();
         let meta = rust_tool.as_object_mut().unwrap().remove("_meta");
-        if matches!(name, "tft_interest" | "tft_hit_chance") {
+        if matches!(name, "tft_interest" | "tft_hit_chance" | "tft_rules") {
             assert_eq!(meta, None, "{name}");
         } else {
             assert_eq!(
@@ -521,7 +521,6 @@ fn all_unported_tools_return_explicitly_unsupported_for_valid_arguments() {
             "tft_evaluate_state",
             json!({"level":4,"gold":20,"hp":75,"stage":2}),
         ),
-        ("tft_rules", json!({})),
         ("tft_recent_decisions", json!({"limit":1})),
         (
             "tft_set_target",
@@ -607,8 +606,16 @@ fn probe_refuses_coach_environment_and_production_argument() {
     assert!(refused.raw_stdout.is_empty(), "{}", refused.raw_stdout);
     assert!(refused.stderr.contains("từ chối"));
 
+    let mut with_env_rules = probe_command();
+    with_env_rules.env("TFT_RULES", "guideLevels");
+    let refused_rules = drive(with_env_rules, b"");
+    assert_eq!(refused_rules.code, Some(2), "{}", refused_rules.stderr);
+    assert!(refused_rules.raw_stdout.is_empty());
+
     let mut with_arg = probe_command();
-    with_arg.arg("--production");
+    with_arg
+        .arg("--production")
+        .args(["--rules", "guideLevels"]);
     let refused_arg = drive(with_arg, b"");
     assert_eq!(refused_arg.code, Some(2), "{}", refused_arg.stderr);
     assert!(refused_arg.raw_stdout.is_empty());

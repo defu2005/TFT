@@ -3,7 +3,7 @@ use serde_json::{json, Map, Value};
 use crate::message::JS_MAX_SAFE_INTEGER;
 
 // src/data/rules.js (013450a6), profile mặc định. Các hàng ứng với level 1..=11.
-const SHOP_ODDS: [[f64; 5]; 11] = [
+pub(crate) const SHOP_ODDS: [[f64; 5]; 11] = [
     [1.00, 0.00, 0.00, 0.00, 0.00],
     [1.00, 0.00, 0.00, 0.00, 0.00],
     [0.75, 0.25, 0.00, 0.00, 0.00],
@@ -16,10 +16,10 @@ const SHOP_ODDS: [[f64; 5]; 11] = [
     [0.05, 0.10, 0.20, 0.40, 0.25],
     [0.01, 0.02, 0.12, 0.50, 0.35],
 ];
-const POOL_COPIES: [f64; 5] = [30.0, 25.0, 18.0, 10.0, 9.0];
-const CHAMPS_PER_COST: [f64; 5] = [13.0, 13.0, 13.0, 12.0, 8.0];
-const CAVEAT_ODDS: &str = "bảng tỉ lệ shop trong rules.js chưa xác minh cho Set 18";
-const MAX_INTEREST: i64 = 5;
+pub(crate) const POOL_COPIES: [f64; 5] = [30.0, 25.0, 18.0, 10.0, 9.0];
+pub(crate) const CHAMPS_PER_COST: [f64; 5] = [13.0, 13.0, 13.0, 12.0, 8.0];
+pub(crate) const CAVEAT_ODDS: &str = "bảng tỉ lệ shop trong rules.js chưa xác minh cho Set 18";
+pub(crate) const MAX_INTEREST: i64 = 5;
 
 pub(crate) enum ReadOnlyTool {
     Interest,
@@ -41,13 +41,17 @@ impl ReadOnlyTool {
             Self::HitChance => hit_chance(arguments),
         };
         match result {
-            Ok(text) => json!({ "content": [{ "type": "text", "text": text }] }),
+            Ok(text) => tool_text(text),
             Err(issues) => tool_error(format!(
                 "MCP error -32602: Input validation error: Invalid arguments for tool {name}: {}",
                 issues.join("\n")
             )),
         }
     }
+}
+
+pub(crate) fn tool_text(text: String) -> Value {
+    json!({ "content": [{ "type": "text", "text": text }] })
 }
 
 pub(crate) fn tool_error(text: String) -> Value {

@@ -1,6 +1,6 @@
 # mcp-transport
 
-Probe MCP qua stdio cho runtime Rust. Binary dùng tên `tft-mcp-transport-probe` và thoát mã 2 nếu thấy biến nguồn của coach (`TFT_SOURCE`, `TFT_REPLAY`, `TFT_CAPTURE`, `TFT_PROFILE_FILE`, `TFT_RULES`, `TFT_SET_FILE`, `TFT_AUTO_LINE`) hoặc đối số `--production` hay đối số chứa `tft-coach`.
+Probe MCP qua stdio cho runtime Rust. Binary dùng tên `tft-mcp-transport-probe` và thoát mã 2 nếu thấy biến nguồn của coach (`TFT_SOURCE`, `TFT_REPLAY`, `TFT_CAPTURE`, `TFT_PROFILE_FILE`, `TFT_PATCH`, `TFT_RULES`, `TFT_SET_FILE`, `TFT_AUTO_LINE`) hoặc đối số `--production` hay đối số chứa `tft-coach`.
 
 ## Protocol
 
@@ -16,9 +16,22 @@ Framing là dòng UTF-8 kết thúc bằng LF, chấp nhận CRLF và dùng gi�
 
 - `tft_interest` trả `gold`, `interest` và `nextThreshold`. Phép ép 32-bit có dấu trong Node được giữ cho cả số vàng lớn.
 - `tft_hit_chance` dùng bảng odds và pool mặc định, 5 ô shop và làm tròn tới ba chữ số thập phân. Kết quả gồm `hitChance` và `caveat`.
-- Bảy tool còn lại có `_meta["defu2005.github.io/supported"] = false` trong danh mục. Khi được gọi, chúng trả `result.isError: true` với text `Unsupported tool: <name>`.
+- `tft_rules` trả bảng luật, cấu hình đã áp dụng và tóm tắt Set 17 từ dữ liệu cục bộ.
+- Sáu tool còn lại có `_meta["defu2005.github.io/supported"] = false` trong danh mục. Khi được gọi, chúng trả `result.isError: true` với text `Unsupported tool: <name>`.
 
 Hai phép tính trả kết quả với đúng định dạng `content[0].text` của Node. Đối số bên trong object được kiểm theo kiểu, biên và thứ tự lỗi của Zod. Đối số thừa được bỏ qua như Node. Tool không có trong danh mục trả lỗi MCP `Tool <name> not found`.
+
+## Cấu hình offline cho `tft_rules`
+
+Gọi tool bằng `arguments: {}`. Cấu hình vào lúc khởi động probe qua đối số dòng lệnh.
+
+```bash
+cargo run --locked --manifest-path rust/mcp-transport/Cargo.toml --bin mcp-transport-probe -- --rules guideLevels --profile ./profile.json --patch 16.10
+```
+
+Probe đọc JSON-RPC qua stdin dạng pipe. `--rules` nhận danh sách cờ phân cách bằng dấu phẩy gồm `keepInterest`, `earlyLevel` và `guideLevels`. `--profile` nhận tệp JSON base/patch. Bỏ `--patch` để áp dụng mọi patch theo thứ tự phiên bản. Có thể bỏ cả `--rules` và `--profile` để dùng bảng mặc định. `--set17-file` thay thế dataset Set 17 nhúng từ repo bằng tệp cục bộ, được đọc mỗi lần gọi.
+
+Profile sai hoặc cờ lạ làm probe thoát mã 1 trước khi phục vụ MCP. Lỗi đọc hay parse Set 17 xuất hiện trong `set17.error` của kết quả tool. Profile offline chỉ tác động `tft_rules`. Hai phép tính tiếp tục dùng bảng và giới hạn của profile mặc định. Probe không cần Node để chạy. Node chỉ dùng cho đối chiếu trong test.
 
 ## Khác biệt JSON-RPC có chủ ý
 
@@ -29,7 +42,7 @@ Hai phép tính trả kết quả với đúng định dạng `content[0].text` 
 | Params sai của `initialize`, `tools/list` hoặc `tools/call` | `-32603` cho lỗi schema ở handler | `-32602` |
 | `tools/call` với `task` | `-32603` | `-32602` |
 
-Method lạ trả `-32601`. Probe hỗ trợ `initialize`, `notifications/initialized`, `ping`, `tools/list` và `tools/call` cho hai phép tính trên. Probe không có resources, prompts, logging MCP, sampling, roots, elicitation, tasks hay pagination. Các hồ sơ set riêng, nguồn trận, cache, log quyết định và engine thuộc runtime production.
+Method lạ trả `-32601`. Probe hỗ trợ `initialize`, `notifications/initialized`, `ping`, `tools/list` và `tools/call` cho ba tool chỉ đọc trên. Probe không có resources, prompts, logging MCP, sampling, roots, elicitation, tasks hay pagination. Nguồn trận, cache, log quyết định và engine thuộc runtime production.
 
 ## Chạy test
 
@@ -41,4 +54,4 @@ cargo test --locked --manifest-path rust/mcp-transport/Cargo.toml
 cargo test --locked --manifest-path rust/mcp-transport/Cargo.toml --test process_parity
 ```
 
-Process test so JSON-RPC theo ID vì Node có thể đổi thứ tự phản hồi. Nội dung text lồng trong phản hồi được so từng byte.
+Process test so JSON-RPC theo ID vì Node có thể đổi thứ tự phản hồi. Kết quả thành công được so từng byte trong nội dung text. Lỗi tệp Set 17 được so phần ổn định của thông báo và vị trí trong kết quả.
