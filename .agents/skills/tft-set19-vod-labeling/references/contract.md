@@ -37,6 +37,19 @@ python "$SKILL_DIR/scripts/review_window.py" --frame-map RUN/frame-map.json \
 
 `review.json` records each extracted PNG hash and the original source frame, PTS and time base. Count semantic coverage only after inspecting pixels for the specific field. For MP4-only runs, cite the verified MP4 as companion evidence. Use an indexed PNG when the Coach projection requires it.
 
+### Review a long match in bounded windows
+
+Use this as a separate development workflow, or register it as a separate benchmark variant before scoring. Keep the source frame map and match-wide manifest pinned. Plan small owned cores with overlapping context from the verified transport parts.
+
+```bash
+python "$SKILL_DIR/scripts/review_batch.py" --manifest RUN/run-manifest.json \
+  --frame-map RUN/frame-map.json --max-frames 1800 --context-frames 120 > RUN/review-plan.json
+```
+
+The sizes count source frames. Each window declares its half-open core, half-open context, original boundary PTS, verified MP4 parts and optional B images. Supply the exact window specification alongside an adapted prompt that asks for one core. Record observations and coverage only inside that core. Use context to read the previous state or settle a change. Assign a crossing event to the window containing its earliest reported frame, then inspect the adjacent result for duplicates or disagreements.
+
+Run preflight and strict validation on each returned window. To assemble a progress ledger, repeat `--coverage WINDOW/coverage.json` with the same planning arguments. The command rejects duplicate or unplanned cores and leaves every missing window unreviewed in the original match denominator. It assembles coverage only. Reconcile boundary events, track IDs, conflicting readings and Coach references before building a match-wide label set. Keep the window outputs for replay and scoring.
+
 ### Small synthetic example
 
 The example reads gold only at frame 1 and declares the other two frames unreviewed for `economy.gold`. Its PNG is a synthetic HUD swatch. The source hash is a fixture placeholder, so this example does not verify any source video. Use the example to see the shape of [input.json](examples/input.json), [labels.json](examples/labels.json), [coverage.json](examples/coverage.json), and [frame-map.json](examples/frame-map.json).
