@@ -31,6 +31,6 @@ python .agents/skills/tft-set19-vod-labeling/scripts/companions.py RUN/result --
 
 The package also includes `validate.py`, the pinned schema, and `score.py`. Read [the contract](references/contract.md) before scoring or importing. Keep locked answers and private scoring data outside chat uploads and the skill folder.
 
-For a development run with limited review capacity, use `review_batch.py` to allocate bounded windows and assemble their coverage ledger. Use `merge_windows.py` after validating and reconciling all window outputs. Preserve the raw output from each window.
+For a development run with limited review capacity, use `review_batch.py` to allocate bounded windows and assemble their coverage ledger. Supply the [bounded-window Extra High prompt](references/chatgpt-extra-high-window-prompt.md) and the standalone window manifest to each chat. Use `merge_windows.py` after validating and reconciling all window outputs. Preserve the raw output from each window.
 
 For benchmark design and acceptance, read [the registered benchmark protocol](references/benchmark-protocol.md). It requires VOD-level partitioning, frozen denominators, independent gold review, fresh A/B chats, and independent Cloud reproduction. Do not report acceptance while any exit condition remains incomplete.
