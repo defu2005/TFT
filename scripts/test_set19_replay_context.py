@@ -146,7 +146,7 @@ class ReplayContextTest(unittest.TestCase):
         self.assertEqual([result["eligible"] for result in verdicts], [False, True])
         self.assertEqual(set(verdicts[-1]["evidence"]), {"capacity", "arena", "controls"})
 
-    def test_duplicate_envelope_does_not_count_as_a_second_frame(self):
+    def test_duplicate_envelope_resets_pending_confirmation(self):
         image = frame((LEFT, HORIZONTAL), *self.own_view)
         identity = FrameIdentity("fixture", 4, 2100, (1, 1000), image.size)
         self.assertEqual(self.reader.observe(image.crop, identity)["reason"], "confirming")
@@ -155,8 +155,24 @@ class ReplayContextTest(unittest.TestCase):
         self.assertEqual((result["eligible"], result["reason"]), (False, "duplicate_frame"))
         unused_crop.assert_not_called()
         next_identity = replace(identity, frame=5, pts=2150)
+        result = self.reader.observe(image.crop, next_identity)
+        self.assertEqual((result["eligible"], result["reason"]), (False, "confirming"))
         # A separate frame can have exactly the same pixels.
-        self.assertTrue(self.reader.observe(image.copy().crop, next_identity)["eligible"])
+        result = self.reader.observe(image.copy().crop, replace(identity, frame=6, pts=2200))
+        self.assertEqual((result["eligible"], result["reason"]), (True, "confirmed"))
+
+    def test_duplicate_after_confirmation_requires_two_new_frames(self):
+        image = frame((LEFT, HORIZONTAL), *self.own_view)
+        for frame_number, pts, eligible, reason in (
+            (7, 2100, False, "confirming"),
+            (8, 2150, True, "confirmed"),
+            (8, 2150, False, "duplicate_frame"),
+            (9, 2200, False, "confirming"),
+            (10, 2250, True, "confirmed"),
+        ):
+            identity = FrameIdentity("fixture", frame_number, pts, (1, 1000), image.size)
+            result = self.reader.observe(image.copy().crop, identity)
+            self.assertEqual((result["eligible"], result["reason"]), (eligible, reason), identity)
 
     def test_partial_advance_or_reversal_resets_confirmation(self):
         image = frame((LEFT, HORIZONTAL), *self.own_view)
@@ -173,6 +189,7 @@ class ReplayContextTest(unittest.TestCase):
                 self.assertEqual((result["eligible"], result["reason"]), (False, "frame_order_invalid"))
                 unused_crop.assert_not_called()
                 self.assertEqual(reader.observe(image.crop, last)["reason"], "duplicate_frame")
+                self.assertEqual(reader.observe(image.crop, first)["reason"], "frame_order_invalid")
                 self.assertFalse(reader.observe(image.crop, replace(last, frame=6, pts=2200))["eligible"])
                 self.assertTrue(reader.observe(image.crop, replace(last, frame=7, pts=2250))["eligible"])
 

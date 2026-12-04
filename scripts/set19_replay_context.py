@@ -63,6 +63,7 @@ class ReplayContext:
                 self._last_point = point
                 return closed("frame_source_changed")
         elif point == self._last_point:
+            self._detector.readable_frames = 0
             return closed("duplicate_frame")
         elif point[0] <= self._last_point[0] or point[1] <= self._last_point[1]:
             self._detector.readable_frames = 0
