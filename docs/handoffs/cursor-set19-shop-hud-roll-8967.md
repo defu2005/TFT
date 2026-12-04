@@ -2,6 +2,7 @@
 
 - Nhánh: `cursor/set19-shop-hud-roll-8967`
 - Commit mã: `b11b31877e974581b66bd15ee557ad76dc9e8add`
+- Commit bàn giao trước lần chạy lại: `826cc658c20abe733665fac4616be80163145cab`
 - Base được ghim: `4c987bdc100e23b2291bcdc305b5e1cf9a4cb9a3` (head PR #32, nhánh `cursor/set19-foundation-slice-ec9c`)
 - `origin/master`: `013450a6d57ad766401660e6999fa92f99cceb42`
 - Oracle, không nằm trong diff: `64af37199ddce6e07b6d2dba0e2464a7d234e464` trên `codex/set19-realtime-backlog`
@@ -65,6 +66,7 @@ Node v22.23.5. Python 3.12.3. rustc 1.83.0. FFmpeg 6.1.1. Pillow 13.0.0 cài c�
 | Thứ đo | Phiên bản | Lệnh | Số mẫu | Kết quả | Ghi chú |
 |---|---|---|---|---|---|
 | Bộ Node | `b11b31877e974581b66bd15ee557ad76dc9e8add` | `npm test` | 221 | 221 đạt, 0 lỗi, 0 bỏ qua, 2775 ms | #32 là 209. Phần thêm là HUD, version gate, playback và TTL |
+| Bộ Node, chạy lại | `826cc658c20abe733665fac4616be80163145cab` | `npm test` | 221 | 221 đạt, 0 lỗi, 0 bỏ qua, 2807 ms | Commit đó chỉ thêm file bàn giao |
 | Entry point replay | cùng SHA, trong bộ trên | `node --test src/replay/hudFreshnessTtl.test.js` | 1 ca gọi script không đối số | đạt | stderr có `--planning-clip` và `--rust-shop-guard` |
 | TTL đồng hồ media | cùng SHA | cùng file, ca giữa | 1 HUD tổng hợp | đạt | `validUntilMediaMs` 5250 khi media 5000 và tuổi 250. Lag đúng 250 ms thì `state_expired_before_emit` |
 | TTL đồng hồ tường | trước commit test, rồi nằm trong `npm test` | ca thứ ba của file trên, đo riêng 3 lần | 3 lần, tuổi 250 ms, mẫu trùng sau 120 ms | 244,7 ms; 247,4 ms; 247,2 ms. Cả hai gợi ý `validUntilMediaMs` 250 | Không kéo tới khoảng 370 ms. Chưa đối chiếu nhãn tay |
