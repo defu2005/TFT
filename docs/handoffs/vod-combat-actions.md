@@ -10,8 +10,8 @@ A fresh ordinary ChatGPT chat only has its attachments and prompt. Keep that pro
 | --- | --- |
 | `76c4d14100f06e9f69dc7a9fa282406a0b10fb67` | Treat the Combat banner and clock reset as HUD events. Retain board evidence for active fighting. |
 | `005a82f53e3613ffc00dd68ed5493d865caf8c08` | Added evidence-based champion identity and rank inference, normalized phase names and fixed recognizable banner onset. |
-| `692eff8` | Documented the champion bar's left metal badge. Bronze means one star, silver two, gold three in that HUD layout. |
-| `12d86ec` | Defined first confirmed hit at target-side contact. Exact observed hits use the same frame for both endpoints. |
+| `692eff8b7ef3e8ee3091c43b02a6b98c8e8c94d6` | Documented the champion bar's left metal badge. Bronze means one star, silver two, gold three in that HUD layout. |
+| `12d86ec35f9faeb6edcb5a4cd1e4248fd10cae71` | Defined first confirmed hit at target-side contact. Exact observed hits use the same frame for both endpoints. |
 | `b7c7a0385832bbed32e477cbe875b02902971a9b` | Added optional per-attempt `combat_action` records in `labels.json`, labels-only validation, alternate output profile guidance and the fresh-chat regression requirement. |
 
 ## Decisions and evidence
@@ -39,3 +39,20 @@ python vod-labeling/companions.py RUN/chat-2 --frame-map RUN/inputs/frame-map.js
 ```
 
 At `b7c7a03`, 53 local tests passed, including a cast fixture with an impact after finish, and the bundled legacy Coach example passed preflight and strict comparison. Fixture coverage establishes validation behavior only. A continued real-video cast case should include a verified caster, visible release and target-side effects, plus a contrasting interruption or occlusion. Track precision/recall and boundary error only after independent adjudication. The dev clips tested so far do not satisfy the registered whole-match benchmark, positive cast coverage, independent reproduction or locked-gold requirements.
+
+## Continuation result
+
+The next 15 seconds cover source frames `[2890,3790)`, immediately after the first pilot. Endpoints are source PTS 70217910 and 71566380 inclusive, in ticks of 1/90000. The 900-frame MP4 SHA-256 is `915822cb06e9b72965bd1013fedef4cf5d0597b5b55c0c4024e9d841c27a288d`. Its source map SHA-256 is `a08856029c218a5128d61399eae1c0d6a6ffe9c64632ffd7f253ca236362c37b`. Both fresh Extra High chats received identical MP4, map, action schema and prompt attachments. Both displayed frame crops and both raw companion outputs passed the strict labels-only validator from `b7c7a03`.
+
+Both matched five basic attacks and one ability cast, with exact damage landings at clip frames 32, 132, 232, 333, 433 and 483. The first confirmed hit within the clip is frame 32/source 2922/PTS 70265880. Both match all six active onsets, the cast healing cue at 453 and its enemy impact at 483. Chat 1 marked heal attribution inferred and chat 2 marked it observed. The source crop confirms a green +231 at 453 and orange 50 at 483. Both left the ability name null. Both infer Sett with one observed star at the three required snapshots. The earlier Sett vs K'Sante mismatch still lacks independent adjudication. One chat retained an ambiguous left-edge action across 0–11 with no impact, while the other did not establish a separate action there. The action finish marks differ by 9–65 frames for the basic attacks and by one frame for the cast. One chat often includes a longer recovery or idle interval in active animation. Both exclude visible loot collection after combat.
+
+The continuation is a positive development case for a cast with two target effects. Boundary rules for recovery and transfer across clip edges still need a separate adjudicated test. The private bundle `/workspace/shared/downloads/set19-vod-pilot/combat-actions-continuation/results.zip` includes the pinned inputs, both raw JSONs, comparator and frame crops. To reproduce the trim from the verified source, decode source presentation frames without seeking and rebase only the transport timestamps:
+
+```bash
+ffmpeg -nostdin -i SOURCE.ts -map 0:v:0 \
+  -vf 'trim=start_frame=2890:end_frame=3790,settb=1/90000,setpts=N*1500' \
+  -an -c:v libx264 -crf 18 -preset fast -video_track_timescale 90000 \
+  -frames:v 900 scarra-next-15s.mp4
+```
+
+Pair its decoded frame indices with the original source PTS table at offset 2890. Confirm a 900-frame transport and preserve the authoritative original timestamps in every label.
