@@ -13,7 +13,7 @@ POV_ECONOMY_FIELDS = {"gold", "level", "xp", "reroll_price"}
 COVERAGE_STATES = {"reviewed", "obscured", "ambiguous", "unreviewed", "not_applicable"}
 EXTRA_EVENTS = {
     "refresh", "shop_lock", "xp_tick", "unlock", "loot_reveal", "loot_claim", "item_transfer",
-    "cast_impact", "damage", "shield", "heal", "summon", "death", "resurrect",
+    "cast_impact", "damage", "shield", "heal", "summon", "death", "resurrect", "first_confirmed_hit",
 }
 COMBAT_UI_SUBJECTS = {"combat-banner", "combat-timer-reset"}
 
@@ -135,6 +135,8 @@ def validate_labels(labels, frame_map, asset_root=None):
         if row["status"] not in {"observed", "inferred", "ambiguous"}:
             raise ValueError("invalid companion event status")
         if row["status"] == "observed":
+            if row["type"] == "first_confirmed_hit" and start != end:
+                raise ValueError("observed first_confirmed_hit needs a single frame")
             require_text(row.get("owner"), "event owner")
             if not has_evidence(row.get("evidence", []), start, end):
                 raise ValueError("observed companion event needs event-window evidence")

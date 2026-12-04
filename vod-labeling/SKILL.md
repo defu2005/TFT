@@ -25,6 +25,7 @@ description: Label visible Teamfight Tactics Set 19 match frames and events from
 
 ## Sự kiện và chứng cứ
 
+- Nếu cần mốc đòn đánh đầu tiên, ghi `first_confirmed_hit` ở frame đầu thấy đòn chạm mục tiêu, dựa vào va chạm, số sát thương hay thay đổi máu/khiên quy được cho đòn. Động tác vung đòn và đạn đang bay là bằng chứng trước mốc. Nếu hai frame liền kề xác định được điểm chạm, đặt hai đầu cùng frame và PTS. Nếu mất hình hoặc bị che có thể giấu một cú chạm sớm hơn, ghi khoảng `ambiguous` cùng lý do. Giữ `combat_start` cho lúc bắt đầu giao tranh.
 - Chuẩn hóa pha chuẩn bị thành `planning`, đoạn chuyển pha nhìn thấy trước khi đánh thành `other`, và giao tranh đang diễn ra thành `combat`. Điểm bắt đầu banner Combat là frame đầu tiên nhận ra được chi tiết đặc trưng của banner, kể cả khi chưa đọc được chữ. Bỏ qua ánh sáng chung chưa đủ nhận diện. Tách banner, reset đồng hồ và đòn đánh đầu tiên.
 - Lưu ảnh trước, khoảng thay đổi nhìn thấy và ảnh sau ổn định. Không quy thời điểm nhìn thấy về thời điểm click hay server. Khi chỉ có hai ảnh biên, ghi khoảng và bỏ trống thứ tự chưa biết.
 - `timing.from` của `bounded` là frame sớm nhất sự kiện có thể đã xảy ra. Nếu frame 40 còn trạng thái cũ và frame 41 bắt đầu thấy đổi, snapshot trước ở 40, khoảng sự kiện là `[41, 41]` hoặc `first_visible.at = 41`. Nếu chỉ biết trạng thái cũ ở 40 và mới ở 47, dùng `[41, 47]`. Chép PTS của mỗi frame từ bảng nguồn. Nếu không tìm được snapshot trước hợp lệ, để ID trước là `null`; không sửa thời gian để giữ ID.

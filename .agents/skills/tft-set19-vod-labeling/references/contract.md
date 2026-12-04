@@ -78,6 +78,14 @@ Use one observation per `(frame, region, field, subject)`. If the players of mul
 Each evidence item on an observed companion row must cover that row's source frame. A crop from a different frame cannot establish a directly observed owner's identity. If earlier evidence supports an inference, record it as inferred with a reason and preserve the current positional key.
 In companion events, represent the Combat banner as `ui_change` with subject `combat-banner` and a timer reset on its own as `ui_change` with subject `combat-timer-reset`. The companion validator reserves those subjects for UI changes. Reserve `combat_start` for a window supported by board evidence that bounds the start of active fighting.
 
+### First confirmed hit
+
+When the run requests the first confirmed hit, label the first source frame that shows a hit landing on a target in that combat. Use target-side evidence such as a clear contact effect, a damage number linked to the target, a health or shield decrease linked to the hit, or an unambiguous blocked-hit indicator. A wind-up, swing, or projectile in flight can describe the lead-up in the evidence. These cues alone cannot establish that the hit landed. The banner and timer stay separate HUD events.
+
+Review the board from the pre-fight transition through the candidate hit and inspect adjacent native frames. If frame 32 shows only attack motion and frame 33 first shows contact or damage, record `status: "observed"` with both endpoints at frame 33, using its source PTS. If an occlusion or missing frames could hide an earlier hit, record the known bracket as `ambiguous` with a reason. For example, last verified no hit at 30 and definite hit by 33 gives `[31, 33]`. If the clip starts mid-fight and the first hit has no supported bracket, report that coverage gap. Do not infer the exact input or server time from the display.
+
+Use `first_confirmed_hit` in `labels.json` for this event. In the short-clip comparison format, apply the same rule to `first_combat_action`. Keep the Coach v1 `combat_start` event for active fighting onset.
+
 ## Champion identity, stars and phase
 
 Read champion identity and stars independently for each reviewed champion on the board or bench. Use the same `owner` and unit `subject` (stable track ID when available) for the two companion fields, `identity` and `stars`. Look at the full board first to assign the unit to the correct owner, then inspect native-resolution crops of the model and its badge, nearby frames, and any linked cards or tooltips. In the Coach projection, `identity.value` is an object with `id` and `display_name` (use `id: null` if no verified ID is available), and `stars.value` is a positive integer when resolved.

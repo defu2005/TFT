@@ -103,6 +103,18 @@ class CompanionTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "must use ui_change"):
                     validate_labels(self.labels, self.frame_map)
 
+    def test_first_confirmed_hit_distinguishes_exact_frame_from_uncertain_bounds(self):
+        first_hit = {"type": "first_confirmed_hit", "owner": "pov", "status": "observed",
+                     "start": {"frame": 1, "pts": 200}, "end": {"frame": 1, "pts": 200},
+                     "evidence": ["frame-000001.png"]}
+        self.labels["events"] = [first_hit]
+        validate_labels(self.labels, self.frame_map)
+        first_hit["end"] = {"frame": 2, "pts": 305}
+        with self.assertRaisesRegex(ValueError, "first_confirmed_hit needs a single frame"):
+            validate_labels(self.labels, self.frame_map)
+        first_hit.update(status="ambiguous", reason="The target is hidden until the second frame.")
+        validate_labels(self.labels, self.frame_map)
+
     def test_detects_required_fields_omitted_from_coverage(self):
         with self.assertRaisesRegex(ValueError, "economy.gold"):
             validate_coverage(self.coverage, self.frame_map, required_fields=["economy.gold"])
