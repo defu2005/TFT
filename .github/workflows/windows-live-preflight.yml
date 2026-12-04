@@ -62,3 +62,10 @@ jobs:
           $ffprobe = [string]$json.checks.ffprobe.status
           if ($ffprobe -ne 'skip' -and $ffprobe -ne 'pass') { throw "ffprobe $ffprobe" }
           Remove-Item -LiteralPath $summary -Force
+          # powershell -command ". '{0}'" appends `exit $LASTEXITCODE`.
+          # The child exit 2 is the expected blocked result. After the asserts
+          # and cleanup above, clear it so the appended exit does not fail the
+          # step. `exit 0` also leaves before that append. A throw above still
+          # fails the step and keeps the child code for the wrapper.
+          $global:LASTEXITCODE = 0
+          exit 0

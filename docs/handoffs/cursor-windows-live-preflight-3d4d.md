@@ -34,8 +34,8 @@ Không có tiến trình preflight còn sống. Thư mục tạm của harness �
 
 ## Chưa xong / bị chặn
 
-- Windows runner: workflow sẽ chạy sau khi đẩy nhánh. Máy này không chạy được PowerShell 5.1.
-- Lần chạy client thật cần người có TFT đang hiện. Mẫu ghi ở `docs/windows-live/evidence-template.md`.
+- Run [47234862665](https://github.com/defu2005/TFT/actions/runs/47234862665), job `144711147659`: 19 ca fixture đạt trên PowerShell 5.1 và 7. Bước Live in `status=blocked exit=2 liveClient=NOT_RUN client=skip ffmpeg=skip tesseract=blocked pywin32=blocked` rồi step thoát 1, không có câu assert. Wrapper `powershell -command ". '{0}'"` nối `exit $LASTEXITCODE`, nên exit 2 của công cụ làm step đỏ. Sửa hẹp: sau assert và `Remove-Item`, gán `$global:LASTEXITCODE = 0` rồi `exit 0`. Assert `throw` vẫn làm step đỏ. Không dùng `continue-on-error`.
+- Lần chạy client thật cần người có TFT đang hiện. Mẫu ghi ở `docs/windows-live/evidence-template.md`. Client thật vẫn NOT RUN.
 
 ## Yêu cầu dữ liệu
 
@@ -54,7 +54,7 @@ Không có tiến trình preflight còn sống. Thư mục tạm của harness �
 
 - `pass` của Live chỉ nghĩa là có khung không đen và reader thoát 0. Chưa đối chiếu nhãn tay.
 - Ngưỡng khung đen là độ sáng trung bình dưới 8. Đây là ngưỡng smoke, không phải đo hiển thị.
-- PowerShell 5.1 trên `windows-latest` chưa được xác nhận ở commit mã. Workflow là chỗ xác nhận đó.
+- PowerShell 5.1 đã chạy 19 ca trên run 47234862665. Bước Live của run đó đỏ vì wrapper, không phải vì assert. Run sau commit sửa workflow là bản cần xanh.
 
 ## Cách tiếp tục
 

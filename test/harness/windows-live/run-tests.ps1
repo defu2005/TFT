@@ -319,12 +319,15 @@ try {
     $wf = Join-Path $script:Repo '.github\workflows\windows-live-preflight.yml'
     if (-not (Test-Path -LiteralPath $wf)) { throw 'missing workflow' }
     $text = [IO.File]::ReadAllText($wf)
-    foreach ($need in @('windows-latest', 'contents: read', 'windows-live-preflight.ps1', 'run-tests.ps1')) {
+    foreach ($need in @('windows-latest', 'contents: read', 'windows-live-preflight.ps1', 'run-tests.ps1', '$global:LASTEXITCODE = 0')) {
       if ($text -notmatch [regex]::Escape($need)) { throw "workflow missing $need" }
     }
-    foreach ($ban in @('baseline.yml', 'npm ci', 'pip install', 'TFT_SET18', 'secrets.')) {
+    foreach ($ban in @('baseline.yml', 'npm ci', 'pip install', 'TFT_SET18', 'secrets.', 'continue-on-error')) {
       if ($text -match [regex]::Escape($ban)) { throw "workflow contains $ban" }
     }
+    $cleanupAt = $text.LastIndexOf('Remove-Item -LiteralPath $summary -Force')
+    $clearAt = $text.LastIndexOf('$global:LASTEXITCODE = 0')
+    if ($cleanupAt -lt 0 -or $clearAt -lt $cleanupAt) { throw 'LASTEXITCODE is cleared before cleanup' }
   }
 } finally {
   if (-not $capturesExisted -and (Test-Path -LiteralPath $captures)) {
