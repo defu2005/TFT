@@ -1,0 +1,2009 @@
+{
+  "schema_version": "tft.vod.input.v1",
+  "data_kind": "vod",
+  "source": {
+    "vod_id": "twitch/2946880569",
+    "vod_url": "https://www.twitch.tv/videos/2946880569",
+    "media_sha256": "629d00d628648a4ce3b2cb4eeaa2e7c00b4b178d1def286ddae52f40913c5e98",
+    "stream_index": 1,
+    "width": 1920,
+    "height": 1080,
+    "time_base": [
+      1,
+      1000000
+    ],
+    "frame_count": 600,
+    "first_pts": 1604033000,
+    "vod_anchor": {
+      "pts": 1604033000,
+      "vod_ns": 1540000000000,
+      "status": "estimated",
+      "evidence_ids": [
+        "public-vod"
+      ]
+    },
+    "core": {
+      "start_frame": 330,
+      "end_frame_exclusive": 527
+    }
+  },
+  "producer": {
+    "name": "codex-manual-vod-review",
+    "version": "1",
+    "method": "mixed"
+  },
+  "match": {
+    "id": "twitch-2946880569-game-1",
+    "pov_player_id": "self",
+    "set": {
+      "status": "observed",
+      "value": "19",
+      "evidence_ids": [
+        "client-build-settings",
+        "release-notes"
+      ],
+      "reason": null
+    },
+    "patch": {
+      "status": "observed",
+      "value": "19.1",
+      "evidence_ids": [
+        "client-build-settings",
+        "release-notes"
+      ],
+      "reason": null
+    }
+  },
+  "evidence": [
+    {
+      "id": "frame-0330",
+      "kind": "frame",
+      "at": {
+        "frame": 330,
+        "pts": 1609533000
+      },
+      "sha256": "eaf51b839b2c6c174cec2d6d8df2caf84d21830b281d5e8a0535a7f6aad76771",
+      "asset": "xp-evidence/frame-0330.png"
+    },
+    {
+      "id": "frame-0336",
+      "kind": "frame",
+      "at": {
+        "frame": 336,
+        "pts": 1609633000
+      },
+      "sha256": "0b31d72dcad30c42b5d71ae4156ef0dc38d88fa705fb5c5cf8dbf1dd90bd18e5",
+      "asset": "xp-evidence/frame-0336.png"
+    },
+    {
+      "id": "frame-0337",
+      "kind": "frame",
+      "at": {
+        "frame": 337,
+        "pts": 1609649000
+      },
+      "sha256": "06fff084e9449fd41ef8a617d08f9b54853107ac9a092b91fbaf0e797324c075",
+      "asset": "xp-evidence/frame-0337.png"
+    },
+    {
+      "id": "frame-0347",
+      "kind": "frame",
+      "at": {
+        "frame": 347,
+        "pts": 1609816000
+      },
+      "sha256": "cdcee6c61efbea485bace1c6b1e73afc26ba2d02d37cac3fcae4f748336a17ce",
+      "asset": "xp-evidence/frame-0347.png"
+    },
+    {
+      "id": "frame-0348",
+      "kind": "frame",
+      "at": {
+        "frame": 348,
+        "pts": 1609833000
+      },
+      "sha256": "064c29af91ca216ac87bd9201a54e983b58d2df29721756b870c3f84130f89d2",
+      "asset": "xp-evidence/frame-0348.png"
+    },
+    {
+      "id": "frame-0358",
+      "kind": "frame",
+      "at": {
+        "frame": 358,
+        "pts": 1609999000
+      },
+      "sha256": "b19fa7413ab080ba949c8d3f29ad2ba39e6e612f22332f1eedf1b8b20c5e355a",
+      "asset": "xp-evidence/frame-0358.png"
+    },
+    {
+      "id": "frame-0359",
+      "kind": "frame",
+      "at": {
+        "frame": 359,
+        "pts": 1610016000
+      },
+      "sha256": "2dcbc30d5a19c19d4566d61a0c460e0547f4d8b17e6cc8f33670fb0490fae3d8",
+      "asset": "xp-evidence/frame-0359.png"
+    },
+    {
+      "id": "frame-0372",
+      "kind": "frame",
+      "at": {
+        "frame": 372,
+        "pts": 1610233000
+      },
+      "sha256": "55974a503cee641b44ca2b47f51b2da4a4a7dbf99d6f235ec3443bb0a60e6052",
+      "asset": "xp-evidence/frame-0372.png"
+    },
+    {
+      "id": "frame-0373",
+      "kind": "frame",
+      "at": {
+        "frame": 373,
+        "pts": 1610249000
+      },
+      "sha256": "0dee829b52bc2cfd6c2de7c0bea4b479bc2730653f2489842ab1796b0e43c1a3",
+      "asset": "xp-evidence/frame-0373.png"
+    },
+    {
+      "id": "frame-0443",
+      "kind": "frame",
+      "at": {
+        "frame": 443,
+        "pts": 1611416000
+      },
+      "sha256": "8cc2c6548b86aefdb75aea53257eaa117cacf26cbcd3d9d3620d325dca011026",
+      "asset": "xp-evidence/frame-0443.png"
+    },
+    {
+      "id": "frame-0446",
+      "kind": "frame",
+      "at": {
+        "frame": 446,
+        "pts": 1611466000
+      },
+      "sha256": "eda28dcd8eb3d3296ba3d1de0d6889f8dd276b3c2d0a52d3131948fccc397b7d",
+      "asset": "xp-evidence/frame-0446.png"
+    },
+    {
+      "id": "frame-0447",
+      "kind": "frame",
+      "at": {
+        "frame": 447,
+        "pts": 1611483000
+      },
+      "sha256": "e4a3684113d22a828c3d16e9ad2692457d34175a91026c911400613f42d51e14",
+      "asset": "xp-evidence/frame-0447.png"
+    },
+    {
+      "id": "frame-0458",
+      "kind": "frame",
+      "at": {
+        "frame": 458,
+        "pts": 1611666000
+      },
+      "sha256": "205ab00f264ee921d62eaa3262be4ac115c3d41dfad6e588c97ea25658375f8f",
+      "asset": "xp-evidence/frame-0458.png"
+    },
+    {
+      "id": "frame-0459",
+      "kind": "frame",
+      "at": {
+        "frame": 459,
+        "pts": 1611683000
+      },
+      "sha256": "70cc483c3a8e51a5abb8d438172c762ee8b0c19534c7fa3879301f6a66e9b77b",
+      "asset": "xp-evidence/frame-0459.png"
+    },
+    {
+      "id": "frame-0469",
+      "kind": "frame",
+      "at": {
+        "frame": 469,
+        "pts": 1611849000
+      },
+      "sha256": "536c6a1769e13fd68f89d781fd3d3ef94fe5382f5e91c37d22feff65f4f0c671",
+      "asset": "xp-evidence/frame-0469.png"
+    },
+    {
+      "id": "frame-0470",
+      "kind": "frame",
+      "at": {
+        "frame": 470,
+        "pts": 1611866000
+      },
+      "sha256": "ee1fdf9017eb8bc1a25c5bf5c7869b60390f454822e2eda4c8209c9356c71d16",
+      "asset": "xp-evidence/frame-0470.png"
+    },
+    {
+      "id": "frame-0480",
+      "kind": "frame",
+      "at": {
+        "frame": 480,
+        "pts": 1612033000
+      },
+      "sha256": "9a6d166d9fa5162e4c601fa29dad3fd47613d48b27e4fc62a217129a16f9933b",
+      "asset": "xp-evidence/frame-0480.png"
+    },
+    {
+      "id": "frame-0481",
+      "kind": "frame",
+      "at": {
+        "frame": 481,
+        "pts": 1612049000
+      },
+      "sha256": "0bc520ae5b9b8e67853b3ee8292840b4f166f298b7ac098785d30491bc519c01",
+      "asset": "xp-evidence/frame-0481.png"
+    },
+    {
+      "id": "frame-0492",
+      "kind": "frame",
+      "at": {
+        "frame": 492,
+        "pts": 1612233000
+      },
+      "sha256": "abeeb74eb17686fd68e8b3823566d44520e92a07bb0e1d140bb3b85530340ec3",
+      "asset": "xp-evidence/frame-0492.png"
+    },
+    {
+      "id": "frame-0493",
+      "kind": "frame",
+      "at": {
+        "frame": 493,
+        "pts": 1612249000
+      },
+      "sha256": "52c68384a0cb12fc74bdd5b982e17fa487dd4923f5c11bd3ec51f66e3f04afab",
+      "asset": "xp-evidence/frame-0493.png"
+    },
+    {
+      "id": "frame-0506",
+      "kind": "frame",
+      "at": {
+        "frame": 506,
+        "pts": 1612466000
+      },
+      "sha256": "46d2bf58f9715600a1c0b95dd700ee7b00ec3af2fa9a510abe755506e34e198c",
+      "asset": "xp-evidence/frame-0506.png"
+    },
+    {
+      "id": "frame-0507",
+      "kind": "frame",
+      "at": {
+        "frame": 507,
+        "pts": 1612483000
+      },
+      "sha256": "a6a088cb735ee4c31d6ee67b71937c68737611630bc889836daeed88dc204114",
+      "asset": "xp-evidence/frame-0507.png"
+    },
+    {
+      "id": "frame-0522",
+      "kind": "frame",
+      "at": {
+        "frame": 522,
+        "pts": 1612733000
+      },
+      "sha256": "08eefaa151c68540aa733dfef80762126946512b3b1ed365a1354660732aa637",
+      "asset": "xp-evidence/frame-0522.png"
+    },
+    {
+      "id": "frame-0523",
+      "kind": "frame",
+      "at": {
+        "frame": 523,
+        "pts": 1612749000
+      },
+      "sha256": "a039d66d906800a5e77f727130f2c1c59e825ef485bd33f995a0053ff00fc6a2",
+      "asset": "xp-evidence/frame-0523.png"
+    },
+    {
+      "id": "frame-0526",
+      "kind": "frame",
+      "at": {
+        "frame": 526,
+        "pts": 1612799000
+      },
+      "sha256": "0480ab6b934d1ea535fc898e5a75b3dd394e00eec1eb943e064b73ae3e5f4ea5",
+      "asset": "xp-evidence/frame-0526.png"
+    },
+    {
+      "id": "release-notes",
+      "kind": "reference",
+      "locator": "https://teamfighttactics.leagueoflegends.com/en-gb/news/game-updates/teamfight-tactics-patch-19-1/",
+      "sha256": null
+    },
+    {
+      "id": "public-vod",
+      "kind": "reference",
+      "locator": "https://www.twitch.tv/videos/2946880569",
+      "sha256": null
+    },
+    {
+      "id": "client-build-settings",
+      "kind": "reference",
+      "locator": "https://www.twitch.tv/videos/2946880569?t=9m00s",
+      "sha256": "1f8eb465ab0b8b6ceb3b2bfdb17e0c375f41cbf671a0fd72b0066fe19be8481f"
+    }
+  ],
+  "snapshots": [
+    {
+      "id": "xp-330",
+      "at": {
+        "frame": 330,
+        "pts": 1609533000
+      },
+      "view": {
+        "status": "observed",
+        "value": "self",
+        "evidence_ids": [
+          "frame-0330"
+        ],
+        "reason": null
+      },
+      "stage": {
+        "status": "observed",
+        "value": 4,
+        "evidence_ids": [
+          "frame-0330"
+        ],
+        "reason": null
+      },
+      "round": {
+        "status": "observed",
+        "value": 1,
+        "evidence_ids": [
+          "frame-0330"
+        ],
+        "reason": null
+      },
+      "phase": {
+        "status": "observed",
+        "value": "planning",
+        "evidence_ids": [
+          "frame-0330"
+        ],
+        "reason": null
+      },
+      "timer_s": {
+        "status": "observed",
+        "value": 8,
+        "evidence_ids": [
+          "frame-0330"
+        ],
+        "reason": null
+      },
+      "self": {
+        "gold": {
+          "status": "observed",
+          "value": 67,
+          "evidence_ids": [
+            "frame-0330"
+          ],
+          "reason": null
+        },
+        "hp": {
+          "status": "observed",
+          "value": 82,
+          "evidence_ids": [
+            "frame-0330"
+          ],
+          "reason": null
+        },
+        "level": {
+          "status": "observed",
+          "value": 7,
+          "evidence_ids": [
+            "frame-0330"
+          ],
+          "reason": null
+        },
+        "xp": {
+          "status": "observed",
+          "value": {
+            "current": 18,
+            "needed": 60
+          },
+          "evidence_ids": [
+            "frame-0330"
+          ],
+          "reason": null
+        },
+        "shop": [
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [],
+            "reason": "Outside the XP review scope."
+          },
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [],
+            "reason": "Outside the XP review scope."
+          },
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [],
+            "reason": "Outside the XP review scope."
+          },
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [],
+            "reason": "Outside the XP review scope."
+          },
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [],
+            "reason": "Outside the XP review scope."
+          }
+        ],
+        "board": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Outside the XP review scope."
+        },
+        "bench": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Outside the XP review scope."
+        },
+        "traits": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Outside the XP review scope."
+        },
+        "augments": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Outside the XP review scope."
+        }
+      },
+      "opponent_board": {
+        "status": "not_applicable",
+        "value": null,
+        "evidence_ids": [],
+        "reason": "Self board during planning."
+      }
+    },
+    {
+      "id": "xp-337",
+      "at": {
+        "frame": 337,
+        "pts": 1609649000
+      },
+      "view": {
+        "status": "observed",
+        "value": "self",
+        "evidence_ids": [
+          "frame-0337"
+        ],
+        "reason": null
+      },
+      "stage": {
+        "status": "observed",
+        "value": 4,
+        "evidence_ids": [
+          "frame-0337"
+        ],
+        "reason": null
+      },
+      "round": {
+        "status": "observed",
+        "value": 1,
+        "evidence_ids": [
+          "frame-0337"
+        ],
+        "reason": null
+      },
+      "phase": {
+        "status": "observed",
+        "value": "planning",
+        "evidence_ids": [
+          "frame-0337"
+        ],
+        "reason": null
+      },
+      "timer_s": {
+        "status": "observed",
+        "value": 8,
+        "evidence_ids": [
+          "frame-0337"
+        ],
+        "reason": null
+      },
+      "self": {
+        "gold": {
+          "status": "observed",
+          "value": 63,
+          "evidence_ids": [
+            "frame-0337"
+          ],
+          "reason": null
+        },
+        "hp": {
+          "status": "observed",
+          "value": 82,
+          "evidence_ids": [
+            "frame-0337"
+          ],
+          "reason": null
+        },
+        "level": {
+          "status": "observed",
+          "value": 7,
+          "evidence_ids": [
+            "frame-0337"
+          ],
+          "reason": null
+        },
+        "xp": {
+          "status": "observed",
+          "value": {
+            "current": 22,
+            "needed": 60
+          },
+          "evidence_ids": [
+            "frame-0337"
+          ],
+          "reason": null
+        },
+        "shop": [
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [],
+            "reason": "Outside the XP review scope."
+          },
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [],
+            "reason": "Outside the XP review scope."
+          },
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [],
+            "reason": "Outside the XP review scope."
+          },
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [],
+            "reason": "Outside the XP review scope."
+          },
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [],
+            "reason": "Outside the XP review scope."
+          }
+        ],
+        "board": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Outside the XP review scope."
+        },
+        "bench": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Outside the XP review scope."
+        },
+        "traits": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Outside the XP review scope."
+        },
+        "augments": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Outside the XP review scope."
+        }
+      },
+      "opponent_board": {
+        "status": "not_applicable",
+        "value": null,
+        "evidence_ids": [],
+        "reason": "Self board during planning."
+      }
+    },
+    {
+      "id": "xp-348",
+      "at": {
+        "frame": 348,
+        "pts": 1609833000
+      },
+      "view": {
+        "status": "observed",
+        "value": "self",
+        "evidence_ids": [
+          "frame-0348"
+        ],
+        "reason": null
+      },
+      "stage": {
+        "status": "observed",
+        "value": 4,
+        "evidence_ids": [
+          "frame-0348"
+        ],
+        "reason": null
+      },
+      "round": {
+        "status": "observed",
+        "value": 1,
+        "evidence_ids": [
+          "frame-0348"
+        ],
+        "reason": null
+      },
+      "phase": {
+        "status": "observed",
+        "value": "planning",
+        "evidence_ids": [
+          "frame-0348"
+        ],
+        "reason": null
+      },
+      "timer_s": {
+        "status": "observed",
+        "value": 8,
+        "evidence_ids": [
+          "frame-0348"
+        ],
+        "reason": null
+      },
+      "self": {
+        "gold": {
+          "status": "observed",
+          "value": 59,
+          "evidence_ids": [
+            "frame-0348"
+          ],
+          "reason": null
+        },
+        "hp": {
+          "status": "observed",
+          "value": 82,
+          "evidence_ids": [
+            "frame-0348"
+          ],
+          "reason": null
+        },
+        "level": {
+          "status": "observed",
+          "value": 7,
+          "evidence_ids": [
+            "frame-0348"
+          ],
+          "reason": null
+        },
+        "xp": {
+          "status": "observed",
+          "value": {
+            "current": 26,
+            "needed": 60
+          },
+          "evidence_ids": [
+            "frame-0348"
+          ],
+          "reason": null
+        },
+        "shop": [
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [],
+            "reason": "Outside the XP review scope."
+          },
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [],
+            "reason": "Outside the XP review scope."
+          },
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [],
+            "reason": "Outside the XP review scope."
+          },
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [],
+            "reason": "Outside the XP review scope."
+          },
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [],
+            "reason": "Outside the XP review scope."
+          }
+        ],
+        "board": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Outside the XP review scope."
+        },
+        "bench": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Outside the XP review scope."
+        },
+        "traits": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Outside the XP review scope."
+        },
+        "augments": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Outside the XP review scope."
+        }
+      },
+      "opponent_board": {
+        "status": "not_applicable",
+        "value": null,
+        "evidence_ids": [],
+        "reason": "Self board during planning."
+      }
+    },
+    {
+      "id": "xp-359",
+      "at": {
+        "frame": 359,
+        "pts": 1610016000
+      },
+      "view": {
+        "status": "observed",
+        "value": "self",
+        "evidence_ids": [
+          "frame-0359"
+        ],
+        "reason": null
+      },
+      "stage": {
+        "status": "observed",
+        "value": 4,
+        "evidence_ids": [
+          "frame-0359"
+        ],
+        "reason": null
+      },
+      "round": {
+        "status": "observed",
+        "value": 1,
+        "evidence_ids": [
+          "frame-0359"
+        ],
+        "reason": null
+      },
+      "phase": {
+        "status": "observed",
+        "value": "planning",
+        "evidence_ids": [
+          "frame-0359"
+        ],
+        "reason": null
+      },
+      "timer_s": {
+        "status": "observed",
+        "value": 8,
+        "evidence_ids": [
+          "frame-0359"
+        ],
+        "reason": null
+      },
+      "self": {
+        "gold": {
+          "status": "observed",
+          "value": 55,
+          "evidence_ids": [
+            "frame-0359"
+          ],
+          "reason": null
+        },
+        "hp": {
+          "status": "observed",
+          "value": 82,
+          "evidence_ids": [
+            "frame-0359"
+          ],
+          "reason": null
+        },
+        "level": {
+          "status": "observed",
+          "value": 7,
+          "evidence_ids": [
+            "frame-0359"
+          ],
+          "reason": null
+        },
+        "xp": {
+          "status": "observed",
+          "value": {
+            "current": 30,
+            "needed": 60
+          },
+          "evidence_ids": [
+            "frame-0359"
+          ],
+          "reason": null
+        },
+        "shop": [
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [],
+            "reason": "Outside the XP review scope."
+          },
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [],
+            "reason": "Outside the XP review scope."
+          },
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [],
+            "reason": "Outside the XP review scope."
+          },
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [],
+            "reason": "Outside the XP review scope."
+          },
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [],
+            "reason": "Outside the XP review scope."
+          }
+        ],
+        "board": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Outside the XP review scope."
+        },
+        "bench": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Outside the XP review scope."
+        },
+        "traits": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Outside the XP review scope."
+        },
+        "augments": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Outside the XP review scope."
+        }
+      },
+      "opponent_board": {
+        "status": "not_applicable",
+        "value": null,
+        "evidence_ids": [],
+        "reason": "Self board during planning."
+      }
+    },
+    {
+      "id": "xp-443",
+      "at": {
+        "frame": 443,
+        "pts": 1611416000
+      },
+      "view": {
+        "status": "observed",
+        "value": "self",
+        "evidence_ids": [
+          "frame-0443"
+        ],
+        "reason": null
+      },
+      "stage": {
+        "status": "observed",
+        "value": 4,
+        "evidence_ids": [
+          "frame-0443"
+        ],
+        "reason": null
+      },
+      "round": {
+        "status": "observed",
+        "value": 1,
+        "evidence_ids": [
+          "frame-0443"
+        ],
+        "reason": null
+      },
+      "phase": {
+        "status": "observed",
+        "value": "planning",
+        "evidence_ids": [
+          "frame-0443"
+        ],
+        "reason": null
+      },
+      "timer_s": {
+        "status": "observed",
+        "value": 7,
+        "evidence_ids": [
+          "frame-0443"
+        ],
+        "reason": null
+      },
+      "self": {
+        "gold": {
+          "status": "observed",
+          "value": 51,
+          "evidence_ids": [
+            "frame-0443"
+          ],
+          "reason": null
+        },
+        "hp": {
+          "status": "observed",
+          "value": 82,
+          "evidence_ids": [
+            "frame-0443"
+          ],
+          "reason": null
+        },
+        "level": {
+          "status": "observed",
+          "value": 7,
+          "evidence_ids": [
+            "frame-0443"
+          ],
+          "reason": null
+        },
+        "xp": {
+          "status": "observed",
+          "value": {
+            "current": 34,
+            "needed": 60
+          },
+          "evidence_ids": [
+            "frame-0443"
+          ],
+          "reason": null
+        },
+        "shop": [
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [],
+            "reason": "Outside the XP review scope."
+          },
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [],
+            "reason": "Outside the XP review scope."
+          },
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [],
+            "reason": "Outside the XP review scope."
+          },
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [],
+            "reason": "Outside the XP review scope."
+          },
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [],
+            "reason": "Outside the XP review scope."
+          }
+        ],
+        "board": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Outside the XP review scope."
+        },
+        "bench": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Outside the XP review scope."
+        },
+        "traits": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Outside the XP review scope."
+        },
+        "augments": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Outside the XP review scope."
+        }
+      },
+      "opponent_board": {
+        "status": "not_applicable",
+        "value": null,
+        "evidence_ids": [],
+        "reason": "Self board during planning."
+      }
+    },
+    {
+      "id": "xp-447",
+      "at": {
+        "frame": 447,
+        "pts": 1611483000
+      },
+      "view": {
+        "status": "observed",
+        "value": "self",
+        "evidence_ids": [
+          "frame-0447"
+        ],
+        "reason": null
+      },
+      "stage": {
+        "status": "observed",
+        "value": 4,
+        "evidence_ids": [
+          "frame-0447"
+        ],
+        "reason": null
+      },
+      "round": {
+        "status": "observed",
+        "value": 1,
+        "evidence_ids": [
+          "frame-0447"
+        ],
+        "reason": null
+      },
+      "phase": {
+        "status": "observed",
+        "value": "planning",
+        "evidence_ids": [
+          "frame-0447"
+        ],
+        "reason": null
+      },
+      "timer_s": {
+        "status": "observed",
+        "value": 7,
+        "evidence_ids": [
+          "frame-0447"
+        ],
+        "reason": null
+      },
+      "self": {
+        "gold": {
+          "status": "observed",
+          "value": 47,
+          "evidence_ids": [
+            "frame-0447"
+          ],
+          "reason": null
+        },
+        "hp": {
+          "status": "observed",
+          "value": 82,
+          "evidence_ids": [
+            "frame-0447"
+          ],
+          "reason": null
+        },
+        "level": {
+          "status": "observed",
+          "value": 7,
+          "evidence_ids": [
+            "frame-0447"
+          ],
+          "reason": null
+        },
+        "xp": {
+          "status": "observed",
+          "value": {
+            "current": 38,
+            "needed": 60
+          },
+          "evidence_ids": [
+            "frame-0447"
+          ],
+          "reason": null
+        },
+        "shop": [
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [],
+            "reason": "Outside the XP review scope."
+          },
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [],
+            "reason": "Outside the XP review scope."
+          },
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [],
+            "reason": "Outside the XP review scope."
+          },
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [],
+            "reason": "Outside the XP review scope."
+          },
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [],
+            "reason": "Outside the XP review scope."
+          }
+        ],
+        "board": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Outside the XP review scope."
+        },
+        "bench": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Outside the XP review scope."
+        },
+        "traits": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Outside the XP review scope."
+        },
+        "augments": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Outside the XP review scope."
+        }
+      },
+      "opponent_board": {
+        "status": "not_applicable",
+        "value": null,
+        "evidence_ids": [],
+        "reason": "Self board during planning."
+      }
+    },
+    {
+      "id": "xp-522",
+      "at": {
+        "frame": 522,
+        "pts": 1612733000
+      },
+      "view": {
+        "status": "observed",
+        "value": "self",
+        "evidence_ids": [
+          "frame-0522"
+        ],
+        "reason": null
+      },
+      "stage": {
+        "status": "observed",
+        "value": 4,
+        "evidence_ids": [
+          "frame-0522"
+        ],
+        "reason": null
+      },
+      "round": {
+        "status": "observed",
+        "value": 1,
+        "evidence_ids": [
+          "frame-0522"
+        ],
+        "reason": null
+      },
+      "phase": {
+        "status": "observed",
+        "value": "planning",
+        "evidence_ids": [
+          "frame-0522"
+        ],
+        "reason": null
+      },
+      "timer_s": {
+        "status": "observed",
+        "value": 6,
+        "evidence_ids": [
+          "frame-0522"
+        ],
+        "reason": null
+      },
+      "self": {
+        "gold": {
+          "status": "observed",
+          "value": 27,
+          "evidence_ids": [
+            "frame-0522"
+          ],
+          "reason": null
+        },
+        "hp": {
+          "status": "observed",
+          "value": 82,
+          "evidence_ids": [
+            "frame-0522"
+          ],
+          "reason": null
+        },
+        "level": {
+          "status": "observed",
+          "value": 7,
+          "evidence_ids": [
+            "frame-0522"
+          ],
+          "reason": null
+        },
+        "xp": {
+          "status": "observed",
+          "value": {
+            "current": 58,
+            "needed": 60
+          },
+          "evidence_ids": [
+            "frame-0522"
+          ],
+          "reason": null
+        },
+        "shop": [
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [],
+            "reason": "Outside the XP review scope."
+          },
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [],
+            "reason": "Outside the XP review scope."
+          },
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [],
+            "reason": "Outside the XP review scope."
+          },
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [],
+            "reason": "Outside the XP review scope."
+          },
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [],
+            "reason": "Outside the XP review scope."
+          }
+        ],
+        "board": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Outside the XP review scope."
+        },
+        "bench": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Outside the XP review scope."
+        },
+        "traits": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Outside the XP review scope."
+        },
+        "augments": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Outside the XP review scope."
+        }
+      },
+      "opponent_board": {
+        "status": "not_applicable",
+        "value": null,
+        "evidence_ids": [],
+        "reason": "Self board during planning."
+      }
+    },
+    {
+      "id": "xp-526",
+      "at": {
+        "frame": 526,
+        "pts": 1612799000
+      },
+      "view": {
+        "status": "observed",
+        "value": "self",
+        "evidence_ids": [
+          "frame-0526"
+        ],
+        "reason": null
+      },
+      "stage": {
+        "status": "observed",
+        "value": 4,
+        "evidence_ids": [
+          "frame-0526"
+        ],
+        "reason": null
+      },
+      "round": {
+        "status": "observed",
+        "value": 1,
+        "evidence_ids": [
+          "frame-0526"
+        ],
+        "reason": null
+      },
+      "phase": {
+        "status": "observed",
+        "value": "planning",
+        "evidence_ids": [
+          "frame-0526"
+        ],
+        "reason": null
+      },
+      "timer_s": {
+        "status": "observed",
+        "value": 6,
+        "evidence_ids": [
+          "frame-0526"
+        ],
+        "reason": null
+      },
+      "self": {
+        "gold": {
+          "status": "observed",
+          "value": 23,
+          "evidence_ids": [
+            "frame-0526"
+          ],
+          "reason": null
+        },
+        "hp": {
+          "status": "observed",
+          "value": 82,
+          "evidence_ids": [
+            "frame-0526"
+          ],
+          "reason": null
+        },
+        "level": {
+          "status": "observed",
+          "value": 8,
+          "evidence_ids": [
+            "frame-0526"
+          ],
+          "reason": null
+        },
+        "xp": {
+          "status": "observed",
+          "value": {
+            "current": 2,
+            "needed": 68
+          },
+          "evidence_ids": [
+            "frame-0526"
+          ],
+          "reason": null
+        },
+        "shop": [
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [],
+            "reason": "Outside the XP review scope."
+          },
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [],
+            "reason": "Outside the XP review scope."
+          },
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [],
+            "reason": "Outside the XP review scope."
+          },
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [],
+            "reason": "Outside the XP review scope."
+          },
+          {
+            "status": "untested",
+            "value": null,
+            "evidence_ids": [],
+            "reason": "Outside the XP review scope."
+          }
+        ],
+        "board": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Outside the XP review scope."
+        },
+        "bench": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Outside the XP review scope."
+        },
+        "traits": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Outside the XP review scope."
+        },
+        "augments": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Outside the XP review scope."
+        }
+      },
+      "opponent_board": {
+        "status": "not_applicable",
+        "value": null,
+        "evidence_ids": [],
+        "reason": "Self board during planning."
+      }
+    }
+  ],
+  "events": [
+    {
+      "id": "buy-xp-337",
+      "type": "buy_xp",
+      "status": "observed",
+      "timing": {
+        "kind": "first_visible",
+        "at": {
+          "frame": 337,
+          "pts": 1609649000
+        },
+        "settled_at": null
+      },
+      "evidence_ids": [
+        "frame-0336",
+        "frame-0337"
+      ],
+      "reason": null,
+      "before_snapshot_id": null,
+      "after_snapshot_id": "xp-337",
+      "details": {
+        "price": {
+          "status": "observed",
+          "value": 4,
+          "evidence_ids": [
+            "frame-0336"
+          ],
+          "reason": null
+        },
+        "gold_before": {
+          "status": "observed",
+          "value": 67,
+          "evidence_ids": [
+            "frame-0336"
+          ],
+          "reason": null
+        },
+        "gold_after": {
+          "status": "observed",
+          "value": 63,
+          "evidence_ids": [
+            "frame-0337"
+          ],
+          "reason": null
+        }
+      }
+    },
+    {
+      "id": "buy-xp-348",
+      "type": "buy_xp",
+      "status": "observed",
+      "timing": {
+        "kind": "first_visible",
+        "at": {
+          "frame": 348,
+          "pts": 1609833000
+        },
+        "settled_at": null
+      },
+      "evidence_ids": [
+        "frame-0347",
+        "frame-0348"
+      ],
+      "reason": null,
+      "before_snapshot_id": null,
+      "after_snapshot_id": "xp-348",
+      "details": {
+        "price": {
+          "status": "observed",
+          "value": 4,
+          "evidence_ids": [
+            "frame-0347"
+          ],
+          "reason": null
+        },
+        "gold_before": {
+          "status": "observed",
+          "value": 63,
+          "evidence_ids": [
+            "frame-0347"
+          ],
+          "reason": null
+        },
+        "gold_after": {
+          "status": "observed",
+          "value": 59,
+          "evidence_ids": [
+            "frame-0348"
+          ],
+          "reason": null
+        }
+      }
+    },
+    {
+      "id": "buy-xp-359",
+      "type": "buy_xp",
+      "status": "observed",
+      "timing": {
+        "kind": "first_visible",
+        "at": {
+          "frame": 359,
+          "pts": 1610016000
+        },
+        "settled_at": null
+      },
+      "evidence_ids": [
+        "frame-0358",
+        "frame-0359"
+      ],
+      "reason": null,
+      "before_snapshot_id": null,
+      "after_snapshot_id": "xp-359",
+      "details": {
+        "price": {
+          "status": "observed",
+          "value": 4,
+          "evidence_ids": [
+            "frame-0358"
+          ],
+          "reason": null
+        },
+        "gold_before": {
+          "status": "observed",
+          "value": 59,
+          "evidence_ids": [
+            "frame-0358"
+          ],
+          "reason": null
+        },
+        "gold_after": {
+          "status": "observed",
+          "value": 55,
+          "evidence_ids": [
+            "frame-0359"
+          ],
+          "reason": null
+        }
+      }
+    },
+    {
+      "id": "buy-xp-373",
+      "type": "buy_xp",
+      "status": "observed",
+      "timing": {
+        "kind": "first_visible",
+        "at": {
+          "frame": 373,
+          "pts": 1610249000
+        },
+        "settled_at": null
+      },
+      "evidence_ids": [
+        "frame-0372",
+        "frame-0373"
+      ],
+      "reason": null,
+      "before_snapshot_id": null,
+      "after_snapshot_id": null,
+      "details": {
+        "price": {
+          "status": "observed",
+          "value": 4,
+          "evidence_ids": [
+            "frame-0372"
+          ],
+          "reason": null
+        },
+        "gold_before": {
+          "status": "observed",
+          "value": 55,
+          "evidence_ids": [
+            "frame-0372"
+          ],
+          "reason": null
+        },
+        "gold_after": {
+          "status": "observed",
+          "value": 51,
+          "evidence_ids": [
+            "frame-0373"
+          ],
+          "reason": null
+        }
+      }
+    },
+    {
+      "id": "buy-xp-447",
+      "type": "buy_xp",
+      "status": "observed",
+      "timing": {
+        "kind": "first_visible",
+        "at": {
+          "frame": 447,
+          "pts": 1611483000
+        },
+        "settled_at": null
+      },
+      "evidence_ids": [
+        "frame-0446",
+        "frame-0447"
+      ],
+      "reason": null,
+      "before_snapshot_id": null,
+      "after_snapshot_id": "xp-447",
+      "details": {
+        "price": {
+          "status": "observed",
+          "value": 4,
+          "evidence_ids": [
+            "frame-0446"
+          ],
+          "reason": null
+        },
+        "gold_before": {
+          "status": "observed",
+          "value": 51,
+          "evidence_ids": [
+            "frame-0446"
+          ],
+          "reason": null
+        },
+        "gold_after": {
+          "status": "observed",
+          "value": 47,
+          "evidence_ids": [
+            "frame-0447"
+          ],
+          "reason": null
+        }
+      }
+    },
+    {
+      "id": "buy-xp-459",
+      "type": "buy_xp",
+      "status": "observed",
+      "timing": {
+        "kind": "first_visible",
+        "at": {
+          "frame": 459,
+          "pts": 1611683000
+        },
+        "settled_at": null
+      },
+      "evidence_ids": [
+        "frame-0458",
+        "frame-0459"
+      ],
+      "reason": null,
+      "before_snapshot_id": null,
+      "after_snapshot_id": null,
+      "details": {
+        "price": {
+          "status": "observed",
+          "value": 4,
+          "evidence_ids": [
+            "frame-0458"
+          ],
+          "reason": null
+        },
+        "gold_before": {
+          "status": "observed",
+          "value": 47,
+          "evidence_ids": [
+            "frame-0458"
+          ],
+          "reason": null
+        },
+        "gold_after": {
+          "status": "observed",
+          "value": 43,
+          "evidence_ids": [
+            "frame-0459"
+          ],
+          "reason": null
+        }
+      }
+    },
+    {
+      "id": "buy-xp-470",
+      "type": "buy_xp",
+      "status": "observed",
+      "timing": {
+        "kind": "first_visible",
+        "at": {
+          "frame": 470,
+          "pts": 1611866000
+        },
+        "settled_at": null
+      },
+      "evidence_ids": [
+        "frame-0469",
+        "frame-0470"
+      ],
+      "reason": null,
+      "before_snapshot_id": null,
+      "after_snapshot_id": null,
+      "details": {
+        "price": {
+          "status": "observed",
+          "value": 4,
+          "evidence_ids": [
+            "frame-0469"
+          ],
+          "reason": null
+        },
+        "gold_before": {
+          "status": "observed",
+          "value": 43,
+          "evidence_ids": [
+            "frame-0469"
+          ],
+          "reason": null
+        },
+        "gold_after": {
+          "status": "observed",
+          "value": 39,
+          "evidence_ids": [
+            "frame-0470"
+          ],
+          "reason": null
+        }
+      }
+    },
+    {
+      "id": "buy-xp-481",
+      "type": "buy_xp",
+      "status": "observed",
+      "timing": {
+        "kind": "first_visible",
+        "at": {
+          "frame": 481,
+          "pts": 1612049000
+        },
+        "settled_at": null
+      },
+      "evidence_ids": [
+        "frame-0480",
+        "frame-0481"
+      ],
+      "reason": null,
+      "before_snapshot_id": null,
+      "after_snapshot_id": null,
+      "details": {
+        "price": {
+          "status": "observed",
+          "value": 4,
+          "evidence_ids": [
+            "frame-0480"
+          ],
+          "reason": null
+        },
+        "gold_before": {
+          "status": "observed",
+          "value": 39,
+          "evidence_ids": [
+            "frame-0480"
+          ],
+          "reason": null
+        },
+        "gold_after": {
+          "status": "observed",
+          "value": 35,
+          "evidence_ids": [
+            "frame-0481"
+          ],
+          "reason": null
+        }
+      }
+    },
+    {
+      "id": "buy-xp-493",
+      "type": "buy_xp",
+      "status": "observed",
+      "timing": {
+        "kind": "first_visible",
+        "at": {
+          "frame": 493,
+          "pts": 1612249000
+        },
+        "settled_at": null
+      },
+      "evidence_ids": [
+        "frame-0492",
+        "frame-0493"
+      ],
+      "reason": null,
+      "before_snapshot_id": null,
+      "after_snapshot_id": null,
+      "details": {
+        "price": {
+          "status": "observed",
+          "value": 4,
+          "evidence_ids": [
+            "frame-0492"
+          ],
+          "reason": null
+        },
+        "gold_before": {
+          "status": "observed",
+          "value": 35,
+          "evidence_ids": [
+            "frame-0492"
+          ],
+          "reason": null
+        },
+        "gold_after": {
+          "status": "observed",
+          "value": 31,
+          "evidence_ids": [
+            "frame-0493"
+          ],
+          "reason": null
+        }
+      }
+    },
+    {
+      "id": "buy-xp-507",
+      "type": "buy_xp",
+      "status": "observed",
+      "timing": {
+        "kind": "first_visible",
+        "at": {
+          "frame": 507,
+          "pts": 1612483000
+        },
+        "settled_at": null
+      },
+      "evidence_ids": [
+        "frame-0506",
+        "frame-0507"
+      ],
+      "reason": null,
+      "before_snapshot_id": null,
+      "after_snapshot_id": null,
+      "details": {
+        "price": {
+          "status": "observed",
+          "value": 4,
+          "evidence_ids": [
+            "frame-0506"
+          ],
+          "reason": null
+        },
+        "gold_before": {
+          "status": "observed",
+          "value": 31,
+          "evidence_ids": [
+            "frame-0506"
+          ],
+          "reason": null
+        },
+        "gold_after": {
+          "status": "observed",
+          "value": 27,
+          "evidence_ids": [
+            "frame-0507"
+          ],
+          "reason": null
+        }
+      }
+    },
+    {
+      "id": "buy-xp-523",
+      "type": "buy_xp",
+      "status": "observed",
+      "timing": {
+        "kind": "first_visible",
+        "at": {
+          "frame": 523,
+          "pts": 1612749000
+        },
+        "settled_at": {
+          "frame": 526,
+          "pts": 1612799000
+        }
+      },
+      "evidence_ids": [
+        "frame-0522",
+        "frame-0523",
+        "frame-0526"
+      ],
+      "reason": null,
+      "before_snapshot_id": "xp-522",
+      "after_snapshot_id": "xp-526",
+      "details": {
+        "price": {
+          "status": "observed",
+          "value": 4,
+          "evidence_ids": [
+            "frame-0522"
+          ],
+          "reason": null
+        },
+        "gold_before": {
+          "status": "observed",
+          "value": 27,
+          "evidence_ids": [
+            "frame-0522"
+          ],
+          "reason": null
+        },
+        "gold_after": {
+          "status": "observed",
+          "value": 23,
+          "evidence_ids": [
+            "frame-0523"
+          ],
+          "reason": null
+        }
+      }
+    }
+  ]
+}

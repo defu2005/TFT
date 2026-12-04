@@ -1,0 +1,1949 @@
+{
+  "schema_version": "tft.vod.input.v1",
+  "data_kind": "vod",
+  "source": {
+    "vod_id": "twitch/2946880569",
+    "vod_url": "https://www.twitch.tv/videos/2946880569",
+    "media_sha256": "81f2dd5ae4da82a090e9f05d84313f111efc82c16ff5021be5faa3614ec255ca",
+    "stream_index": 1,
+    "width": 1920,
+    "height": 1080,
+    "time_base": [
+      1,
+      1000000
+    ],
+    "frame_count": 600,
+    "first_pts": 644033000,
+    "vod_anchor": {
+      "pts": 644033000,
+      "vod_ns": 580000000000,
+      "status": "estimated",
+      "evidence_ids": [
+        "public-launch-vod"
+      ]
+    },
+    "core": {
+      "start_frame": 500,
+      "end_frame_exclusive": 555
+    }
+  },
+  "producer": {
+    "name": "codex-manual-vod-review",
+    "version": "1",
+    "method": "mixed"
+  },
+  "match": {
+    "id": "twitch-2946880569-game-1",
+    "pov_player_id": "self",
+    "set": {
+      "status": "observed",
+      "value": "19",
+      "evidence_ids": [
+        "frame-0500",
+        "public-launch-vod"
+      ],
+      "reason": null
+    },
+    "patch": {
+      "status": "observed",
+      "value": "19.1",
+      "evidence_ids": [
+        "client-build-settings",
+        "release-notes"
+      ],
+      "reason": null
+    }
+  },
+  "evidence": [
+    {
+      "id": "frame-0500",
+      "kind": "frame",
+      "at": {
+        "frame": 500,
+        "pts": 652366000
+      },
+      "sha256": "1fcb034766dc1de1097358edc4d3b7c03703574a19e2572fc2aed59506486c21",
+      "asset": "evidence/frame-0500.png"
+    },
+    {
+      "id": "frame-0553",
+      "kind": "frame",
+      "at": {
+        "frame": 553,
+        "pts": 653249000
+      },
+      "sha256": "d213309f597bbb6fa0b156802760037a5b48cebd29eb8bd34b1de56d5b44b62e",
+      "asset": "evidence/frame-0553.png"
+    },
+    {
+      "id": "frame-0554",
+      "kind": "frame",
+      "at": {
+        "frame": 554,
+        "pts": 653266000
+      },
+      "sha256": "e93f9cf1bd28a29a585030e899f6dee6c906ae0c209273f041fad121b46ebf20",
+      "asset": "evidence/frame-0554.png"
+    },
+    {
+      "id": "release-notes",
+      "kind": "reference",
+      "locator": "https://teamfighttactics.leagueoflegends.com/en-gb/news/game-updates/teamfight-tactics-patch-19-1/",
+      "sha256": null
+    },
+    {
+      "id": "public-launch-vod",
+      "kind": "reference",
+      "locator": "https://www.twitch.tv/videos/2946880569",
+      "sha256": null
+    },
+    {
+      "id": "client-build-settings",
+      "kind": "reference",
+      "locator": "https://www.twitch.tv/videos/2946880569?t=9m00s",
+      "sha256": "1f8eb465ab0b8b6ceb3b2bfdb17e0c375f41cbf671a0fd72b0066fe19be8481f"
+    },
+    {
+      "id": "frame-0513",
+      "kind": "frame",
+      "at": {
+        "frame": 513,
+        "pts": 652583000
+      },
+      "sha256": "f93506d6f1a2153ba3cbec39e4028715dd232ce78427282047173147069925dc",
+      "asset": "evidence/frame-0513.png"
+    },
+    {
+      "id": "frame-0514",
+      "kind": "frame",
+      "at": {
+        "frame": 514,
+        "pts": 652599000
+      },
+      "sha256": "490199f92b6c40dd29f48d9fec24c553571ddb1831b64e2f66510826fcdb0668",
+      "asset": "evidence/frame-0514.png"
+    }
+  ],
+  "snapshots": [
+    {
+      "id": "varus-500",
+      "at": {
+        "frame": 500,
+        "pts": 652366000
+      },
+      "view": {
+        "status": "observed",
+        "value": "self",
+        "evidence_ids": [
+          "frame-0500"
+        ],
+        "reason": null
+      },
+      "stage": {
+        "status": "observed",
+        "value": 1,
+        "evidence_ids": [
+          "frame-0500"
+        ],
+        "reason": null
+      },
+      "round": {
+        "status": "observed",
+        "value": 4,
+        "evidence_ids": [
+          "frame-0500"
+        ],
+        "reason": null
+      },
+      "phase": {
+        "status": "observed",
+        "value": "planning",
+        "evidence_ids": [
+          "frame-0500"
+        ],
+        "reason": null
+      },
+      "timer_s": {
+        "status": "observed",
+        "value": 9,
+        "evidence_ids": [
+          "frame-0500"
+        ],
+        "reason": null
+      },
+      "self": {
+        "gold": {
+          "status": "observed",
+          "value": 2,
+          "evidence_ids": [
+            "frame-0500"
+          ],
+          "reason": null
+        },
+        "hp": {
+          "status": "observed",
+          "value": 100,
+          "evidence_ids": [
+            "frame-0500"
+          ],
+          "reason": null
+        },
+        "level": {
+          "status": "observed",
+          "value": 3,
+          "evidence_ids": [
+            "frame-0500"
+          ],
+          "reason": null
+        },
+        "xp": {
+          "status": "observed",
+          "value": {
+            "current": 0,
+            "needed": 6
+          },
+          "evidence_ids": [
+            "frame-0500"
+          ],
+          "reason": null
+        },
+        "shop": [
+          {
+            "status": "observed",
+            "value": {
+              "kind": "champion",
+              "identity": {
+                "status": "observed",
+                "value": {
+                  "id": "varus",
+                  "display_name": "Varus"
+                },
+                "evidence_ids": [
+                  "frame-0500"
+                ],
+                "reason": null
+              },
+              "cost_tier": {
+                "status": "observed",
+                "value": 1,
+                "evidence_ids": [
+                  "frame-0500"
+                ],
+                "reason": null
+              },
+              "price": {
+                "status": "observed",
+                "value": 1,
+                "evidence_ids": [
+                  "frame-0500"
+                ],
+                "reason": null
+              }
+            },
+            "evidence_ids": [
+              "frame-0500"
+            ],
+            "reason": null
+          },
+          {
+            "status": "observed",
+            "value": {
+              "kind": "champion",
+              "identity": {
+                "status": "observed",
+                "value": {
+                  "id": "gnar",
+                  "display_name": "Gnar"
+                },
+                "evidence_ids": [
+                  "frame-0500"
+                ],
+                "reason": null
+              },
+              "cost_tier": {
+                "status": "observed",
+                "value": 1,
+                "evidence_ids": [
+                  "frame-0500"
+                ],
+                "reason": null
+              },
+              "price": {
+                "status": "observed",
+                "value": 1,
+                "evidence_ids": [
+                  "frame-0500"
+                ],
+                "reason": null
+              }
+            },
+            "evidence_ids": [
+              "frame-0500"
+            ],
+            "reason": null
+          },
+          {
+            "status": "observed",
+            "value": {
+              "kind": "champion",
+              "identity": {
+                "status": "observed",
+                "value": {
+                  "id": "lucian",
+                  "display_name": "Lucian"
+                },
+                "evidence_ids": [
+                  "frame-0500"
+                ],
+                "reason": null
+              },
+              "cost_tier": {
+                "status": "observed",
+                "value": 2,
+                "evidence_ids": [
+                  "frame-0500"
+                ],
+                "reason": null
+              },
+              "price": {
+                "status": "observed",
+                "value": 2,
+                "evidence_ids": [
+                  "frame-0500"
+                ],
+                "reason": null
+              }
+            },
+            "evidence_ids": [
+              "frame-0500"
+            ],
+            "reason": null
+          },
+          {
+            "status": "observed",
+            "value": {
+              "kind": "champion",
+              "identity": {
+                "status": "observed",
+                "value": {
+                  "id": "lux",
+                  "display_name": "Lux"
+                },
+                "evidence_ids": [
+                  "frame-0500"
+                ],
+                "reason": null
+              },
+              "cost_tier": {
+                "status": "observed",
+                "value": 2,
+                "evidence_ids": [
+                  "frame-0500"
+                ],
+                "reason": null
+              },
+              "price": {
+                "status": "observed",
+                "value": 2,
+                "evidence_ids": [
+                  "frame-0500"
+                ],
+                "reason": null
+              }
+            },
+            "evidence_ids": [
+              "frame-0500"
+            ],
+            "reason": null
+          },
+          {
+            "status": "observed",
+            "value": {
+              "kind": "champion",
+              "identity": {
+                "status": "observed",
+                "value": {
+                  "id": "kayn",
+                  "display_name": "Kayn"
+                },
+                "evidence_ids": [
+                  "frame-0500"
+                ],
+                "reason": null
+              },
+              "cost_tier": {
+                "status": "observed",
+                "value": 1,
+                "evidence_ids": [
+                  "frame-0500"
+                ],
+                "reason": null
+              },
+              "price": {
+                "status": "observed",
+                "value": 1,
+                "evidence_ids": [
+                  "frame-0500"
+                ],
+                "reason": null
+              }
+            },
+            "evidence_ids": [
+              "frame-0500"
+            ],
+            "reason": null
+          }
+        ],
+        "board": {
+          "status": "observed",
+          "value": {
+            "owner_id": {
+              "status": "observed",
+              "value": "self",
+              "evidence_ids": [
+                "frame-0500"
+              ],
+              "reason": null
+            },
+            "enumeration": "complete",
+            "units": [
+              {
+                "track_id": "board-0",
+                "kind": {
+                  "status": "observed",
+                  "value": "champion",
+                  "evidence_ids": [
+                    "frame-0500"
+                  ],
+                  "reason": null
+                },
+                "identity": {
+                  "status": "ambiguous",
+                  "value": null,
+                  "evidence_ids": [],
+                  "reason": "Model identity was not independently confirmed."
+                },
+                "stars": {
+                  "status": "observed",
+                  "value": 1,
+                  "evidence_ids": [
+                    "frame-0500"
+                  ],
+                  "reason": null
+                },
+                "items": {
+                  "status": "untested",
+                  "value": null,
+                  "evidence_ids": [],
+                  "reason": "Items were outside the reviewed scope."
+                },
+                "position": {
+                  "status": "untested",
+                  "value": null,
+                  "evidence_ids": [],
+                  "reason": "Board hex grid was not calibrated."
+                }
+              },
+              {
+                "track_id": "board-1",
+                "kind": {
+                  "status": "observed",
+                  "value": "champion",
+                  "evidence_ids": [
+                    "frame-0500"
+                  ],
+                  "reason": null
+                },
+                "identity": {
+                  "status": "ambiguous",
+                  "value": null,
+                  "evidence_ids": [],
+                  "reason": "Model identity was not independently confirmed."
+                },
+                "stars": {
+                  "status": "observed",
+                  "value": 1,
+                  "evidence_ids": [
+                    "frame-0500"
+                  ],
+                  "reason": null
+                },
+                "items": {
+                  "status": "untested",
+                  "value": null,
+                  "evidence_ids": [],
+                  "reason": "Items were outside the reviewed scope."
+                },
+                "position": {
+                  "status": "untested",
+                  "value": null,
+                  "evidence_ids": [],
+                  "reason": "Board hex grid was not calibrated."
+                }
+              },
+              {
+                "track_id": "board-2",
+                "kind": {
+                  "status": "observed",
+                  "value": "champion",
+                  "evidence_ids": [
+                    "frame-0500"
+                  ],
+                  "reason": null
+                },
+                "identity": {
+                  "status": "ambiguous",
+                  "value": null,
+                  "evidence_ids": [],
+                  "reason": "Model identity was not independently confirmed."
+                },
+                "stars": {
+                  "status": "observed",
+                  "value": 1,
+                  "evidence_ids": [
+                    "frame-0500"
+                  ],
+                  "reason": null
+                },
+                "items": {
+                  "status": "untested",
+                  "value": null,
+                  "evidence_ids": [],
+                  "reason": "Items were outside the reviewed scope."
+                },
+                "position": {
+                  "status": "untested",
+                  "value": null,
+                  "evidence_ids": [],
+                  "reason": "Board hex grid was not calibrated."
+                }
+              }
+            ]
+          },
+          "evidence_ids": [
+            "frame-0500"
+          ],
+          "reason": null
+        },
+        "bench": {
+          "status": "observed",
+          "value": {
+            "owner_id": {
+              "status": "observed",
+              "value": "self",
+              "evidence_ids": [
+                "frame-0500"
+              ],
+              "reason": null
+            },
+            "enumeration": "complete",
+            "units": [
+              {
+                "track_id": "bench-0",
+                "kind": {
+                  "status": "observed",
+                  "value": "champion",
+                  "evidence_ids": [
+                    "frame-0500"
+                  ],
+                  "reason": null
+                },
+                "identity": {
+                  "status": "ambiguous",
+                  "value": null,
+                  "evidence_ids": [],
+                  "reason": "Model identity was not independently confirmed."
+                },
+                "stars": {
+                  "status": "observed",
+                  "value": 1,
+                  "evidence_ids": [
+                    "frame-0500"
+                  ],
+                  "reason": null
+                },
+                "items": {
+                  "status": "untested",
+                  "value": null,
+                  "evidence_ids": [],
+                  "reason": "Items were outside the reviewed scope."
+                },
+                "position": {
+                  "status": "observed",
+                  "value": {
+                    "zone": "bench",
+                    "slot": 0
+                  },
+                  "evidence_ids": [
+                    "frame-0500"
+                  ],
+                  "reason": null
+                }
+              },
+              {
+                "track_id": "bench-1",
+                "kind": {
+                  "status": "observed",
+                  "value": "champion",
+                  "evidence_ids": [
+                    "frame-0500"
+                  ],
+                  "reason": null
+                },
+                "identity": {
+                  "status": "ambiguous",
+                  "value": null,
+                  "evidence_ids": [],
+                  "reason": "Model identity was not independently confirmed."
+                },
+                "stars": {
+                  "status": "observed",
+                  "value": 1,
+                  "evidence_ids": [
+                    "frame-0500"
+                  ],
+                  "reason": null
+                },
+                "items": {
+                  "status": "untested",
+                  "value": null,
+                  "evidence_ids": [],
+                  "reason": "Items were outside the reviewed scope."
+                },
+                "position": {
+                  "status": "observed",
+                  "value": {
+                    "zone": "bench",
+                    "slot": 1
+                  },
+                  "evidence_ids": [
+                    "frame-0500"
+                  ],
+                  "reason": null
+                }
+              },
+              {
+                "track_id": "bench-2",
+                "kind": {
+                  "status": "observed",
+                  "value": "champion",
+                  "evidence_ids": [
+                    "frame-0500"
+                  ],
+                  "reason": null
+                },
+                "identity": {
+                  "status": "ambiguous",
+                  "value": null,
+                  "evidence_ids": [],
+                  "reason": "Model identity was not independently confirmed."
+                },
+                "stars": {
+                  "status": "observed",
+                  "value": 1,
+                  "evidence_ids": [
+                    "frame-0500"
+                  ],
+                  "reason": null
+                },
+                "items": {
+                  "status": "untested",
+                  "value": null,
+                  "evidence_ids": [],
+                  "reason": "Items were outside the reviewed scope."
+                },
+                "position": {
+                  "status": "observed",
+                  "value": {
+                    "zone": "bench",
+                    "slot": 2
+                  },
+                  "evidence_ids": [
+                    "frame-0500"
+                  ],
+                  "reason": null
+                }
+              },
+              {
+                "track_id": "bench-7",
+                "kind": {
+                  "status": "observed",
+                  "value": "champion",
+                  "evidence_ids": [
+                    "frame-0500"
+                  ],
+                  "reason": null
+                },
+                "identity": {
+                  "status": "ambiguous",
+                  "value": null,
+                  "evidence_ids": [],
+                  "reason": "Model identity was not independently confirmed."
+                },
+                "stars": {
+                  "status": "observed",
+                  "value": 1,
+                  "evidence_ids": [
+                    "frame-0500"
+                  ],
+                  "reason": null
+                },
+                "items": {
+                  "status": "untested",
+                  "value": null,
+                  "evidence_ids": [],
+                  "reason": "Items were outside the reviewed scope."
+                },
+                "position": {
+                  "status": "observed",
+                  "value": {
+                    "zone": "bench",
+                    "slot": 7
+                  },
+                  "evidence_ids": [
+                    "frame-0500"
+                  ],
+                  "reason": null
+                }
+              },
+              {
+                "track_id": "bench-8",
+                "kind": {
+                  "status": "observed",
+                  "value": "champion",
+                  "evidence_ids": [
+                    "frame-0500"
+                  ],
+                  "reason": null
+                },
+                "identity": {
+                  "status": "observed",
+                  "value": {
+                    "id": "varus",
+                    "display_name": "Varus"
+                  },
+                  "evidence_ids": [
+                    "frame-0500"
+                  ],
+                  "reason": null
+                },
+                "stars": {
+                  "status": "observed",
+                  "value": 1,
+                  "evidence_ids": [
+                    "frame-0500"
+                  ],
+                  "reason": null
+                },
+                "items": {
+                  "status": "untested",
+                  "value": null,
+                  "evidence_ids": [],
+                  "reason": "Items were outside the reviewed scope."
+                },
+                "position": {
+                  "status": "observed",
+                  "value": {
+                    "zone": "bench",
+                    "slot": 8
+                  },
+                  "evidence_ids": [
+                    "frame-0500"
+                  ],
+                  "reason": null
+                }
+              }
+            ]
+          },
+          "evidence_ids": [
+            "frame-0500"
+          ],
+          "reason": null
+        },
+        "traits": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Outside this review."
+        },
+        "augments": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Outside this review."
+        }
+      },
+      "opponent_board": {
+        "status": "not_applicable",
+        "value": null,
+        "evidence_ids": [],
+        "reason": "Self view in PvE planning."
+      }
+    },
+    {
+      "id": "varus-553",
+      "at": {
+        "frame": 553,
+        "pts": 653249000
+      },
+      "view": {
+        "status": "observed",
+        "value": "self",
+        "evidence_ids": [
+          "frame-0553"
+        ],
+        "reason": null
+      },
+      "stage": {
+        "status": "observed",
+        "value": 1,
+        "evidence_ids": [
+          "frame-0553"
+        ],
+        "reason": null
+      },
+      "round": {
+        "status": "observed",
+        "value": 4,
+        "evidence_ids": [
+          "frame-0553"
+        ],
+        "reason": null
+      },
+      "phase": {
+        "status": "observed",
+        "value": "planning",
+        "evidence_ids": [
+          "frame-0553"
+        ],
+        "reason": null
+      },
+      "timer_s": {
+        "status": "observed",
+        "value": 8,
+        "evidence_ids": [
+          "frame-0553"
+        ],
+        "reason": null
+      },
+      "self": {
+        "gold": {
+          "status": "observed",
+          "value": 2,
+          "evidence_ids": [
+            "frame-0553"
+          ],
+          "reason": null
+        },
+        "hp": {
+          "status": "observed",
+          "value": 100,
+          "evidence_ids": [
+            "frame-0553"
+          ],
+          "reason": null
+        },
+        "level": {
+          "status": "observed",
+          "value": 3,
+          "evidence_ids": [
+            "frame-0553"
+          ],
+          "reason": null
+        },
+        "xp": {
+          "status": "observed",
+          "value": {
+            "current": 0,
+            "needed": 6
+          },
+          "evidence_ids": [
+            "frame-0553"
+          ],
+          "reason": null
+        },
+        "shop": [
+          {
+            "status": "observed",
+            "value": {
+              "kind": "champion",
+              "identity": {
+                "status": "observed",
+                "value": {
+                  "id": "varus",
+                  "display_name": "Varus"
+                },
+                "evidence_ids": [
+                  "frame-0553"
+                ],
+                "reason": null
+              },
+              "cost_tier": {
+                "status": "observed",
+                "value": 1,
+                "evidence_ids": [
+                  "frame-0553"
+                ],
+                "reason": null
+              },
+              "price": {
+                "status": "observed",
+                "value": 1,
+                "evidence_ids": [
+                  "frame-0553"
+                ],
+                "reason": null
+              }
+            },
+            "evidence_ids": [
+              "frame-0553"
+            ],
+            "reason": null
+          },
+          {
+            "status": "observed",
+            "value": {
+              "kind": "champion",
+              "identity": {
+                "status": "observed",
+                "value": {
+                  "id": "gnar",
+                  "display_name": "Gnar"
+                },
+                "evidence_ids": [
+                  "frame-0553"
+                ],
+                "reason": null
+              },
+              "cost_tier": {
+                "status": "observed",
+                "value": 1,
+                "evidence_ids": [
+                  "frame-0553"
+                ],
+                "reason": null
+              },
+              "price": {
+                "status": "observed",
+                "value": 1,
+                "evidence_ids": [
+                  "frame-0553"
+                ],
+                "reason": null
+              }
+            },
+            "evidence_ids": [
+              "frame-0553"
+            ],
+            "reason": null
+          },
+          {
+            "status": "observed",
+            "value": {
+              "kind": "champion",
+              "identity": {
+                "status": "observed",
+                "value": {
+                  "id": "lucian",
+                  "display_name": "Lucian"
+                },
+                "evidence_ids": [
+                  "frame-0553"
+                ],
+                "reason": null
+              },
+              "cost_tier": {
+                "status": "observed",
+                "value": 2,
+                "evidence_ids": [
+                  "frame-0553"
+                ],
+                "reason": null
+              },
+              "price": {
+                "status": "observed",
+                "value": 2,
+                "evidence_ids": [
+                  "frame-0553"
+                ],
+                "reason": null
+              }
+            },
+            "evidence_ids": [
+              "frame-0553"
+            ],
+            "reason": null
+          },
+          {
+            "status": "observed",
+            "value": {
+              "kind": "champion",
+              "identity": {
+                "status": "observed",
+                "value": {
+                  "id": "lux",
+                  "display_name": "Lux"
+                },
+                "evidence_ids": [
+                  "frame-0553"
+                ],
+                "reason": null
+              },
+              "cost_tier": {
+                "status": "observed",
+                "value": 2,
+                "evidence_ids": [
+                  "frame-0553"
+                ],
+                "reason": null
+              },
+              "price": {
+                "status": "observed",
+                "value": 2,
+                "evidence_ids": [
+                  "frame-0553"
+                ],
+                "reason": null
+              }
+            },
+            "evidence_ids": [
+              "frame-0553"
+            ],
+            "reason": null
+          },
+          {
+            "status": "observed",
+            "value": {
+              "kind": "champion",
+              "identity": {
+                "status": "observed",
+                "value": {
+                  "id": "kayn",
+                  "display_name": "Kayn"
+                },
+                "evidence_ids": [
+                  "frame-0553"
+                ],
+                "reason": null
+              },
+              "cost_tier": {
+                "status": "observed",
+                "value": 1,
+                "evidence_ids": [
+                  "frame-0553"
+                ],
+                "reason": null
+              },
+              "price": {
+                "status": "observed",
+                "value": 1,
+                "evidence_ids": [
+                  "frame-0553"
+                ],
+                "reason": null
+              }
+            },
+            "evidence_ids": [
+              "frame-0553"
+            ],
+            "reason": null
+          }
+        ],
+        "board": {
+          "status": "observed",
+          "value": {
+            "owner_id": {
+              "status": "observed",
+              "value": "self",
+              "evidence_ids": [
+                "frame-0553"
+              ],
+              "reason": null
+            },
+            "enumeration": "complete",
+            "units": [
+              {
+                "track_id": "board-0",
+                "kind": {
+                  "status": "observed",
+                  "value": "champion",
+                  "evidence_ids": [
+                    "frame-0553"
+                  ],
+                  "reason": null
+                },
+                "identity": {
+                  "status": "ambiguous",
+                  "value": null,
+                  "evidence_ids": [],
+                  "reason": "Model identity was not independently confirmed."
+                },
+                "stars": {
+                  "status": "untested",
+                  "value": null,
+                  "evidence_ids": [],
+                  "reason": "Star badge was not individually verified."
+                },
+                "items": {
+                  "status": "untested",
+                  "value": null,
+                  "evidence_ids": [],
+                  "reason": "Items were outside the reviewed scope."
+                },
+                "position": {
+                  "status": "untested",
+                  "value": null,
+                  "evidence_ids": [],
+                  "reason": "Board hex grid was not calibrated."
+                }
+              },
+              {
+                "track_id": "board-1",
+                "kind": {
+                  "status": "observed",
+                  "value": "champion",
+                  "evidence_ids": [
+                    "frame-0553"
+                  ],
+                  "reason": null
+                },
+                "identity": {
+                  "status": "ambiguous",
+                  "value": null,
+                  "evidence_ids": [],
+                  "reason": "Model identity was not independently confirmed."
+                },
+                "stars": {
+                  "status": "untested",
+                  "value": null,
+                  "evidence_ids": [],
+                  "reason": "Star badge was not individually verified."
+                },
+                "items": {
+                  "status": "untested",
+                  "value": null,
+                  "evidence_ids": [],
+                  "reason": "Items were outside the reviewed scope."
+                },
+                "position": {
+                  "status": "untested",
+                  "value": null,
+                  "evidence_ids": [],
+                  "reason": "Board hex grid was not calibrated."
+                }
+              },
+              {
+                "track_id": "board-2",
+                "kind": {
+                  "status": "observed",
+                  "value": "champion",
+                  "evidence_ids": [
+                    "frame-0553"
+                  ],
+                  "reason": null
+                },
+                "identity": {
+                  "status": "ambiguous",
+                  "value": null,
+                  "evidence_ids": [],
+                  "reason": "Model identity was not independently confirmed."
+                },
+                "stars": {
+                  "status": "untested",
+                  "value": null,
+                  "evidence_ids": [],
+                  "reason": "Star badge was not individually verified."
+                },
+                "items": {
+                  "status": "untested",
+                  "value": null,
+                  "evidence_ids": [],
+                  "reason": "Items were outside the reviewed scope."
+                },
+                "position": {
+                  "status": "untested",
+                  "value": null,
+                  "evidence_ids": [],
+                  "reason": "Board hex grid was not calibrated."
+                }
+              }
+            ]
+          },
+          "evidence_ids": [
+            "frame-0553"
+          ],
+          "reason": null
+        },
+        "bench": {
+          "status": "obscured",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Shop tooltip covers the central bench and prevents full enumeration."
+        },
+        "traits": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Outside this review."
+        },
+        "augments": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Outside this review."
+        }
+      },
+      "opponent_board": {
+        "status": "not_applicable",
+        "value": null,
+        "evidence_ids": [],
+        "reason": "Self view in PvE planning."
+      }
+    },
+    {
+      "id": "varus-554",
+      "at": {
+        "frame": 554,
+        "pts": 653266000
+      },
+      "view": {
+        "status": "observed",
+        "value": "self",
+        "evidence_ids": [
+          "frame-0554"
+        ],
+        "reason": null
+      },
+      "stage": {
+        "status": "observed",
+        "value": 1,
+        "evidence_ids": [
+          "frame-0554"
+        ],
+        "reason": null
+      },
+      "round": {
+        "status": "observed",
+        "value": 4,
+        "evidence_ids": [
+          "frame-0554"
+        ],
+        "reason": null
+      },
+      "phase": {
+        "status": "observed",
+        "value": "planning",
+        "evidence_ids": [
+          "frame-0554"
+        ],
+        "reason": null
+      },
+      "timer_s": {
+        "status": "observed",
+        "value": 8,
+        "evidence_ids": [
+          "frame-0554"
+        ],
+        "reason": null
+      },
+      "self": {
+        "gold": {
+          "status": "observed",
+          "value": 1,
+          "evidence_ids": [
+            "frame-0554"
+          ],
+          "reason": null
+        },
+        "hp": {
+          "status": "observed",
+          "value": 100,
+          "evidence_ids": [
+            "frame-0554"
+          ],
+          "reason": null
+        },
+        "level": {
+          "status": "observed",
+          "value": 3,
+          "evidence_ids": [
+            "frame-0554"
+          ],
+          "reason": null
+        },
+        "xp": {
+          "status": "observed",
+          "value": {
+            "current": 0,
+            "needed": 6
+          },
+          "evidence_ids": [
+            "frame-0554"
+          ],
+          "reason": null
+        },
+        "shop": [
+          {
+            "status": "observed",
+            "value": {
+              "kind": "empty"
+            },
+            "evidence_ids": [
+              "frame-0554"
+            ],
+            "reason": null
+          },
+          {
+            "status": "observed",
+            "value": {
+              "kind": "champion",
+              "identity": {
+                "status": "observed",
+                "value": {
+                  "id": "gnar",
+                  "display_name": "Gnar"
+                },
+                "evidence_ids": [
+                  "frame-0554"
+                ],
+                "reason": null
+              },
+              "cost_tier": {
+                "status": "observed",
+                "value": 1,
+                "evidence_ids": [
+                  "frame-0554"
+                ],
+                "reason": null
+              },
+              "price": {
+                "status": "observed",
+                "value": 1,
+                "evidence_ids": [
+                  "frame-0554"
+                ],
+                "reason": null
+              }
+            },
+            "evidence_ids": [
+              "frame-0554"
+            ],
+            "reason": null
+          },
+          {
+            "status": "observed",
+            "value": {
+              "kind": "champion",
+              "identity": {
+                "status": "observed",
+                "value": {
+                  "id": "lucian",
+                  "display_name": "Lucian"
+                },
+                "evidence_ids": [
+                  "frame-0554"
+                ],
+                "reason": null
+              },
+              "cost_tier": {
+                "status": "observed",
+                "value": 2,
+                "evidence_ids": [
+                  "frame-0554"
+                ],
+                "reason": null
+              },
+              "price": {
+                "status": "observed",
+                "value": 2,
+                "evidence_ids": [
+                  "frame-0554"
+                ],
+                "reason": null
+              }
+            },
+            "evidence_ids": [
+              "frame-0554"
+            ],
+            "reason": null
+          },
+          {
+            "status": "observed",
+            "value": {
+              "kind": "champion",
+              "identity": {
+                "status": "observed",
+                "value": {
+                  "id": "lux",
+                  "display_name": "Lux"
+                },
+                "evidence_ids": [
+                  "frame-0554"
+                ],
+                "reason": null
+              },
+              "cost_tier": {
+                "status": "observed",
+                "value": 2,
+                "evidence_ids": [
+                  "frame-0554"
+                ],
+                "reason": null
+              },
+              "price": {
+                "status": "observed",
+                "value": 2,
+                "evidence_ids": [
+                  "frame-0554"
+                ],
+                "reason": null
+              }
+            },
+            "evidence_ids": [
+              "frame-0554"
+            ],
+            "reason": null
+          },
+          {
+            "status": "observed",
+            "value": {
+              "kind": "champion",
+              "identity": {
+                "status": "observed",
+                "value": {
+                  "id": "kayn",
+                  "display_name": "Kayn"
+                },
+                "evidence_ids": [
+                  "frame-0554"
+                ],
+                "reason": null
+              },
+              "cost_tier": {
+                "status": "observed",
+                "value": 1,
+                "evidence_ids": [
+                  "frame-0554"
+                ],
+                "reason": null
+              },
+              "price": {
+                "status": "observed",
+                "value": 1,
+                "evidence_ids": [
+                  "frame-0554"
+                ],
+                "reason": null
+              }
+            },
+            "evidence_ids": [
+              "frame-0554"
+            ],
+            "reason": null
+          }
+        ],
+        "board": {
+          "status": "observed",
+          "value": {
+            "owner_id": {
+              "status": "observed",
+              "value": "self",
+              "evidence_ids": [
+                "frame-0554"
+              ],
+              "reason": null
+            },
+            "enumeration": "complete",
+            "units": [
+              {
+                "track_id": "board-0",
+                "kind": {
+                  "status": "observed",
+                  "value": "champion",
+                  "evidence_ids": [
+                    "frame-0554"
+                  ],
+                  "reason": null
+                },
+                "identity": {
+                  "status": "ambiguous",
+                  "value": null,
+                  "evidence_ids": [],
+                  "reason": "Model identity was not independently confirmed."
+                },
+                "stars": {
+                  "status": "untested",
+                  "value": null,
+                  "evidence_ids": [],
+                  "reason": "Star badge was not individually verified."
+                },
+                "items": {
+                  "status": "untested",
+                  "value": null,
+                  "evidence_ids": [],
+                  "reason": "Items were outside the reviewed scope."
+                },
+                "position": {
+                  "status": "untested",
+                  "value": null,
+                  "evidence_ids": [],
+                  "reason": "Board hex grid was not calibrated."
+                }
+              },
+              {
+                "track_id": "board-1",
+                "kind": {
+                  "status": "observed",
+                  "value": "champion",
+                  "evidence_ids": [
+                    "frame-0554"
+                  ],
+                  "reason": null
+                },
+                "identity": {
+                  "status": "ambiguous",
+                  "value": null,
+                  "evidence_ids": [],
+                  "reason": "Model identity was not independently confirmed."
+                },
+                "stars": {
+                  "status": "untested",
+                  "value": null,
+                  "evidence_ids": [],
+                  "reason": "Star badge was not individually verified."
+                },
+                "items": {
+                  "status": "untested",
+                  "value": null,
+                  "evidence_ids": [],
+                  "reason": "Items were outside the reviewed scope."
+                },
+                "position": {
+                  "status": "untested",
+                  "value": null,
+                  "evidence_ids": [],
+                  "reason": "Board hex grid was not calibrated."
+                }
+              },
+              {
+                "track_id": "board-2",
+                "kind": {
+                  "status": "observed",
+                  "value": "champion",
+                  "evidence_ids": [
+                    "frame-0554"
+                  ],
+                  "reason": null
+                },
+                "identity": {
+                  "status": "ambiguous",
+                  "value": null,
+                  "evidence_ids": [],
+                  "reason": "Model identity was not independently confirmed."
+                },
+                "stars": {
+                  "status": "untested",
+                  "value": null,
+                  "evidence_ids": [],
+                  "reason": "Star badge was not individually verified."
+                },
+                "items": {
+                  "status": "untested",
+                  "value": null,
+                  "evidence_ids": [],
+                  "reason": "Items were outside the reviewed scope."
+                },
+                "position": {
+                  "status": "untested",
+                  "value": null,
+                  "evidence_ids": [],
+                  "reason": "Board hex grid was not calibrated."
+                }
+              }
+            ]
+          },
+          "evidence_ids": [
+            "frame-0554"
+          ],
+          "reason": null
+        },
+        "bench": {
+          "status": "observed",
+          "value": {
+            "owner_id": {
+              "status": "observed",
+              "value": "self",
+              "evidence_ids": [
+                "frame-0554"
+              ],
+              "reason": null
+            },
+            "enumeration": "complete",
+            "units": [
+              {
+                "track_id": "bench-0",
+                "kind": {
+                  "status": "observed",
+                  "value": "champion",
+                  "evidence_ids": [
+                    "frame-0554"
+                  ],
+                  "reason": null
+                },
+                "identity": {
+                  "status": "ambiguous",
+                  "value": null,
+                  "evidence_ids": [],
+                  "reason": "Model identity was not independently confirmed."
+                },
+                "stars": {
+                  "status": "untested",
+                  "value": null,
+                  "evidence_ids": [],
+                  "reason": "Star badge was not individually verified."
+                },
+                "items": {
+                  "status": "untested",
+                  "value": null,
+                  "evidence_ids": [],
+                  "reason": "Items were outside the reviewed scope."
+                },
+                "position": {
+                  "status": "observed",
+                  "value": {
+                    "zone": "bench",
+                    "slot": 0
+                  },
+                  "evidence_ids": [
+                    "frame-0554"
+                  ],
+                  "reason": null
+                }
+              },
+              {
+                "track_id": "bench-1",
+                "kind": {
+                  "status": "observed",
+                  "value": "champion",
+                  "evidence_ids": [
+                    "frame-0554"
+                  ],
+                  "reason": null
+                },
+                "identity": {
+                  "status": "ambiguous",
+                  "value": null,
+                  "evidence_ids": [],
+                  "reason": "Model identity was not independently confirmed."
+                },
+                "stars": {
+                  "status": "untested",
+                  "value": null,
+                  "evidence_ids": [],
+                  "reason": "Star badge was not individually verified."
+                },
+                "items": {
+                  "status": "untested",
+                  "value": null,
+                  "evidence_ids": [],
+                  "reason": "Items were outside the reviewed scope."
+                },
+                "position": {
+                  "status": "observed",
+                  "value": {
+                    "zone": "bench",
+                    "slot": 1
+                  },
+                  "evidence_ids": [
+                    "frame-0554"
+                  ],
+                  "reason": null
+                }
+              },
+              {
+                "track_id": "bench-2",
+                "kind": {
+                  "status": "observed",
+                  "value": "champion",
+                  "evidence_ids": [
+                    "frame-0554"
+                  ],
+                  "reason": null
+                },
+                "identity": {
+                  "status": "ambiguous",
+                  "value": null,
+                  "evidence_ids": [],
+                  "reason": "Model identity was not independently confirmed."
+                },
+                "stars": {
+                  "status": "untested",
+                  "value": null,
+                  "evidence_ids": [],
+                  "reason": "Star badge was not individually verified."
+                },
+                "items": {
+                  "status": "untested",
+                  "value": null,
+                  "evidence_ids": [],
+                  "reason": "Items were outside the reviewed scope."
+                },
+                "position": {
+                  "status": "observed",
+                  "value": {
+                    "zone": "bench",
+                    "slot": 2
+                  },
+                  "evidence_ids": [
+                    "frame-0554"
+                  ],
+                  "reason": null
+                }
+              },
+              {
+                "track_id": "bench-7",
+                "kind": {
+                  "status": "observed",
+                  "value": "champion",
+                  "evidence_ids": [
+                    "frame-0554"
+                  ],
+                  "reason": null
+                },
+                "identity": {
+                  "status": "ambiguous",
+                  "value": null,
+                  "evidence_ids": [],
+                  "reason": "Model identity was not independently confirmed."
+                },
+                "stars": {
+                  "status": "untested",
+                  "value": null,
+                  "evidence_ids": [],
+                  "reason": "Star badge was not individually verified."
+                },
+                "items": {
+                  "status": "untested",
+                  "value": null,
+                  "evidence_ids": [],
+                  "reason": "Items were outside the reviewed scope."
+                },
+                "position": {
+                  "status": "observed",
+                  "value": {
+                    "zone": "bench",
+                    "slot": 7
+                  },
+                  "evidence_ids": [
+                    "frame-0554"
+                  ],
+                  "reason": null
+                }
+              },
+              {
+                "track_id": "bench-8",
+                "kind": {
+                  "status": "observed",
+                  "value": "champion",
+                  "evidence_ids": [
+                    "frame-0554"
+                  ],
+                  "reason": null
+                },
+                "identity": {
+                  "status": "observed",
+                  "value": {
+                    "id": "varus",
+                    "display_name": "Varus"
+                  },
+                  "evidence_ids": [
+                    "frame-0554"
+                  ],
+                  "reason": null
+                },
+                "stars": {
+                  "status": "untested",
+                  "value": null,
+                  "evidence_ids": [],
+                  "reason": "Star badge was not individually verified."
+                },
+                "items": {
+                  "status": "untested",
+                  "value": null,
+                  "evidence_ids": [],
+                  "reason": "Items were outside the reviewed scope."
+                },
+                "position": {
+                  "status": "observed",
+                  "value": {
+                    "zone": "bench",
+                    "slot": 8
+                  },
+                  "evidence_ids": [
+                    "frame-0554"
+                  ],
+                  "reason": null
+                }
+              },
+              {
+                "track_id": "bench-3",
+                "kind": {
+                  "status": "observed",
+                  "value": "champion",
+                  "evidence_ids": [
+                    "frame-0554"
+                  ],
+                  "reason": null
+                },
+                "identity": {
+                  "status": "observed",
+                  "value": {
+                    "id": "varus",
+                    "display_name": "Varus"
+                  },
+                  "evidence_ids": [
+                    "frame-0554"
+                  ],
+                  "reason": null
+                },
+                "stars": {
+                  "status": "untested",
+                  "value": null,
+                  "evidence_ids": [],
+                  "reason": "Star badge was not individually verified."
+                },
+                "items": {
+                  "status": "untested",
+                  "value": null,
+                  "evidence_ids": [],
+                  "reason": "Items were outside the reviewed scope."
+                },
+                "position": {
+                  "status": "observed",
+                  "value": {
+                    "zone": "bench",
+                    "slot": 3
+                  },
+                  "evidence_ids": [
+                    "frame-0554"
+                  ],
+                  "reason": null
+                }
+              }
+            ]
+          },
+          "evidence_ids": [
+            "frame-0554"
+          ],
+          "reason": null
+        },
+        "traits": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Outside this review."
+        },
+        "augments": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Outside this review."
+        }
+      },
+      "opponent_board": {
+        "status": "not_applicable",
+        "value": null,
+        "evidence_ids": [],
+        "reason": "Self view in PvE planning."
+      }
+    }
+  ],
+  "events": [
+    {
+      "id": "tooltip-open",
+      "type": "ui_change",
+      "status": "observed",
+      "timing": {
+        "kind": "first_visible",
+        "at": {
+          "frame": 514,
+          "pts": 652599000
+        },
+        "settled_at": null
+      },
+      "evidence_ids": [
+        "frame-0513",
+        "frame-0514"
+      ],
+      "reason": null,
+      "before_snapshot_id": null,
+      "after_snapshot_id": null,
+      "details": {}
+    },
+    {
+      "id": "buy-varus",
+      "type": "buy",
+      "status": "observed",
+      "timing": {
+        "kind": "first_visible",
+        "at": {
+          "frame": 554,
+          "pts": 653266000
+        },
+        "settled_at": null
+      },
+      "evidence_ids": [
+        "frame-0553",
+        "frame-0554"
+      ],
+      "reason": null,
+      "before_snapshot_id": "varus-553",
+      "after_snapshot_id": "varus-554",
+      "details": {
+        "identity": {
+          "status": "observed",
+          "value": {
+            "id": "varus",
+            "display_name": "Varus"
+          },
+          "evidence_ids": [
+            "frame-0553"
+          ],
+          "reason": null
+        },
+        "shop_slot": {
+          "status": "observed",
+          "value": 1,
+          "evidence_ids": [
+            "frame-0553"
+          ],
+          "reason": null
+        },
+        "price": {
+          "status": "observed",
+          "value": 1,
+          "evidence_ids": [
+            "frame-0553"
+          ],
+          "reason": null
+        },
+        "gold_before": {
+          "status": "observed",
+          "value": 2,
+          "evidence_ids": [
+            "frame-0553"
+          ],
+          "reason": null
+        },
+        "gold_after": {
+          "status": "observed",
+          "value": 1,
+          "evidence_ids": [
+            "frame-0554"
+          ],
+          "reason": null
+        }
+      }
+    }
+  ]
+}

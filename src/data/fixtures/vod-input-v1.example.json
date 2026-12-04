@@ -1,0 +1,305 @@
+{
+  "schema_version": "tft.vod.input.v1",
+  "data_kind": "synthetic",
+  "source": {
+    "vod_id": "fixture-vod",
+    "vod_url": null,
+    "media_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "stream_index": 0,
+    "width": 1920,
+    "height": 1080,
+    "time_base": [
+      1,
+      90000
+    ],
+    "frame_count": 120,
+    "first_pts": 0,
+    "vod_anchor": null,
+    "core": {
+      "start_frame": 0,
+      "end_frame_exclusive": 120
+    }
+  },
+  "producer": {
+    "name": "fixture",
+    "version": "1",
+    "method": "manual"
+  },
+  "match": {
+    "id": "fixture-match",
+    "pov_player_id": "self",
+    "set": {
+      "status": "untested",
+      "value": null,
+      "evidence_ids": [],
+      "reason": "Fixture"
+    },
+    "patch": {
+      "status": "untested",
+      "value": null,
+      "evidence_ids": [],
+      "reason": "Fixture"
+    }
+  },
+  "evidence": [
+    {
+      "id": "frame-60",
+      "kind": "frame",
+      "at": {
+        "frame": 60,
+        "pts": 90000
+      },
+      "sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+      "asset": "frame-60.png"
+    },
+    {
+      "id": "frame-61",
+      "kind": "frame",
+      "at": {
+        "frame": 61,
+        "pts": 91500
+      },
+      "sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+      "asset": "frame-61.png"
+    }
+  ],
+  "snapshots": [
+    {
+      "id": "snapshot-60",
+      "at": {
+        "frame": 60,
+        "pts": 90000
+      },
+      "view": {
+        "status": "observed",
+        "value": "self",
+        "evidence_ids": [
+          "frame-60"
+        ],
+        "reason": null
+      },
+      "stage": {
+        "status": "observed",
+        "value": 3,
+        "evidence_ids": [
+          "frame-60"
+        ],
+        "reason": null
+      },
+      "round": {
+        "status": "observed",
+        "value": 2,
+        "evidence_ids": [
+          "frame-60"
+        ],
+        "reason": null
+      },
+      "phase": {
+        "status": "observed",
+        "value": "planning",
+        "evidence_ids": [
+          "frame-60"
+        ],
+        "reason": null
+      },
+      "timer_s": {
+        "status": "observed",
+        "value": 14,
+        "evidence_ids": [
+          "frame-60"
+        ],
+        "reason": null
+      },
+      "self": {
+        "gold": {
+          "status": "observed",
+          "value": 32,
+          "evidence_ids": [
+            "frame-60"
+          ],
+          "reason": null
+        },
+        "hp": {
+          "status": "observed",
+          "value": 74,
+          "evidence_ids": [
+            "frame-60"
+          ],
+          "reason": null
+        },
+        "level": {
+          "status": "observed",
+          "value": 6,
+          "evidence_ids": [
+            "frame-60"
+          ],
+          "reason": null
+        },
+        "xp": {
+          "status": "observed",
+          "value": {
+            "current": 0,
+            "needed": 20
+          },
+          "evidence_ids": [
+            "frame-60"
+          ],
+          "reason": null
+        },
+        "shop": [
+          {
+            "status": "observed",
+            "value": {
+              "kind": "champion",
+              "identity": {
+                "status": "observed",
+                "value": {
+                  "id": null,
+                  "display_name": "Tướng mẫu"
+                },
+                "evidence_ids": [
+                  "frame-60"
+                ],
+                "reason": null
+              },
+              "cost_tier": {
+                "status": "untested",
+                "value": null,
+                "evidence_ids": [],
+                "reason": "Chưa đối chiếu catalog"
+              },
+              "price": {
+                "status": "observed",
+                "value": 2,
+                "evidence_ids": [
+                  "frame-60"
+                ],
+                "reason": null
+              }
+            },
+            "evidence_ids": [
+              "frame-60"
+            ],
+            "reason": null
+          },
+          {
+            "status": "observed",
+            "value": {
+              "kind": "empty"
+            },
+            "evidence_ids": [
+              "frame-60"
+            ],
+            "reason": null
+          },
+          {
+            "status": "observed",
+            "value": {
+              "kind": "empty"
+            },
+            "evidence_ids": [
+              "frame-60"
+            ],
+            "reason": null
+          },
+          {
+            "status": "observed",
+            "value": {
+              "kind": "empty"
+            },
+            "evidence_ids": [
+              "frame-60"
+            ],
+            "reason": null
+          },
+          {
+            "status": "obscured",
+            "value": null,
+            "evidence_ids": [
+              "frame-60"
+            ],
+            "reason": "Con trỏ che ô"
+          }
+        ],
+        "board": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Chưa đọc bàn cờ"
+        },
+        "bench": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Chưa đọc hàng chờ"
+        },
+        "traits": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Chưa đọc tộc hệ"
+        },
+        "augments": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Chưa đọc lõi"
+        }
+      },
+      "opponent_board": {
+        "status": "untested",
+        "value": null,
+        "evidence_ids": [],
+        "reason": "Chưa đọc bàn đối thủ"
+      }
+    }
+  ],
+  "events": [
+    {
+      "id": "buy-61",
+      "type": "buy",
+      "status": "observed",
+      "timing": {
+        "kind": "first_visible",
+        "at": {
+          "frame": 61,
+          "pts": 91500
+        },
+        "settled_at": null
+      },
+      "evidence_ids": [
+        "frame-60",
+        "frame-61"
+      ],
+      "reason": null,
+      "before_snapshot_id": "snapshot-60",
+      "after_snapshot_id": null,
+      "details": {
+        "shop_slot": {
+          "status": "observed",
+          "value": 1,
+          "evidence_ids": [
+            "frame-61"
+          ],
+          "reason": null
+        },
+        "gold_before": {
+          "status": "observed",
+          "value": 32,
+          "evidence_ids": [
+            "frame-60"
+          ],
+          "reason": null
+        },
+        "gold_after": {
+          "status": "observed",
+          "value": 30,
+          "evidence_ids": [
+            "frame-61"
+          ],
+          "reason": null
+        }
+      }
+    }
+  ]
+}

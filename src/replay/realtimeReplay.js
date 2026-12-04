@@ -1,0 +1,240 @@
+import { setTimeout as delay } from "node:timers/promises"
+import { buildProfile } from "../data/profileFile.js"
+import { BUY_XP_COST, REROLL_COST, XP_PER_PURCHASE } from "../data/profile.js"
+import { actionName, decide } from "../engine/decide.js"
+
+const VISUAL_CHANGES = new Set([
+  "buy", "sell", "reroll", "buy_xp", "level_up", "upgrade", "move", "equip", "craft",
+  "scout_start", "scout_end", "round_change", "augment_reveal", "augment_reroll",
+  "augment_selection", "combat_start", "combat_result", "ui_change",
+])
+
+const integer = (value, min = 0) => Number.isSafeInteger(value) && value >= min
+const positive = value => Number.isFinite(value) && value > 0
+
+function prepare(input, config) {
+  if (input.schema_version !== "tft.vod.input.v1" ||
+      !["vod", "synthetic"].includes(input.data_kind) || config.dataKind !== input.data_kind ||
+      config.set !== "19" || typeof config.patch !== "string" || config.profile?.set !== config.set) {
+    throw Error("expected Set 19 VOD input and a matching replay configuration")
+  }
+  const { time_base, first_pts, core, frame_count } = input.source
+  if (!time_base?.every(value => integer(value, 1)) || time_base.length !== 2 ||
+      !Number.isSafeInteger(first_pts) || !integer(frame_count, 1) ||
+      !integer(core?.start_frame) || !integer(core?.end_frame_exclusive) ||
+      core.start_frame >= core.end_frame_exclusive || core.end_frame_exclusive > frame_count) {
+    throw Error("invalid VOD clock or core")
+  }
+  const base = config.profile.base
+  if (![base?.shopOdds, base?.poolCopies, base?.champsPerCost].every(Array.isArray) ||
+      !config.profile.patches?.some(patch => patch.version === config.patch)) {
+    throw Error("provide complete profile tables and an explicit matching patch")
+  }
+  const profile = buildProfile(config.profile, config.patch)
+  const priorities = config.priorities ?? {}
+  if (Object.values(priorities).some(value => !positive(value))) throw Error("priorities must be positive")
+  const { levelUpReserveGold } = config
+  if (levelUpReserveGold !== undefined && !integer(levelUpReserveGold)) {
+    throw Error("levelUpReserveGold must be a non-negative safe integer")
+  }
+  const evidence = new Map()
+  for (const item of input.evidence) {
+    if (evidence.has(item.id)) throw Error(`duplicate evidence ID: ${item.id}`)
+    evidence.set(item.id, item)
+  }
+  const time = pts => ((pts - first_pts) * time_base[0] / time_base[1]) * 1000
+  const frames = new Map()
+  function point(at) {
+    if (!integer(at?.frame) || at.frame < core.start_frame || at.frame >= core.end_frame_exclusive ||
+        !Number.isSafeInteger(at.pts) || at.pts < first_pts) throw Error("replay point outside core or invalid PTS")
+    if (frames.has(at.frame) && frames.get(at.frame) !== at.pts) throw Error("conflicting PTS at frame")
+    frames.set(at.frame, at.pts)
+    return at
+  }
+  const snapshotIds = new Set()
+  const snapshotFrames = new Set()
+  const timeline = input.snapshots.map(snapshot => {
+    const at = point(snapshot.at)
+    if (snapshotIds.has(snapshot.id) || snapshotFrames.has(at.frame)) throw Error("duplicate snapshot")
+    snapshotIds.add(snapshot.id)
+    snapshotFrames.add(at.frame)
+    return { at, snapshot }
+  })
+  for (const event of input.events) {
+    if (event.status !== "observed" || !VISUAL_CHANGES.has(event.type) || event.timing.kind !== "first_visible") continue
+    const at = point(event.timing.at)
+    if (event.evidence_ids.some(id => sameFrame(evidence.get(id), at))) timeline.push({ at, event })
+  }
+  timeline.sort((a, b) => a.at.frame - b.at.frame || Number(Boolean(b.event)) - Number(Boolean(a.event)))
+  let previous = null
+  for (const [, pts] of [...frames].sort(([a], [b]) => a - b)) {
+    if (previous !== null && pts <= previous) throw Error("PTS must increase in source frame order")
+    previous = pts
+  }
+  return { profile, evidence, timeline, time, priorities, levelUpReserveGold }
+}
+
+function sameFrame(item, at) {
+  return item?.kind === "frame" && item.at?.frame === at.frame && item.at.pts === at.pts
+}
+
+function completeRoster(reading, read, owner, isBench) {
+  const roster = read(reading)
+  if (roster?.enumeration !== "complete" || read(roster.owner_id) !== owner || !Array.isArray(roster.units)) return null
+  const result = isBench ? Array(9).fill(null) : []
+  for (const unit of roster.units) {
+    const kind = read(unit.kind)
+    if (!kind) return null
+    if (kind !== "champion") {
+      if (isBench) return null
+      continue
+    }
+    const id = read(unit.identity)?.id
+    const star = read(unit.stars)
+    if (!integer(star, 1) || star > 3) return null
+    const entry = { id: typeof id === "string" && id ? id : null, star }
+    if (!isBench) result.push(entry)
+    else {
+      const position = read(unit.position)
+      if (position?.zone !== "bench" || !integer(position.slot) || position.slot >= result.length ||
+          result[position.slot] !== null) return null
+      result[position.slot] = entry
+    }
+  }
+  return result
+}
+
+function decideSnapshot(input, config, prepared, snapshot) {
+  const { profile, priorities, evidence, levelUpReserveGold } = prepared
+  const { at, self } = snapshot
+  const proof = new Set()
+  const read = (reading, meta = false) => {
+    if (reading?.status !== "observed" || reading.value == null || !Array.isArray(reading.evidence_ids)) return null
+    const accepted = reading.evidence_ids.filter(id => {
+      const item = evidence.get(id)
+      return sameFrame(item, at) || meta && (item?.kind === "reference" ||
+        item?.kind === "frame" && item.at.frame <= at.frame && item.at.pts <= at.pts)
+    })
+    if (accepted.length === 0) return null
+    for (const id of accepted) proof.add(id)
+    return reading.value
+  }
+  const skip = reason => ({ type: "abstain", reason })
+  if (read(input.match.set, true) !== config.set || read(input.match.patch, true) !== config.patch) return skip("patch_unconfirmed")
+  if (read(snapshot.phase) !== "planning" || read(snapshot.view) !== "self") return skip("not_self_planning")
+  const gold = read(self.gold), level = read(self.level), hp = read(self.hp), stage = read(snapshot.stage)
+  if (!integer(gold) || !integer(level, 1) || !profile.shopOdds[level] || !integer(hp) || !integer(stage, 1)) {
+    return skip("economy_unobserved")
+  }
+  if (!Array.isArray(self.shop) || self.shop.length !== 5) return skip("shop_unobserved")
+  const player = input.match.pov_player_id
+  const board = player && completeRoster(self.board, read, player, false)
+  const bench = player && completeRoster(self.bench, read, player, true)
+  const roster = board && bench ? [...board, ...bench.filter(Boolean)] : null
+  const identitiesComplete = roster?.every(unit => unit.id !== null)
+  const canBoundPurchase = roster && !identitiesComplete && bench.includes(null) && Object.keys(priorities).length === 1
+  let unclearTarget = false
+  let completeShop = true
+  const shop = self.shop.map(reading => {
+    const slot = read(reading)
+    if (slot?.kind === "empty") return null
+    const id = read(slot?.identity)?.id
+    if (slot?.kind !== "champion" || typeof id !== "string" || !id) {
+      completeShop = false
+      return null
+    }
+    const priority = Object.hasOwn(priorities, id) ? priorities[id] : 0
+    const price = read(slot.price)
+    const cost = read(slot.cost_tier)
+    const completeOffer = integer(price) && integer(cost, 1) && cost <= profile.maxCost
+    if (!completeOffer) completeShop = false
+    // Count every unidentified unit as the target for the legality bound. The
+    // engine still scores only identified copies and never uses this for roll.
+    const canBuy = identitiesComplete || canBoundPurchase && roster.reduce((copies, unit) =>
+      unit.id === null || unit.id === id ? copies + 3 ** (unit.star - 1) : copies, 0) < 9
+    if (!completeOffer || !canBuy) {
+      if (priority) unclearTarget = true
+      return null
+    }
+    return { id, price, cost, priority }
+  })
+  if (unclearTarget) return skip("shop_target_unclear")
+  const targets = config.rollContext ?? {}
+  const candidate = Object.hasOwn(targets, snapshot.id) ? targets[snapshot.id] : null
+  const priority = candidate && Object.hasOwn(priorities, candidate.id) ? priorities[candidate.id] : 0
+  const rollGoldCost = input.data_kind === "synthetic" && self.reroll_price === undefined
+    ? REROLL_COST : read(self.reroll_price)
+  const supportedRollPrice = rollGoldCost === 0 || rollGoldCost === REROLL_COST
+  const target = completeShop && identitiesComplete && supportedRollPrice && candidate?.mode === "ordinary" && priority &&
+    integer(candidate.cost, 1) && candidate.cost <= profile.maxCost && integer(candidate.copiesLeft, 1) &&
+    candidate.copiesLeft <= profile.poolCopies[candidate.cost] && integer(candidate.champsAtCost, 1) &&
+    candidate.champsAtCost <= profile.champsPerCost[candidate.cost]
+    ? { id: candidate.id, cost: candidate.cost, copiesLeft: candidate.copiesLeft,
+        champsAtCost: candidate.champsAtCost, priority } : null
+  const xp = read(self.xp)
+  const safeXp = integer(xp?.current) && integer(xp?.needed, 1) && xp.current < xp.needed &&
+    (config.patch !== "19.1" || level !== 7 || xp.needed === 60)
+  const xpRemaining = safeXp ? xp.needed - xp.current : null
+  const xpPurchasesToLevel = safeXp ? Math.ceil(xpRemaining / XP_PER_PURCHASE) : null
+  const goldToNextLevel = safeXp ? xpPurchasesToLevel * BUY_XP_COST : null
+  const xpGoldRequired = levelUpReserveGold === undefined ? undefined
+    : safeXp ? goldToNextLevel + levelUpReserveGold : null
+  const trace = []
+  const freeRolls = rollGoldCost === 0 ? 1 : 0
+  const result = decide({ gold, level, hp, stage, shop, board, bench, target, xpGoldRequired, freeRolls }, {}, trace, undefined, profile)
+  const action = actionName(result.action)
+  const context = { type: "suggestion", action, evidenceIds: [...proof] }
+  if (action === "buy") {
+    const unit = shop[result.slot]
+    return { ...context, slot: result.slot + 1, unitId: unit.id, goldCost: unit.price,
+      reason: identitiesComplete ? "observed_shop_and_configured_line" : "purchase_legal_with_unidentified_units" }
+  }
+  if (action === "roll") {
+    const { needs } = trace.find(item => item.action === "roll")
+    return { ...context, goldCost: rollGoldCost, goldFloor: needs - rollGoldCost, targetId: target.id,
+      assumptions: { ordinaryShop: true, remainingCopies: target.copiesLeft, championsAtTier: target.champsAtCost },
+      reason: "one_refresh_then_reassess" }
+  }
+  if (action === "xp") {
+    if (!safeXp) return skip("xp_unconfirmed")
+    const suggestion = { ...context, goldCost: BUY_XP_COST, xpRemaining, reason: "one_xp_purchase_then_reassess" }
+    if (levelUpReserveGold === undefined) return suggestion
+    return { ...suggestion, xpPurchasesToLevel, goldToNextLevel, goldAfterLevel: gold - goldToNextLevel, levelUpReserveGold }
+  }
+  return skip("no_supported_action")
+}
+
+export async function replayRealtime(input, config, emit, {
+  speed = 1, maxAgeMs = 250, now = () => performance.now(), sleep = ms => delay(ms),
+} = {}) {
+  if (!(speed === 0 || positive(speed)) || !positive(maxAgeMs)) throw Error("invalid playback timing")
+  const prepared = prepare(input, config)
+  const started = now()
+  let expiry = null
+  async function waitAt(mediaTimeMs) {
+    if (speed === 0) return
+    const remaining = started + mediaTimeMs / speed - now()
+    if (remaining > 0) await sleep(remaining)
+  }
+  async function invalidateExpired() {
+    await waitAt(expiry)
+    emit({ type: "invalidate", mediaTimeMs: expiry, reason: "state_expired" })
+    expiry = null
+  }
+  for (const { at, event, snapshot } of prepared.timeline) {
+    const mediaTimeMs = prepared.time(at.pts)
+    if (expiry !== null && expiry <= mediaTimeMs) await invalidateExpired()
+    await waitAt(mediaTimeMs)
+    if (event) {
+      emit({ type: "invalidate", at, mediaTimeMs, reason: event.type, eventId: event.id })
+      expiry = null
+      continue
+    }
+    let result = decideSnapshot(input, config, prepared, snapshot)
+    const lagMs = speed === 0 ? 0 : Math.max(0, (now() - started) * speed - mediaTimeMs)
+    if (lagMs >= maxAgeMs) result = { type: "abstain", reason: "state_expired_before_emit" }
+    expiry = result.type === "suggestion" ? mediaTimeMs + maxAgeMs : null
+    emit({ ...result, at, mediaTimeMs, snapshotId: snapshot.id, lagMs, validUntilMediaMs: expiry })
+  }
+  if (expiry !== null) await invalidateExpired()
+}

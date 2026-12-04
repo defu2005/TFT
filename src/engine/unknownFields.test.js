@@ -73,6 +73,14 @@ test("an unreadable shop slot is named as unknown and never bought", () => {
 const ROLL_TARGET = { id: "Z", cost: 1, copiesLeft: 30, priority: 5, champsAtCost: 1 }
 const ROLL_STATE = (gold, shop, extra = {}) => ({ level: 8, gold, hp: 80, stage: 5, shop, target: ROLL_TARGET, ...extra })
 
+test("unknown HP cannot trigger a low-HP roll below the usual reserve", () => {
+  const state = ROLL_STATE(10, [null, null, null, null, null])
+  const { out, trace } = run({ ...state, hp: null })
+  assert.equal(out.action, 0)
+  assert.equal(trace.find(candidate => candidate.action === "roll").needs, 12)
+  assert.equal(run({ ...state, hp: 30 }).out.action, 3)
+})
+
 test("price flips the decision: at 13 gold a price 1 buys and a price 2 rolls", () => {
   assert.equal(run(ROLL_STATE(13, [unit({ id: "a", price: 1 }), null, null, null, null])).out.action, 1)
   assert.equal(run(ROLL_STATE(13, [unit({ id: "a", price: 2 }), null, null, null, null])).out.action, 3)
