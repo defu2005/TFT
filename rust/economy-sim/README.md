@@ -41,3 +41,7 @@ git worktree add --detach ../queue-oracle 68631b5c1ad58e13abd9997e9094714ec6394b
 cargo build --locked --manifest-path rust/economy-sim/Cargo.toml
 node rust/economy-sim/tools/shard-verify.mjs ../queue-oracle rust/economy-sim/target/debug/economy-shard
 ```
+
+Nhánh thử tích hợp queue có CLI riêng dùng nền #33. Dùng
+`economy-shard --describe-run MANIFEST.json` để tạo manifest của batch Rust từ
+chính binary sẽ chạy shard. Xem [hợp đồng và lệnh kiểm thử tích hợp](../../docs/handoffs/codex-rust-economy-queue.md).
