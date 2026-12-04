@@ -72,10 +72,12 @@ def controlled_bundle(bundle):
     sha = subprocess.check_output(["git", "-C", str(ROOT), "rev-parse", "HEAD"], text=True).strip()
     with (bundle / "timeline.jsonl").open("x", encoding="utf-8") as output, feed.open("rb") as stream:
         def log(kind, **fields):
-            # Keep the capture-clock regression inside the existing log bounds,
-            # including when PNG output takes less than a millisecond.
+            # Leave room to shift capturedNs by one millisecond while keeping
+            # it within the original log bounds. Measure the wait in the same
+            # clock as the timestamps rather than assuming a sleep duration.
             if kind == "clip_frame":
-                time.sleep(0.002)
+                while time.monotonic_ns() < fields["capturedNs"] + 1_000_000:
+                    time.sleep(0.001)
             print(json.dumps({"type": kind, "monotonicNs": time.monotonic_ns(), **fields}), file=output)
 
         log("run", commitSha=sha, runnerVersion=1, coachReferenceSha=PROTOCOL_REFERENCE,
