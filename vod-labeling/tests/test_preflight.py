@@ -122,6 +122,17 @@ class PreflightTests(unittest.TestCase):
         self.assertIsNone(report["checks"]["owned_core"])
         self.assertIn("differs from registered core", report["checks"]["registered_core"])
 
+    def test_missing_labels_still_reports_coverage(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory)
+            (path / "input.json").write_text(json.dumps(self.base))
+            (path / "coverage.json").write_text(json.dumps(self.coverage))
+            report = diagnose_directory(path, self.frame_map, registered_core=(0, 120))
+        self.assertFalse(report["valid"])
+        self.assertIn("labels.json", report["checks"]["labels.json"])
+        self.assertIsNone(report["checks"]["coverage.json"])
+        self.assertEqual(report["coverage_summary"]["field_frames_by_status"], {"unreviewed": 120})
+
     def test_registered_scope_refuses_rewritten_frame_map(self):
         with TemporaryDirectory() as directory:
             path = Path(directory) / "frame-map.json"

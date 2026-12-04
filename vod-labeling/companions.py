@@ -48,6 +48,8 @@ def require_text(value, label):
 
 
 def source_matches(document, frame_map):
+    if not isinstance(document, dict):
+        raise ValueError("companion document must be a JSON object")
     if document.get("source_sha256") != frame_map["media_sha256"]:
         raise ValueError("companion source SHA-256 differs from frame map")
 
