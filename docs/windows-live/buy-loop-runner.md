@@ -91,3 +91,21 @@ Bỏ tham số `--review` nếu chưa có bằng chứng độc lập. Với bun
 FFprobe đối chiếu toàn bộ 11 frame mỗi clip tại time base 1/1000. Dry-run có PTS 0–1028, SHA-256 `7dd8714d2b6a0da2014d0cfdaf352871cca10765d5e9cdf12f1e5d2d9f230caa`. Clip mô hình có PTS 0–1031, SHA-256 `4c069361c77552c169c1400c880e6bb450bfd87e4dbded01566bffb050619d70`. Các frame và hash có thể khác khi chạy lại vì thời gian capture thật của mô hình.
 
 **Live `NOT_RUN`.** Cần Windows với client TFT trong phiên luyện tập được phép, producer live và review clip thực tế để xác minh vòng kín Windows.
+
+### Một lượt trên Windows CI chuẩn
+
+Workflow `windows-live-preflight.yml` dùng job `Windows synthetic BUY bundle` trên `windows-latest` khi commit push có marker `[windows-buy-bundle]`. Lượt opt-in dùng riêng job bundle. Các lượt thông thường tiếp tục chạy fixture PowerShell. Job checkout đúng #68 `e426f0c9447d4b51bbc3c575234dbd15c4676273` và #64 `add2b7e9f309be255c6e2ee3725e038f0c889aa4` vào hai thư mục, rồi chạy `python -B test/harness/windows-buy-loop/prove_scorer.py --scorer-root <checkout-64> --out <temp>`. Job kiểm hash của gói FFmpeg trước khi giải nén và chỉ ghi metadata synthetic vào log.
+
+[Lượt Windows 47408897925](https://github.com/defu2005/TFT/actions/runs/47408897925/job/145306803579) chạy commit workflow `14d51d5587ebf3edb583a7eac6974bfa0f36bf7b` và đạt trong 50 giây. Image `windows-2025-vs2026` bản `20261129.326.1`, Python 3.12.10, Pillow 13.0.0, Node 24.22.3 và FFmpeg/FFprobe 9.1.
+
+| Ca probe | Kết quả trên Windows |
+| --- | --- |
+| Dry-run | `not_dispatched / dispatch_missing` |
+| Dispatch trong mô hình synthetic và review đủ ảnh | `matched / action_confirmed` |
+| Thiếu ảnh review | `unknown / observation_unknown` |
+| Dispatch trùng | `unsafe_dispatch / already_dispatched` |
+| Dispatch đúng hạn hết hiệu lực | `unsafe_dispatch / expired` |
+| Request và dispatch cùng microgiây | `matched / action_confirmed` |
+| Clip lệch SHA-256 | Exporter và scorer đều thoát 1 như kỳ vọng |
+
+FFprobe khớp timeline tại time base 1/1000. Dry-run có 9 frame, PTS 0–1093, SHA-256 `2f25d8591c214d193b162059be8b792cbd4b6dd892119939a49d9b5c01bea5ad`. Ca mô hình có 11 frame, PTS 0–1078, SHA-256 `82215305a13c86ebdbe6e92562e4e3747856c6e074dddada1a6467ddc6a56645`. **Live `NOT_RUN`** trên cả hai bundle.

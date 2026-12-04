@@ -16,6 +16,7 @@ concurrency:
 
 jobs:
   powershell:
+    if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[windows-buy-bundle]')
     name: powershell fixture
     runs-on: windows-latest
     timeout-minutes: 15
@@ -69,3 +70,73 @@ jobs:
           # fails the step and keeps the child code for the wrapper.
           $global:LASTEXITCODE = 0
           exit 0
+
+  buy-bundle:
+    # Explicit opt-in for the branch-only workflow, which is not on master yet.
+    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[windows-buy-bundle]')
+    name: Windows synthetic BUY bundle
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: e426f0c9447d4b51bbc3c575234dbd15c4676273
+          path: buy-runner
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: add2b7e9f309be255c6e2ee3725e038f0c889aa4
+          path: scorer
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Prepare pinned media tools
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python -m pip install --only-binary=:all: Pillow==13.0.0
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $archive = Join-Path $env:RUNNER_TEMP 'ffmpeg-9.1-essentials_build.7z'
+          Invoke-WebRequest 'https://github.com/GyanD/codexffmpeg/releases/download/9.1/ffmpeg-9.1-essentials_build.7z' -OutFile $archive
+          $digest = (Get-FileHash -Algorithm SHA256 -LiteralPath $archive).Hash.ToLowerInvariant()
+          if ($digest -ne '835b9a733445ba7a56a37a26cf7bde84e2f3ce7da2a8ec984276bb2abb1b922c') {
+            throw 'FFmpeg archive SHA-256 mismatch'
+          }
+          & 7z x $archive "-o$env:RUNNER_TEMP" -y
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Join-Path $env:RUNNER_TEMP 'ffmpeg-9.1-essentials_build\bin' |
+            Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+
+      - name: Verify synthetic clip and scorer contract
+        shell: pwsh
+        working-directory: buy-runner
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $runner = git rev-parse HEAD
+          $scorerRoot = Join-Path $env:GITHUB_WORKSPACE 'scorer'
+          $scorer = git -C $scorerRoot rev-parse HEAD
+          if ($runner -ne 'e426f0c9447d4b51bbc3c575234dbd15c4676273') { throw 'runner pin mismatch' }
+          if ($scorer -ne 'add2b7e9f309be255c6e2ee3725e038f0c889aa4') { throw 'scorer pin mismatch' }
+          Write-Output "runner=$runner scorer=$scorer"
+          python --version
+          node --version
+          ffmpeg -version | Select-Object -First 1
+          ffprobe -version | Select-Object -First 1
+          $proof = Join-Path $env:RUNNER_TEMP "tft-buy-bundle-$env:GITHUB_RUN_ATTEMPT"
+          python -B test/harness/windows-buy-loop/prove_scorer.py --scorer-root $scorerRoot --out $proof
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          foreach ($case in @('dry-run', 'controlled')) {
+            $clip = Join-Path $proof "$case/game.mkv"
+            $probe = ffprobe -v error -select_streams v:0 -show_entries stream=time_base:frame=best_effort_timestamp -of json $clip
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            $media = $probe | ConvertFrom-Json
+            $timeline = Get-Content (Join-Path $proof "$case/timeline.jsonl") | ForEach-Object { $_ | ConvertFrom-Json }
+            if ($timeline[-1].live -ne 'NOT_RUN') { throw 'synthetic run reported live evidence' }
+            $sha = (Get-FileHash -Algorithm SHA256 -LiteralPath $clip).Hash.ToLowerInvariant()
+            Write-Output "$case frames=$($media.frames.Count) timeBase=$($media.streams[0].time_base) firstPts=$($media.frames[0].best_effort_timestamp) lastPts=$($media.frames[-1].best_effort_timestamp) sha256=$sha live=NOT_RUN"
+          }
