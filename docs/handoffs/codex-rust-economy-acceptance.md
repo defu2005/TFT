@@ -33,7 +33,7 @@ Chạy Bash từ clone repo. Cần Git, Node 22, Python 3.12 và Rust 1.83 với
 
 ```bash
 set -euo pipefail
-git fetch origin refs/pull/{25,33,36,39,53,55,58}/head refs/heads/codex/compute-queue
+git fetch origin refs/pull/{25,33,36,39,53,55,58}/head refs/heads/{codex/compute-queue,codex/rust-economy-queue-acceptance}
 tmp=$(mktemp -d)
 master=013450a6d57ad766401660e6999fa92f99cceb42
 q33=68631b5c1ad58e13abd9997e9094714ec6394b4f
