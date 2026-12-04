@@ -15,9 +15,11 @@ node --test test/harness/decision-parity/parity.test.js
 
 `check` chỉ so 11 ca với entry point đang chạy. Không gọi git. Đây là lệnh mà `npm test` chạy, kể cả khi stack Set 19 đã sửa `decide.js` có chủ ý: lệch đầu ra thì fail, còn file test mới dưới `src/engine/` thì không.
 
-`pin` là xác minh lịch sử, tách khỏi `check`. Nó chạy `git diff 013450a6d57ad766401660e6999fa92f99cceb42` trên đúng các file entry point đọc: `decide.js`, `reason.js`, `odds.js`, `profile.js`, `rules.js`, MCP `tools.js`, CLI `main.js`, coach, app, log, `sources.js`, `package.json` và `package-lock.json`. Không quét cả thư mục `src/engine`, nên `unknownFields.test.js` hay module Set 19 mới không làm `pin` fail. `decide.js` hoặc `rules.js` khác blob pin thì `pin` fail. Không đưa `pin` vào `npm test`: nhánh đã mang lát Set 19 sẽ đỏ ở đó dù 11 ca vẫn khớp.
+`pin` chạy cả 11 ca từ cây Git của commit `013450a6d57ad766401660e6999fa92f99cceb42` được trích vào thư mục tạm bằng `git archive`. Toàn bộ mã, dependency nội bộ và fixture lấy từ SHA đó. Harness, manifest ca và expected lấy từ nhánh đang kiểm tra. Dependency npm được cài trong cây tạm theo lockfile lịch sử với `npm ci --offline --ignore-scripts`. Kết quả hiển thị SHA cùng số ca hoặc diff oracle. Thư mục tạm được dọn sau khi chạy.
 
-`generate` ghi lại oracle và từ chối khi `pin` không sạch, để không viết đè 11 ca từ một engine đã lệch. `npm test` nạp `run.mjs` như một file không có assertion; file này không chạy `check`, `pin` hay `generate` khi bị nạp.
+Cần Git, tar, Node, npm, đủ Git objects ở máy và npm cache đã chứa dependency của lockfile lịch sử. Có thể chuẩn bị cache bằng `npm ci --ignore-scripts` trong checkout của SHA đó. Nếu thiếu commit hay object, lấy đúng SHA và objects về trước. Nếu thiếu cache, npm báo package cần nạp. Cả hai trường hợp đều thoát lỗi. `pin` đọc riêng cây lịch sử nên có thể chạy từ stack Set 19 và nằm ngoài `npm test`.
+
+`generate` dùng cùng cây lịch sử và chỉ ghi `expected/oracle.json` ở nhánh hiện tại khi chạy thành công. Chỉ dùng lệnh này khi chủ động tái sinh expected. `npm test` nạp `run.mjs` như một file không có assertion; file này không chạy lệnh khi bị nạp.
 
 ## Entry point được gọi
 
@@ -93,7 +95,7 @@ Vì vậy `reason.text` của CLI có thể dài hơn `text` của MCP trên cù
 
 ## Ca
 
-`src/data/fixtures/replay-synthetic.json` là fixture synthetic sẵn có. Harness đọc file đó. Sửa frame làm `check` fail. Sáu frame được giữ nguyên thứ tự, id `replay-synthetic#0` … `#5`.
+`src/data/fixtures/replay-synthetic.json` là fixture synthetic sẵn có. `check` đọc file từ nhánh hiện tại. `pin` đọc fixture từ SHA lịch sử. Sửa frame làm thay đổi hợp đồng sẽ làm `check` fail. Sáu frame được giữ nguyên thứ tự, id `replay-synthetic#0` … `#5`.
 
 Năm ca cực tiểu trong `cases/manifest.json`, cũng synthetic, tên tướng tự đặt:
 
@@ -127,5 +129,4 @@ Hòa giữa buy/xp/roll (`buy` thắng khi `>=`, rồi `xp` thắng `roll` khi `
 - Luật U9 (`TFT_RULES`), profile (`TFT_PROFILE_FILE`), auto-line và trait overlay không nằm trong oracle. Mặc định là tắt.
 - Không khóa `tft_hit_chance`, `tft_interest`, `tft_status`, log vòng lặp live, Live Client, hay đồng hồ HUD.
 - Không đổi `src/`, schema production, `package.json`, `package-lock.json` trong PR oracle này.
-- `check` không khóa blob git. `pin` mới khóa các dependency đúng của 11 ca, gồm `src/data/rules.js` và `src/data/profile.js`.
 - Đã chạy trên Linux với Node của máy này. Lệnh spawn gửi `SIGINT` sau đủ một dòng quyết định mỗi frame. `pin` cần `git` chạy được; `check` thì không.
