@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 const MANIFEST_SCHEMA: &str = "tft.economy-rust-shard-manifest.v1";
 const SUMMARY_SCHEMA: &str = "tft.economy-rust-shard-summary.v1";
 const PROFILE_LABEL: &str = "synthetic-default-profile";
-const USAGE: &str = "usage: economy-shard MANIFEST.json FROM_SHARD TO_SHARD OUTPUT.json";
+const USAGE: &str = "usage: economy-shard MANIFEST.json FROM_SHARD TO_SHARD OUTPUT.json\n       economy-shard --describe-run MANIFEST.json";
 
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -235,19 +235,33 @@ fn shard_index(value: &str) -> Result<u32, Box<dyn std::error::Error>> {
     Ok(value.parse()?)
 }
 
+fn read_manifest(path: &Path) -> Result<Manifest, Box<dyn std::error::Error>> {
+    let manifest: Manifest = serde_json::from_slice(&fs::read(path)?)?;
+    manifest.validate()?;
+    Ok(manifest)
+}
+
 fn execute() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<_> = env::args_os().skip(1).collect();
     if args.len() == 1 && args[0] == "--help" {
         println!("{USAGE}");
         return Ok(());
     }
+    if let [option, input] = args.as_slice() {
+        if option == "--describe-run" {
+            let manifest = read_manifest(Path::new(input))?;
+            let mut output = io::stdout().lock();
+            serde_json::to_writer(&mut output, &run_provenance(&manifest))?;
+            output.write_all(b"\n")?;
+            return Ok(());
+        }
+    }
     let [input, from, to, output] = args.as_slice() else {
         return Err(USAGE.into());
     };
     let from = shard_index(from.to_str().ok_or("invalid from shard index")?)?;
     let to = shard_index(to.to_str().ok_or("invalid to shard index")?)?;
-    let manifest: Manifest = serde_json::from_slice(&fs::read(input)?)?;
-    manifest.validate()?;
+    let manifest = read_manifest(Path::new(input))?;
     let summary = summarize(&manifest, from, to)?;
     let mut bytes = serde_json::to_vec(&summary)?;
     bytes.push(b'\n');
