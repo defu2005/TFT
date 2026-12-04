@@ -10,6 +10,9 @@ use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 
+#[path = "evaluate_oracle/mod.rs"]
+mod evaluate_oracle;
+
 #[path = "recent_oracle/mod.rs"]
 mod recent_oracle;
 

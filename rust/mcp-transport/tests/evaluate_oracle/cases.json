@@ -1,0 +1,378 @@
+{
+  "nodePin": "013450a6d57ad766401660e6999fa92f99cceb42",
+  "comparatorPin": "86f068ca063c3e18fe26e58dee037427861efe29",
+  "groups": [
+    {
+      "id": "default",
+      "cases": [
+        {
+          "id": "sufficient",
+          "arguments": {
+            "level": 7,
+            "gold": 42,
+            "hp": 55,
+            "stage": 4,
+            "shop": [
+              null,
+              {
+                "id": "SyntheticB",
+                "cost": 3,
+                "copiesOwned": 2,
+                "priority": 5,
+                "poolCopies": 18
+              },
+              null,
+              null,
+              null
+            ],
+            "target": null,
+            "board": [],
+            "bench": [
+              null,
+              null,
+              null
+            ],
+            "freeRolls": 0
+          }
+        },
+        {
+          "id": "tie-slot-order",
+          "arguments": {
+            "level": 7,
+            "gold": 50,
+            "hp": 80,
+            "stage": 4,
+            "shop": [
+              {
+                "id": "Twin",
+                "cost": 2,
+                "copiesOwned": 0,
+                "priority": 3
+              },
+              {
+                "id": "Twin",
+                "cost": 2,
+                "copiesOwned": 0,
+                "priority": 3
+              },
+              null,
+              null,
+              null
+            ],
+            "target": null
+          }
+        },
+        {
+          "id": "optional-unknown",
+          "arguments": {
+            "level": null,
+            "gold": 30,
+            "hp": 80,
+            "stage": 3,
+            "hudLevelUnknown": true,
+            "shopUnknownSlots": [
+              1
+            ],
+            "shop": [
+              {
+                "id": "Known",
+                "cost": 1,
+                "priority": 1,
+                "price": 1
+              },
+              null,
+              {
+                "id": "NoPrice",
+                "cost": 1,
+                "priority": 5,
+                "price": null
+              },
+              null,
+              null
+            ]
+          }
+        },
+        {
+          "id": "missing-gold-declines",
+          "arguments": {
+            "level": 7,
+            "gold": null,
+            "hp": 80,
+            "stage": 3,
+            "shop": [
+              {
+                "id": "Known",
+                "cost": 1,
+                "copiesOwned": 0,
+                "priority": 4
+              },
+              null,
+              null,
+              null,
+              null
+            ],
+            "target": {
+              "id": "Known",
+              "cost": 1,
+              "copiesLeft": 12,
+              "priority": 4
+            }
+          }
+        },
+        {
+          "id": "buy-before-roll",
+          "arguments": {
+            "level": 7,
+            "gold": 20,
+            "hp": 80,
+            "stage": 4,
+            "shop": [
+              {
+                "id": "SyntheticBuy",
+                "cost": 3,
+                "priority": 2
+              },
+              null,
+              null,
+              null,
+              null
+            ],
+            "target": {
+              "id": "Another",
+              "cost": 3,
+              "copiesLeft": 18,
+              "champsAtCost": 1,
+              "priority": 5
+            }
+          }
+        },
+        {
+          "id": "unknown-fields-stripped",
+          "arguments": {
+            "level": 7,
+            "gold": 42,
+            "hp": 55,
+            "stage": 4,
+            "shop": [
+              null,
+              {
+                "id": "SyntheticB",
+                "cost": 3,
+                "copiesOwned": 2,
+                "priority": 5,
+                "poolCopies": 18,
+                "unknownUnitField": 1
+              },
+              null,
+              null,
+              null
+            ],
+            "target": null,
+            "board": [],
+            "bench": [
+              null,
+              null,
+              null
+            ],
+            "freeRolls": 0,
+            "rules": {
+              "guideLevels": true
+            },
+            "profile": {
+              "set": "ignored"
+            }
+          }
+        },
+        {
+          "id": "invalid-shop-length",
+          "arguments": {
+            "level": 7,
+            "gold": 2,
+            "hp": 80,
+            "stage": 4,
+            "shop": [
+              null
+            ]
+          }
+        },
+        {
+          "id": "invalid-required-and-nested-fields",
+          "arguments": {
+            "level": 0,
+            "hp": "bad",
+            "stage": 1,
+            "target": {
+              "cost": 6,
+              "copiesLeft": -1,
+              "priority": 1
+            }
+          }
+        },
+        {
+          "id": "xp-outscores-buy",
+          "arguments": {
+            "level": 4,
+            "gold": 50,
+            "hp": 80,
+            "stage": 4,
+            "shop": [
+              {
+                "id": "SyntheticBuy",
+                "cost": 3,
+                "priority": 2
+              },
+              null,
+              null,
+              null,
+              null
+            ]
+          }
+        },
+        {
+          "id": "roll-uses-remaining-budget",
+          "arguments": {
+            "level": 7,
+            "gold": 12,
+            "hp": 80,
+            "stage": 4,
+            "shop": [
+              {
+                "id": "SyntheticBuy",
+                "cost": 3,
+                "priority": 2
+              },
+              null,
+              null,
+              null,
+              null
+            ],
+            "target": {
+              "id": "Another",
+              "cost": 3,
+              "copiesLeft": 18,
+              "champsAtCost": 1,
+              "priority": 5
+            }
+          }
+        },
+        {
+          "id": "bench-sell-outside-slice",
+          "arguments": {
+            "level": 7,
+            "gold": 20,
+            "hp": 80,
+            "stage": 4,
+            "bench": [
+              {
+                "id": "Filler",
+                "sellValue": 1
+              }
+            ],
+            "shop": [
+              {
+                "id": "SyntheticBuy",
+                "cost": 3,
+                "priority": 2
+              },
+              null,
+              null,
+              null,
+              null
+            ]
+          }
+        },
+        {
+          "id": "guide-levels-default",
+          "arguments": {
+            "level": 7,
+            "gold": 50,
+            "hp": 80,
+            "stage": 4
+          }
+        },
+        {
+          "id": "wide-level-default-rejected",
+          "arguments": {
+            "level": 12,
+            "gold": 30,
+            "hp": 80,
+            "stage": 4,
+            "shop": [
+              {
+                "id": "SyntheticWide",
+                "cost": 1,
+                "priority": 3
+              },
+              null,
+              null,
+              null,
+              null
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "rules",
+      "rules": "guideLevels",
+      "cases": [
+        {
+          "id": "guide-levels-custom",
+          "arguments": {
+            "level": 7,
+            "gold": 50,
+            "hp": 80,
+            "stage": 4
+          }
+        }
+      ]
+    },
+    {
+      "id": "profile",
+      "profile": true,
+      "patch": "1.0",
+      "cases": [
+        {
+          "id": "wide-level-profile-accepted",
+          "arguments": {
+            "level": 12,
+            "gold": 30,
+            "hp": 80,
+            "stage": 4,
+            "shop": [
+              {
+                "id": "SyntheticWide",
+                "cost": 1,
+                "priority": 3
+              },
+              null,
+              null,
+              null,
+              null
+            ]
+          }
+        },
+        {
+          "id": "profile-cost-bound",
+          "arguments": {
+            "level": 7,
+            "gold": 2,
+            "hp": 80,
+            "stage": 4,
+            "shop": [
+              {
+                "id": "SyntheticBuy",
+                "cost": 3,
+                "priority": 2
+              },
+              null,
+              null,
+              null,
+              null
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
