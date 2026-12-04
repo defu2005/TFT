@@ -15,6 +15,7 @@ Khóa đầu ra offline của entry point Node trên master `013450a6d57ad766401
 
 - Thêm `test/harness/decision-parity/`. Không sửa `src/`, schema production, `package.json`, `package-lock.json`.
 - Oracle gọi đúng `tft_evaluate_state` (schema zod của tool, `rules` và `profile` null) và tiến trình `node src/main.js` với `TFT_SOURCE=replay`.
+- Tách `check` khỏi `pin`. `check` và `npm test` chỉ so 11 ca, không gọi git. `pin` đối chiếu blob `013450a6` trên đúng dependency: `decide.js`, `reason.js`, `odds.js`, `profile.js`, `rules.js`, tool MCP, CLI, coach, app, log, `sources.js` và khóa phụ thuộc. Không quét cả `src/engine`, nên `unknownFields.test.js` không làm `pin` fail. `generate` vẫn từ chối khi `pin` lệch. File `expected/oracle.json` không đổi.
 - Đọc `src/data/fixtures/replay-synthetic.json` (6 frame) và năm ca synthetic cực tiểu: dữ liệu đủ, trường optional/unknown, vàng thiếu dẫn đến hold, hình state sau khi HUD stale bị loại cũng hold, và hai ô shop cùng điểm thì ô sớm hơn thắng.
 - `check` fail khi input hoặc expected bị đổi. Đã chứng minh bằng test, không sửa fixture đã commit.
 - Đối chiếu Set 19 ở `64af37199ddce6e07b6d2dba0e2464a7d234e464` chỉ để ghi khác biệt. Không chép fixture từ nhánh đó.
@@ -53,6 +54,7 @@ Không có việc bị chặn bởi người khác.
 ## Quyết định đã chốt
 
 - Entry point khóa là MCP `tft_evaluate_state` và CLI `src/main.js` replay, không phải một hàm bọc mới.
+- Xác minh lịch sử (`pin`) tách khỏi xác minh đầu ra (`check`). Stack Set 19 được chạy `check`; `pin` chỉ dùng khi cần chứng minh blob còn đúng commit pin. `npm test` không gọi `pin`.
 - Chỉ bỏ `ts` và `latencyMs` trên JSONL, cùng token thời điểm và `ms=` trên stderr. `stateHash` được giữ.
 - So sánh sau khi sắp khóa UTF-16, giữ thứ tự mảng, và làm tròn số hữu hạn tới 6 chữ số thập phân.
 - Luật, profile, auto-line và trait overlay để mặc định tắt.
@@ -68,5 +70,5 @@ Không có việc bị chặn bởi người khác.
 ## Cách tiếp tục
 
 1. `git rev-parse HEAD` và `git diff --stat 013450a6d57ad766401660e6999fa92f99cceb42 -- src package.json package-lock.json` phải rỗng trên phần engine.
-2. `node test/harness/decision-parity/run.mjs check`
+2. `node test/harness/decision-parity/run.mjs check` trên mọi nhánh. `node test/harness/decision-parity/run.mjs pin` chỉ khi nhánh vẫn phải khớp blob pin.
 3. Đọc `test/harness/decision-parity/README.md` trước khi port từng quyết định.
