@@ -28,6 +28,7 @@ By default the pack owns its whole clip. For adjacent input files, assign disjoi
 For a known Coach `self.gold`, `self.level`, `self.xp` or `self.reroll_price`, include exactly one matching rich `economy` label at the same frame. Use the same field name, the POV player ID or the alias `pov`, and the Coach value shape. A rich inferred label can support an inferred projection. A nameplate reading belongs to its own region. Keep the economy field unknown when its panel is hidden.
 
 For unit identity, stars and phase, use the [portable labeling contract](../.agents/skills/tft-set19-vod-labeling/references/contract.md#champion-identity-stars-and-phase). Both Extra High prompts use the same rules.
+For individual attacks and abilities, `labels.json.events` can include [combat_action records](combat-action.schema.json). The validators recognize the new event without requiring it in older label files. The [portable contract](../.agents/skills/tft-set19-vod-labeling/references/contract.md#per-action-tracks-in-labelsjson) describes the phase boundaries and the rules for an explicitly supplied output format.
 
 ## Check the three files before scoring
 

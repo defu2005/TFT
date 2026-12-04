@@ -115,6 +115,38 @@ class CompanionTests(unittest.TestCase):
         first_hit.update(status="ambiguous", reason="The target is hidden until the second frame.")
         validate_labels(self.labels, self.frame_map)
 
+    def test_combat_action_tracks_finish_and_later_impacts(self):
+        point = {"frame": 1, "pts": 200}
+        impact_point = {"frame": 2, "pts": 305}
+        asset = "frame-000001.png"
+        exact_finish = {"status": "observed", "start": point, "end": point,
+                        "evidence": [asset], "reason": None}
+        hidden = {"status": "obscured", "start": None, "end": None,
+                  "evidence": [], "reason": "The unit is behind an effect."}
+        impact = {"status": "ambiguous", "start": impact_point, "end": impact_point,
+                  "evidence": [], "reason": "The shield change has two possible sources.",
+                  "target_track_id": "enemy-1", "effect": "shield"}
+        attempt = {"kind": "ability_cast", "actor_track_id": "unit-1", "ability": None,
+                   "outcome": "completed", "windup": dict(hidden), "active": dict(hidden),
+                   "finish": exact_finish, "impacts": [impact]}
+        event = {"type": "combat_action", "owner": "pov", "subject": "unit-1:cast-1",
+                 "status": "observed", "start": point, "end": impact_point,
+                 "evidence": [asset], "action": attempt}
+        self.labels["events"] = [event]
+        validate_labels(self.labels, self.frame_map)
+
+        self.labels["events"] = [event, dict(event)]
+        with self.assertRaisesRegex(ValueError, "duplicate combat_action ID"):
+            validate_labels(self.labels, self.frame_map)
+        self.labels["events"] = [event]
+        event["end"] = point
+        with self.assertRaisesRegex(ValueError, "impact outside event bounds"):
+            validate_labels(self.labels, self.frame_map)
+        event["end"] = impact_point
+        attempt["active"] = dict(exact_finish)
+        with self.assertRaisesRegex(ValueError, "phases must be ordered"):
+            validate_labels(self.labels, self.frame_map)
+
     def test_detects_required_fields_omitted_from_coverage(self):
         with self.assertRaisesRegex(ValueError, "economy.gold"):
             validate_coverage(self.coverage, self.frame_map, required_fields=["economy.gold"])

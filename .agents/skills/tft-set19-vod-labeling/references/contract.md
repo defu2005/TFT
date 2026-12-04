@@ -86,6 +86,25 @@ Review the board from the pre-fight transition through the candidate hit and ins
 
 Use `first_confirmed_hit` in `labels.json` for this event. In the short-clip comparison format, apply the same rule to `first_combat_action`. Keep the Coach v1 `combat_start` event for active fighting onset.
 
+### Per-action tracks in labels.json
+
+For runs requesting detailed combat, emit one `combat_action` event per supported attack or cast in `labels.json.events`. The [combat action schema](../scripts/combat-action.schema.json) adds optional event records to the existing companion contract. Each event uses a unique, match-wide `subject` for the action instance and a stable `action.actor_track_id` for the unit. For adjacent windows, include the core or source anchor in the action ID, reconcile attempts seen in overlap, and emit each attempt only in the core owning its start. Use `kind: "basic_attack"`, `"ability_cast"`, or `"unknown"`, and a supported canonical ability name or null. Keep legacy `cast`, `damage`, and other aggregate labels when their contract requests them. They can coexist with per-action tracks.
+
+| Field | Visual boundary |
+| --- | --- |
+| `action.windup` | First frame of distinct preparation through the last frame before release. Brief preparation, a stationary pose, and generic running may be indistinguishable. |
+| `action.active` | First release, active strike, or channel frame through the last execution frame. A projectile already in flight or a lingering area effect can outlast the actor animation. |
+| `action.finish` | First frame the actor visibly leaves the action animation, begins a different action, or is interrupted. Record `outcome` as completed or interrupted only with a supported finish. |
+| `action.impacts[]` | Separate target-side events such as damage, shielding, or crowd control. Log repeated ticks and multiple targets separately. An impact can occur after the actor finishes. |
+
+Every phase and impact has its own PTS, inclusive bounds, status, evidence and reason. An exact observed finish or impact has the same start and end. Observed phase ranges are ordered and disjoint. Use the tightest supported bracket with `ambiguous` or `obscured` when needed. Use null on both endpoints if there is no supported bracket. An empty impact list means no linked impact was established by the review. Prefer a null target when a visible effect has a supported source and an uncertain recipient. Use `unknown` for an unconfirmed action kind or outcome. A mana change or damage number alone cannot distinguish a cast from another event. The outer event bounds span its known phases and impacts.
+
+### Output formats supplied by the run
+
+Use Coach v1 and the companion contract by default. If a run explicitly supplies a different schema, label registry or export profile, pin its version or hash and honor its allowed fields, status values, time units and required files. Preserve track IDs, source frame/PTS, ownership, evidence and uncertainty in the mapping whenever the target can express them. For fields the target cannot represent, retain the richer readings in the companion only when the requested output allows it, and report any projection loss. Run the selected schema's validator and use the source frame-map for timing checks. If the schema or field semantics are missing, report the gap and use the provided/default contract where applicable. A default validator pass applies to the default contract only.
+
+For a standalone JSON Schema from the run, validate the requested file with `python -m jsonschema --instance OUTPUT.json TARGET.schema.json`. Supply local referenced schemas as part of the run when needed. Use a labels-only companion check with `python scripts/companions.py RUN --frame-map RUN/pack/frame-map.json --labels-only` for workflows that request just the default companion.
+
 ## Champion identity, stars and phase
 
 Read champion identity and stars independently for each reviewed champion on the board or bench. Use the same `owner` and unit `subject` (stable track ID when available) for the two companion fields, `identity` and `stars`. Look at the full board first to assign the unit to the correct owner, then inspect native-resolution crops of the model and its badge, nearby frames, and any linked cards or tooltips. In the Coach projection, `identity.value` is an object with `id` and `display_name` (use `id: null` if no verified ID is available), and `stars.value` is a positive integer when resolved.

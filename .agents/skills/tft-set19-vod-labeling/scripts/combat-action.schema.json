@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "TFT companion combat action v1",
+  "type": "object",
+  "required": ["type", "owner", "subject", "status", "start", "end", "evidence", "action"],
+  "properties": {
+    "type": {"const": "combat_action"},
+    "subject": {"$ref": "#/$defs/id"},
+    "action": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "actor_track_id", "ability", "outcome", "windup", "active", "finish", "impacts"],
+      "properties": {
+        "kind": {"enum": ["basic_attack", "ability_cast", "unknown"]},
+        "actor_track_id": {"anyOf": [{"$ref": "#/$defs/id"}, {"type": "null"}]},
+        "ability": {"anyOf": [{"$ref": "#/$defs/id"}, {"type": "null"}]},
+        "outcome": {"enum": ["completed", "interrupted", "unknown"]},
+        "windup": {"$ref": "#/$defs/phase"},
+        "active": {"$ref": "#/$defs/phase"},
+        "finish": {"$ref": "#/$defs/phase"},
+        "impacts": {
+          "type": "array",
+          "items": {
+            "allOf": [{"$ref": "#/$defs/span"}],
+            "required": ["target_track_id", "effect"],
+            "properties": {
+              "target_track_id": {"anyOf": [{"$ref": "#/$defs/id"}, {"type": "null"}]},
+              "effect": {"enum": ["hit", "damage", "blocked", "shield", "heal", "control", "other", "unknown"]}
+            },
+            "unevaluatedProperties": false
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {"properties": {"kind": {"const": "basic_attack"}}},
+          "then": {"properties": {"ability": {"type": "null"}}}
+        }
+      ]
+    }
+  },
+  "$defs": {
+    "id": {"type": "string", "pattern": "\\S"},
+    "point": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["frame", "pts"],
+      "properties": {"frame": {"type": "integer", "minimum": 0}, "pts": {"type": "integer"}}
+    },
+    "span": {
+      "type": "object",
+      "required": ["status", "start", "end", "evidence", "reason"],
+      "properties": {
+        "status": {"enum": ["observed", "inferred", "ambiguous", "obscured", "untested", "not_applicable"]},
+        "start": {"anyOf": [{"$ref": "#/$defs/point"}, {"type": "null"}]},
+        "end": {"anyOf": [{"$ref": "#/$defs/point"}, {"type": "null"}]},
+        "evidence": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/id"}},
+        "reason": {"anyOf": [{"$ref": "#/$defs/id"}, {"type": "null"}]}
+      },
+      "allOf": [
+        {
+          "if": {"properties": {"status": {"enum": ["observed", "inferred"]}}},
+          "then": {
+            "properties": {
+              "start": {"$ref": "#/$defs/point"},
+              "end": {"$ref": "#/$defs/point"},
+              "evidence": {"minItems": 1}
+            }
+          }
+        },
+        {
+          "if": {"properties": {"status": {"not": {"const": "observed"}}}},
+          "then": {"properties": {"reason": {"$ref": "#/$defs/id"}}}
+        },
+        {
+          "if": {"properties": {"status": {"enum": ["untested", "not_applicable"]}}},
+          "then": {"properties": {"start": {"type": "null"}, "end": {"type": "null"}}}
+        }
+      ]
+    },
+    "phase": {"allOf": [{"$ref": "#/$defs/span"}], "unevaluatedProperties": false}
+  }
+}

@@ -6,6 +6,8 @@ from collections import defaultdict
 from pathlib import Path
 import re
 
+from jsonschema import Draft202012Validator
+
 from validate import EVENT_DETAILS, check_asset, check_point, file_sha256, image_index, read_json, validate_input
 
 READING_STATES = {"observed", "inferred", "obscured", "ambiguous", "untested", "not_applicable", "conflict"}
@@ -14,8 +16,10 @@ COVERAGE_STATES = {"reviewed", "obscured", "ambiguous", "unreviewed", "not_appli
 EXTRA_EVENTS = {
     "refresh", "shop_lock", "xp_tick", "unlock", "loot_reveal", "loot_claim", "item_transfer",
     "cast_impact", "damage", "shield", "heal", "summon", "death", "resurrect", "first_confirmed_hit",
+    "combat_action",
 }
 COMBAT_UI_SUBJECTS = {"combat-banner", "combat-timer-reset"}
+ACTION_SCHEMA = Path(__file__).with_name("combat-action.schema.json")
 
 
 SHARED_FIELD_OWNERS = {
@@ -53,6 +57,65 @@ def source_matches(document, frame_map):
         raise ValueError("companion document must be a JSON object")
     if document.get("source_sha256") != frame_map["media_sha256"]:
         raise ValueError("companion source SHA-256 differs from frame map")
+
+
+def validate_combat_action(row, start, end, pts, has_evidence, validator):
+    error = next(validator.iter_errors(row), None)
+    if error:
+        raise ValueError(f"combat_action {row.get('subject')}: {error.json_path}: {error.message}")
+    action = row["action"]
+    if row["status"] == "observed" and action["actor_track_id"] is None:
+        raise ValueError("observed combat_action needs actor_track_id")
+    if action["outcome"] != "unknown" and action["finish"]["status"] not in KNOWN_READING_STATES:
+        raise ValueError("combat_action outcome needs a supported finish")
+
+    def bounds(span, name):
+        first, last = span["start"], span["end"]
+        if first is None or last is None:
+            if first is not None or last is not None:
+                raise ValueError(f"combat_action {name} needs both endpoints or neither")
+            if span["evidence"] and not has_evidence(span["evidence"], start, end):
+                raise ValueError(f"combat_action {name} has invalid event evidence")
+            return None
+        first, last = check_point(first, pts), check_point(last, pts)
+        if not start <= first <= last <= end:
+            raise ValueError(f"combat_action {name} outside event bounds")
+        if span["evidence"] and not has_evidence(span["evidence"], first, last):
+            raise ValueError(f"combat_action {name} needs evidence in its interval")
+        if span["status"] == "observed" and name in {"finish", "impact"} and first != last:
+            raise ValueError(f"observed combat_action {name} needs a single frame")
+        return first, last
+
+    previous = None
+    active = None
+    intervals = []
+    for name in ("windup", "active", "finish"):
+        span = action[name]
+        interval = bounds(span, name)
+        if interval is not None:
+            intervals.append(interval)
+        if span["status"] == "observed":
+            if previous is not None and previous >= interval[0]:
+                raise ValueError("observed combat_action phases must be ordered and disjoint")
+            previous = interval[1]
+            if name == "active":
+                active = interval[0]
+    seen_impacts = set()
+    for impact in action["impacts"]:
+        interval = bounds(impact, "impact")
+        if interval is None:
+            continue
+        key = (interval, impact["target_track_id"], impact["effect"])
+        if key in seen_impacts:
+            raise ValueError("duplicate combat_action impact")
+        seen_impacts.add(key)
+        intervals.append(interval)
+        if active is not None and impact["status"] == "observed" and interval[0] < active:
+            raise ValueError("observed combat_action impact predates active phase")
+    if not intervals or (start, end) != (
+        min(first for first, _ in intervals), max(last for _, last in intervals)
+    ):
+        raise ValueError("combat_action bounds must span its known phases and impacts")
 
 
 def validate_labels(labels, frame_map, asset_root=None):
@@ -125,6 +188,8 @@ def validate_labels(labels, frame_map, asset_root=None):
             if value is not None and value not in ("empty", "occupied"):
                 raise ValueError(f"{key}: use empty, occupied, or null for a planning cell")
 
+    action_ids = set()
+    action_validator = None
     for row in labels["events"]:
         start, end = check_point(row["start"], pts), check_point(row["end"], pts)
         if end < start or row["type"] not in EVENT_DETAILS.keys() | EXTRA_EVENTS:
@@ -142,6 +207,13 @@ def validate_labels(labels, frame_map, asset_root=None):
                 raise ValueError("observed companion event needs event-window evidence")
         else:
             require_text(row.get("reason"), "event reason")
+        if row["type"] == "combat_action":
+            if action_validator is None:
+                action_validator = Draft202012Validator(read_json(ACTION_SCHEMA))
+            validate_combat_action(row, start, end, pts, has_evidence, action_validator)
+            if subject in action_ids:
+                raise ValueError(f"duplicate combat_action ID: {subject}")
+            action_ids.add(subject)
 
 
 def validate_coverage(coverage, frame_map, labels=None, required_fields=()):
@@ -233,15 +305,23 @@ def main():
     parser.add_argument("directory", type=Path)
     parser.add_argument("--frame-map", type=Path, required=True)
     parser.add_argument("--source-media", type=Path)
+    parser.add_argument("--labels-only", action="store_true",
+                        help="Validate a scoped labels.json without the Coach and coverage files.")
     parser.add_argument("--required-field", action="append", default=[],
                         help="Require declared coverage for this region.field (repeatable).")
     args = parser.parse_args()
+    if args.labels_only and args.required_field:
+        parser.error("--required-field requires coverage validation")
     try:
         frame_map = read_json(args.frame_map)
         if args.source_media and file_sha256(args.source_media) != frame_map["media_sha256"]:
             raise ValueError("source media bytes differ from frame map")
-        base = read_json(args.directory / "input.json")
         rich = read_json(args.directory / "labels.json")
+        if args.labels_only:
+            validate_labels(rich, frame_map, args.frame_map.parent)
+            print("Valid labels.json against the supplied source map.")
+            return
+        base = read_json(args.directory / "input.json")
         coverage = read_json(args.directory / "coverage.json")
         validate_input(base, frame_map, args.frame_map.parent, labeling_profile=True)
         validate_labels(rich, frame_map, args.frame_map.parent)

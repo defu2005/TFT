@@ -42,6 +42,8 @@ description: Label visible Teamfight Tactics Set 19 match frames and events from
 
 ## Trả tệp
 
+Khi yêu cầu theo dõi từng đòn hoặc kỹ năng, thêm các sự kiện `combat_action` vào `labels.json`. Dùng ID riêng mỗi lần ra đòn, track tướng, giai đoạn chuẩn bị, thực hiện, kết thúc và từng lần chạm. Với schema khác được đính kèm, làm theo định dạng của lượt đó và kê các trường không chiếu được. Xem [hợp đồng theo dõi đòn](../.agents/skills/tft-set19-vod-labeling/references/contract.md#per-action-tracks-in-labelsjson) và [kiểm thử chat mới](../.agents/skills/tft-set19-vod-labeling/references/benchmark-protocol.md#fresh-chat-regression-for-skill-updates).
+
 Trả `input.json` theo schema Coach v1 được cung cấp, cùng `labels.json` và `coverage.json` theo hợp đồng đi kèm. Nếu phiên không tạo được file tải xuống, dán từng JSON hợp lệ trong một code block có tên file ở ngay trên. Trả trạng thái đầu vào, danh sách ảnh đã rà, khoảng chưa rõ và lý do. Không đưa kết quả thí nghiệm độ chính xác nếu chưa có bộ chấm độc lập.
 
 Xem [hợp đồng và ma trận](README.md).

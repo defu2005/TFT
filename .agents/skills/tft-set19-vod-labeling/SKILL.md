@@ -17,9 +17,10 @@ Use this skill to produce `input.json`, `labels.json`, and `coverage.json` for t
    Apply the contract's champion identity, stars and phase rules. For each visible unit, actively infer name and stars from its UI and linked frames when no direct reading is available. Record the two fields independently with their own status and evidence.
    Check the [HUD cues for unit reads](references/contract.md#hud-cues-for-unit-reads) before abstaining on rank. A matching bronze, silver or gold badge attached to a champion's health bar gives 1, 2 or 3 stars.
    Use [first confirmed hit](references/contract.md#first-confirmed-hit) for requests that time the first hit to land.
+   Use [per-action tracking](references/contract.md#per-action-tracks-in-labelsjson) for individual attacks and abilities. For a run with a supplied schema or label registry, follow [the requested format](references/contract.md#output-formats-supplied-by-the-run).
 6. Work through each transport core in order. Keep an inspection ledger for each required `region.field` over the complete half-open core. Use native-resolution crops around candidate changes and inspect quiet gaps. Mark only semantically inspected frames as reviewed. Report reviewed field-frames over required field-frames, with obscured, ambiguous, unreviewed and not-applicable counts.
-7. Write the three JSON files. With a terminal and source frame map, install `scripts/requirements.txt`, then run the read-only preflight and strict companion validator. Resolve reported errors without editing validator outputs by hand to conceal a failure. If a terminal or frame map is unavailable, perform the contract checks manually and disclose that automated validation was not run.
-8. Return the three files or three separate valid JSON code blocks. Report media access, inspected ranges and images, source frame/PTS basis, unresolved fields, and validation result. Never report benchmark accuracy without independent locked labels.
+7. Write the requested JSON files. For an explicitly supplied output contract, use its declared validator. With a terminal and source frame map, install `scripts/requirements.txt`, then run the read-only preflight and strict companion validator for the default three-file schema. Resolve reported errors without editing validator outputs by hand to conceal a failure. If a terminal or frame map is unavailable, perform the contract checks manually and disclose that automated validation was not run.
+8. Return the requested files or one valid JSON block per file. Report media access, inspected ranges and images, source frame/PTS basis, unresolved fields, and validation result. Never report benchmark accuracy without independent locked labels.
 
 ## Bundled tools
 
@@ -37,3 +38,5 @@ The package also includes `validate.py`, the pinned schema, and `score.py`. Read
 For a development run with limited review capacity, use `review_batch.py` to allocate bounded windows and assemble their coverage ledger. Supply the [bounded-window Extra High prompt](references/chatgpt-extra-high-window-prompt.md) and the standalone window manifest to each chat. Use `merge_windows.py` after validating and reconciling all window outputs. Preserve the raw output from each window.
 
 For benchmark design and acceptance, read [the registered benchmark protocol](references/benchmark-protocol.md). It requires VOD-level partitioning, frozen denominators, independent gold review, fresh A/B chats, and independent Cloud reproduction. Do not report acceptance while any exit condition remains incomplete.
+
+Every skill update requires [a live fresh-chat regression](references/benchmark-protocol.md#fresh-chat-regression-for-skill-updates) using the revised prompt and contract.
