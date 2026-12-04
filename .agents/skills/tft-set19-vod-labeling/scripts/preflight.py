@@ -76,6 +76,8 @@ def coverage_summary(coverage, frame_map, required_fields):
 def check_registered_core(coverage, labels, core):
     if coverage["core"] != list(core):
         raise ValueError(f"submitted core {coverage['core']} differs from registered core {list(core)}")
+    if not isinstance(labels, dict):
+        raise ValueError("registered scope requires readable labels.json")
     start, end = core
     for row in labels["observations"]:
         if not start <= row["frame"] < end:

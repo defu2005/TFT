@@ -46,7 +46,7 @@ python "$SKILL_DIR/scripts/review_batch.py" --manifest RUN/run-manifest.json \
   --frame-map RUN/frame-map.json --max-frames 1800 --context-frames 120 > RUN/review-plan.json
 ```
 
-The sizes count source frames. Each window declares its half-open core, half-open context, original boundary PTS, verified MP4 parts and optional B images. Supply the exact window specification alongside an adapted prompt that asks for one core. Record observations and coverage only inside that core. Use context to read the previous state or settle a change. Assign a crossing event to the window containing its earliest reported frame, then inspect the adjacent result for duplicates or disagreements.
+The sizes count source frames. Each window declares its half-open core, half-open context, original boundary PTS, verified MP4 parts and optional B images. Supply the exact window specification alongside an adapted prompt that asks for one core. Set `source.frame_count` in Coach and the legacy `frames_decoded` key in coverage to the full source frame-map length. Report the number of frames actually decoded or inspected by the chat separately, for example in `review_metadata.decoded_context_frames`. Record observations and coverage only inside the owned core. Use context to read the previous state or settle a change. Assign a crossing event to the window containing its earliest reported frame, then inspect the adjacent result for duplicates or disagreements.
 
 Run preflight and strict validation on each returned window. To assemble a progress ledger, repeat `--coverage WINDOW/coverage.json` with the same planning arguments. Missing windows stay unreviewed in the original match denominator.
 
