@@ -31,7 +31,7 @@ jobs:
         os: [ubuntu-24.04, windows-2022]
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
           sparse-checkout: |
@@ -45,7 +45,7 @@ jobs:
           git diff --exit-code "$MCP_NODE_ORACLE" HEAD -- src package.json package-lock.json
           git diff --exit-code HEAD -- src package.json package-lock.json
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: "24.22.3"
 
