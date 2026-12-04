@@ -41,6 +41,7 @@ export async function replayHud({ ocr, detector, decide, maxAgeMs, emit, now = D
   let contextClosedReason = "context_missing"
   let stopping = false
   let lastPublishedPts = null
+  let lastSnapshot = null
   let economyChangePts = null
   let benchChangePts = null
   let observedBenchSlot
@@ -304,18 +305,19 @@ export async function replayHud({ ocr, detector, decide, maxAgeMs, emit, now = D
 
   function publishHud(hud, result, decisionDurationMs, received) {
     const captureVersion = versionGate.versionAt(hud.pts)
+    const facts = hud.hudDetected === true && Array.isArray(hud.shopSlots) ? observedGameFacts(hud, captureVersion) : []
+    const signature = JSON.stringify([hud.frame, hud.timeBase, hud.mediaTimeMs, hud.scheduledAtMs,
+      hud.set, hud.patch, hud.hudDetected === true, facts])
+    if (lastSnapshot && lastSnapshot.at.pts === hud.pts && lastSnapshot.signature !== signature) {
+      // A source image is immutable. Quarantine this PTS until newer evidence arrives.
+      lastSnapshot.signature = null
+      invalidate("hud_snapshot_conflict", lastSnapshot.at, lastSnapshot.mediaTimeMs)
+      dropOcr({ hud, receivedAtMs: received?.ocrReceivedAtMs ?? now() }, "hud_snapshot_conflict")
+      return
+    }
+    lastSnapshot = { at: { frame: hud.frame, pts: hud.pts }, mediaTimeMs: hud.mediaTimeMs, signature }
     emit({ type: "hud", ...hud, ...(detector && { capturedShopVersion: captureVersion, ...received }),
       observation: runtimeObservation(hud, contextObservation), decisionDurationMs })
-
-    if (hud.hudDetected) {
-      let changed = false
-      for (const [key, value] of observedGameFacts(hud, captureVersion)) {
-        if (value == null || value === lastKnownFacts.get(key)) continue
-        lastKnownFacts.set(key, value)
-        changed = true
-      }
-      if (changed) stateRevision++
-    }
 
     const validUntilMs = hud.scheduledAtMs + (result.validUntilMediaMs - hud.mediaTimeMs)
     const active = versionGate.active
@@ -324,9 +326,6 @@ export async function replayHud({ ocr, detector, decide, maxAgeMs, emit, now = D
       const { at, snapshotId, mediaTimeMs } = result
       result = { type: "abstain", reason: "state_expired_before_emit", at, snapshotId, mediaTimeMs, validUntilMediaMs: null }
     }
-    if (versionGate.active && versionGate.active.revision !== stateRevision) {
-      invalidate("state_changed", result.at, result.mediaTimeMs)
-    }
     lastPublishedPts = Math.max(lastPublishedPts ?? hud.pts, hud.pts)
     const evidence = { ...(detector && { shopVersion: captureVersion, ...received }),
       ...(autoContext && { contextAt: contextObservation }), ...timing() }
@@ -334,6 +333,18 @@ export async function replayHud({ ocr, detector, decide, maxAgeMs, emit, now = D
       invalidate("hud_cannot_refresh_state", result.at, result.mediaTimeMs)
       emit({ ...result, ...evidence })
       return
+    }
+
+    // An abstention can withdraw a card, but cannot establish a new baseline for issuing one.
+    let changed = false
+    for (const [key, value] of facts) {
+      if (value == null || value === lastKnownFacts.get(key)) continue
+      lastKnownFacts.set(key, value)
+      changed = true
+    }
+    if (changed) stateRevision++
+    if (versionGate.active && versionGate.active.revision !== stateRevision) {
+      invalidate("state_changed", result.at, result.mediaTimeMs)
     }
 
     const action = JSON.stringify([result.action, result.unitId, result.slot, result.goldCost])
