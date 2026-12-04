@@ -2,6 +2,7 @@
 
 - Nhánh: `cursor/set19-foundation-slice-ec9c`
 - Commit mã: `be7e0749509170a2f6e509e3329f09e1536ca81d`
+- Commit bàn giao trước lần chạy lại: `f7baf714e21133b593098f501561419ae86f5c76`
 - Base: `013450a6d57ad766401660e6999fa92f99cceb42` (`origin/master`)
 - Oracle, không nằm trong diff: `64af37199ddce6e07b6d2dba0e2464a7d234e464` trên `codex/set19-realtime-backlog`
 - Danh mục lát 1 do #23: `f864c5a0` đến `079d5db2`
@@ -77,6 +78,7 @@ Node v22.23.5. `npm ci --ignore-scripts` thêm 95 gói. Không đổi hạn mứ
 | Thứ đo | Phiên bản | Lệnh | Số mẫu | Kết quả | Ghi chú |
 |---|---|---|---|---|---|
 | Bộ Node | `be7e0749509170a2f6e509e3329f09e1536ca81d` | `npm test` | 209 | 209 đạt, 0 lỗi, 0 bỏ qua, 1231 ms | Master trước lát này là 182. Lát 1 upstream báo 207. Hai ca mới là payload cũ |
+| Bộ Node, chạy lại | `f7baf714e21133b593098f501561419ae86f5c76` | `npm test` | 209 | 209 đạt, 0 lỗi, 0 bỏ qua, 1208 ms | Commit đó chỉ thêm file bàn giao |
 | Tương thích payload cũ | cùng SHA | `node --test --test-reporter=spec src/replay/vodSchemaCompatibility.test.js` | 2 | 2 đạt, 56 ms | Ví dụ v1 và ngưỡng XP 50 |
 | Bench quyết định | cùng SHA | `npm run bench` | 200000 quyết định mô phỏng | mua, 14.95 ms, 75 ns/quyết định | Không phải độ chính xác chiến thuật |
 | Hồi quy thứ tự #23 | cùng SHA, file test chép tạm từ `8e429049` rồi xóa | `node --test --test-reporter=spec src/replay/set19OrderingRegression.test.js` | 5 | 0 đạt, 5 bỏ qua, 0 lỗi | File không nằm trong diff |
