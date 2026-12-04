@@ -46,20 +46,30 @@ def coverage_summary(coverage, frame_map, required_fields):
     start, end = coverage["core"]
     fields = coverage["fields"]
     required = tuple(dict.fromkeys(required_fields or fields))
+    field_frames = end - start
     counts = Counter()
+    by_field = {}
     for field in required:
-        if field not in fields:
-            counts["undeclared"] += end - start
-            continue
-        for entry in fields[field]:
-            left, right = entry["range"]
-            counts[entry["status"]] += right - left
-    total = len(required) * (end - start)
+        field_counts = Counter()
+        if field in fields:
+            for entry in fields[field]:
+                left, right = entry["range"]
+                field_counts[entry["status"]] += right - left
+        else:
+            field_counts["undeclared"] = field_frames
+        by_field[field] = {
+            "required_frames": field_frames,
+            "frames_by_status": dict(field_counts),
+            "reviewed_fraction": field_counts["reviewed"] / field_frames,
+        }
+        counts.update(field_counts)
+    total = len(required) * field_frames
     return {
         "required_fields": len(required),
         "required_field_frames": total,
         "field_frames_by_status": dict(counts),
         "reviewed_fraction": counts["reviewed"] / total,
+        "by_field": by_field,
     }
 
 

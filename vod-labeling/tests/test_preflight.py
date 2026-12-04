@@ -89,6 +89,18 @@ class PreflightTests(unittest.TestCase):
         self.assertEqual(result["coverage_summary"]["field_frames_by_status"], {
             "reviewed": 1, "obscured": 3, "unreviewed": 116, "undeclared": 120,
         })
+        self.assertEqual(result["coverage_summary"]["by_field"], {
+            "economy.gold": {
+                "required_frames": 120,
+                "frames_by_status": {"reviewed": 1, "obscured": 3, "unreviewed": 116},
+                "reviewed_fraction": 1 / 120,
+            },
+            "round.stage": {
+                "required_frames": 120,
+                "frames_by_status": {"undeclared": 120},
+                "reviewed_fraction": 0,
+            },
+        })
 
     def test_unreadable_input_does_not_hide_other_checks(self):
         with TemporaryDirectory() as tmp:
