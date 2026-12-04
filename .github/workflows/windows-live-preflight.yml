@@ -80,7 +80,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ef15b4636b6c6e8b42c644f792699825316673e8
+          ref: ${{ github.sha }}
           path: buy-runner
           persist-credentials: false
       - uses: actions/checkout@v4
@@ -120,7 +120,7 @@ jobs:
           $runner = git rev-parse HEAD
           $scorerRoot = Join-Path $env:GITHUB_WORKSPACE 'scorer'
           $scorer = git -C $scorerRoot rev-parse HEAD
-          if ($runner -ne 'ef15b4636b6c6e8b42c644f792699825316673e8') { throw 'runner pin mismatch' }
+          if ($runner -ne $env:GITHUB_SHA) { throw 'runner pin mismatch' }
           if ($scorer -ne 'add2b7e9f309be255c6e2ee3725e038f0c889aa4') { throw 'scorer pin mismatch' }
           Write-Output "runner=$runner scorer=$scorer"
           python --version

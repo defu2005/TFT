@@ -25,8 +25,9 @@ def load_rows(path):
 
 
 class PurchaseModel(SyntheticWindow):
-    def __init__(self, feed):
+    def __init__(self, feed, clock):
         self.feed = feed
+        self.clock = clock
         self.occupied = True
         self.changed = False
         self.states = []
@@ -41,7 +42,7 @@ class PurchaseModel(SyntheticWindow):
         self.states.append(self.occupied)
         if self.changed:
             self.changed = False
-            now = time.time_ns() // 1_000_000
+            now = int(self.clock.wall_at(time.monotonic_ns()))
             at = {"frame": 8, "pts": 2100, "timeBase": [1, 1000],
                   "captureStartedAtMs": now - 1, "capturedAtMs": now}
             hud = {"type": "hud", "capturedShopVersion": 2,
@@ -66,7 +67,8 @@ def controlled_bundle(bundle):
     bundle.mkdir()
     feed = bundle / "synthetic-events.jsonl"
     feed.touch()
-    model = PurchaseModel(feed)
+    clock = Clock()
+    model = PurchaseModel(feed, clock)
     sha = subprocess.check_output(["git", "-C", str(ROOT), "rev-parse", "HEAD"], text=True).strip()
     with (bundle / "timeline.jsonl").open("x", encoding="utf-8") as output, feed.open("rb") as stream:
         def log(kind, **fields):
@@ -79,8 +81,8 @@ def controlled_bundle(bundle):
         log("run", commitSha=sha, runnerVersion=1, coachReferenceSha=PROTOCOL_REFERENCE,
             mode="synthetic_controlled", live="NOT_RUN")
         recorder = Recorder(bundle, model, log)
-        outcome = run_case(CONFIG, Stream(stream), model, recorder, Clock(), True, log,
-                           lambda: synthetic_event_stream(feed, CONFIG))
+        outcome = run_case(CONFIG, Stream(stream), model, recorder, clock, True, log,
+                           lambda: synthetic_event_stream(feed, CONFIG, clock))
         assert outcome == "input_feedback_and_invalidate_observed", outcome
         recorder.finish()
         log("outcome", outcome=outcome, live="NOT_RUN")
@@ -126,8 +128,9 @@ def main():
         print(f"{label}: {rows[0]['verdict']} / {rows[0]['reason']}")
 
     dry = out / "dry-run"
-    subprocess.run([sys.executable, "-B", str(HERE / "run.py"), "--config", str(HERE / "synthetic-buy.json"),
-                    "--synthetic", "--out", str(dry)], check=True, timeout=15, capture_output=True)
+    result = subprocess.run([sys.executable, "-B", str(HERE / "run.py"), "--config", str(HERE / "synthetic-buy.json"),
+                             "--synthetic", "--out", str(dry)], timeout=15, capture_output=True, text=True)
+    assert result.returncode == 0, result.stdout + result.stderr
     dry_log = out / "dry-run.scorer.jsonl"
     result = export(dry, dry_log)
     assert result.returncode == 0, result.stderr

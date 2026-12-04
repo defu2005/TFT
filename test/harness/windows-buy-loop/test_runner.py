@@ -75,7 +75,7 @@ class RunnerTests(unittest.TestCase):
         self.test_now_ns += 30_000_000
         source = self.directory / "events.jsonl"
         source.unlink(missing_ok=True)
-        synthetic_event_stream(source, CONFIG)
+        synthetic_event_stream(source, CONFIG, clock)
         events = [json.loads(line) for line in source.read_text().splitlines()]
         return BuyCase(CONFIG, clock, execute, self.record, self.directory), events
 
@@ -229,8 +229,9 @@ class RunnerTests(unittest.TestCase):
     @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "media tools unavailable")
     def test_synthetic_cli_clip_timeline(self):
         out = self.directory / "proof"
-        subprocess.run([sys.executable, str(HERE / "run.py"), "--config", str(HERE / "synthetic-buy.json"),
-                        "--synthetic", "--out", str(out)], check=True, capture_output=True, timeout=15)
+        result = subprocess.run([sys.executable, str(HERE / "run.py"), "--config", str(HERE / "synthetic-buy.json"),
+                                 "--synthetic", "--out", str(out)], capture_output=True, text=True, timeout=15)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         events = [json.loads(line) for line in out.joinpath("timeline.jsonl").read_text().splitlines()]
         self.assertEqual(events[0]["live"], "NOT_RUN")
         self.assertEqual(events[-1]["outcome"], "dry_run")

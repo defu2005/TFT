@@ -310,8 +310,8 @@ class SyntheticWindow:
         pass
 
 
-def synthetic_event_stream(path, config):
-    emitted = time.time_ns() // 1_000_000
+def synthetic_event_stream(path, config, clock):
+    emitted = int(clock.wall_at(time.monotonic_ns()))
     at = {"frame": 7, "pts": 2000, "timeBase": [1, 1000],
           "captureStartedAtMs": emitted - 10, "capturedAtMs": emitted - 5}
     observation = {"source": "screen", "at": at,
@@ -438,7 +438,7 @@ def main():
                 def ready():
                     print("ARMED", flush=True)
                     if args.synthetic:
-                        synthetic_event_stream(path, config)
+                        synthetic_event_stream(path, config, clock)
 
                 outcome = run_case(config, Stream(feed), window, recorder, clock, args.execute, log, ready)
         except InputUncertain as exc:
