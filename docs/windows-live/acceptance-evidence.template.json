@@ -1,0 +1,42 @@
+{
+  "schemaVersion": "tft.windows-live-acceptance.v1",
+  "live": "NOT_RUN",
+  "blocker": "Cần máy Windows có client đang mở và producer live Set 19 đã được duyệt",
+  "preflightSha": "19e4edaaef5a21d2447099a663108d9da6fba683",
+  "replayCandidateSha": "6981b7b20da1c4f3f8da8fbb7f55caf5d821cc10",
+  "producerSha": null,
+  "windowsVersion": null,
+  "set19Patch": null,
+  "capture": {
+    "backend": null,
+    "correctWindowAndHud": null,
+    "exitCode": null,
+    "liveClient": "NOT_RUN",
+    "summaryFile": null
+  },
+  "action": {
+    "type": null,
+    "manualCount": null,
+    "hudChangeConfirmed": null,
+    "suggestionFrame": null,
+    "stateRevision": null,
+    "withdrawalReason": null,
+    "staleCardReappeared": null
+  },
+  "timing": {
+    "clock": null,
+    "observerUncertaintyMs": null,
+    "captureStartedAtMs": null,
+    "capturedAtMs": null,
+    "emittedAtMs": null,
+    "receivedAtMs": null,
+    "writtenAtMs": null,
+    "validUntilAtMs": null,
+    "actionObservedAtMs": null,
+    "invalidateObservedAtMs": null,
+    "clearedAtMs": null,
+    "captureToWriteMs": null,
+    "actionToClearMs": null,
+    "rendererTimingFile": null
+  }
+}
