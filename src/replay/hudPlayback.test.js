@@ -132,3 +132,23 @@ test("a different shop changes version once before replay resumes", { timeout: 5
   assert.deepEqual(rows.filter(row => row.type === "suggestion").map(row => [row.at.frame, row.shopVersion]),
     [[0, 0], [20, 1]])
 })
+
+test("OCR-only replay runs without a detector or a shared clock handshake", { timeout: 5000 }, async () => {
+  const ocr = spawn(process.execPath, ["--input-type=module", "-e", `
+    const sample = JSON.parse(process.argv[1]);
+    console.log(JSON.stringify({ ...sample, scheduledAtMs: Date.now() }));
+  `, JSON.stringify(sample(0, 0, 0))], { stdio: ["ignore", "pipe", "inherit"] })
+  const emitted = []
+  const maxAgeMs = 1000
+  await replayHud({
+    ocr,
+    decide: createHudRollDecider(config, { assumeBenchSpace: true, maxAgeMs }),
+    maxAgeMs,
+    emit: row => emitted.push(row),
+  })
+  assert.deepEqual(emitted.map(row => row.type), ["hud", "suggestion", "invalidate"])
+  assert.equal(emitted[1].action, "roll")
+  assert.equal(emitted[2].reason, "stream_ended")
+  assert.ok(emitted.every(row => !Object.hasOwn(row, "shopVersion")))
+  assert.equal(Object.hasOwn(emitted[0], "capturedShopVersion"), false)
+})

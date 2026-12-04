@@ -21,12 +21,12 @@ Chạy replay 4 Hz và 10 Hz trên clip đã cắt từ VOD:
 node scripts/replay-set19-hud.js --video /path/to/clip.mp4 \
   --profile scripts/hud-campaign/un33d-2946880569-1080p.json \
   --config src/data/fixtures/set19-live-roll/config.json \
-  --planning-clip --assume-bench-space --stride 15 > hud-replay-4hz.jsonl
+  --planning-clip --assume-bench-space --stride 15 --rust-shop-guard > hud-replay-4hz.jsonl
 
 node scripts/replay-set19-hud.js --video /path/to/clip.mp4 \
   --profile scripts/hud-campaign/un33d-2946880569-1080p.json \
   --config src/data/fixtures/set19-live-roll/config.json \
-  --planning-clip --assume-bench-space --stride 6 > hud-replay-10hz.jsonl
+  --planning-clip --assume-bench-space --stride 6 --rust-shop-guard > hud-replay-10hz.jsonl
 ```
 
 ## Phân biệt bảng bán quân với đổi shop

@@ -13,7 +13,8 @@ export async function replayHud({ ocr, detector, decide, maxAgeMs, emit }) {
   const versionGate = new ShopVersionGate()
   const timing = () => {
     const emittedAtMs = Date.now()
-    return { emittedAtMs, emittedAtMediaMs: emittedAtMs - playbackStartMs }
+    const emittedAtMediaMs = emittedAtMs - playbackStartMs
+    return detector ? { emittedAtMs, emittedAtMediaMs } : { emittedAtMediaMs }
   }
 
   function invalidate(reason, at, mediaTimeMs, imageChange, active = versionGate.active) {
@@ -23,7 +24,7 @@ export async function replayHud({ ocr, detector, decide, maxAgeMs, emit }) {
     emit({ type: "invalidate", reason, at: imageChange ? { frame: imageChange.frame, pts: imageChange.pts } : at,
       imageAt: imageChange && { frame: imageChange.frame, pts: imageChange.pts,
         timeBase: imageChange.timeBase, mediaTimeMs: imageChange.mediaTimeMs },
-      mediaTimeMs, shopVersion: imageChange?.shopVersion ?? active.shopVersion,
+      mediaTimeMs, ...(detector && { shopVersion: imageChange?.shopVersion ?? active.shopVersion }),
       changedSlot: imageChange?.slot, detectedAtMs: imageChange?.detectedAtMs,
       occlusionReason: reason === "shop_covered" ? imageChange.reason : undefined,
       ...timing(), suggestionFrame: active.frame })
@@ -83,7 +84,10 @@ export async function replayHud({ ocr, detector, decide, maxAgeMs, emit }) {
       }
       return
     }
-    if (playbackStartMs === null) throw Error("replay output arrived before both workers were ready")
+    if (playbackStartMs === null) {
+      if (detector) throw Error("replay output arrived before both workers were ready")
+      playbackStartMs = record.scheduledAtMs - record.mediaTimeMs
+    }
     if (worker === detector) {
       receiveDetectorEvent(record)
       return
@@ -96,7 +100,7 @@ export async function replayHud({ ocr, detector, decide, maxAgeMs, emit }) {
         currentShopVersion: versionGate.current, mediaTimeMs: hud.mediaTimeMs, droppedFrames: hud.droppedFrames, ...timing() })
       return
     }
-    emit({ type: "hud", ...hud, capturedShopVersion: captureVersion })
+    emit({ type: "hud", ...hud, ...(detector && { capturedShopVersion: captureVersion }) })
     const result = decide(hud)
     const shop = JSON.stringify([captureVersion, hud.stage, hud.round, hud.gold, hud.level, hud.shopSlots])
     if (versionGate.active?.shop !== shop) invalidate("state_changed", result.at, result.mediaTimeMs)
@@ -108,14 +112,14 @@ export async function replayHud({ ocr, detector, decide, maxAgeMs, emit }) {
       expiry = setTimeout(() => invalidate("state_expired", undefined, result.validUntilMediaMs),
         Math.max(0, Math.ceil(hud.scheduledAtMs + maxAgeMs - Date.now())))
     }
-    emit({ ...result, shopVersion: captureVersion, ...timing() })
+    emit({ ...result, ...(detector && { shopVersion: captureVersion }), ...timing() })
   }
 
   function consume(worker, name) {
     const lines = createInterface({ input: worker.stdout, crlfDelay: Infinity })
     return new Promise((resolve, reject) => {
       worker.once("error", reject)
-      worker.stdin.on("error", reject)
+      worker.stdin?.on("error", reject)
       lines.on("error", reject)
       lines.on("line", line => {
         try {
@@ -127,18 +131,20 @@ export async function replayHud({ ocr, detector, decide, maxAgeMs, emit }) {
       })
       worker.once("close", (code, signal) => {
         if (code !== 0) reject(Error(`${name} ended with ${signal ?? code}`))
-        else if (playbackStartMs === null) reject(Error(`${name} ended before playback started`))
+        else if (detector && playbackStartMs === null) reject(Error(`${name} ended before playback started`))
         else resolve()
       })
     }).finally(() => lines.close())
   }
 
   try {
-    await Promise.all([consume(ocr, "HUD reader"), consume(detector, "shop detector")])
+    const readers = [consume(ocr, "HUD reader")]
+    if (detector) readers.push(consume(detector, "shop detector"))
+    await Promise.all(readers)
   } finally {
     invalidate("stream_ended")
     for (const worker of [ocr, detector]) {
-      if (worker.exitCode === null && worker.signalCode === null) worker.kill()
+      if (worker?.exitCode === null && worker.signalCode === null) worker.kill()
     }
   }
 }
@@ -152,22 +158,25 @@ async function main() {
     "max-age-ms": { type: "string", default: "250" },
     "planning-clip": { type: "boolean" },
     "assume-bench-space": { type: "boolean" },
+    "rust-shop-guard": { type: "boolean", default: false },
   } })
-  const { video, profile, config, stride } = values
+  const { video, profile, config, stride, "rust-shop-guard": useRust } = values
   if (!video || !profile || !config || !values["planning-clip"]) {
-    throw Error("usage: node scripts/replay-set19-hud.js --video CLIP --profile PROFILE --config CONFIG --planning-clip [--assume-bench-space] [--stride N] [--max-age-ms MS]")
+    throw Error("usage: node scripts/replay-set19-hud.js --video CLIP --profile PROFILE --config CONFIG --planning-clip [--assume-bench-space] [--stride N] [--max-age-ms MS] [--rust-shop-guard]")
   }
   const maxAgeMs = Number(values["max-age-ms"])
   const decide = createHudRollDecider(JSON.parse(await fs.readFile(config, "utf8")), {
     assumeBenchSpace: values["assume-bench-space"], maxAgeMs,
   })
   const script = fileURLToPath(new URL("./read-set19-vod-hud.py", import.meta.url))
-  const ocr = spawn("python3", [script, "--video", video, "--profile", profile, "--stride", stride, "--sync-playback"], {
-    stdio: ["pipe", "pipe", "inherit"],
+  const readerArgs = [script, "--video", video, "--profile", profile, "--stride", stride]
+  if (useRust) readerArgs.push("--sync-playback")
+  const ocr = spawn("python3", readerArgs, {
+    stdio: [useRust ? "pipe" : "ignore", "pipe", "inherit"],
     env: { OMP_THREAD_LIMIT: "1", ...process.env },
   })
-  const detector = spawn("python3", [fileURLToPath(new URL("./detect-set19-shop.py", import.meta.url)),
-    "--video", video, "--profile", profile, "--sync-playback"], { stdio: ["pipe", "pipe", "inherit"] })
+  const detector = useRust ? spawn("python3", [fileURLToPath(new URL("./detect-set19-shop.py", import.meta.url)),
+    "--video", video, "--profile", profile, "--sync-playback"], { stdio: ["pipe", "pipe", "inherit"] }) : undefined
   await replayHud({ ocr, detector, decide, maxAgeMs,
     emit: record => process.stdout.write(JSON.stringify(record) + "\n") })
 }
