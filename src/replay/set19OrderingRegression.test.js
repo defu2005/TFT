@@ -84,6 +84,65 @@ function ndjson(...events) {
   return events.map(event => JSON.stringify(event)).join("\n") + "\n"
 }
 
+const cardWaitMs = 1000
+
+function subprocessDetail(result) {
+  const error = result.error ? `${result.error.code}: ${result.error.message}` : "none"
+  return `status=${result.status} signal=${result.signal ?? "none"} error=${error}\n${result.stderr ?? ""}`
+}
+
+function assertRendererRan(result) {
+  assert.equal(result.error ?? null, null, subprocessDetail(result))
+  assert.equal(result.status, 0, subprocessDetail(result))
+}
+
+function openDisplay() {
+  const child = spawn(process.execPath, [fileURLToPath(displayUrl)])
+  const failedToSpawn = new Promise((_, reject) => {
+    child.once("error", error => reject(new Error(
+      `display failed to start: ${error.code}: ${error.message}`)))
+  })
+  failedToSpawn.catch(() => {})
+  return { child, failedToSpawn, exited: once(child, "exit") }
+}
+
+async function raceDisplay(candidates, clear) {
+  let waiting = true
+  try {
+    return await Promise.race(candidates.map(candidate => candidate.then(value => {
+      if (!waiting) return undefined
+      return value
+    }, error => {
+      if (!waiting) return undefined
+      throw error
+    })))
+  } finally {
+    waiting = false
+    clear()
+  }
+}
+
+async function waitForCard(state, display) {
+  let timer
+  let timeout
+  await raceDisplay([
+    new Promise(resolve => {
+      timer = setInterval(() => {
+        if (state.shownAt !== undefined) resolve()
+      }, 5)
+    }),
+    new Promise((_, reject) => {
+      timeout = setTimeout(() => reject(new Error(
+        `display produced no card within ${cardWaitMs} ms\n${state.output}`)), cardWaitMs)
+    }),
+    display.exited.then(() => assert.fail(`display exited before the card\n${state.output}`)),
+    display.failedToSpawn,
+  ], () => {
+    clearInterval(timer)
+    clearTimeout(timeout)
+  })
+}
+
 async function loadReplay() {
   const { replayHud } = await import(replayUrl.href)
   const { createHudRollDecider, replayRealtime } = await import("./realtimeReplay.js")
@@ -122,37 +181,29 @@ test("refresh cùng PTS không kéo dài hạn gợi ý", { skip, timeout: 3000 
   const sameDeadline = { type: "suggestionRefresh", suggestionFrame: 0,
     stateRevision: suggestion.stateRevision, at: { frame: 0, pts: 90000 },
     emittedAtMediaMs: 100, validUntilMediaMs: 800 }
-  const child = spawn(process.execPath, [fileURLToPath(displayUrl)])
-  t.after(() => child.kill())
-  const exited = once(child, "exit")
-  let output = ""
-  let shownAt
-  const expired = new Promise(resolve => child.stdout.setEncoding("utf8").on("data", chunk => {
-    output += chunk
-    if (shownAt === undefined && output.includes("Roll once")) shownAt = performance.now()
-    if (output.includes("state expired")) resolve(performance.now())
+  const display = openDisplay()
+  t.after(() => display.child.kill())
+  const state = { output: "", shownAt: undefined }
+  const expired = new Promise(resolve => display.child.stdout.setEncoding("utf8").on("data", chunk => {
+    state.output += chunk
+    if (state.shownAt === undefined && state.output.includes("Roll once")) state.shownAt = performance.now()
+    if (state.output.includes("state expired")) resolve(performance.now())
   }))
-  child.stdin.write(ndjson(card))
-  await Promise.race([
-    new Promise(resolve => {
-      const timer = setInterval(() => {
-        if (shownAt !== undefined) { clearInterval(timer); resolve() }
-      }, 5)
-    }),
-    exited.then(() => assert.fail(`display exited before the card\n${output}`)),
-  ])
+  display.child.stdin.write(ndjson(card))
+  await waitForCard(state, display)
   await new Promise(resolve => setTimeout(resolve, 400))
-  child.stdin.write(ndjson(sameDeadline))
-  const expiredAt = await Promise.race([
+  display.child.stdin.write(ndjson(sameDeadline))
+  const expiredAt = await raceDisplay([
     expired,
-    exited.then(() => assert.fail(`display exited early\n${output}`)),
-  ])
-  const livedMs = expiredAt - shownAt
-  assert.ok(livedMs >= 700, `thẻ hết hạn quá sớm (${livedMs} ms)\n${output}`)
-  assert.ok(livedMs < 980, `refresh cùng hạn đã kéo TTL lên ${livedMs} ms\n${output}`)
-  assert.equal(output.match(/Roll once/g)?.length, 1)
-  child.stdin.end()
-  assert.deepEqual(await exited, [0, null])
+    display.exited.then(() => assert.fail(`display exited early\n${state.output}`)),
+    display.failedToSpawn,
+  ], () => {})
+  const livedMs = expiredAt - state.shownAt
+  assert.ok(livedMs >= 700, `thẻ hết hạn quá sớm (${livedMs} ms)\n${state.output}`)
+  assert.ok(livedMs < 980, `refresh cùng hạn đã kéo TTL lên ${livedMs} ms\n${state.output}`)
+  assert.equal(state.output.match(/Roll once/g)?.length, 1)
+  display.child.stdin.end()
+  assert.deepEqual(await display.exited, [0, null])
 })
 
 test("OCR đang scout bị loại và mẫu trước lúc mở lại không sống lại", { skip }, async () => {
@@ -216,7 +267,7 @@ test("kết thúc luồng sạch loại OCR đang chờ rồi mới thu hồi th
     input: ndjson(session.rows.find(row => row.type === "suggestion"), session.rows.at(-2), session.rows.at(-1)),
     encoding: "utf8",
   })
-  assert.equal(rendered.status, 0, rendered.stderr)
+  assertRendererRan(rendered)
   assert.match(rendered.stdout, /Roll once/)
   assert.match(rendered.stdout, /No active suggestion · stream ended/)
   assert.equal(rendered.stdout.match(/Roll once/g).length, 1)
