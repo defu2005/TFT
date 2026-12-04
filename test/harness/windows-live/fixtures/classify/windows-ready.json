@@ -1,0 +1,26 @@
+{
+  "leak": "DoNotLogSecretName",
+  "isWindows": true,
+  "python": "present",
+  "pillow": "present",
+  "pywin32": "present",
+  "tesseract": "present",
+  "ffmpeg": "missing",
+  "ffprobe": "missing",
+  "client": "visible",
+  "expect": {
+    "status": "skip",
+    "exitCode": 4,
+    "checks": {
+      "platform": "pass",
+      "python": "pass",
+      "pillow": "pass",
+      "pywin32": "pass",
+      "tesseract": "pass",
+      "ffmpeg": "skip",
+      "ffprobe": "skip",
+      "client": "pass",
+      "capture": "skip"
+    }
+  }
+}

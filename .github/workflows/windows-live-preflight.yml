@@ -1,0 +1,71 @@
+# Smoke harness cho capture cửa sổ HUD. Không cài client, không secret,
+# không đọc bộ nhớ game, không sửa workflow baseline.
+name: windows-live-preflight
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-live-preflight-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  powershell:
+    name: powershell fixture
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Windows PowerShell 5.1
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\test\harness\windows-live\run-tests.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: PowerShell 7 khi co san
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $cmd = Get-Command pwsh -ErrorAction SilentlyContinue
+          if (-not $cmd) {
+            Write-Output 'pwsh: skip'
+            exit 0
+          }
+          & $cmd.Source -NoProfile -ExecutionPolicy Bypass -File .\test\harness\windows-live\run-tests.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Live tren runner khong duoc thanh pass
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $summary = Join-Path $env:TEMP 'tft-windows-live-summary.json'
+          if (Test-Path -LiteralPath $summary) { Remove-Item -LiteralPath $summary -Force }
+          & powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\windows-live-preflight.ps1 -Mode Live -TimeoutSec 15 -Samples 1 -SummaryPath $summary
+          $code = $LASTEXITCODE
+          if (-not (Test-Path -LiteralPath $summary)) { throw 'missing summary' }
+          $json = Get-Content -LiteralPath $summary -Raw -Encoding UTF8 | ConvertFrom-Json
+          Write-Output ("status={0} exit={1} liveClient={2} client={3} ffmpeg={4} tesseract={5} pywin32={6}" -f $json.status, $code, $json.liveClient, $json.checks.client.status, $json.checks.ffmpeg.status, $json.checks.tesseract.status, $json.checks.pywin32.status)
+          if ($json.liveClient -ne 'NOT_RUN') { throw 'runner reported a client sample' }
+          if ($json.status -eq 'pass') { throw 'runner live status pass' }
+          if ($code -ne 2) { throw "expected blocked exit 2, got $code" }
+          if ($json.status -ne 'blocked') { throw "expected blocked status, got $($json.status)" }
+          if ([int]$json.exitCode -ne $code) { throw 'exit mismatch' }
+          $ffmpeg = [string]$json.checks.ffmpeg.status
+          if ($ffmpeg -ne 'skip' -and $ffmpeg -ne 'pass') { throw "ffmpeg $ffmpeg" }
+          $ffprobe = [string]$json.checks.ffprobe.status
+          if ($ffprobe -ne 'skip' -and $ffprobe -ne 'pass') { throw "ffprobe $ffprobe" }
+          Remove-Item -LiteralPath $summary -Force
+          # powershell -command ". '{0}'" appends `exit $LASTEXITCODE`.
+          # The child exit 2 is the expected blocked result. After the asserts
+          # and cleanup above, clear it so the appended exit does not fail the
+          # step. `exit 0` also leaves before that append. A throw above still
+          # fails the step and keeps the child code for the wrapper.
+          $global:LASTEXITCODE = 0
+          exit 0
