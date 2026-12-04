@@ -2,6 +2,7 @@
 name = "economy-sim"
 version = "0.1.0"
 edition = "2021"
+default-run = "economy-sim"
 description = "Đối chứng vòng lặp shop/economy synthetic của economy-pilot. Không gắn vào Node runner."
 publish = false
 license = "UNLICENSED"
