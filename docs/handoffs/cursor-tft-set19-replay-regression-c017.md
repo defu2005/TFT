@@ -2,6 +2,7 @@
 
 - Nhánh: `cursor/tft-set19-replay-regression-c017`
 - Commit test: `eff092d8a81c60511b30b20318c851ad5e9eeede`
+- Commit harness renderer: `90414256d23d0518070483a3696ab4eeaa67f1b7`
 - Nhánh được gợi ý trong phiếu: `codex/tft-set19-replay-regression` (phiên này phải dùng tiền tố `cursor/` và hậu tố `-c017`)
 - Base: `013450a6d57ad766401660e6999fa92f99cceb42` (`origin/master` lúc giao, kế hoạch #17)
 - Đối chứng chưa merge: `64af37199ddce6e07b6d2dba0e2464a7d234e464` trên `codex/set19-realtime-backlog`
@@ -29,7 +30,7 @@ Khóa các lỗ thứ tự mà #13 còn để ngỏ, bằng fixture tổng hợp
 | Hồi quy thứ tự | `64af37199ddce6e07b6d2dba0e2464a7d234e464` cộng file test, worktree `/tmp/set19-ref` | `node --test --test-reporter=spec src/replay/set19OrderingRegression.test.js` | 5 fixture tổng hợp, không media | 5 đạt, 0 lỗi. Lần hai cũng 5 đạt. Node v22.23.5 | Chưa đối chiếu nhãn tay |
 | Hợp đồng cũ cộng hồi quy | cùng SHA | `node --test --test-reporter=spec src/replay/shopVersion.test.js scripts/show-set19-suggestions.test.js src/replay/hudPlayback.test.js src/replay/set19OrderingRegression.test.js` | 48 | 48 đạt, 0 lỗi, 2080 ms | 43 ca cũ vẫn đạt |
 | Bộ Node của nhánh này | base `013450a6` cộng test mới | `npm ci --ignore-scripts` rồi `npm test` | 187 | 182 đạt, 5 bỏ qua, 0 lỗi, 1209 ms | Bỏ qua vì thiếu file đối chứng, không phải vì ca sai |
-| Hồi quy sau khi sửa harness | `64af37199ddce6e07b6d2dba0e2464a7d234e464` cộng file test, worktree `/tmp/set19-ref`, Node v22.23.5 | `node --test --test-reporter=spec src/replay/set19OrderingRegression.test.js` | 5 | 5 đạt, 0 lỗi, 1011,8 ms | refresh 891,5 ms; scout 2,9 ms; stream end 44,5 ms; freshness 2,3 ms; replayRealtime 4,8 ms |
+| Hồi quy sau khi sửa harness | `64af37199ddce6e07b6d2dba0e2464a7d234e464` cộng `90414256`, worktree `/tmp/set19-ref`, Node v22.23.5 | `node --test --test-reporter=spec src/replay/set19OrderingRegression.test.js` | 5 | 5 đạt, 0 lỗi, 1011,8 ms | refresh 891,5 ms; scout 2,9 ms; stream end 44,5 ms; freshness 2,3 ms; replayRealtime 4,8 ms |
 | Skip trên nhánh này sau harness | head nhánh, chưa có entry point | `node --test --test-reporter=spec src/replay/set19OrderingRegression.test.js` | 5 | 0 đạt, 5 bỏ qua, 0 lỗi, 54,4 ms | Cùng lý do thiếu bốn file đối chứng |
 
 Fixture đã chạy, tất cả tổng hợp:
