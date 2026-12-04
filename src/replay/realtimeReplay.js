@@ -12,6 +12,23 @@ const VISUAL_CHANGES = new Set([
 const integer = (value, min = 0) => Number.isSafeInteger(value) && value >= min
 const positive = value => Number.isFinite(value) && value > 0
 
+function prepareConfig(config) {
+  const base = config.profile?.base
+  if (config.set !== "19" || config.profile?.set !== config.set ||
+      ![base?.shopOdds, base?.poolCopies, base?.champsPerCost].every(Array.isArray) ||
+      !config.profile.patches?.some(patch => patch.version === config.patch)) {
+    throw Error("provide complete Set 19 profile tables and an explicit matching patch")
+  }
+  const profile = buildProfile(config.profile, config.patch)
+  const priorities = config.priorities ?? {}
+  if (Object.values(priorities).some(value => !positive(value))) throw Error("priorities must be positive")
+  const { levelUpReserveGold } = config
+  if (levelUpReserveGold !== undefined && !integer(levelUpReserveGold)) {
+    throw Error("levelUpReserveGold must be a non-negative safe integer")
+  }
+  return { profile, priorities, levelUpReserveGold }
+}
+
 function prepare(input, config) {
   if (input.schema_version !== "tft.vod.input.v1" ||
       !["vod", "synthetic"].includes(input.data_kind) || config.dataKind !== input.data_kind ||
@@ -25,18 +42,7 @@ function prepare(input, config) {
       core.start_frame >= core.end_frame_exclusive || core.end_frame_exclusive > frame_count) {
     throw Error("invalid VOD clock or core")
   }
-  const base = config.profile.base
-  if (![base?.shopOdds, base?.poolCopies, base?.champsPerCost].every(Array.isArray) ||
-      !config.profile.patches?.some(patch => patch.version === config.patch)) {
-    throw Error("provide complete profile tables and an explicit matching patch")
-  }
-  const profile = buildProfile(config.profile, config.patch)
-  const priorities = config.priorities ?? {}
-  if (Object.values(priorities).some(value => !positive(value))) throw Error("priorities must be positive")
-  const { levelUpReserveGold } = config
-  if (levelUpReserveGold !== undefined && !integer(levelUpReserveGold)) {
-    throw Error("levelUpReserveGold must be a non-negative safe integer")
-  }
+  const settings = prepareConfig(config)
   const evidence = new Map()
   for (const item of input.evidence) {
     if (evidence.has(item.id)) throw Error(`duplicate evidence ID: ${item.id}`)
@@ -71,7 +77,7 @@ function prepare(input, config) {
     if (previous !== null && pts <= previous) throw Error("PTS must increase in source frame order")
     previous = pts
   }
-  return { profile, evidence, timeline, time, priorities, levelUpReserveGold }
+  return { ...settings, evidence, timeline, time }
 }
 
 function sameFrame(item, at) {
@@ -104,7 +110,7 @@ function completeRoster(reading, read, owner, isBench) {
   return result
 }
 
-function decideSnapshot(input, config, prepared, snapshot) {
+function decideSnapshot(input, config, prepared, snapshot, pilot = null) {
   const { profile, priorities, evidence, levelUpReserveGold } = prepared
   const { at, self } = snapshot
   const proof = new Set()
@@ -121,7 +127,7 @@ function decideSnapshot(input, config, prepared, snapshot) {
   }
   const skip = reason => ({ type: "abstain", reason })
   if (read(input.match.set, true) !== config.set || read(input.match.patch, true) !== config.patch) return skip("patch_unconfirmed")
-  if (read(snapshot.phase) !== "planning" || read(snapshot.view) !== "self") return skip("not_self_planning")
+  if (!pilot && (read(snapshot.phase) !== "planning" || read(snapshot.view) !== "self")) return skip("not_self_planning")
   const gold = read(self.gold), level = read(self.level), hp = read(self.hp), stage = read(snapshot.stage)
   if (!integer(gold) || !integer(level, 1) || !profile.shopOdds[level] || !integer(hp) || !integer(stage, 1)) {
     return skip("economy_unobserved")
@@ -132,7 +138,8 @@ function decideSnapshot(input, config, prepared, snapshot) {
   const bench = player && completeRoster(self.bench, read, player, true)
   const roster = board && bench ? [...board, ...bench.filter(Boolean)] : null
   const identitiesComplete = roster?.every(unit => unit.id !== null)
-  const canBoundPurchase = roster && !identitiesComplete && bench.includes(null) && Object.keys(priorities).length === 1
+  const singlePriority = Object.keys(priorities).length === 1
+  const canBoundPurchase = roster && !identitiesComplete && bench.includes(null) && singlePriority
   let unclearTarget = false
   let completeShop = true
   const shop = self.shop.map(reading => {
@@ -160,12 +167,18 @@ function decideSnapshot(input, config, prepared, snapshot) {
   })
   if (unclearTarget) return skip("shop_target_unclear")
   const targets = config.rollContext ?? {}
-  const candidate = Object.hasOwn(targets, snapshot.id) ? targets[snapshot.id] : null
+  const candidate = pilot ? pilot.target : Object.hasOwn(targets, snapshot.id) ? targets[snapshot.id] : null
   const priority = candidate && Object.hasOwn(priorities, candidate.id) ? priorities[candidate.id] : 0
   const rollGoldCost = input.data_kind === "synthetic" && self.reroll_price === undefined
     ? REROLL_COST : read(self.reroll_price)
   const supportedRollPrice = rollGoldCost === 0 || rollGoldCost === REROLL_COST
-  const target = completeShop && identitiesComplete && supportedRollPrice && candidate?.mode === "ordinary" && priority &&
+  // A configured roll scenario can rely on observed bench capacity. It models
+  // the supplied target and pool without inferring the rest of the lineup.
+  const benchSpaceOnly = candidate?.rosterMode === "bench_space_only"
+  const rollRosterReady = pilot ? pilot.assumeBenchSpace && singlePriority
+    : benchSpaceOnly ? singlePriority && bench?.includes(null)
+      : candidate?.rosterMode === undefined && identitiesComplete
+  const target = completeShop && rollRosterReady && supportedRollPrice && candidate?.mode === "ordinary" && priority &&
     integer(candidate.cost, 1) && candidate.cost <= profile.maxCost && integer(candidate.copiesLeft, 1) &&
     candidate.copiesLeft <= profile.poolCopies[candidate.cost] && integer(candidate.champsAtCost, 1) &&
     candidate.champsAtCost <= profile.champsPerCost[candidate.cost]
@@ -191,8 +204,13 @@ function decideSnapshot(input, config, prepared, snapshot) {
   }
   if (action === "roll") {
     const { needs } = trace.find(item => item.action === "roll")
+    const assumptions = { ordinaryShop: true, remainingCopies: target.copiesLeft, championsAtTier: target.champsAtCost }
+    if (pilot) Object.assign(assumptions, {
+      benchSpace: "assumed", view: "self", phase: "planning", patchSource: "configured_catalog",
+    })
+    else if (benchSpaceOnly) assumptions.rosterMode = candidate.rosterMode
     return { ...context, goldCost: rollGoldCost, goldFloor: needs - rollGoldCost, targetId: target.id,
-      assumptions: { ordinaryShop: true, remainingCopies: target.copiesLeft, championsAtTier: target.champsAtCost },
+      assumptions,
       reason: "one_refresh_then_reassess" }
   }
   if (action === "xp") {
@@ -202,6 +220,49 @@ function decideSnapshot(input, config, prepared, snapshot) {
     return { ...suggestion, xpPurchasesToLevel, goldToNextLevel, goldAfterLevel: gold - goldToNextLevel, levelUpReserveGold }
   }
   return skip("no_supported_action")
+}
+
+// This adapter accepts a clip selected by the caller as self-view planning.
+// It has no access to VOD labels or later snapshots.
+export function createHudRollDecider(config, {
+  assumeBenchSpace = false, now = Date.now, maxAgeMs = 250,
+} = {}) {
+  const settings = prepareConfig(config)
+  const targets = Object.values(config.rollContext ?? {})
+  if (config.dataKind !== "vod" || targets.length !== 1 || !positive(maxAgeMs)) {
+    throw Error("HUD roll pilot requires a VOD configuration with one roll target and positive max age")
+  }
+  const pilot = { target: targets[0], assumeBenchSpace }
+  return hud => {
+    const at = { frame: hud.frame, pts: hud.pts }
+    const id = `hud-${at.frame}`
+    const context = { at, mediaTimeMs: hud.mediaTimeMs, snapshotId: id }
+    const abstain = reason => ({ ...context, type: "abstain", reason, validUntilMediaMs: null })
+    if (hud.set !== 19 || hud.patch !== config.patch) return abstain("patch_unconfirmed")
+    if (!hud.hudDetected || !integer(at.frame) || !Number.isSafeInteger(at.pts) ||
+        !Number.isFinite(hud.mediaTimeMs) || !Number.isFinite(hud.scheduledAtMs) ||
+        !integer(hud.round, 1) || hud.round > 7 || !Array.isArray(hud.shopSlots)) return abstain("hud_unobserved")
+    const catalogId = "configured-catalog"
+    const evidence = new Map([[id, { kind: "frame", at }], [catalogId, { kind: "reference" }]])
+    const observed = value => ({ status: "observed", value, evidence_ids: [id] })
+    const catalogReading = value => ({ ...observed(value), evidence_ids: [catalogId] })
+    const shop = hud.shopSlots.map(slot => {
+      if (!slot) return null
+      if (slot.kind === "empty") return observed({ kind: "empty" })
+      return observed({ kind: "champion", identity: observed({ id: slot.id }),
+        cost_tier: observed(slot.cost), price: observed(slot.price) })
+    })
+    const input = { data_kind: "vod", match: { set: catalogReading(String(hud.set)), patch: catalogReading(hud.patch) } }
+    const snapshot = { id, at, stage: observed(hud.stage), self: {
+      gold: observed(hud.gold), hp: observed(hud.hp), level: observed(hud.level),
+      xp: observed(hud.xp), reroll_price: observed(hud.rerollPrice), shop,
+    } }
+    const result = decideSnapshot(input, config, { ...settings, evidence }, snapshot, pilot)
+    const lagMs = Math.max(0, now() - hud.scheduledAtMs)
+    if (lagMs >= maxAgeMs) return { ...abstain("state_expired_before_emit"), lagMs }
+    if (result.action !== "roll") return { ...abstain(result.reason ?? "no_supported_action"), lagMs }
+    return { ...context, ...result, lagMs, validUntilMediaMs: hud.mediaTimeMs + maxAgeMs }
+  }
 }
 
 export async function replayRealtime(input, config, emit, {

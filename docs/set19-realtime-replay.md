@@ -18,6 +18,7 @@ node scripts/replay-set19-realtime.js --input input.json --config config.json --
 - `config.json` cần `set: "19"`, `patch`, `dataKind` khớp input, `profile` theo định dạng `profileFile.js` với bảng odds, pool, số tướng theo bậc và một mục patch trùng khớp. Lấy mẫu hình dạng từ `config` trong `src/data/fixtures/set19-replay.demo.json`.
 - `priorities` là ánh xạ ID tướng sang điểm ưu tiên do người review chọn. Mua cần giá, bậc, ID tướng trong shop và kiểm kê đầy đủ board/bench. Khi cấu hình chỉ ưu tiên một tướng, replay có thể mua dù vài quân đang sở hữu chưa rõ danh tính, nếu đã đọc đủ sao, bench còn chỗ và tổng số bản tối đa của tướng đó vẫn dưới 9. Số bản chưa rõ danh tính không được tính vào điểm chiến thuật. Giá và bậc độc lập.
 - `rollContext` là ánh xạ ID snapshot sang giả định roll cụ thể của mốc. Trường `mode: "ordinary"` chỉ dùng khi cấu hình đang kiểm tra shop thường. `copiesLeft` và `champsAtCost` là giả định của người review, hiện rõ trong đầu ra. Shop có ô hoặc offer chưa xác định sẽ bỏ gợi ý roll. Cơ chế Unlockables vẫn cần được mô hình hóa.
+- Mặc định roll cần xác nhận danh tính toàn bộ board và bench. Kịch bản `rosterMode: "bench_space_only"` có thể thử roll với đúng một mục tiêu cấu hình, cả năm ô shop đã rõ và bench đã kiểm kê đủ vị trí, số sao và còn chỗ. Kết quả ghi chế độ thử này trong `assumptions`.
 - Gợi ý roll từ VOD cần `self.reroll_price` có bằng chứng cùng frame. Replay hỗ trợ giá 0 và 2 vàng, mỗi gợi ý áp dụng cho một lượt. Khi giá chưa xác minh hoặc nằm ngoài hai mức này, replay bỏ phương án roll.
 - Mua XP dùng lượng XP còn thiếu đã quan sát. Ở patch 19.1, cấp 7 cần thấy ngưỡng 60 XP. Cấp khuyên mua do heuristic hiện tại của engine chọn.
 - Đặt `levelUpReserveGold` trong config hoặc dùng `--level-up-reserve-gold GOLD` để thử ngân sách lên đúng cấp kế tiếp. Replay tính `ceil(XP còn thiếu / 4)` lượt mua, mỗi lượt 4 vàng. Engine cho xét mua XP nếu số vàng đủ chi phí này cộng mức dự trữ. Gợi ý vẫn là một lượt, kèm số lượt và chi phí còn thiếu cùng số vàng dự kiến sau khi lên cấp. Cấu hình bỏ trống dùng ngưỡng vàng cũ.
@@ -63,4 +64,71 @@ node scripts/replay-set19-realtime.js \
 
 Trong trận thứ hai của cùng buổi phát, Un33d mua 7 lượt XP từ 64 vàng, 34/60 XP và lên cấp 8 với 36 vàng. Ngưỡng 50 vàng khớp 4/7 giao dịch. Mức dự trữ thử nghiệm 20 vàng khớp 7/7. Có 8 gợi ý XP, trong đó một gợi ý hết hạn trước khi snapshot mới thay thế. Cùng đoạn có một lượt roll miễn phí ở frame 666, nút roll ghi 0 vàng và vàng giữ nguyên 30 khi shop đổi. [VOD trận thứ hai](https://www.twitch.tv/videos/2946880569?t=1h00m38s)
 
-Fixture `set19-live-roll` ghi một lượt roll thường ở stage 4-5 của trận đầu, giữa frame 307 và 308. Cả năm ô shop đổi, vàng giảm 49 → 47. Dùng chung config của fixture XP để chạy báo cáo. Hai ca roll xác minh sự kiện cùng giá. Chưa có context pool và mục tiêu được xác minh để phát gợi ý roll trên hai đoạn thật. [VOD roll 2 vàng](https://www.twitch.tv/videos/2946880569?t=30m25s)
+## Ca roll 2 vàng từ VOD thật
+
+```bash
+node scripts/replay-set19-realtime.js \
+  --input src/data/fixtures/set19-live-roll/input.json \
+  --config src/data/fixtures/set19-live-roll/config.json --speed 1 --summary
+```
+
+Ở stage 4-5, frame 300 có 49 vàng, cấp 8, 82 HP, True Damage 5, cả năm ô shop và bốn chỗ bench trống. Config thử Ekko bậc 3 vì tộc hệ đang hiện, với ưu tiên 20, 12 bản giả định còn lại và 16 tướng cùng bậc trong mô hình shop thường. Ở frame 308, cả năm ô shop đổi, vàng còn 47 và Ekko không xuất hiện. Replay phát một gợi ý roll ở frame 300 và ghi `matched` khi giao dịch xảy ra 133 ms sau theo PTS gốc. Config XP vẫn ghi giao dịch với `no_active_suggestion`. Mục tiêu của streamer, số bản còn lại thực tế và lợi ích chiến thuật của lượt roll chưa được xác nhận. [VOD roll 2 vàng](https://www.twitch.tv/videos/2946880569?t=30m25s)
+
+## Thử bộ đọc HUD trên Set 19
+
+```bash
+OMP_THREAD_LIMIT=1 python3 scripts/hud-reader.py --video /path/to/rollout182.mp4 \
+  --profile scripts/hud-campaign/un33d-2946880569-1080p.json --interval 0.25
+```
+
+Profile này hiệu chỉnh tọa độ cho VOD Un33d 1080p. Sáu ảnh đã gắn nhãn trong hai trận cho kết quả đúng vàng 6/6 và cấp 6/6. Replay clip roll dài 10 giây ở 4 Hz xử lý đủ 40 mẫu. P95 đầu-cuối sau mẫu đầu là 79,98 ms, 0/39 mẫu vượt 250 ms, mẫu đầu mất 285,04 ms. Đây là độ trễ bộ đọc trên Cloud và một clip. Nhịp lấy mẫu 250 ms còn tạo thêm khoảng chờ đến lượt lấy mẫu tiếp theo.
+
+Bộ đọc mặc định dùng danh mục Set 18. Ở frame 300, OCR thô đọc đúng năm tên nhưng đường mặc định gán Draven bậc 5. Dùng đường chạy thử Set 19 bên dưới cho clip này.
+
+### Từ video đến gợi ý roll ở tốc độ 1×
+
+```bash
+node scripts/replay-set19-hud.js --video /path/to/rollout182.mp4 \
+  --profile scripts/hud-campaign/un33d-2946880569-1080p.json \
+  --config src/data/fixtures/set19-live-roll/config.json \
+  --planning-clip --assume-bench-space --stride 15 > hud-replay.jsonl
+```
+
+`--planning-clip` xác nhận đoạn đã chọn đang ở góc nhìn của chính người chơi trong pha chuẩn bị. `--assume-bench-space` cho phép thử gợi ý khi người chạy đã kiểm tra bench còn chỗ. Nếu thiếu cờ này, đường thử bỏ qua roll. Mục tiêu và các tham số pool đến từ config. File nhãn sự kiện dùng riêng để đối chiếu sau khi chạy.
+
+Bộ đọc lấy mẫu từng N frame gốc và kiểm tra PTS FFmpeg theo dữ liệu FFprobe. Ở nguồn 60 fps, `--stride 15` tương đương 4 Hz. Kết quả gồm bản ghi `hud`, gợi ý hoặc lý do bỏ qua, và mốc thu hồi. `mediaTimeMs` trên gợi ý là thời điểm ảnh xuất hiện. `emittedAtMediaMs` ghi thời điểm chương trình thực sự phát kết quả theo đồng hồ replay. Gợi ý hết hạn sau 250 ms mặc định tính từ frame và có thể bị thu hồi sớm hơn khi HUD đọc được một thay đổi.
+
+Danh mục patch 19.1 gồm 94 mục. Tên trùng như hai biến thể Akali cần thêm bằng chứng ngoài tên. Bậc tướng lấy từ danh mục và giá mua lấy từ ảnh. Chữ số 0 trên nút roll được giữ nguyên. Ô shop thiếu bằng chứng giữ `null`. Adapter hỗ trợ `empty` khi nguồn xác nhận ô trống, còn bộ OCR thử nghiệm hiện chưa nhận diện trạng thái này. [Danh mục Riot Data Dragon](https://ddragon.leagueoflegends.com/cdn/16.23.1/data/en_US/tft-champion.json)
+
+Ca chạy 1× ở trên dùng profile Un33d và chỉ phát gợi ý roll. Bench, góc nhìn và pha chưa được nhận diện tự động. Kiểm định độc lập trên VOD Scarra nằm ở `fdc119dd` và `4c890e73`, ngoài lát này, nên không có `docs/set19-independent-hud-validation.md` ở đây. Chưa có phép đo trên cửa sổ game.
+
+### Bật bộ dò shop Rust
+
+Replay mặc định dùng OCR Python. Để thêm bộ dò đổi shop giữa hai lượt OCR, build bản release rồi thêm `--rust-shop-guard` vào lệnh replay.
+
+```bash
+cargo build --release --locked --manifest-path rust/shop-change/Cargo.toml
+node scripts/replay-set19-hud.js --video /path/to/rollout182.mp4 \
+  --profile scripts/hud-campaign/un33d-2946880569-1080p.json \
+  --config src/data/fixtures/set19-live-roll/config.json \
+  --planning-clip --assume-bench-space --stride 6 --rust-shop-guard
+```
+
+Đường Rust phát thêm `shopChange`, `shopCovered`, `shopVisible` và `staleOcrDropped`. Khi bảng bán quân che shop, replay thu hồi gợi ý và chờ mẫu OCR chụp sau lúc shop hiện lại. Nếu nội dung shop giữ nguyên thì phiên bản shop cũng giữ nguyên. Xem [handoff và số đo](handoffs/set19-shop-change-guard.md).
+
+Sau khi tích hợp, hai lượt Un33d ở 10 Hz dùng cùng clip và profile. Đường mặc định chạy trước khi build binary Rust, xử lý 100 mẫu và phát kết quả OCR của frame 306 khoảng 18 ms sau cú roll. Đường bật Rust thu hồi gợi ý ở frame 309, 17 ms sau cú roll, và loại kết quả frame 306. Khi riêng ô Briar trống, một gợi ý từ frame 186 vẫn phát muộn 4 ms, trước khi bộ dò xác nhận thay đổi.
+
+### Kết quả trên clip roll 10 giây
+
+Đối chiếu `emittedAtMediaMs` với giao dịch ở 5.133 ms theo PTS. Gợi ý đến muộn là gợi ý tính từ frame trước giao dịch nhưng phát sau mốc này. Độ trễ thu hồi tính từ giao dịch đến lúc gợi ý của shop cũ thực sự bị xóa. Các lượt chạy dưới đây dùng đường OCR mặc định và tuổi gợi ý 250 ms.
+
+| Nhịp lấy mẫu | Số mẫu / bỏ | P95 khung đến kết quả | Gợi ý gần nhất trước giao dịch | Gợi ý shop cũ đến muộn | Xóa gợi ý shop cũ |
+|---|---:|---:|---:|---:|---:|
+| 4 Hz | 40 / 0 | 63,5 ms | 86,5 ms trước | 0 | 117,5 ms sau |
+| 7,5 Hz | 75 / 0 | 58,4 ms | 19,6 ms trước | 0 | 121,4 ms sau |
+| 10 Hz | 100 / 0 | 64,7 ms | 86,3 ms trước | 1 | 121,7 ms sau |
+| 15 Hz | 150 / 0 | 61,2 ms | 21,8 ms trước | 0 | 44,2 ms sau |
+
+Các giá trị lấy từ một lượt mỗi nhịp trên Cloud. Lượt 15 Hz độc lập mất khoảng 252 ms khởi động trước đồng hồ replay. Lượt 15 Hz khác có p95 121,0 ms trong lúc chạy kiểm thử. Ở hai snapshot có nhãn, frame 300 và 308, lượt 15 Hz đọc đúng cả vàng, HP, cấp, XP, stage, round, giá roll và đủ ID, bậc, giá ở 10/10 ô shop. Kiểm tra ảnh riêng ở trận thứ hai đọc đúng nút roll 0 vàng. Các ROI HP của trận thứ hai vẫn cần hiệu chỉnh.
+
+Ở 10 Hz, frame 306 xuất hiện trước giao dịch khoảng 33 ms. Kết quả frame đó đến muộn 15,7 ms, trong giới hạn tuổi hiện tại. Để xóa cảnh báo kịp hơn, cần kiểm tra shop đổi trực tiếp từ hình ảnh giữa các lượt OCR và bỏ kết quả đang chờ của shop cũ.

@@ -185,6 +185,28 @@ test("a real-roll snapshot requires a fresh price and can suggest a verified fre
   assert.equal((await collect(input, {}, replayConfig))[0].goldCost, 2)
 })
 
+test("the bench-space roll scenario still requires space and a complete shop", async () => {
+  const input = recording()
+  const snapshot = input.snapshots[0]
+  const unknown = { status: "untested", value: null, evidence_ids: [], reason: "roster not read" }
+  snapshot.self.board = unknown
+  snapshot.self.shop = Array.from({ length: 5 }, () => observed({ kind: "empty" }))
+  const candidate = { id: "carry", cost: 1, copiesLeft: 28, champsAtCost: 2, mode: "ordinary" }
+  const rollContext = { [snapshot.id]: candidate }
+  const replayConfig = { ...config, rollContext }
+  assert.equal((await collect(input, {}, replayConfig))[0].type, "abstain")
+
+  candidate.rosterMode = "bench_space_only"
+  const [roll] = await collect(input, {}, replayConfig)
+  assert.equal(roll.action, "roll")
+  assert.equal(roll.assumptions.rosterMode, "bench_space_only")
+  snapshot.self.shop[2] = unknown
+  assert.equal((await collect(input, {}, replayConfig))[0].type, "abstain")
+  snapshot.self.shop[2] = observed({ kind: "empty" })
+  snapshot.self.bench.value.units = Array.from({ length: 9 }, (_, slot) => unreadableUnit(1, slot))
+  assert.equal((await collect(input, {}, replayConfig))[0].type, "abstain")
+})
+
 test("buys the observed slot only when gold covers its price", async () => {
   const input = recording()
   const { self } = input.snapshots[0]

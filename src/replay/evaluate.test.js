@@ -40,6 +40,15 @@ test("a paid refresh without verified pool context is recorded without an active
   }])
 })
 
+test("the paid-roll scenario matches a refresh after the pre-roll VOD snapshot", async () => {
+  const { input, config } = load("set19-live-roll")
+  const result = await evaluateReplay(input, config)
+  assert.equal(result.suggestions.roll, 1)
+  assert.deepEqual(result.transactions, [{
+    eventId: "reroll-308", frame: 308, type: "reroll", outcome: "matched", suggestionFrame: 300,
+  }])
+})
+
 test("a second match distinguishes an expired XP suggestion from the replacement and a free roll", async () => {
   const { input, config } = load("set19-live-game2", "set19-live-xp")
   const baseline = await evaluateReplay(input, config)

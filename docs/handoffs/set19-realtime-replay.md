@@ -3,11 +3,13 @@
 - Nhánh `codex/set19-realtime-replay`
 - Agent Codex
 - Ngày 2026-12-02
-- Trạng thái replay 1× đã gợi ý mua Varus và mua XP trên VOD thật. Đã xác minh giao dịch XP thu hồi gợi ý đang còn hiệu lực qua hai trận. Đã thu hai ca roll 0 và 2 vàng, chờ context đủ để thử gợi ý roll trên trận thật.
+- Trạng thái replay 1× đã gợi ý mua Varus, mua XP và roll 2 vàng trên snapshot gắn nhãn từ VOD thật. Giao dịch XP và roll 2 vàng đã thu hồi gợi ý đang hiệu lực. Ca roll 0 vàng mới xác nhận nhãn.
+- Clip roll có đường chạy 1× từ video qua OCR Set 19.1 tới engine. Hai snapshot có nhãn khớp đủ bảy trường HUD và 10/10 ô shop. Kịch bản khai báo bench còn chỗ, pha chuẩn bị và góc nhìn chính. Nhãn giao dịch chỉ dùng khi đối chiếu.
 
 ## Kết quả kiểm thử
 
-- `npm test` đạt 207/207. Thêm kiểm tra báo cáo trên fixture thật, phân biệt giá roll chưa biết với giá 0 vàng, và kiểm tra hai trận có mức dự trữ XP khác nhau. Bộ kiểm thử cũ vẫn chạy đường ngưỡng 50 vàng cùng các ca mua và roll.
+- `npm test` đạt 209/209. Có ca hồi quy roll với bench đã kiểm kê và ca báo cáo đúng giao dịch đang khớp gợi ý trên fixture thật. Bộ kiểm thử vẫn phân biệt giá roll chưa biết với giá 0 vàng và so sánh mức dự trữ XP trong hai trận.
+- Sau khi nối HUD Set 19, `npm test` đạt 210/210. Kiểm thử Python có 16 đạt và 5 bỏ qua vì thiếu gói ảnh Set 18. Clip 4, 7,5, 10 và 15 Hz chạy đủ số mẫu. Đường 10 Hz ghi nhận một kết quả từ shop cũ đến sau giao dịch. [Phép đo và lệnh chạy](../set19-realtime-replay.md#từ-video-đến-gợi-ý-roll-ở-tốc-độ-1)
 - Ca HP chưa đọc được tái hiện lỗi trên `3c76e17`: engine coi `null` là 0, bỏ mức dự trữ vàng và gợi ý roll ở 10 vàng. Engine hiện chỉ áp dụng chế độ roll khẩn cấp với HP đọc được. Replay bỏ qua snapshot thiếu HP với lý do `economy_unobserved`.
 - Ca giá chưa đọc được tái hiện lỗi trên `a921abf`. Offer bị bỏ khỏi shop khi đưa vào engine nhưng shop vẫn được đánh dấu là đã đọc đủ. Replay hiện chỉ cho phép roll khi toàn bộ shop đã đọc đủ. Ca này dùng giả định shop thường.
 - `node scripts/replay-set19-realtime.js --demo` chạy 1×. Ba snapshot tổng hợp phát lần lượt mua, roll và mua XP. `npm run bench` hoàn thành 200.000 quyết định trên dữ liệu mô phỏng.
@@ -28,7 +30,9 @@ Job VOD dùng schema `tft.vod.input.v1`, giữ PTS gốc và làm trên nhánh r
 
 Đã bổ sung [trận thứ hai](../../src/data/fixtures/set19-live-game2/input.json) và [roll thường trận đầu](../../src/data/fixtures/set19-live-roll/input.json). Hai trận có ID khác nhau, ba clip từ trận đầu dùng chung ID. Chạy `--summary` để phân biệt giao dịch ghi nhận với giao dịch khớp gợi ý đang hiệu lực. Mức dự trữ 20 vàng khớp 7/7 lần mua XP ở trận thứ hai, còn ngưỡng 50 khớp 4/7. Cả hai trận cùng người chơi và buổi phát.
 
-Ca mua tướng vẫn cần thấy đủ roster ngay trước giao dịch để kiểm chứng thu hồi bởi chính lượt mua. Khoảng trống của ca roll là mục tiêu được xác định từ thông tin trước roll, bằng chứng cho shop thường và giả định pool có thể kiểm tra. Giá nút roll đã có hợp đồng đầu vào riêng, giữ được giá 0 vàng.
+Ca mua tướng vẫn cần thấy đủ roster ngay trước giao dịch để kiểm chứng thu hồi bởi chính lượt mua. Ca roll 2 vàng dùng `config.json` cùng thư mục fixture, ưu tiên thử Ekko dựa trên True Damage 5 trước roll, với pool theo giả định có ghi trong đầu ra. Gợi ý ở frame 300, giao dịch ở frame 308. Giá nút roll đã có hợp đồng đầu vào riêng, giữ được giá 0 vàng.
+
+Profile HUD hiện chỉ hiệu chỉnh trên VOD Un33d. Bước kế tiếp là phát hiện shop đổi giữa hai lượt OCR và kiểm tra các ROI trên VOD người chơi khác. Hai công việc có thể chạy song song trên nhánh riêng. [Kết quả và lệnh chạy](../set19-realtime-replay.md#thử-bộ-đọc-hud-trên-set-19)
 
 ```bash
 node scripts/replay-set19-realtime.js --input input.json --config config.json
