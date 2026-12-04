@@ -1,10 +1,10 @@
-//! Contract tests for the pinned Node entry point. Rust tft_rules stays unsupported.
+//! Offline Rust tft_rules parity against the pinned Node entry point.
 
 use std::fs;
 
 use serde_json::{json, Value};
 
-use super::{by_id, call_line, drive, init_line, node_command, repo_root, Outcome};
+use super::{by_id, call_line, drive, init_line, node_command, probe_command, repo_root, Outcome};
 
 const PROFILE_FIXTURE: &str = "rust/mcp-transport/tests/rules_oracle/profile.json";
 const SET17_FAULT: &str = "./rust/mcp-transport/tests/rules_oracle/set17-fault.mjs";
@@ -17,7 +17,7 @@ fn rules_request() -> Vec<u8> {
     payload
 }
 
-fn rules_result(outcome: Outcome) -> Value {
+fn rules_result(outcome: &Outcome) -> Value {
     assert_eq!(outcome.code, Some(0), "{}", outcome.stderr);
     assert_eq!(outcome.messages.len(), 3, "{}", outcome.raw_stdout);
     let catalog = &by_id(&outcome.messages, json!(2))["result"]["tools"];
@@ -65,18 +65,29 @@ fn tft_rules_oracle_config_and_patch_projection() {
     ] {
         let label = format!("rules={rules:?}, profile={use_profile}, patch={patch:?}");
         let (mut node, dir) = node_command(None);
+        let mut rust = probe_command();
         if let Some(rules) = rules {
             node.env("TFT_RULES", rules);
+            rust.args(["--rules", rules]);
         }
         if use_profile {
             node.env("TFT_PROFILE_FILE", &profile_file);
+            rust.arg("--profile").arg(&profile_file);
         }
         if let Some(patch) = patch {
             node.env("TFT_PATCH", patch);
+            rust.args(["--patch", patch]);
         }
         let outcome = drive(node, &request);
+        let rust = drive(rust, &request);
         fs::remove_dir_all(dir).unwrap();
-        let actual = rules_result(outcome);
+        let actual = rules_result(&outcome);
+        rules_result(&rust);
+        assert_eq!(
+            by_id(&rust.messages, json!(1)),
+            by_id(&outcome.messages, json!(1)),
+            "{label}"
+        );
 
         let default = defaults.get_or_insert_with(|| {
             assert_eq!(actual.as_object().unwrap().len(), 13);
@@ -147,6 +158,56 @@ fn tft_rules_oracle_config_and_patch_projection() {
 }
 
 #[test]
+fn tft_rules_resolves_a_resized_profile_without_changing_calculators() {
+    let (mut node, dir) = node_command(None);
+    let profile = dir.join("resized.json");
+    fs::write(
+        &profile,
+        r#"{
+            "set":"local","base":{"maxCost":2,"shopOdds":[null,[1,0]],
+                "poolCopies":[0,1e-7,10],"champsPerCost":[0,1,2]},
+            "patches":[{"version":"2","maxCost":3,"shopOdds":{"1":[0.8,0.2,0]},
+                "poolCopies":{"3":3},"champsPerCost":{"3":4}}]
+        }"#,
+    )
+    .unwrap();
+    node.env("TFT_PROFILE_FILE", &profile)
+        .env("TFT_PATCH", "2.0");
+    let mut rust = probe_command();
+    rust.arg("--profile").arg(&profile).args(["--patch", "2.0"]);
+    let mut request = rules_request();
+    call_line(
+        3,
+        json!({"name":"tft_hit_chance","arguments":{"level":8,"cost":4,"copiesLeft":6}}),
+        &mut request,
+    );
+    call_line(
+        4,
+        json!({"name":"tft_hit_chance","arguments":{"level":8,"cost":6,"copiesLeft":6}}),
+        &mut request,
+    );
+    let rust = drive(rust, &request);
+    let default = drive(probe_command(), &request);
+    let node = drive(node, &rules_request());
+    fs::remove_dir_all(dir).unwrap();
+
+    let expected = rules_result(&node);
+    assert_eq!(expected["maxCost"], 3);
+    assert_eq!(expected["shopOdds"], json!([null, [0.8, 0.2, 0]]));
+    assert_eq!(expected["profile"]["applied"], "2");
+    assert_eq!(
+        by_id(&rust.messages, json!(1)),
+        by_id(&node.messages, json!(1))
+    );
+    for id in 2..=4 {
+        assert_eq!(
+            by_id(&rust.messages, json!(id)),
+            by_id(&default.messages, json!(id))
+        );
+    }
+}
+
+#[test]
 fn tft_rules_oracle_rejects_bad_startup_data_before_mcp() {
     let fixture = repo_root().join(PROFILE_FIXTURE);
     let cases = [
@@ -173,32 +234,67 @@ fn tft_rules_oracle_rejects_bad_startup_data_before_mcp() {
             None,
             "phiên bản không hợp lệ: bad-version",
         ),
+        (
+            "duplicate patch version",
+            Some(r#"{"set":"local","patches":[{"version":"1"},{"version":"1.0"}]}"#),
+            "trùng phiên bản: 1.0",
+        ),
+        (
+            "invalid odds sum",
+            Some(r#"{"set":"local","patches":[{"version":"1","shopOdds":{"1":[0,0,0,0,0]}}]}"#),
+            "có tổng 0, cần 1",
+        ),
+        (
+            "unknown overlay key",
+            Some(r#"{"set":"local","patches":[{"version":"1","poolCopies":{"6":10}}]}"#),
+            "khóa \"6\" không hợp lệ",
+        ),
     ];
     for (scenario, profile, error) in cases {
         let (mut node, dir) = node_command(None);
         let profile_path = dir.join("profile.json");
+        let mut rust = probe_command();
         match scenario {
             "unknown rule" => {
                 node.env("TFT_RULES", "unknownRule");
+                rust.args(["--rules", "unknownRule"]);
             }
             "patch without profile" => {
                 node.env("TFT_PATCH", "16.20");
+                rust.args(["--patch", "16.20"]);
             }
             "invalid patch version" => {
                 node.env("TFT_PROFILE_FILE", &fixture)
                     .env("TFT_PATCH", "bad-version");
+                rust.arg("--profile")
+                    .arg(&fixture)
+                    .args(["--patch", "bad-version"]);
             }
             _ => {
                 if let Some(profile) = profile {
                     fs::write(&profile_path, profile).unwrap();
                 }
                 node.env("TFT_PROFILE_FILE", &profile_path);
+                rust.arg("--profile").arg(&profile_path);
             }
         }
 
         // Startup faults can close the stdin pipe immediately.
         let outcome = drive(node, b"");
+        let rust = drive(rust, b"");
         fs::remove_dir_all(dir).unwrap();
+        assert_eq!(rust.code, outcome.code, "{scenario}: {}", rust.stderr);
+        assert!(rust.raw_stdout.is_empty(), "{scenario}");
+        let rust_error = match scenario {
+            "patch without profile" => "--patch cần --profile",
+            "malformed JSON" => "JSON không hợp lệ",
+            _ => error,
+        };
+        assert!(
+            rust.stderr.contains(rust_error),
+            "{scenario}: {}",
+            rust.stderr
+        );
         assert_eq!(outcome.code, Some(1), "{scenario}: {}", outcome.stderr);
         assert!(outcome.raw_stdout.is_empty(), "{scenario}");
         assert!(
@@ -210,19 +306,48 @@ fn tft_rules_oracle_rejects_bad_startup_data_before_mcp() {
 }
 
 #[test]
-fn tft_rules_oracle_reports_roster_errors_inside_successful_tool_content() {
+fn tft_rules_oracle_reads_an_offline_roster_and_reports_file_errors_in_content() {
     let request = rules_request();
-    for (fault, error) in [("missing", "ENOENT"), ("malformed", "JSON")] {
+    for (data, error) in [
+        (None, Some("ENOENT")),
+        (Some("not-json"), Some("JSON")),
+        (
+            Some(
+                r#"{"set":17,"name":"local","championCount":2,"traitCount":1,"championsByCost":[2]}"#,
+            ),
+            None,
+        ),
+    ] {
         let (mut node, dir) = node_command(Some(SET17_FAULT));
-        node.env("MCP_TEST_SET17_FAULT", fault);
-        let outcome = drive(node, &request);
+        let roster = dir.join("set17.json");
+        if let Some(data) = data {
+            fs::write(&roster, data).unwrap();
+        }
+        node.env("MCP_TEST_SET17_PATH", &roster);
+        let mut rust = probe_command();
+        rust.arg("--set17-file").arg(&roster);
+
+        let node = drive(node, &request);
+        let rust = drive(rust, &request);
         fs::remove_dir_all(dir).unwrap();
-        let actual = rules_result(outcome);
-        assert_eq!(actual["verified"], false);
-        let set17 = actual["set17"].as_object().unwrap();
-        assert_eq!(set17.len(), 1, "{fault}: {set17:?}");
-        let message = set17["error"].as_str().unwrap();
-        assert!(message.starts_with("không đọc được ") && message.contains("set17.json"));
-        assert!(message.contains(error), "{fault}: {message}");
+        let mut expected = rules_result(&node);
+        let mut actual = rules_result(&rust);
+        if let Some(error) = error {
+            for result in [&mut expected, &mut actual] {
+                let set17 = result["set17"].as_object().unwrap();
+                assert_eq!(set17.len(), 1, "{set17:?}");
+                let message = set17["error"].as_str().unwrap();
+                assert!(message.starts_with("không đọc được ") && message.contains("set17.json"));
+                assert!(message.contains(error), "{message}");
+                result["set17"]["error"] = json!(error);
+            }
+        } else {
+            assert_eq!(actual["set17"]["name"], "local");
+            assert_eq!(
+                by_id(&rust.messages, json!(1)),
+                by_id(&node.messages, json!(1))
+            );
+        }
+        assert_eq!(actual, expected);
     }
 }

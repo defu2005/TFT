@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
 use crate::read_only::{self, ReadOnlyTool};
+use crate::rules::RulesConfig;
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 pub struct ToolDescriptor {
@@ -41,6 +42,31 @@ static NODE_TOOLS: LazyLock<Vec<Value>> = LazyLock::new(|| {
 
 pub struct NodeAlignedCatalog;
 
+impl NodeAlignedCatalog {
+    pub fn with_rules(self, config: RulesConfig) -> impl ToolCatalog {
+        ConfiguredCatalog(config)
+    }
+}
+
+struct ConfiguredCatalog(RulesConfig);
+
+impl ToolCatalog for ConfiguredCatalog {
+    fn tools(&self) -> Vec<ToolDescriptor> {
+        NodeAlignedCatalog.tools()
+    }
+
+    fn tools_list(&self) -> Value {
+        NodeAlignedCatalog.tools_list()
+    }
+
+    fn call(&self, name: &str, arguments: &Map<String, Value>) -> Option<Value> {
+        if name == "tft_rules" {
+            return Some(read_only::tool_text(self.0.response()));
+        }
+        NodeAlignedCatalog.call(name, arguments)
+    }
+}
+
 impl ToolCatalog for NodeAlignedCatalog {
     fn tools(&self) -> Vec<ToolDescriptor> {
         NODE_TOOLS
@@ -53,7 +79,7 @@ impl ToolCatalog for NodeAlignedCatalog {
         let mut tools = NODE_TOOLS.clone();
         for tool in &mut tools {
             let name = tool["name"].as_str().expect("Node tool name");
-            if ReadOnlyTool::named(name).is_none() {
+            if name != "tft_rules" && ReadOnlyTool::named(name).is_none() {
                 tool["_meta"] = json!({ "defu2005.github.io/supported": false });
             }
         }
@@ -61,6 +87,9 @@ impl ToolCatalog for NodeAlignedCatalog {
     }
 
     fn call(&self, name: &str, arguments: &Map<String, Value>) -> Option<Value> {
+        if name == "tft_rules" {
+            return Some(read_only::tool_text(RulesConfig::default().response()));
+        }
         if let Some(tool) = ReadOnlyTool::named(name) {
             return Some(tool.call(name, arguments));
         }
