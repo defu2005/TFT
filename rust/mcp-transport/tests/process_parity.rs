@@ -10,6 +10,9 @@ use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 
+#[path = "rules_oracle/mod.rs"]
+mod rules_oracle;
+
 const COACH_ENV: &[&str] = &[
     "TFT_SOURCE",
     "TFT_REPLAY",
@@ -131,7 +134,7 @@ fn temp_log() -> PathBuf {
     dir.join("decisions.jsonl")
 }
 
-fn node_command() -> (Command, PathBuf) {
+fn node_command(preload: Option<&str>) -> (Command, PathBuf) {
     let root = repo_root();
     ensure_node_sdk(&root);
     let log = temp_log();
@@ -144,6 +147,9 @@ fn node_command() -> (Command, PathBuf) {
     {
         command.env_remove(name);
     }
+    if let Some(path) = preload {
+        command.arg("--import").arg(path);
+    }
     command
         .arg(root.join("src/mcp/server.js"))
         .current_dir(&root)
@@ -154,7 +160,7 @@ fn node_command() -> (Command, PathBuf) {
 }
 
 fn run_node(payload: &[u8]) -> Outcome {
-    let (command, dir) = node_command();
+    let (command, dir) = node_command(None);
     let outcome = drive(command, payload);
     let _ = std::fs::remove_dir_all(dir);
     outcome
@@ -507,30 +513,57 @@ fn read_only_tool_calls_match_node_including_text_and_validation_errors() {
 }
 
 #[test]
-fn all_unported_tools_return_explicitly_unsupported() {
-    let names = [
-        "tft_status",
-        "tft_current_decision",
-        "tft_evaluate_state",
-        "tft_rules",
-        "tft_recent_decisions",
-        "tft_set_target",
-        "tft_set_line",
+fn all_unported_tools_return_explicitly_unsupported_for_valid_arguments() {
+    let valid_cases = [
+        ("tft_status", json!({})),
+        ("tft_current_decision", json!({})),
+        (
+            "tft_evaluate_state",
+            json!({"level":4,"gold":20,"hp":75,"stage":2}),
+        ),
+        ("tft_rules", json!({})),
+        ("tft_recent_decisions", json!({"limit":1})),
+        (
+            "tft_set_target",
+            json!({"target":{"cost":2,"copiesLeft":6,"priority":1}}),
+        ),
+        ("tft_set_line", json!({"unitId":"synthetic","priority":1})),
     ];
+    // Preserve the empty-argument calls, including required fields that are absent.
+    let cases = [
+        valid_cases.as_slice(),
+        &[
+            ("tft_evaluate_state", json!({})),
+            ("tft_recent_decisions", json!({})),
+            ("tft_set_target", json!({})),
+            ("tft_set_line", json!({})),
+        ],
+    ]
+    .concat();
     let mut payload = init_line("2025-11-25", json!(0));
-    for (index, name) in names.iter().enumerate() {
-        call_line(index + 1, json!({"name":name,"arguments":{}}), &mut payload);
+    for (index, (name, arguments)) in cases.iter().enumerate() {
+        call_line(
+            index + 1,
+            json!({"name":name,"arguments":arguments}),
+            &mut payload,
+        );
     }
     let rust = run_probe(&payload);
     assert_eq!(rust.code, Some(0), "{}", rust.stderr);
-    assert_eq!(rust.messages.len(), names.len() + 1, "{}", rust.raw_stdout);
-    for (index, name) in names.iter().enumerate() {
+    assert_eq!(rust.messages.len(), cases.len() + 1, "{}", rust.raw_stdout);
+    for (index, (name, arguments)) in cases.iter().enumerate() {
+        let id = index + 1;
         assert_eq!(
-            by_id(&rust.messages, json!(index + 1))["result"],
-            json!({
-                "isError": true,
-                "content": [{"type":"text","text":format!("Unsupported tool: {name}")}]
-            })
+            by_id(&rust.messages, json!(id)),
+            &json!({
+                "jsonrpc": "2.0",
+                "id": id,
+                "result": {
+                    "isError": true,
+                    "content": [{"type":"text","text":format!("Unsupported tool: {name}")}]
+                }
+            }),
+            "{name} with {arguments}"
         );
     }
 }
