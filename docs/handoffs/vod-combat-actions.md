@@ -56,3 +56,9 @@ ffmpeg -nostdin -i SOURCE.ts -map 0:v:0 \
 ```
 
 Pair its decoded frame indices with the original source PTS table at offset 2890. Confirm a 900-frame transport and preserve the authoritative original timestamps in every label.
+
+## Visibility causes
+
+Companion observations and fully obscured coverage spans can now carry a machine-readable visibility cause while retaining the legacy null and status contract. Distinguish external_overlay, off_game, in_game_overlay, not_displayed and outside_capture. Phase is independent of view. Carousel without a view of the home board gives not_displayed for the bench and economy. Once the board is checked, use the HUD evidence for each field and keep the supported carousel phase. Preflight breaks out obscured field-frames by cause when provided. The scorer grades the cause separately when the locked labels register it.
+
+Two new ordinary Extra High chats tested three Scarra PNGs at frames 1200, 3540 and 3789. Both sets of labels and coverage passed strict checks and agreed on all 12 value/status/cause triples. At 1200 the phase was carousel and home board, bench and gold were not displayed. At 3540 the home board and bench were visible during the post-combat transition, while gold was not displayed. At 3789 the browser overlay blocked the full board and bench while planning and 6 gold remained readable. Frames between the PNGs were unreviewed. The three-image test has no coverage of the exact onset or end of a visibility interruption, or opening the board while carousel is still active. The authorized artifacts are in `/workspace/shared/downloads/set19-vod-pilot/visibility-pilot/results.zip`, containing raw replies, separate companion files and coverage summaries. Keep the images and raw replies outside Git.

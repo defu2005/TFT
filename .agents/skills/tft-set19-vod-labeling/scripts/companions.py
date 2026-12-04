@@ -13,6 +13,9 @@ from validate import EVENT_DETAILS, check_asset, check_point, file_sha256, image
 READING_STATES = {"observed", "inferred", "obscured", "ambiguous", "untested", "not_applicable", "conflict"}
 POV_ECONOMY_FIELDS = {"gold", "level", "xp", "reroll_price"}
 COVERAGE_STATES = {"reviewed", "obscured", "ambiguous", "unreviewed", "not_applicable"}
+VISIBILITY_CAUSES = {
+    "external_overlay", "off_game", "in_game_overlay", "not_displayed", "outside_capture",
+}
 EXTRA_EVENTS = {
     "refresh", "shop_lock", "xp_tick", "unlock", "loot_reveal", "loot_claim", "item_transfer",
     "cast_impact", "damage", "shield", "heal", "summon", "death", "resurrect", "first_confirmed_hit",
@@ -57,6 +60,16 @@ def source_matches(document, frame_map):
         raise ValueError("companion document must be a JSON object")
     if document.get("source_sha256") != frame_map["media_sha256"]:
         raise ValueError("companion source SHA-256 differs from frame map")
+
+
+def validate_visibility(row):
+    if "visibility" not in row:
+        return
+    cause = row["visibility"]
+    if not isinstance(cause, str) or cause not in VISIBILITY_CAUSES:
+        raise ValueError(f"unsupported visibility cause: {cause!r}")
+    if row["status"] != "obscured":
+        raise ValueError("visibility cause requires obscured status")
 
 
 def validate_combat_action(row, start, end, pts, has_evidence, validator):
@@ -166,6 +179,9 @@ def validate_labels(labels, frame_map, asset_root=None):
         status, value = row["status"], row["value"]
         if status not in READING_STATES:
             raise ValueError(f"{key}: unsupported observation status")
+        validate_visibility(row)
+        if "visibility" in row and not has_evidence(row.get("evidence", []), frame, frame):
+            raise ValueError(f"{key}: visibility cause needs evidence at its source frame")
         owner_error = observation_owner_error(row)
         if owner_error:
             raise ValueError(f"{key}: {owner_error}")
@@ -243,6 +259,7 @@ def validate_coverage(coverage, frame_map, labels=None, required_fields=()):
             status = entry["status"]
             if status not in COVERAGE_STATES:
                 raise ValueError(f"{field}: unsupported coverage status {status}")
+            validate_visibility(entry)
             if status != "reviewed":
                 require_text(entry.get("reason"), "coverage reason")
             next_frame = right
@@ -253,6 +270,15 @@ def validate_coverage(coverage, frame_map, labels=None, required_fields=()):
         if conflict is not None:
             field, frame = conflict
             raise ValueError(f"{field}: observed frame {frame} lacks reviewed coverage")
+        for row in labels["observations"]:
+            if "visibility" not in row or not start <= row["frame"] < end:
+                continue
+            field = f"{row['region']}.{row['field']}"
+            for entry in fields.get(field, []):
+                if entry["range"][0] <= row["frame"] < entry["range"][1]:
+                    if "visibility" in entry and entry["visibility"] != row["visibility"]:
+                        raise ValueError(f"{field}: visibility cause differs at frame {row['frame']}")
+                    break
 
 
 def coverage_conflicts(coverage, labels):

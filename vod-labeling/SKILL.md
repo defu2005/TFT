@@ -23,6 +23,8 @@ description: Label visible Teamfight Tactics Set 19 match frames and events from
 - Ở combat, dùng track riêng cho từng quân, kể cả bản sao. Ghi phe, trạng thái sống/chết và vị trí theo thời gian. Tách ô xếp ban đầu khỏi tọa độ sau khi di chuyển. Tách cast, impact, sát thương hiện trên ảnh, khiên, hồi máu và kết quả. Để nguồn hoặc đích chưa rõ nếu ảnh không xác nhận.
 - Khi có lớp UI cũ trên cảnh mới, giữ những trường vẫn được chứng minh. Chủ sân có thể đổi trước nhãn UI. Màu sân, linh thú hoặc nút quay về chỉ là từng dấu hiệu, cần đối chiếu với tên và HUD.
 
+Ghi thêm `visibility` cho trường `obscured` khi biết nguyên nhân. Phân biệt `external_overlay` (lớp ngoài game che), `off_game` (cảnh quay đã rời game), `in_game_overlay` (giao diện game che), `not_displayed` (chế độ không hiển thị trường) và `outside_capture` (ngoài khung). Giữ pha độc lập. Đi chợ chưa mở bàn thì bench/vàng là `not_displayed`, còn pha vẫn là `carousel` nếu HUD xác nhận. Xem [quy tắc visibility](../.agents/skills/tft-set19-vod-labeling/references/contract.md#visibility-when-the-game-or-a-panel-is-missing).
+
 ## Sự kiện và chứng cứ
 
 - Nếu cần mốc đòn đánh đầu tiên, ghi `first_confirmed_hit` ở frame đầu thấy đòn chạm mục tiêu, dựa vào va chạm, số sát thương hay thay đổi máu/khiên quy được cho đòn. Động tác vung đòn và đạn đang bay là bằng chứng trước mốc. Nếu hai frame liền kề xác định được điểm chạm, đặt hai đầu cùng frame và PTS. Nếu mất hình hoặc bị che có thể giấu một cú chạm sớm hơn, ghi khoảng `ambiguous` cùng lý do. Giữ `combat_start` cho lúc bắt đầu giao tranh.

@@ -71,8 +71,15 @@ def score_fields(answer, submitted):
     expected = index_observations(answer)
     actual = index_observations(submitted)
     summaries = defaultdict(Counter)
+    visibility_pairs = Counter()
     for key, truth in expected.items():
         prediction = actual.get(key)
+        if "visibility" in truth:
+            if prediction is None:
+                predicted_cause = "missing"
+            else:
+                predicted_cause = prediction.get("visibility", "unspecified")
+            visibility_pairs[truth["visibility"], predicted_cause] += 1
         group = truth.get("group", key[1])
         visible = truth["status"] == "observed"
         observed = prediction is not None and prediction["status"] == "observed"
@@ -96,8 +103,25 @@ def score_fields(answer, submitted):
     )})
     for counts in summaries.values():
         totals.update(counts)
+    visibility_total = sum(visibility_pairs.values())
+    visibility = {}
+    if visibility_total:
+        correct = sum(count for (expected_cause, predicted_cause), count in visibility_pairs.items()
+                      if expected_cause == predicted_cause)
+        visibility = {
+            "visibility_causes": {
+                "expected": visibility_total,
+                "correct": correct,
+                "accuracy": ratio(correct, visibility_total),
+                "confusion": [
+                    {"expected": expected_cause, "submitted": predicted_cause, "count": count}
+                    for (expected_cause, predicted_cause), count in sorted(visibility_pairs.items())
+                ],
+            },
+        }
     return {
         **totals,
+        **visibility,
         "extra_unscored": len(actual.keys() - expected.keys()),
         "declaration_coverage": ratio(totals["declared"], totals["scored"]),
         "visible_read_coverage": ratio(totals["visible_predictions"], totals["visible"]),

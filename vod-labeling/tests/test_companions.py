@@ -35,6 +35,24 @@ class CompanionTests(unittest.TestCase):
         validate_labels(self.labels, self.frame_map)
         validate_coverage(self.coverage, self.frame_map)
 
+    def test_visibility_causes_distinguish_missing_panel_from_overlay(self):
+        row = self.labels["observations"][0]
+        entry = self.coverage["fields"]["planning_board.cell"][1]
+        row.update(status="obscured", value=None, reason="The carousel view does not show the bench.",
+                   visibility="not_displayed")
+        entry.update(status="obscured", reason=row["reason"], visibility="not_displayed")
+        validate_labels(self.labels, self.frame_map)
+        validate_coverage(self.coverage, self.frame_map, self.labels)
+
+        entry["visibility"] = "external_overlay"
+        with self.assertRaisesRegex(ValueError, "visibility cause differs"):
+            validate_coverage(self.coverage, self.frame_map, self.labels)
+        row["evidence"] = []
+        with self.assertRaisesRegex(ValueError, "visibility cause needs evidence"):
+            validate_labels(self.labels, self.frame_map)
+        row.pop("visibility")
+        validate_labels(self.labels, self.frame_map)
+
     def test_missing_coverage_frame(self):
         self.coverage["fields"]["planning_board.cell"][-1]["range"] = [3, 4]
         with self.assertRaisesRegex(ValueError, "gap"):

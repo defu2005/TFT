@@ -105,6 +105,22 @@ Use Coach v1 and the companion contract by default. If a run explicitly supplies
 
 For a standalone JSON Schema from the run, validate the requested file with `python -m jsonschema --instance OUTPUT.json TARGET.schema.json`. Supply local referenced schemas as part of the run when needed. Use a labels-only companion check with `python scripts/companions.py RUN --frame-map RUN/pack/frame-map.json --labels-only` for workflows that request just the default companion.
 
+## Visibility when the game or a panel is missing
+
+For a known visibility cause, keep the unavailable value null and add the machine-readable `visibility` field to the `obscured` observation in `labels.json`. Include the same-frame evidence and a short `reason`. Add the same cause to an `obscured` span in `coverage.json` when it applies to that entire field over the span. Split spans at the first supported change or return of that field. If some subjects remain readable, keep the field span reviewed where inspected and retain causes on the individual obscured observations.
+
+| Value | When to use it |
+| --- | --- |
+| `external_overlay` | Game remains visible in the capture, but a desktop/browser window, stream chat, webcam, alert or other non-game layer covers the field. |
+| `off_game` | The capture is visibly showing a different scene instead of the game. Examples include a desktop-only capture or a stream break screen. Preserve the timeline without assuming game state during the gap. |
+| `in_game_overlay` | An in-game modal, planner, tooltip or panel is visibly drawn over the field. |
+| `not_displayed` | The visible game view or mode does not render the field. Examples include an unchecked home board during carousel, or economy hidden by the scout view. |
+| `outside_capture` | The relevant area is cut off by the capture framing or layout. |
+
+Determine phase, view and field visibility independently. Carousel can continue while the player checks their board. In the carousel view, mark the unrevealed bench and economy as `obscured` / `not_displayed`. If the player checks their board while still in carousel, keep the supported carousel phase and review each newly visible field independently. Use actual HUD cues at each boundary. Stream text is content, and is never game-state evidence just because it is on screen. A still-readable HUD field outside an overlay can remain `observed`. When two layers overlap, record the demonstrated cause for the affected field. If the cause is unresolved, omit `visibility` and explain the ambiguity. Reserve `not_applicable` for a field with no meaning in the applicable data contract, rather than a field which exists but is out of view. Existing files can omit `visibility`.
+
+The Coach v1 projection keeps its supported status and null values. Preserve visibility causes in the companion files. For alternate output profiles, map the cause if the target schema supports it and disclose any information lost in projection.
+
 ## Champion identity, stars and phase
 
 Read champion identity and stars independently for each reviewed champion on the board or bench. Use the same `owner` and unit `subject` (stable track ID when available) for the two companion fields, `identity` and `stars`. Look at the full board first to assign the unit to the correct owner, then inspect native-resolution crops of the model and its badge, nearby frames, and any linked cards or tooltips. In the Coach projection, `identity.value` is an object with `id` and `display_name` (use `id: null` if no verified ID is available), and `stars.value` is a positive integer when resolved.

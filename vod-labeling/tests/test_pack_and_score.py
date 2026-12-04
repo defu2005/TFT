@@ -78,6 +78,19 @@ class ScoreTests(unittest.TestCase):
         self.assertEqual(result["unsupported_known"], 1)
         self.assertEqual(result["missing_or_abstained_on_known"], 1)
 
+    def test_scores_visibility_cause_separately_from_null_status(self):
+        row = {"frame": 1, "region": "economy", "field": "gold", "status": "obscured",
+               "owner": "pov", "value": None, "visibility": "not_displayed"}
+        truth = {"observations": [row], "events": []}
+        submitted = {"observations": [dict(row, visibility="external_overlay")], "events": []}
+        stats = score(truth, submitted)["observations"]
+        self.assertEqual(stats["status_correct"], 1)
+        self.assertEqual(stats["visibility_causes"]["expected"], 1)
+        self.assertEqual(stats["visibility_causes"]["correct"], 0)
+        self.assertEqual(stats["visibility_causes"]["confusion"], [
+            {"expected": "not_displayed", "submitted": "external_overlay", "count": 1}
+        ])
+
     def test_events_use_maximum_one_to_one_matching(self):
         def observation(start, end):
             return {"type": "reroll", "owner": "A", "subject": None, "status": "observed",
