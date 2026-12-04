@@ -1,4 +1,4 @@
-import { writeFileSync } from "node:fs"
+import { readFileSync, writeFileSync } from "node:fs"
 import {
   PROFILE, assertVendoredBody, batchDocument, countTargets, makeScenario, rngFor, runRows,
   runScenario, sha256, simulateArm,
@@ -145,5 +145,15 @@ const fixture = {
 
 const text = `${JSON.stringify(fixture, null, 2)}\n`
 const path = new URL("../fixtures/parity.json", import.meta.url)
-writeFileSync(path, text)
-console.log(`wrote ${path.pathname} bytes=${Buffer.byteLength(text)} sha256=${sha256(text)} runCases=${runScenarioCases.length} rngCases=${rngCases.length}`)
+if (process.argv.includes("--check")) {
+  const existing = readFileSync(path, "utf8").replace(/\r\n/g, "\n")
+  if (existing !== text) {
+    console.error(`fixture drift: generated sha256=${sha256(text)} bytes=${Buffer.byteLength(text)} file sha256=${sha256(existing)} bytes=${Buffer.byteLength(existing)}`)
+    process.exitCode = 1
+  } else {
+    console.log(`fixture ok bytes=${Buffer.byteLength(text)} sha256=${sha256(text)} runCases=${runScenarioCases.length} rngCases=${rngCases.length}`)
+  }
+} else {
+  writeFileSync(path, text)
+  console.log(`wrote ${path.pathname} bytes=${Buffer.byteLength(text)} sha256=${sha256(text)} runCases=${runScenarioCases.length} rngCases=${rngCases.length}`)
+}
