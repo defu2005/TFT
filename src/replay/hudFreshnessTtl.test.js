@@ -63,12 +63,16 @@ test("a second OCR sample at the same media time does not extend the suggestion 
     maxAgeMs,
     emit: row => emitted.push({ ...row, seenAtMs: performance.now() - started }),
   })
-  const suggestions = emitted.filter(row => row.type === "suggestion")
-  assert.equal(suggestions.length, 2)
-  assert.ok(suggestions.every(row => row.validUntilMediaMs === maxAgeMs))
+  const decisions = emitted.filter(row => ["suggestion", "suggestionRefresh"].includes(row.type))
+  assert.deepEqual(decisions.map(row => [row.type, row.validUntilMediaMs]), [
+    ["suggestion", maxAgeMs], ["suggestionRefresh", maxAgeMs],
+  ])
+  const [suggestion, refresh] = decisions
+  assert.equal(refresh.stateRevision, suggestion.stateRevision)
+  assert.equal(refresh.suggestionFrame, suggestion.at.frame)
   const expired = emitted.find(row => row.type === "invalidate" && row.reason === "state_expired")
   assert.ok(expired)
-  const livedMs = expired.seenAtMs - suggestions[0].seenAtMs
+  const livedMs = expired.seenAtMs - suggestion.seenAtMs
   assert.ok(livedMs >= maxAgeMs - 80, `TTL ended early at ${livedMs} ms`)
   assert.ok(livedMs < maxAgeMs + pauseMs, `same-PTS OCR extended TTL to ${livedMs} ms`)
 })

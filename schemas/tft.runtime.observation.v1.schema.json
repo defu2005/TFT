@@ -1,0 +1,107 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "TFT runtime observation",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "source", "at", "context", "set", "patch", "stage", "round", "gold", "hp", "level", "xp", "rerollPrice", "benchFreeSlot", "shop"],
+  "properties": {
+    "schemaVersion": { "const": "tft.runtime.observation.v1" },
+    "source": { "enum": ["screen", "replay"] },
+    "at": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["frame", "pts", "timeBase", "mediaTimeMs"],
+      "properties": {
+        "frame": { "type": "integer", "minimum": 0 },
+        "pts": { "type": "integer" },
+        "timeBase": {
+          "oneOf": [
+            { "type": "null" },
+            { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "integer", "minimum": 1 } }
+          ]
+        },
+        "mediaTimeMs": { "type": "number" },
+        "captureStartedAtMs": { "type": "number" },
+        "capturedAtMs": { "type": "number" }
+      }
+    },
+    "context": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["phase", "view", "eligible", "reason", "at"],
+      "properties": {
+        "phase": { "enum": ["planning", "combat", "transition", "occluded", "unknown"] },
+        "view": { "enum": ["self", "scouting", "unknown"] },
+        "eligible": { "type": "boolean" },
+        "reason": { "type": "string" },
+        "at": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["frame", "pts"],
+          "properties": { "frame": { "type": "integer", "minimum": 0 }, "pts": { "type": "integer" } }
+        }
+      }
+    },
+    "set": { "type": ["integer", "null"] },
+    "patch": { "type": ["string", "null"] },
+    "stage": { "$ref": "#/$defs/numberReading" },
+    "round": { "$ref": "#/$defs/numberReading" },
+    "gold": { "$ref": "#/$defs/numberReading" },
+    "hp": { "$ref": "#/$defs/numberReading" },
+    "level": { "$ref": "#/$defs/numberReading" },
+    "xp": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["current", "needed"],
+      "properties": { "current": { "$ref": "#/$defs/numberReading" }, "needed": { "$ref": "#/$defs/numberReading" } }
+    },
+    "rerollPrice": { "$ref": "#/$defs/numberReading" },
+    "benchFreeSlot": { "$ref": "#/$defs/numberReading" },
+    "shop": {
+      "type": "array",
+      "minItems": 5,
+      "maxItems": 5,
+      "items": {
+        "allOf": [
+          { "$ref": "#/$defs/reading" },
+          {
+            "properties": {
+              "value": {
+                "oneOf": [
+                  { "type": "null" },
+                  {
+                    "type": "object", "required": ["kind"], "additionalProperties": false,
+                    "properties": { "kind": { "const": "empty" } }
+                  },
+                  {
+                    "type": "object", "required": ["kind", "id", "tier", "price"], "additionalProperties": false,
+                    "properties": {
+                      "kind": { "const": "champion" }, "id": { "type": "string", "minLength": 1 },
+                      "tier": { "$ref": "#/$defs/numberReading" }, "price": { "$ref": "#/$defs/numberReading" }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    }
+  },
+  "if": { "properties": { "source": { "const": "screen" } } },
+  "then": { "properties": { "at": { "required": ["captureStartedAtMs", "capturedAtMs"] } } },
+  "$defs": {
+    "reading": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "value", "reason"],
+      "properties": { "status": { "enum": ["observed", "unknown"] }, "value": {}, "reason": {} },
+      "if": { "properties": { "status": { "const": "observed" } } },
+      "then": { "properties": { "value": { "not": { "type": "null" } }, "reason": { "const": null } } },
+      "else": { "properties": { "value": { "const": null }, "reason": { "type": "string", "minLength": 1 } } }
+    },
+    "numberReading": {
+      "allOf": [{ "$ref": "#/$defs/reading" }, { "properties": { "value": { "type": ["integer", "null"] } } }]
+    }
+  }
+}

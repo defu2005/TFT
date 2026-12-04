@@ -62,7 +62,7 @@ function controlledWorker() {
   return worker
 }
 
-function controlledReplay(maxAgeMs = 250, decisionDelayMs = 0, makeDecider = null) {
+function controlledReplay(maxAgeMs = 250, decisionDelayMs = 0, makeDecider = null, autoContext = false) {
   const ocr = controlledWorker()
   const detector = controlledWorker()
   const rows = []
@@ -70,7 +70,7 @@ function controlledReplay(maxAgeMs = 250, decisionDelayMs = 0, makeDecider = nul
   const now = () => clock
   const decide = makeDecider ? makeDecider(now)
     : createHudRollDecider(config, { assumeBenchSpace: true, maxAgeMs, now })
-  const done = replayHud({ ocr, detector, maxAgeMs, now,
+  const done = replayHud({ ocr, detector, maxAgeMs, now, autoContext,
     decide(hud) {
       clock += decisionDelayMs
       return decide(hud)
@@ -135,7 +135,7 @@ test("XP changes withdraw the suggestion and delayed older OCR cannot restore it
   replay.ocr.finish()
   replay.detector.finish()
   await replay.done
-  assert.equal(replay.rows.find(row => row.type === "invalidate")?.reason, "state_changed")
+  assert.equal(replay.rows.find(row => row.type === "invalidate")?.reason, "hud_cannot_refresh_state")
   assert.ok(replay.rows.some(row => row.type === "abstain" && row.reason === "hud_unobserved"))
   assert.deepEqual(replay.rows.filter(row => row.type === "suggestion").map(row => row.at.frame), [0])
   assert.equal(replay.rows.find(row => row.type === "staleOcrDropped")?.reason, "older_hud_after_newer_state")
@@ -185,7 +185,8 @@ test("a visual loss of the bench vacancy blocks old purchase OCR across reopenin
     detector.finish()
     await done
   }
-  assert.deepEqual(rows.filter(row => row.type === "suggestion").map(row => row.at.frame), [0, 3])
+  assert.deepEqual(rows.filter(row => row.type === "suggestion").map(row => row.at.frame), [0])
+  assert.ok(rows.some(row => row.type === "hud" && row.frame === 3))
   assert.equal(rows.find(row => row.type === "invalidate")?.reason, "bench_vacancy_lost")
   assert.ok(rows.some(row => row.type === "abstain" && row.reason === "bench_vacancy_unobserved"))
   assert.deepEqual(rows.filter(row => row.type === "staleOcrDropped").map(row => row.reason),
@@ -219,9 +220,9 @@ test("stable shop releases OCR as soon as the detector catches up and clears a c
   ocrAt(1, 17, 22)
   assert.deepEqual(rows.filter(row => row.type === "suggestion").map(row => row.at.frame), [0])
   shopAt(2, 34, 50)
-  const suggestions = rows.filter(row => row.type === "suggestion")
-  assert.deepEqual(suggestions.map(row => row.at.frame), [0, 1])
-  assert.deepEqual(suggestions.map(row => row.freshnessWaitMs), [0, 12])
+  const decisions = rows.filter(row => ["suggestion", "suggestionRefresh"].includes(row.type))
+  assert.deepEqual(decisions.map(row => [row.at.frame, row.type, row.freshnessWaitMs]),
+    [[0, "suggestion", 0], [1, "suggestionRefresh", 12]])
   shopAt(3, 50, null)
   ocr.finish()
   detector.finish()
@@ -256,7 +257,7 @@ test("a decision that crosses the next frame deadline waits before publishing", 
   assert.equal(rows.at(-1).reason, "shop_version_changed")
 })
 
-test("covering drops every queued OCR sample and only new OCR can refresh the same shop", async () => {
+test("covering drops every queued OCR sample and the unchanged shop stays silent", async () => {
   const { ocr, detector, rows, done, ocrAt, shopAt } = controlledReplay()
   shopAt(0, 0, 17)
   ocrAt(0, 0, 4)
@@ -274,7 +275,8 @@ test("covering drops every queued OCR sample and only new OCR can refresh the sa
   assert.deepEqual(rows.filter(row => row.type === "staleOcrDropped").map(row => row.reason),
     ["shop_covered", "shop_covered", "before_shop_reopened"])
   assert.deepEqual(rows.filter(row => row.type === "suggestion").map(row => [row.at.frame, row.shopVersion]),
-    [[0, 0], [3, 0]])
+    [[0, 0]])
+  assert.ok(rows.some(row => row.type === "hud" && row.frame === 3))
   assert.equal(rows.find(row => row.type === "invalidate").reason, "shop_covered")
 })
 
@@ -386,7 +388,7 @@ const reveal = {
   arrivesAt: 300, timeBase: [1, 1000],
 }
 
-test("covering the same shop withdraws the suggestion and requires newly captured OCR", {
+test("covering the same shop withdraws the suggestion without reissuing it on reopen", {
   timeout: 5000,
 }, async () => {
   const samples = [sample(0, 0, 0), sample(4, 80, 210), sample(7, 120, 360),
@@ -403,7 +405,8 @@ test("covering the same shop withdraws the suggestion and requires newly capture
     [4, "shop_covered"], [7, "before_shop_reopened"], [13, "before_shop_reopened"],
   ])
   assert.deepEqual(rows.filter(row => row.type === "suggestion").map(row => [row.at.frame, row.shopVersion]),
-    [[0, 0], [20, 0]])
+    [[0, 0]])
+  assert.ok(rows.some(row => row.type === "hud" && row.frame === 20))
 })
 
 test("a different shop changes version once before replay resumes", { timeout: 5000 }, async () => {
@@ -438,4 +441,150 @@ test("OCR-only replay runs without a detector or a shared clock handshake", { ti
   assert.equal(emitted[2].reason, "stream_ended")
   assert.ok(emitted.every(row => !Object.hasOwn(row, "shopVersion")))
   assert.equal(Object.hasOwn(emitted[0], "capturedShopVersion"), false)
+})
+
+const ownPlanning = { phase: "planning", view: "self", eligible: true,
+  reason: "confirmed", evidence: ["capacity", "arena", "controls"] }
+test("provided context expires when the detector stays silent", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] })
+  const { ocr, detector, rows, done, ocrAt, shopAt } = controlledReplay(250, 0, null, true)
+  try {
+    shopAt(0, 0, 17, { context: ownPlanning })
+    ocrAt(0, 0, 4)
+    assert.ok(rows.some(row => row.type === "suggestion"))
+    t.mock.timers.tick(34)
+    assert.equal(rows.find(row => row.type === "invalidate")?.reason, "context_detector_timeout")
+
+    shopAt(1, 17, null, { context: ownPlanning, arrival: 36 })
+    ocrAt(0, 0, 38)
+    assert.equal(rows.at(-1).reason, "before_context_reopened")
+    ocrAt(1, 17, 40)
+    assert.equal(rows.at(-1).type, "hud")
+    assert.equal(rows.filter(row => row.type === "suggestion").length, 1)
+  } finally {
+    ocr.finish()
+    detector.finish()
+    await done
+  }
+})
+
+test("new game evidence emits advice even if the action is identical; repeated observations only refresh it", async () => {
+  const { ocr, detector, rows, done, ocrAt, shopAt } = controlledReplay()
+  try {
+    shopAt(0, 0, 17)
+    ocrAt(0, 0, 4)
+    shopAt(1, 17, 34)
+    ocrAt(1, 17, 20, { recognitionLatencyMs: 9, shopSlots: hud.shopSlots.map(slot => ({
+      price: slot.price, cost: slot.cost, id: slot.id, evidence: "new frame",
+    })) })
+    shopAt(2, 34, 51)
+    ocrAt(2, 34, 39, { hp: 79 })
+    shopAt(3, 51, null)
+    ocrAt(3, 51, 55, { hp: 79 })
+  } finally {
+    ocr.finish()
+    detector.finish()
+    await done
+  }
+  assert.deepEqual(rows.filter(row => row.type === "suggestion").map(row => [row.at.frame, row.action]),
+    [[0, "roll"], [2, "roll"]])
+  assert.deepEqual(rows.filter(row => row.type === "suggestionRefresh").map(row => [row.at.frame, row.suggestionFrame]),
+    [[1, 0], [3, 2]])
+})
+
+test("confirming a new champion's price is new evidence even when the previous champion cost the same", async () => {
+  const { ocr, detector, rows, done, ocrAt, shopAt } = controlledReplay(250, 0,
+    () => ({ frame, pts, mediaTimeMs }) => ({ type: "suggestion", action: "xp", goldCost: 4,
+      at: { frame, pts }, mediaTimeMs, validUntilMediaMs: mediaTimeMs + 250 }))
+  try {
+    shopAt(0, 0, 17)
+    ocrAt(0, 0, 4)
+    shopAt(1, 17, 34)
+    const replacement = { id: "new-champion", cost: 3 }
+    ocrAt(1, 17, 20, { shopSlots: [replacement, ...hud.shopSlots.slice(1)] })
+    shopAt(2, 34, null)
+    ocrAt(2, 34, 38, { shopSlots: [{ ...replacement, price: 3 }, ...hud.shopSlots.slice(1)] })
+  } finally {
+    ocr.finish()
+    detector.finish()
+    await done
+  }
+  assert.ok(rows.some(row => row.type === "suggestion" && row.at.frame === 2))
+})
+
+test("temporary loss and recovery of the same HUD data cannot reissue the suggestion", async () => {
+  const { ocr, detector, rows, done, ocrAt, shopAt } = controlledReplay()
+  try {
+    shopAt(0, 0, 17)
+    ocrAt(0, 0, 4)
+    shopAt(1, 17, 34)
+    ocrAt(1, 17, 21, { hp: null })
+    shopAt(2, 34, 51)
+    ocrAt(2, 34, 38)
+    shopAt(3, 51, null)
+    ocrAt(3, 51, 55, { gold: 51 })
+  } finally {
+    ocr.finish()
+    detector.finish()
+    await done
+  }
+  assert.deepEqual(rows.filter(row => row.type === "suggestion").map(row => row.at.frame), [0, 3])
+  assert.ok(rows.some(row => row.type === "invalidate" && row.reason === "hud_cannot_refresh_state"))
+})
+
+
+test("replay and screen samples publish the same observation contract and keep empty separate from unknown", async () => {
+  for (const source of ["replay", "screen"]) {
+    const { rows, done, detector, ocr, shopAt, ocrAt } = controlledReplay(250, 2, null, true)
+    try {
+      shopAt(0, 0, null, { context: ownPlanning })
+      ocrAt(0, 0, 4, { shopSlots: [{ kind: "empty" }, null, { id: "varus", cost: 1, price: null }],
+        timeBase: [1, 1000], ...(source === "screen" && { captureStartedAtMs: 1000, capturedAtMs: 1010 }) })
+    } finally {
+      ocr.finish()
+      detector.finish()
+      await done
+    }
+    const { observation, decisionDurationMs } = rows.find(row => row.type === "hud")
+    assert.equal(decisionDurationMs, 2)
+    assert.equal(observation.schemaVersion, "tft.runtime.observation.v1")
+    assert.equal(observation.source, source)
+    assert.deepEqual(observation.at, { frame: 0, pts: 90000, timeBase: [1, 1000], mediaTimeMs: 0,
+      ...(source === "screen" && { captureStartedAtMs: 1000, capturedAtMs: 1010 }) })
+    assert.equal(observation.context.phase, "planning")
+    assert.equal(observation.shop.length, 5)
+    assert.deepEqual(observation.shop[0], { status: "observed", value: { kind: "empty" }, reason: null })
+    assert.deepEqual(observation.shop[1], { status: "unknown", value: null, reason: "shop_slot_unreadable" })
+    assert.deepEqual(observation.shop[2].value.price, { status: "unknown", value: null, reason: "shop_price_unreadable" })
+    assert.equal(observation.shop[2].value.tier.value, 1)
+    assert.equal(Object.hasOwn(observation, "action"), false)
+  }
+})
+
+test("a repeated live read followed by a shop change withdraws before one new suggestion", async () => {
+  const { ocr, detector, rows, done, ocrAt, shopAt } = controlledReplay(250, 0, null, true)
+  try {
+    shopAt(0, 0, 17, { context: ownPlanning })
+    ocrAt(0, 0, 4)
+    shopAt(1, 17, 34, { context: ownPlanning })
+    ocrAt(1, 17, 21)
+    shopAt(2, 34, 51, { context: ownPlanning, pendingChange: true })
+    ocrAt(2, 34, 39)
+    shopAt(3, 51, 68, { context: ownPlanning, type: "shopChange", shopVersion: 1, slot: 1 })
+    ocrAt(3, 51, 55, { shopSlots: [{ id: "replacement", cost: 2, price: 2 }, ...hud.shopSlots.slice(1)] })
+    shopAt(4, 68, null, { context: ownPlanning })
+    ocrAt(4, 68, 72, { shopSlots: [{ id: "replacement", cost: 2, price: 2 }, ...hud.shopSlots.slice(1)] })
+  } finally {
+    ocr.finish()
+    detector.finish()
+    await done
+  }
+  const events = rows.flatMap(row => {
+    if (row.type === "invalidate" && row.reason === "shop_changed") return [[row.type, row.suggestionFrame]]
+    if (row.type === "staleOcrDropped") return [[row.reason, row.frame]]
+    if (["suggestion", "suggestionRefresh"].includes(row.type)) return [[row.type, row.at.frame]]
+    return []
+  })
+  assert.deepEqual(events, [["suggestion", 0], ["suggestionRefresh", 1],
+    ["invalidate", 0], ["shop_version_changed", 2], ["suggestion", 3], ["suggestionRefresh", 4]])
 })

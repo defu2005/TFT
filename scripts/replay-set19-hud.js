@@ -5,9 +5,28 @@ import { createInterface } from "node:readline"
 import { fileURLToPath } from "node:url"
 import { parseArgs } from "node:util"
 import { createHudCombinedDecider, createHudRollDecider, createHudXpDecider } from "../src/replay/realtimeReplay.js"
+import { runtimeObservation } from "../src/replay/runtimeObservation.js"
 import { ShopVersionGate } from "../src/replay/shopVersion.js"
 
-export async function replayHud({ ocr, detector, decide, maxAgeMs, emit, now = Date.now }) {
+const hudFacts = ["stage", "round", "gold", "hp", "level", "rerollPrice", "benchFreeSlot"]
+const scopedFact = (owner, value) => owner == null || value == null ? null : JSON.stringify([owner, value])
+
+function observedGameFacts(hud, shopVersion) {
+  const facts = [["shopVersion", shopVersion], ...hudFacts.map(field => [field, hud[field]]),
+    ["xp.current", scopedFact(hud.level, hud.xp?.current)], ["xp.needed", scopedFact(hud.level, hud.xp?.needed)]]
+  for (const [index, slot] of (hud.shopSlots ?? []).entries()) {
+    if (slot?.kind === "empty") {
+      facts.push([`shop.${index}.unit`, ""])
+    } else if (slot?.id) {
+      facts.push([`shop.${index}.unit`, slot.id], [`shop.${index}.cost`, scopedFact(slot.id, slot.cost)],
+        [`shop.${index}.price`, scopedFact(slot.id, slot.price)])
+    }
+  }
+  return facts
+}
+
+export async function replayHud({ ocr, detector, decide, maxAgeMs, emit, now = Date.now, autoContext = false }) {
+  if (autoContext && !detector) throw Error("automatic context requires the synchronized detector")
   const ready = new Map()
   const finished = new Set()
   const pending = []
@@ -16,12 +35,19 @@ export async function replayHud({ ocr, detector, decide, maxAgeMs, emit, now = D
   let expiry = null
   let pendingExpiry = null
   let peerTimeout = null
+  let contextTimeout = null
+  let contextOpenPts = null
+  let contextObservation = null
+  let contextClosedReason = "context_missing"
   let stopping = false
   let lastPublishedPts = null
   let economyChangePts = null
   let benchChangePts = null
   let observedBenchSlot
   const versionGate = new ShopVersionGate()
+  const lastKnownFacts = new Map()
+  let stateRevision = 0
+  let lastSuggestedRevision
   let rejectPeer
   const peerStopped = new Promise((_, reject) => { rejectPeer = reject })
   const timing = () => {
@@ -47,6 +73,49 @@ export async function replayHud({ ocr, detector, decide, maxAgeMs, emit, now = D
     emit({ ...event, shopVersion: versionGate.current, observedAtMs: now(), ...timing() })
   }
 
+  function observeContext(event) {
+    clearTimeout(contextTimeout)
+    const { phase, view, eligible, reason, evidence } = event.context ?? {
+      phase: "unknown", view: "unknown", eligible: false, reason: "missing", evidence: [],
+    }
+    if (!["planning", "combat", "transition", "occluded", "unknown"].includes(phase) ||
+        !["self", "scouting", "unknown"].includes(view) ||
+        typeof eligible !== "boolean" || typeof reason !== "string" ||
+        !Array.isArray(evidence) || evidence.some(item => typeof item !== "string") ||
+        (eligible && (phase !== "planning" || view !== "self" ||
+          !["capacity", "arena", "controls"].every(item => evidence.includes(item))))) {
+      throw Error("invalid replay context evidence")
+    }
+
+    const { frame, pts, timeBase, mediaTimeMs, detectedAtMs, nextMediaTimeMs } = event
+    contextObservation = { frame, pts, timeBase, mediaTimeMs, detectedAtMs, phase, view, eligible, reason, evidence }
+    emit({ type: "contextObservation", ...contextObservation, ...timing() })
+    if (!eligible) {
+      contextOpenPts = null
+      contextClosedReason = `context_${reason}`
+      invalidate(contextClosedReason, undefined, mediaTimeMs, event)
+      return
+    }
+
+    contextOpenPts ??= pts
+    if (nextMediaTimeMs !== null) {
+      // Allow one source frame for the next context record to arrive.
+      const deadlineMediaMs = nextMediaTimeMs + (nextMediaTimeMs - mediaTimeMs)
+      contextTimeout = setTimeout(() => {
+        contextOpenPts = null
+        contextClosedReason = "context_detector_timeout"
+        emit({ type: "contextTimeout", pts, frame, nextMediaTimeMs, deadlineMediaMs, ...timing() })
+        invalidate(contextClosedReason, undefined, nextMediaTimeMs)
+      }, Math.max(0, Math.ceil(playbackStartMs + deadlineMediaMs - now())))
+    }
+  }
+
+  function contextRejection(hud) {
+    if (!autoContext || !progress || progress.pts < hud.pts) return null
+    if (contextOpenPts === null) return contextClosedReason
+    return hud.pts < contextOpenPts ? "before_context_reopened" : null
+  }
+
   function receiveDetectorEvent(event) {
     if (!Number.isSafeInteger(event.pts) || !Number.isFinite(event.mediaTimeMs) ||
         typeof event.pendingChange !== "boolean" ||
@@ -56,6 +125,7 @@ export async function replayHud({ ocr, detector, decide, maxAgeMs, emit, now = D
         !Number.isFinite(event.detectedAtMs) || event.detectedAtMs < playbackStartMs + event.mediaTimeMs) {
       throw Error("invalid or early shop detector event")
     }
+    if (autoContext) observeContext(event)
     switch (event.type) {
       case "shopProgress":
         break
@@ -143,7 +213,7 @@ export async function replayHud({ ocr, detector, decide, maxAgeMs, emit, now = D
         dropOcr(entry, "older_hud_after_newer_state")
         continue
       }
-      const rejection = versionGate.rejectionReason(hud.pts)
+      const rejection = contextRejection(hud) ?? versionGate.rejectionReason(hud.pts)
         ?? (economyChangePts !== null && hud.pts < economyChangePts ? "economy_changed" : null)
         ?? (benchChangePts !== null && hud.pts < benchChangePts ? "bench_visibility_changed" : null)
       if (rejection || now() >= hud.scheduledAtMs + maxAgeMs) {
@@ -155,7 +225,9 @@ export async function replayHud({ ocr, detector, decide, maxAgeMs, emit, now = D
       if (!reason) {
         const currentHud = observedBenchSlot !== undefined && hud.benchFreeSlot !== observedBenchSlot
           ? { ...hud, benchFreeSlot: null } : hud
+        const decisionStartedAtMs = now()
         const result = decide(currentHud)
+        const decisionDurationMs = now() - decisionStartedAtMs
         // Deciding can cross a frame boundary while the detector record waits on stdout.
         reason = holdReason(hud)
         if (!reason && lastPublishedPts !== null && hud.pts < lastPublishedPts) {
@@ -166,7 +238,7 @@ export async function replayHud({ ocr, detector, decide, maxAgeMs, emit, now = D
         if (!reason) {
           pending.splice(i, 1)
           if (now() >= hud.scheduledAtMs + maxAgeMs) dropOcr(entry, "state_expired_before_emit")
-          else publishHud(currentHud, result, ocrTiming(entry))
+          else publishHud(currentHud, result, decisionDurationMs, ocrTiming(entry))
           continue
         }
       }
@@ -224,31 +296,67 @@ export async function replayHud({ ocr, detector, decide, maxAgeMs, emit, now = D
         dropOcr({ hud: record, receivedAtMs: now() }, "older_hud_after_newer_state")
         return
       }
-      publishHud(record, decide(record))
+      const decisionStartedAtMs = now()
+      const result = decide(record)
+      publishHud(record, result, now() - decisionStartedAtMs)
     }
   }
 
-  function publishHud(hud, result, received) {
+  function publishHud(hud, result, decisionDurationMs, received) {
+    const captureVersion = versionGate.versionAt(hud.pts)
+    emit({ type: "hud", ...hud, ...(detector && { capturedShopVersion: captureVersion, ...received }),
+      observation: runtimeObservation(hud, contextObservation), decisionDurationMs })
+
+    if (hud.hudDetected) {
+      let changed = false
+      for (const [key, value] of observedGameFacts(hud, captureVersion)) {
+        if (value == null || value === lastKnownFacts.get(key)) continue
+        lastKnownFacts.set(key, value)
+        changed = true
+      }
+      if (changed) stateRevision++
+    }
+
     const validUntilMs = hud.scheduledAtMs + (result.validUntilMediaMs - hud.mediaTimeMs)
+    const active = versionGate.active
+    if (active && now() >= active.validUntilMs) invalidate("state_expired", undefined, active.validUntilMediaMs)
     if (result.type === "suggestion" && now() >= validUntilMs) {
       const { at, snapshotId, mediaTimeMs } = result
       result = { type: "abstain", reason: "state_expired_before_emit", at, snapshotId, mediaTimeMs, validUntilMediaMs: null }
     }
-    const captureVersion = versionGate.versionAt(hud.pts)
-    emit({ type: "hud", ...hud, ...(detector && { capturedShopVersion: captureVersion, ...received }) })
-    const shop = JSON.stringify([captureVersion, hud.stage, hud.round, hud.gold, hud.level, hud.xp,
-      hud.shopSlots, hud.benchFreeSlot])
-    if (versionGate.active?.shop !== shop) invalidate("state_changed", result.at, result.mediaTimeMs)
+    if (versionGate.active && versionGate.active.revision !== stateRevision) {
+      invalidate("state_changed", result.at, result.mediaTimeMs)
+    }
+    lastPublishedPts = Math.max(lastPublishedPts ?? hud.pts, hud.pts)
+    const evidence = { ...(detector && { shopVersion: captureVersion, ...received }),
+      ...(autoContext && { contextAt: contextObservation }), ...timing() }
     if (result.type === "abstain") {
       invalidate("hud_cannot_refresh_state", result.at, result.mediaTimeMs)
-    } else {
-      clearTimeout(expiry)
-      versionGate.activate({ shop, frame: hud.frame, shopVersion: captureVersion })
-      expiry = setTimeout(() => invalidate("state_expired", undefined, result.validUntilMediaMs),
-        Math.max(0, Math.ceil(validUntilMs - now())))
+      emit({ ...result, ...evidence })
+      return
     }
-    emit({ ...result, ...(detector && { shopVersion: captureVersion, ...received }), ...timing() })
-    lastPublishedPts = Math.max(lastPublishedPts ?? hud.pts, hud.pts)
+
+    const action = JSON.stringify([result.action, result.unitId, result.slot, result.goldCost])
+    const isNew = stateRevision !== lastSuggestedRevision
+    const current = versionGate.active
+    if (!isNew && (current == null || current.action !== action)) {
+      invalidate("hud_cannot_refresh_state", result.at, result.mediaTimeMs)
+      return
+    }
+
+    const frame = isNew ? hud.frame : current.frame
+    clearTimeout(expiry)
+    versionGate.activate({ revision: stateRevision, action, frame, shopVersion: captureVersion,
+      validUntilMs, validUntilMediaMs: result.validUntilMediaMs })
+    expiry = setTimeout(() => invalidate("state_expired", undefined, result.validUntilMediaMs),
+      Math.max(0, Math.ceil(validUntilMs - now())))
+    if (isNew) {
+      lastSuggestedRevision = stateRevision
+      emit({ ...result, stateRevision, ...evidence })
+    } else {
+      emit({ type: "suggestionRefresh", at: result.at, mediaTimeMs: result.mediaTimeMs,
+        suggestionFrame: frame, stateRevision, validUntilMediaMs: result.validUntilMediaMs, ...evidence })
+    }
   }
 
   function consume(worker, name) {
@@ -290,6 +398,7 @@ export async function replayHud({ ocr, detector, decide, maxAgeMs, emit, now = D
   } finally {
     stopping = true
     clearTimeout(peerTimeout)
+    clearTimeout(contextTimeout)
     clearTimeout(pendingExpiry)
     for (const entry of pending.splice(0)) dropOcr(entry, "stream_ended")
     invalidate("stream_ended")
