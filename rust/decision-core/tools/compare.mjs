@@ -1,30 +1,46 @@
 import assert from "node:assert/strict"
 import { execFileSync, spawnSync } from "node:child_process"
-import path from "node:path"
 import { fileURLToPath } from "node:url"
-import {
-  BASE, canonical, evaluateMcp, loadCases, loadManifest, loadOracle, ROOT,
-} from "../../../test/harness/decision-parity/run.mjs"
 
+const sourcePin = "013450a6d57ad766401660e6999fa92f99cceb42"
+const root = fileURLToPath(new URL("../../../", import.meta.url))
 const manifest = fileURLToPath(new URL("../Cargo.toml", import.meta.url))
-const cargoArgs = ["--locked", "--manifest-path", manifest]
 const enginePaths = [
   "package.json", "package-lock.json", "src/data/profile.js", "src/data/rules.js",
   "src/engine/decide.js", "src/engine/odds.js", "src/engine/reason.js", "src/mcp/tools.js",
 ]
-const drift = execFileSync("git", ["diff", "--name-only", BASE, "--", ...enginePaths], {
-  cwd: ROOT, encoding: "utf8",
+const pinCheck = spawnSync("git", [
+  "diff", "--no-ext-diff", "--name-only", "--exit-code", sourcePin, "--", ...enginePaths,
+], {
+  cwd: root, encoding: "utf8",
 })
-assert.equal(drift, "", `Node dependencies differ from ${BASE}`)
+if (pinCheck.status !== 0) {
+  const detail = pinCheck.status === 1
+    ? `Node dependencies differ from ${sourcePin}:\n${pinCheck.stdout.trim()}`
+    : `Cannot verify Node source pin ${sourcePin}: ${pinCheck.error?.message ?? (pinCheck.stderr || pinCheck.signal)}`
+  console.error(detail.trimEnd())
+  process.exit(1)
+}
 
-execFileSync("cargo", ["build", ...cargoArgs], { stdio: "inherit" })
-const metadata = JSON.parse(execFileSync("cargo", ["metadata", ...cargoArgs,
-  "--no-deps", "--format-version", "1"], { encoding: "utf8" }))
-const binary = path.join(metadata.target_directory, "debug",
-  process.platform === "win32" ? "tft-decision-core.exe" : "tft-decision-core")
+// The harness imports the engine, so check its source before loading either.
+const { BASE, canonical, evaluateMcp, loadCases, loadManifest, loadOracle } =
+  await import("../../../test/harness/decision-parity/run.mjs")
+assert.equal(BASE, sourcePin, "The oracle harness declares a different Node source pin")
+
+const binName = "tft-decision-core"
+const build = execFileSync("cargo", [
+  "build", "--locked", "--manifest-path", manifest, "--bin", binName,
+  "--message-format=json-render-diagnostics",
+], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] })
+// Use the artifact Cargo actually built, including any configured target triple.
+const artifact = build.trim().split("\n").map(line => JSON.parse(line)).find(message =>
+  message.reason === "compiler-artifact" && message.target.name === binName
+    && message.target.kind.includes("bin") && typeof message.executable === "string",
+)
+assert.ok(artifact, `Cargo did not report an executable for ${binName}`)
 
 function evaluateRust(input) {
-  const result = spawnSync(binary, [], { input: JSON.stringify(input), encoding: "utf8" })
+  const result = spawnSync(artifact.executable, [], { input: JSON.stringify(input), encoding: "utf8" })
   assert.ifError(result.error)
   assert.equal(result.status, 0, result.stderr)
   return JSON.parse(result.stdout)
