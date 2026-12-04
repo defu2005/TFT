@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { BASE, PIN_PATHS, check, loadOracle, lockedSchemaKeys, mcpInputSchema } from "./run.mjs"
+import { BASE, check, loadOracle, lockedSchemaKeys, mcpInputSchema } from "./run.mjs"
 
 test("decision parity oracle matches the Node CLI and MCP entry points", { timeout: 20_000 }, async () => {
   const report = await check()
@@ -97,24 +97,6 @@ test("MCP schema keys stay the master tft_evaluate_state contract", () => {
   assert.deepEqual(keys.owned, ["id", "priority", "sellValue", "star"])
   assert.deepEqual(keys.bench, keys.owned)
   assert.equal(Object.hasOwn(mcpInputSchema().shape, "xpGoldRequired"), false)
-})
-
-test("historical pin is an exact dependency list, not the engine tree", () => {
-  assert.deepEqual([...PIN_PATHS], [
-    "package-lock.json",
-    "package.json",
-    "src/app.js",
-    "src/core/coach.js",
-    "src/data/profile.js",
-    "src/data/rules.js",
-    "src/engine/decide.js",
-    "src/engine/odds.js",
-    "src/engine/reason.js",
-    "src/ingest/sources.js",
-    "src/log/decisionLog.js",
-    "src/main.js",
-    "src/mcp/tools.js",
-  ])
 })
 
 test("the registered MCP schema rejects a shop that is not five slots", () => {

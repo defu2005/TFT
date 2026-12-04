@@ -1,14 +1,11 @@
 // Offline decision oracle for the Node entry points at the pinned master commit.
-// Importing this file does not run the CLI. Pass `check` or `generate` as argv[2].
+// Importing this file does not run the CLI.
 
-import { spawn } from "node:child_process"
-import { execFileSync } from "node:child_process"
+import { execFileSync, spawn } from "node:child_process"
 import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { pathToFileURL, fileURLToPath } from "node:url"
-import { z } from "zod"
-import { registerTools } from "../../../src/mcp/tools.js"
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 export const ROOT = path.resolve(HERE, "../../..")
@@ -22,24 +19,16 @@ export const VOLATILE_RECORD_KEYS = Object.freeze(["ts", "latencyMs"])
 // Comparison form for a later Rust port. Not a second decision implementation.
 const NUMBER_SCALE = 1_000_000
 
-// Historical blob pin. Exact files the 11-case entry points read.
-// Not the whole src/engine tree: a Set 19 test file under that tree is not this contract.
-// `check` does not use this list. `pin` and `generate` do.
-export const PIN_PATHS = Object.freeze([
-  "package-lock.json",
-  "package.json",
-  "src/app.js",
-  "src/core/coach.js",
-  "src/data/profile.js",
-  "src/data/rules.js",
-  "src/engine/decide.js",
-  "src/engine/odds.js",
-  "src/engine/reason.js",
-  "src/ingest/sources.js",
-  "src/log/decisionLog.js",
-  "src/main.js",
-  "src/mcp/tools.js",
-])
+// A historical command must still work when the current source or node_modules is absent.
+let z, registerTools
+if (!isDirectExecution() || process.argv[2] === "check") {
+  const [zod, tools] = await Promise.all([
+    import("zod"),
+    import("../../../src/mcp/tools.js"),
+  ])
+  z = zod.z
+  registerTools = tools.registerTools
+}
 
 const MCP_INPUT_KEYS = Object.freeze([
   "bench",
@@ -82,8 +71,12 @@ export function loadCases() {
   const cases = []
   for (const source of manifest.sources ?? []) {
     const relative = source.path
-    if (!relative || path.isAbsolute(relative)) throw new Error(`source path không hợp lệ: ${relative}`)
-    const absolute = path.join(ROOT, relative)
+    const absolute = path.resolve(ROOT, relative ?? "")
+    const fromRoot = path.relative(ROOT, absolute)
+    if (!relative || path.isAbsolute(relative) || !fromRoot ||
+        fromRoot === ".." || fromRoot.startsWith(`..${path.sep}`)) {
+      throw new Error(`source path không hợp lệ: ${relative}`)
+    }
     const data = JSON.parse(fs.readFileSync(absolute, "utf8"))
     if (data.synthetic !== true) throw new Error(`${relative} không đánh dấu synthetic`)
     if (!Array.isArray(data.frames) || data.frames.length === 0) {
@@ -116,21 +109,6 @@ export function loadCases() {
 
 export function loadOracle() {
   return JSON.parse(fs.readFileSync(ORACLE_PATH, "utf8"))
-}
-
-export function pinDrift() {
-  let out
-  try {
-    out = execFileSync(
-      "git",
-      ["diff", "--name-only", BASE, "--", ...PIN_PATHS],
-      { cwd: ROOT, encoding: "utf8" },
-    )
-  } catch (error) {
-    const detail = error.stderr?.toString?.() || error.message
-    throw new Error(`không đối chiếu được blob pin ${BASE}: ${detail}`)
-  }
-  return out.trim()
 }
 
 export function canonical(value) {
@@ -444,20 +422,72 @@ export async function check(options = {}) {
   return { ok: failures.length === 0, failures, counts: { cases: cases.length, failures: failures.length }, summary }
 }
 
-export function pin() {
-  const drift = pinDrift()
-  return {
-    ok: drift.length === 0,
-    drift,
-    summary: drift.length === 0
-      ? `blob pin khớp ${BASE}`
-      : `blob pin khác ${BASE}:\n${drift}`,
+async function withHistoricalCheckout(action, { compareExpected = false } = {}) {
+  const git = (args) => execFileSync("git", ["--no-replace-objects", ...args], {
+    cwd: ROOT,
+    env: { ...process.env, GIT_NO_LAZY_FETCH: "1" },
+    stdio: ["ignore", "ignore", "pipe"],
+  })
+  try {
+    git(["cat-file", "-e", `${BASE}^{commit}`])
+  } catch (error) {
+    throw new Error(`không đọc được commit pin ${BASE} từ Git cục bộ; hãy lấy đúng SHA trước khi chạy lại: ${error.message}`)
+  }
+
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tft-decision-historical-"))
+  try {
+    const checkout = path.join(dir, "checkout")
+    const archive = path.join(dir, "source.tar")
+    fs.mkdirSync(checkout)
+    try {
+      git(["archive", "--format=tar", "--output", archive, BASE])
+      execFileSync("tar", ["-xf", archive, "-C", checkout])
+    } catch (error) {
+      throw new Error(`không dựng được checkout pin ${BASE}; cần đủ Git objects cục bộ: ${error.message}`)
+    }
+
+    // Validate every production fixture before overlaying the harness onto the pinned tree.
+    const manifest = fs.readFileSync(MANIFEST_PATH, "utf8")
+    for (const { path: fixture } of JSON.parse(manifest).sources ?? []) {
+      try {
+        git(["cat-file", "-e", `${BASE}:${fixture}`])
+      } catch (error) {
+        throw new Error(`không đọc được fixture ${fixture} tại commit pin ${BASE}: ${error.message}`)
+      }
+    }
+
+    try {
+      execFileSync("npm", ["ci", "--offline", "--ignore-scripts", "--no-audit", "--no-fund"], {
+        cwd: checkout,
+        stdio: ["ignore", "ignore", "pipe"],
+      })
+    } catch (error) {
+      throw new Error(`không cài được dependency offline từ lockfile tại ${BASE}; hãy nạp npm cache: ${error.message}`)
+    }
+
+    const harness = path.join(checkout, path.relative(ROOT, HERE))
+    const runner = path.join(harness, "run.mjs")
+    fs.mkdirSync(path.join(harness, "cases"), { recursive: true })
+    fs.copyFileSync(fileURLToPath(import.meta.url), runner)
+    fs.writeFileSync(path.join(harness, "cases", "manifest.json"), manifest)
+    if (compareExpected) {
+      fs.mkdirSync(path.join(harness, "expected"))
+      fs.copyFileSync(ORACLE_PATH, path.join(harness, "expected", "oracle.json"))
+    }
+    return await action(await import(pathToFileURL(runner).href))
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
   }
 }
 
-export async function generate() {
-  const pinned = pin()
-  if (!pinned.ok) throw new Error(`không sinh oracle khi dependency pin khác ${BASE}:\n${pinned.drift}`)
+export async function pin() {
+  return withHistoricalCheckout(async (historical) => {
+    const report = await historical.check()
+    return { ...report, summary: `checkout pin ${BASE}\n${report.summary}` }
+  }, { compareExpected: true })
+}
+
+export async function buildOracle() {
   const cases = loadCases()
   const actual = await evaluate(cases)
   for (const item of actual) {
@@ -465,16 +495,20 @@ export async function generate() {
       throw new Error(`${item.id}: stderr CLI không khớp bản ghi JSONL`)
     }
   }
-  const oracle = {
+  return {
     schema: "tft.decision-parity.expected.v1",
     generatedFrom: BASE,
     volatileRecordKeys: [...VOLATILE_RECORD_KEYS],
     numberScale: NUMBER_SCALE,
     cases: Object.fromEntries(actual.map((item) => [item.id, { mcp: item.mcp, cli: { record: item.cli.record } }])),
   }
+}
+
+export async function generate() {
+  const oracle = await withHistoricalCheckout((historical) => historical.buildOracle())
   fs.mkdirSync(path.dirname(ORACLE_PATH), { recursive: true })
   fs.writeFileSync(ORACLE_PATH, `${canonical(oracle)}\n`)
-  return { cases: cases.length, path: path.relative(ROOT, ORACLE_PATH) }
+  return { cases: Object.keys(oracle.cases).length, path: path.relative(ROOT, ORACLE_PATH) }
 }
 
 function isDirectExecution() {
@@ -491,7 +525,7 @@ async function main() {
     return
   }
   if (command === "pin") {
-    const report = pin()
+    const report = await pin()
     process.stdout.write(`${report.summary}\n`)
     process.exitCode = report.ok ? 0 : 1
     return
