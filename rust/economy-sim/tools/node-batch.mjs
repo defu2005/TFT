@@ -68,7 +68,9 @@ function main() {
   }
   if (to !== null && scenarios !== null) throw Error("pass only one of --to and --scenarios")
   to = to ?? from + (scenarios ?? 1000)
-  if (to <= from || to > 10_000_000) throw Error(`invalid id range: ${from}..${to}`)
+  if (to <= from || to > 10_000_000) {
+    throw Error(`invalid id range: expected 0 <= from < to <= 10000000, got ${from}..${to}`)
+  }
   const profile = { ...PROFILE, reserve, scenarioReserve }
   const started = performance.now()
   const rows = runRows(seed, from, to, trials, profile)

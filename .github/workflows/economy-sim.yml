@@ -1,0 +1,88 @@
+# Workflow riêng của crate rust/economy-sim. Không sửa baseline của PR #22.
+# Push chạy đúng file trên commit được đẩy, kể cả khi base của PR chưa merge
+# vào nhánh mặc định. pull_request có thể không chạy trong trường hợp đó.
+# workflow_dispatch chỉ bấm được sau khi file này có trên nhánh mặc định.
+name: economy-sim
+
+on:
+  push:
+    paths:
+      - "rust/economy-sim/**"
+      - ".github/workflows/economy-sim.yml"
+      - "src/data/profile.js"
+      - "src/engine/odds.js"
+  pull_request:
+    paths:
+      - "rust/economy-sim/**"
+      - ".github/workflows/economy-sim.yml"
+      - "src/data/profile.js"
+      - "src/engine/odds.js"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: economy-sim-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: economy-sim (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - name: Giữ byte LF
+        shell: bash
+        run: |
+          git config --global core.autocrlf false
+          git config --global core.eol lf
+
+      - uses: actions/checkout@v4
+
+      - name: Checkout lại bằng LF
+        shell: bash
+        run: |
+          git config --local core.autocrlf false
+          git config --local core.eol lf
+          git reset --hard HEAD
+
+      - name: Lấy commit đối chiếu
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch --depth=1 origin c80d2fd18f2c2e29b865b39162267b3a9d4bca6c
+          git cat-file -t c80d2fd18f2c2e29b865b39162267b3a9d4bca6c
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.83.0
+          components: rustfmt
+
+      - name: cargo fmt
+        shell: bash
+        run: cargo fmt --manifest-path rust/economy-sim/Cargo.toml -- --check
+
+      - name: cargo check
+        shell: bash
+        run: cargo check --locked --manifest-path rust/economy-sim/Cargo.toml
+
+      - name: cargo test
+        shell: bash
+        run: cargo test --locked --manifest-path rust/economy-sim/Cargo.toml
+
+      - name: cargo build
+        shell: bash
+        run: cargo build --locked --manifest-path rust/economy-sim/Cargo.toml
+
+      - name: Đối chiếu fixture, CLI và hash
+        shell: bash
+        run: node rust/economy-sim/tools/ci-verify.mjs

@@ -13,4 +13,6 @@ node rust/economy-sim/tools/node-batch.mjs batch --output batch-node.json
 rust/economy-sim/target/release/economy-sim check --input batch-node.json
 ```
 
-`make-fixtures.mjs` cần commit đối chiếu có trong local repo vì nó so phần thân file với `git show`. `cargo test` chỉ đọc `fixtures/parity.json` đã ghi.
+`make-fixtures.mjs` cần commit đối chiếu có trong local repo vì nó so phần thân file với `git show`. `cargo test` chỉ đọc `fixtures/parity.json` đã ghi. `make-fixtures.mjs --check` so lại fixture mà không ghi đè.
+
+CI riêng: [`.github/workflows/economy-sim.yml`](../../.github/workflows/economy-sim.yml) trên `ubuntu-latest` và `windows-latest`. Lệnh là `cargo fmt --check`, `cargo check --locked`, `cargo test --locked`, rồi `node rust/economy-sim/tools/ci-verify.mjs`. Workload ghim là CLI mặc định trong `fixtures/ci-workload.json` (seed `20261201`, 1000 scenario, 16 trial). Workflow này không thay baseline của PR #22.
