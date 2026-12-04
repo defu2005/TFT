@@ -34,6 +34,16 @@ def observed(field):
     return field.get("value") if isinstance(field, dict) and field.get("status") == "observed" else None
 
 
+def source_point(at):
+    if not isinstance(at, dict) or not integer(at.get("frame")) or not integer(at.get("pts")):
+        return None
+    point = {"frame": at["frame"], "pts": at["pts"]}
+    base = at.get("timeBase")
+    if isinstance(base, list) and len(base) == 2 and all(integer(x) and x > 0 for x in base):
+        point["timeBase"] = base
+    return point
+
+
 def hud_fields(event):
     obs = event.get("observation") or {}
     at = obs.get("at") or {}
@@ -128,7 +138,8 @@ class BuyCase:
                     raise StopCase("invalidate_identity_mismatch")
                 reason = event.get("reason")
                 reason = reason if isinstance(reason, str) and re.fullmatch(r"[a-z_]{1,60}", reason) else "unspecified"
-                self.log("invalidate", reason=reason, suggestionId=self.card["suggestionId"])
+                self.log("invalidate", reason=reason, suggestionId=self.card["suggestionId"],
+                         coachAt=source_point(event.get("at")))
                 if self.sent_wall is None:
                     raise StopCase("invalidated_before_input")
                 if self.invalidated:
@@ -190,12 +201,17 @@ class BuyCase:
         self.expires = self.clock.deadline(expires)
         self.check_deadline()
         self.before_gold = before_gold
+        coach_at = source_point({**captured, **at})
+        producer_id = event.get("id") or event.get("suggestionId")
+        suggestion_id = producer_id if isinstance(producer_id, str) and producer_id.strip() else f"{frame}:{revision}:{version}"
         self.card = {
-            "suggestionId": f"{frame}:{revision}:{version}",
+            "suggestionId": suggestion_id, "coachAt": coach_at, "unitId": self.config["unitId"],
             "action": "buy", "slot": slot, "frame": frame, "pts": pts, "stateRevision": revision,
             "shopVersion": version, "goldCost": price, "expiresMonotonicNs": self.expires,
             "emittedAtMs": emitted, "capturedAtMs": captured["capturedAtMs"],
         }
+        if isinstance(event.get("snapshotId"), str) and event["snapshotId"].strip():
+            self.card["snapshotId"] = event["snapshotId"]
         self.directory.joinpath("card.json").write_text(json.dumps(self.card, indent=2) + "\n", encoding="utf-8")
         self.log("suggestion", **self.card)
 
@@ -215,14 +231,15 @@ class BuyCase:
         self.read(stream.poll())
         self.check_deadline()
         window.check()
+        identity = {"suggestionId": self.card["suggestionId"], "attemptId": "buy-1"}
         if not self.execute:
-            self.log("input_skipped", suggestionId=self.card["suggestionId"], reason="dry_run")
+            self.log("input_skipped", **identity, reason="dry_run")
             return
         self.attempted = True
-        self.log("input_attempt", suggestionId=self.card["suggestionId"], action="buy", slot=self.card["slot"])
+        self.log("input_attempt", **identity, action="buy", slot=self.card["slot"])
         window.buy(lambda: self.read(stream.poll()), self.check_deadline)
         self.sent_wall = self.clock.wall_at(time.monotonic_ns())
-        self.log("input_sent", suggestionId=self.card["suggestionId"], action="buy", slot=self.card["slot"])
+        self.log("input_sent", **identity, action="buy", slot=self.card["slot"])
 
     def observe_feedback(self, event):
         data = hud_fields(event)
@@ -295,7 +312,8 @@ class SyntheticWindow:
 
 def synthetic_event_stream(path, config):
     emitted = time.time_ns() // 1_000_000
-    at = {"frame": 7, "pts": 2000, "captureStartedAtMs": emitted - 10, "capturedAtMs": emitted - 5}
+    at = {"frame": 7, "pts": 2000, "timeBase": [1, 1000],
+          "captureStartedAtMs": emitted - 10, "capturedAtMs": emitted - 5}
     observation = {"source": "screen", "at": at,
                    "context": {"eligible": True, "phase": "planning", "view": "self"},
                    "gold": {"status": "observed", "value": 10},
@@ -306,7 +324,8 @@ def synthetic_event_stream(path, config):
     events = [
         {"type": "hud", "observation": observation, "capturedShopVersion": 1},
         {"type": "suggestion", "action": "buy", "slot": config["slot"], "unitId": config["unitId"],
-         "stateRevision": config["stateRevision"], "shopVersion": 1, "at": at, "goldCost": 2,
+         "stateRevision": config["stateRevision"], "snapshotId": "synthetic-hud-7", "shopVersion": 1,
+         "at": at, "goldCost": 2,
          "emittedAtMs": emitted, "emittedAtMediaMs": 10, "validUntilMediaMs": 260},
     ]
     with path.open("ab") as handle:
@@ -425,7 +444,10 @@ def main():
         except InputUncertain as exc:
             live = "INPUT_UNCERTAIN"
             outcome = str(exc)
-        except (StopCase, WindowLost) as exc:
+        except WindowLost as exc:
+            outcome = str(exc)
+            log("capture_lost", reason=outcome)
+        except StopCase as exc:
             outcome = str(exc)
         except (Exception, KeyboardInterrupt) as exc:
             outcome = "runner_error" if not isinstance(exc, KeyboardInterrupt) else "interrupted"
