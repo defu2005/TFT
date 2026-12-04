@@ -110,14 +110,39 @@ def assemble_coverage(plan, submissions, frame_map):
     }
 
 
+def window_manifest(plan, window_id):
+    window = next((item for item in plan["windows"] if item["id"] == window_id), None)
+    if window is None:
+        raise ValueError(f"unknown review window: {window_id}")
+    start, end = window["core"]
+    context_start, context_end = window["context"]
+    fields = plan["required_fields"]
+    return {
+        **window,
+        "source_sha256": plan["source_sha256"],
+        "time_base": plan["time_base"],
+        "frames_decoded": plan["frames_decoded"],
+        "required_fields": fields,
+        "coverage_header": {
+            "source_sha256": plan["source_sha256"],
+            "core": window["core"],
+            "frames_decoded": plan["frames_decoded"],
+        },
+        "context_frame_count": context_end - context_start,
+        "required_field_frames": (end - start) * len(fields),
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--manifest", type=Path, required=True)
     parser.add_argument("--frame-map", type=Path, required=True)
     parser.add_argument("--max-frames", type=int, default=1800)
     parser.add_argument("--context-frames", type=int, default=120)
-    parser.add_argument("--coverage", type=Path, action="append", default=[],
-                        help="A returned window coverage.json; repeat to assemble coverage.")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--coverage", type=Path, action="append", default=[],
+                      help="A returned window coverage.json; repeat to assemble coverage.")
+    mode.add_argument("--window", metavar="ID", help="Write one standalone window manifest for upload.")
     args = parser.parse_args()
     try:
         frame_map = read_json(args.frame_map)
@@ -126,6 +151,8 @@ def main():
         if args.coverage:
             coverage, summary = assemble_coverage(plan, map(read_json, args.coverage), frame_map)
             print(json.dumps({"coverage": coverage, "summary": summary, **pins}, indent=2))
+        elif args.window:
+            print(json.dumps({**window_manifest(plan, args.window), **pins}, indent=2))
         else:
             print(json.dumps({**plan, **pins}, indent=2))
     except (OSError, TypeError, ValueError, KeyError) as error:

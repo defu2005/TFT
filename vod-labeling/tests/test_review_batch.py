@@ -1,6 +1,6 @@
 import unittest
 
-from review_batch import assemble_coverage, plan_windows
+from review_batch import assemble_coverage, plan_windows, window_manifest
 
 
 class ReviewBatchTests(unittest.TestCase):
@@ -54,3 +54,14 @@ class ReviewBatchTests(unittest.TestCase):
         })
         with self.assertRaisesRegex(ValueError, "multiple submissions"):
             assemble_coverage(plan, [coverage, coverage], self.frame_map)
+
+    def test_window_manifest_keeps_distinct_source_context_and_coverage_counts(self):
+        plan = plan_windows(self.manifest, self.frame_map, 3, 1)
+        window = window_manifest(plan, plan["windows"][0]["id"])
+        self.assertEqual(window["coverage_header"], {
+            "source_sha256": "source", "core": [1, 4], "frames_decoded": 8,
+        })
+        self.assertEqual(window["context_frame_count"], 5)
+        self.assertEqual(window["required_field_frames"], 6)
+        with self.assertRaisesRegex(ValueError, "unknown review window"):
+            window_manifest(plan, "missing")
