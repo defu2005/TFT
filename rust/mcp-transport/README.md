@@ -1,66 +1,44 @@
 # mcp-transport
 
-Transport MCP qua stdio cho mốc sau của runtime Rust. Crate này kiểm framing, phiên, JSON-RPC và `tools/list`. Nó không phải `tft-coach`, không đọc nguồn trận, và không chạy engine.
+Probe MCP qua stdio cho runtime Rust. Binary dùng tên `tft-mcp-transport-probe` và thoát mã 2 nếu thấy biến nguồn của coach (`TFT_SOURCE`, `TFT_REPLAY`, `TFT_CAPTURE`, `TFT_PROFILE_FILE`, `TFT_RULES`, `TFT_SET_FILE`, `TFT_AUTO_LINE`) hoặc đối số `--production` hay đối số chứa `tft-coach`.
 
-Binary `mcp-transport-probe` cố định `serverInfo.name` là `tft-mcp-transport-probe`. Không có cờ để đổi tên thành `tft-coach`. Process thoát mã 2 nếu thấy biến nguồn của coach (`TFT_SOURCE`, `TFT_REPLAY`, `TFT_CAPTURE`, `TFT_PROFILE_FILE`, `TFT_RULES`, `TFT_SET_FILE`, `TFT_AUTO_LINE`) hoặc đối số `--production` / chứa `tft-coach`.
+## Protocol
 
-## Protocol đã bám
+Framing là dòng UTF-8 kết thúc bằng LF, chấp nhận CRLF và dùng giới hạn buffer 10 MiB như SDK Node 1.32.2. Stdout dành cho JSON-RPC. ID hợp lệ là chuỗi hoặc số nguyên an toàn theo JavaScript.
 
-Đối chiếu với `@modelcontextprotocol/sdk` 1.32.2 (khóa trong `package-lock.json` của repo) và `src/mcp/server.js` trên master. Framing là dòng UTF-8 kết thúc bằng `\n` (`\r` cuối dòng bị bỏ), không dùng `Content-Length`. Giới hạn buffer 10 MiB, cùng hằng của SDK.
+`initialize` hỗ trợ `2025-11-25`, `2025-06-18`, `2025-03-26`, `2024-11-05` và `2024-10-07`. Phiên bản lạ được thương lượng về `2025-11-25`. Probe công bố `capabilities.tools.listChanged: true` để khớp Node. Danh mục cố định và probe không gửi `notifications/tools/list_changed`.
 
-Phiên bản hỗ trợ, đúng danh sách SDK: `2025-11-25`, `2025-06-18`, `2025-03-26`, `2024-11-05`, `2024-10-07`. Bản client không nằm trong danh sách được trả lời bằng `2025-11-25`.
+`Session::require_acknowledged(true)` yêu cầu `notifications/initialized` trước khi xử lý các request ngoài `initialize` và `ping`. Probe dùng chế độ mặc định của stdio Node và vẫn theo dõi phase.
 
-`id` hợp lệ là chuỗi hoặc số nguyên trong khoảng safe integer của JavaScript. Response lặp lại đúng `id`.
+## Schema và tool
 
-## Điểm nối cho engine sau
+`tools/list` giữ đủ 9 descriptor theo thứ tự của `node src/mcp/server.js` tại `013450a6d57ad766401660e6999fa92f99cceb42` với profile mặc định. Snapshot `src/node_tools.json` chứa JSON Schema draft-07, title, mô tả và `execution.taskSupport: "forbidden"` của Node.
 
-`ToolCatalog::tools` trả tên, title, mô tả và `inputSchema`. `Session` không có method gọi tool. Engine sau implement trait này; transport không nhập `decide` hay hồ sơ set.
+- `tft_interest` trả `gold`, `interest` và `nextThreshold`. Phép ép 32-bit có dấu trong Node được giữ cho cả số vàng lớn.
+- `tft_hit_chance` dùng bảng odds và pool mặc định, 5 ô shop và làm tròn tới ba chữ số thập phân. Kết quả gồm `hitChance` và `caveat`.
+- Bảy tool còn lại có `_meta["defu2005.github.io/supported"] = false` trong danh mục. Khi được gọi, chúng trả `result.isError: true` với text `Unsupported tool: <name>`.
 
-`Session::require_acknowledged(true)` từ chối request khác `initialize` và `ping` cho tới `notifications/initialized`. Probe để tắt, vì stdio Node không chặn. Phase vẫn được ghi: `Connected`, `InitializeResponded`, `Acknowledged`, `Closed`.
+Hai phép tính trả kết quả với đúng định dạng `content[0].text` của Node. Đối số bên trong object được kiểm theo kiểu, biên và thứ tự lỗi của Zod. Đối số thừa được bỏ qua như Node. Tool không có trong danh mục trả lỗi MCP `Tool <name> not found`.
 
-## Parity đã kiểm với Node
+## Khác biệt JSON-RPC có chủ ý
 
-Cùng byte gửi tới `node src/mcp/server.js` (`TFT_SOURCE=replay`) và probe. So sánh JSON đã parse. Thứ tự khóa trong object không được coi là parity: probe xếp khóa theo kiểu `serde_json` mặc định.
-
-| Hạng mục | Kết quả |
-|---|---|
-| Framing `\n` / `\r\n`, stdout chỉ là JSON-RPC | Khớp. Banner nằm trên stderr |
-| `initialize`: `protocolVersion`, `capabilities.tools.listChanged` | Khớp |
-| `serverInfo` | Node `tft-coach` `0.1.0`. Probe `tft-mcp-transport-probe` `0.1.0` |
-| `notifications/initialized` | Cả hai không trả frame. Probe ghi phase |
-| `tools/list`: tên, title, mô tả, thứ tự 9 tool | Khớp bản không hồ sơ |
-| `inputSchema`, `$schema`, `execution.taskSupport` | Không port. Probe để schema object rỗng. Node có schema zod và `execution.taskSupport = forbidden` |
-| `ping` | Khớp, `result` là `{}`, `id` chuỗi được giữ |
-| Method lạ | Khớp `-32601` `Method not found`, đối chiếu theo `id` vì Node có thể trả lời lệch thứ tự khi nhiều request tới cùng lúc |
-| EOF giữa frame | Khớp: thoát 0, stdout không có frame |
-| Dòng trống | Khớp: bỏ qua |
-
-## Khác Node, cố ý
-
-SDK Node nuốt JSON hỏng và request không qua schema (không có frame trên stdout). Probe trả lỗi JSON-RPC chuẩn:
-
-| Tình huống | Node 1.32.2 | Probe |
+| Tình huống | Node SDK 1.32.2 | Rust probe |
 |---|---|---|
-| JSON hỏng | im lặng | `-32700` Parse error, `id` null |
-| Request không hợp lệ, kể cả field thừa | im lặng | `-32600` Invalid Request |
-| `initialize` thiếu params | `-32603` (chữ zod) | `-32602` Invalid params |
-| `tools/list` với `cursor` không phải chuỗi | `-32603` | `-32602` |
-| `tools/call` | result `isError` của tool | `-32601`, không có `result` |
+| JSON hỏng | Im lặng | `-32700`, ID null |
+| Request không hợp lệ, kể cả field thừa ở envelope | Im lặng | `-32600` |
+| Params sai của `initialize`, `tools/list` hoặc `tools/call` | `-32603` cho lỗi schema ở handler | `-32602` |
+| `tools/call` với `task` | `-32603` | `-32602` |
 
-## Chưa có
-
-- `tools/call` và mọi quyết định engine (`hold` / `buy` / `xp` / `roll` / `sell`)
-- Schema zod, hồ sơ set, `TFT_RULES`, pagination thật (`nextCursor`)
-- `resources`, `prompts`, `logging`, sampling, tasks, roots, elicitation
-- Notification `notifications/tools/list_changed` (capability `listChanged: true` chỉ để khớp lời quảng cáo của Node sau `registerTool`)
-- Đóng gói release, Windows, hay đường chạy production
+Method lạ trả `-32601`. Probe hỗ trợ `initialize`, `notifications/initialized`, `ping`, `tools/list` và `tools/call` cho hai phép tính trên. Probe không có resources, prompts, logging MCP, sampling, roots, elicitation, tasks hay pagination. Các hồ sơ set riêng, nguồn trận, cache, log quyết định và engine thuộc runtime production.
 
 ## Chạy test
 
-Từ gốc repo, sau `npm ci` (chỉ để có SDK Node làm đối chứng, không sửa `package.json`):
+Chạy từ gốc repo. Process test dùng Node, Rust probe và fixture replay tổng hợp có sẵn. Log replay được ghi vào thư mục tạm.
 
 ```bash
-cargo test --manifest-path rust/mcp-transport/Cargo.toml
+npm ci
+cargo test --locked --manifest-path rust/mcp-transport/Cargo.toml
+cargo test --locked --manifest-path rust/mcp-transport/Cargo.toml --test process_parity
 ```
 
-Process test spawn `node src/mcp/server.js`. Log replay nằm trong thư mục tạm và không được commit.
+Process test so JSON-RPC theo ID vì Node có thể đổi thứ tự phản hồi. Nội dung text lồng trong phản hồi được so từng byte.
