@@ -27,6 +27,8 @@ By default the pack owns its whole clip. For adjacent input files, assign disjoi
 
 For a known Coach `self.gold`, `self.level`, `self.xp` or `self.reroll_price`, include exactly one matching rich `economy` label at the same frame. Use the same field name, the POV player ID or the alias `pov`, and the Coach value shape. A rich inferred label can support an inferred projection. A nameplate reading belongs to its own region. Keep the economy field unknown when its panel is hidden.
 
+For unit identity, stars and phase, use the [portable labeling contract](../.agents/skills/tft-set19-vod-labeling/references/contract.md#champion-identity-stars-and-phase). Both Extra High prompts use the same rules.
+
 ## Check the three files before scoring
 
 The preflight command checks the three files independently and returns a JSON report, including when a submission file is missing or unreadable. It lists the first semantic timing, evidence or labeling-profile error per event, rows missing an owner, and distinct frame/field coverage conflicts. Schema errors appear in the input-file check. A failed check exits with code 1 and leaves the submission unchanged. Supply the trusted source frame map next to the reproduced PNG evidence. Run the strict companion validator before ingest.
