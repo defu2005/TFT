@@ -26,6 +26,28 @@ Linux 6.18.64 x86_64, rustc 1.83.0, Node v24.22.3. Dữ liệu là fixture repla
 | `cargo clippy --locked --manifest-path rust/mcp-transport/Cargo.toml --all-targets -- -D warnings` | Đạt |
 | `cargo fmt --manifest-path rust/mcp-transport/Cargo.toml -- --check` | Đạt |
 
-## Giới hạn bàn giao
+## CI Linux và Windows
 
-Windows chưa được xác minh. Base #38 chưa có workflow cho crate. Kiểm lại bằng cùng lệnh `npm ci` và `cargo test` trên Windows khi có runner cho crate. Cập nhật snapshot và bảng profile mặc định qua entry point Node nếu oracle đổi, sau đó chạy lại process test. Không có tiến trình nền hay yêu cầu dữ liệu đang mở.
+Workflow riêng `.github/workflows/rust-mcp-parity.yml` chạy hai job trên `ubuntu-24.04` và `windows-2022`. Trigger là push có thay đổi ở workflow, crate hoặc đầu vào của oracle. Kết quả gắn với SHA được push lên draft #50. [Các lượt chạy của nhánh](https://github.com/defu2005/TFT/actions?query=branch%3Acodex%2Frust-mcp-readonly)
+
+Cả hai job dùng Rust 1.83.0, Node 24.22.3 và `npm ci`. Bước kiểm pin đối chiếu cây đã commit của `src/`, `package.json` và `package-lock.json` với oracle, rồi kiểm tra checkout của ba đầu vào đó sạch. Process test dùng fixture tổng hợp mặc định. Các test gửi LF, CRLF và EOF giữa frame qua pipe, kiểm stdout chỉ có JSON-RPC, rồi so schema, kết quả và lỗi của hai phép tính. Kết quả unit/binary và kết quả process có bước riêng trong log.
+
+### Tái lập trên Windows
+
+Dùng PowerShell, Git, Node x64 24.22.3, rustup và MSVC x64 có Windows SDK. Runner `windows-2022` đã có MSVC. Trên máy riêng, cài Visual Studio Build Tools với workload **Desktop development with C++** và chạy từ Developer PowerShell x64. Chạy từ gốc checkout của draft #50.
+
+```powershell
+$oracle = '013450a6d57ad766401660e6999fa92f99cceb42'
+git fetch --no-tags --depth=1 origin $oracle
+git diff --exit-code $oracle HEAD -- src package.json package-lock.json
+git diff --exit-code HEAD -- src package.json package-lock.json
+npm.cmd ci --no-audit --no-fund
+rustup toolchain install 1.83.0-x86_64-pc-windows-msvc --profile minimal
+rustc +1.83.0-x86_64-pc-windows-msvc -vV
+cargo +1.83.0-x86_64-pc-windows-msvc test --locked --manifest-path rust/mcp-transport/Cargo.toml --lib --bins
+cargo +1.83.0-x86_64-pc-windows-msvc test --locked --manifest-path rust/mcp-transport/Cargo.toml --test process_parity
+```
+
+Dừng nếu bước fetch, diff hoặc cài đặt trả mã khác 0. Một lỗi ở bước pin nghĩa là đầu vào oracle đã lệch. Lỗi tìm `link.exe` hoặc Windows SDK thuộc setup MSVC. Với lỗi process, đọc stderr, mã thoát và frame theo ID trong log trước khi quy nguyên nhân cho hệ điều hành. Kết quả và lỗi theo từng OS được ghi trong draft #50.
+
+Khi cập nhật oracle, lấy snapshot và bảng profile mặc định qua entry point Node, rồi chạy lại process test. Không có yêu cầu dữ liệu đang mở.
