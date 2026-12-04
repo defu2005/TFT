@@ -21,17 +21,25 @@ export const VOLATILE_RECORD_KEYS = Object.freeze(["ts", "latencyMs"])
 
 // Comparison form for a later Rust port. Not a second decision implementation.
 const NUMBER_SCALE = 1_000_000
-const ENGINE_PATHS = [
-  "src/engine",
-  "src/mcp",
-  "src/main.js",
-  "src/core/coach.js",
-  "src/app.js",
-  "src/log/decisionLog.js",
-  "src/ingest/sources.js",
-  "package.json",
+
+// Historical blob pin. Exact files the 11-case entry points read.
+// Not the whole src/engine tree: a Set 19 test file under that tree is not this contract.
+// `check` does not use this list. `pin` and `generate` do.
+export const PIN_PATHS = Object.freeze([
   "package-lock.json",
-]
+  "package.json",
+  "src/app.js",
+  "src/core/coach.js",
+  "src/data/profile.js",
+  "src/data/rules.js",
+  "src/engine/decide.js",
+  "src/engine/odds.js",
+  "src/engine/reason.js",
+  "src/ingest/sources.js",
+  "src/log/decisionLog.js",
+  "src/main.js",
+  "src/mcp/tools.js",
+])
 
 const MCP_INPUT_KEYS = Object.freeze([
   "bench",
@@ -110,12 +118,18 @@ export function loadOracle() {
   return JSON.parse(fs.readFileSync(ORACLE_PATH, "utf8"))
 }
 
-export function engineDrift() {
-  const out = execFileSync(
-    "git",
-    ["diff", "--name-only", BASE, "--", ...ENGINE_PATHS],
-    { cwd: ROOT, encoding: "utf8" },
-  )
+export function pinDrift() {
+  let out
+  try {
+    out = execFileSync(
+      "git",
+      ["diff", "--name-only", BASE, "--", ...PIN_PATHS],
+      { cwd: ROOT, encoding: "utf8" },
+    )
+  } catch (error) {
+    const detail = error.stderr?.toString?.() || error.message
+    throw new Error(`không đối chiếu được blob pin ${BASE}: ${detail}`)
+  }
   return out.trim()
 }
 
@@ -363,9 +377,7 @@ function preview(actual, expected) {
 }
 
 export async function check(options = {}) {
-  const drift = engineDrift()
   const failures = []
-  if (drift) failures.push({ id: "(engine)", interface: "scope", message: `file ngoài phạm vi khác ${BASE}:\n${drift}` })
   let cases = loadCases()
   if (options.transformInput) cases = cases.map((item) => options.transformInput(item) ?? item)
   const schemaKeys = lockedSchemaKeys()
@@ -432,9 +444,20 @@ export async function check(options = {}) {
   return { ok: failures.length === 0, failures, counts: { cases: cases.length, failures: failures.length }, summary }
 }
 
+export function pin() {
+  const drift = pinDrift()
+  return {
+    ok: drift.length === 0,
+    drift,
+    summary: drift.length === 0
+      ? `blob pin khớp ${BASE}`
+      : `blob pin khác ${BASE}:\n${drift}`,
+  }
+}
+
 export async function generate() {
-  const drift = engineDrift()
-  if (drift) throw new Error(`không sinh oracle khi engine/schema/khóa phụ thuộc khác ${BASE}:\n${drift}`)
+  const pinned = pin()
+  if (!pinned.ok) throw new Error(`không sinh oracle khi dependency pin khác ${BASE}:\n${pinned.drift}`)
   const cases = loadCases()
   const actual = await evaluate(cases)
   for (const item of actual) {
@@ -467,16 +490,22 @@ async function main() {
     process.exitCode = report.ok ? 0 : 1
     return
   }
+  if (command === "pin") {
+    const report = pin()
+    process.stdout.write(`${report.summary}\n`)
+    process.exitCode = report.ok ? 0 : 1
+    return
+  }
   if (command === "generate") {
     const result = await generate()
     process.stdout.write(`đã ghi ${result.path} (${result.cases} ca)\n`)
     return
   }
-  process.stderr.write("dùng: node test/harness/decision-parity/run.mjs check|generate\n")
+  process.stderr.write("dùng: node test/harness/decision-parity/run.mjs check|pin|generate\n")
   process.exitCode = 2
 }
 
-if (isDirectExecution() && (process.argv[2] === "check" || process.argv[2] === "generate")) {
+if (isDirectExecution() && ["check", "pin", "generate"].includes(process.argv[2])) {
   main().catch((error) => {
     process.stderr.write(`${error.stack ?? error}\n`)
     process.exitCode = 1
