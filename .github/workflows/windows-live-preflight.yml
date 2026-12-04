@@ -80,7 +80,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: e426f0c9447d4b51bbc3c575234dbd15c4676273
+          ref: a3ccd28b3285223e3dffc8edfd37dda2a3746608
           path: buy-runner
           persist-credentials: false
       - uses: actions/checkout@v4
@@ -120,13 +120,15 @@ jobs:
           $runner = git rev-parse HEAD
           $scorerRoot = Join-Path $env:GITHUB_WORKSPACE 'scorer'
           $scorer = git -C $scorerRoot rev-parse HEAD
-          if ($runner -ne 'e426f0c9447d4b51bbc3c575234dbd15c4676273') { throw 'runner pin mismatch' }
+          if ($runner -ne 'a3ccd28b3285223e3dffc8edfd37dda2a3746608') { throw 'runner pin mismatch' }
           if ($scorer -ne 'add2b7e9f309be255c6e2ee3725e038f0c889aa4') { throw 'scorer pin mismatch' }
           Write-Output "runner=$runner scorer=$scorer"
           python --version
           node --version
           ffmpeg -version | Select-Object -First 1
           ffprobe -version | Select-Object -First 1
+          python -B -m unittest discover -s test/harness/windows-buy-loop -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $proof = Join-Path $env:RUNNER_TEMP "tft-buy-bundle-$env:GITHUB_RUN_ATTEMPT"
           python -B test/harness/windows-buy-loop/prove_scorer.py --scorer-root $scorerRoot --out $proof
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
