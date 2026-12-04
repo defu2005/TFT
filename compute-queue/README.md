@@ -12,7 +12,7 @@ CLI luôn fetch `refs/heads/codex/compute-queue` trên remote được chỉ đ�
 - `combine` chỉ chạy khi mọi job `submitted`. Kết quả thành công vẫn có `batch`, `fingerprint`, `jobs`, `groups`.
 - Lease, file claim/submission và tên remote không đổi. Job GitHub file vẫn dùng `accept-file` và `reset-file`.
 
-`queue.py` đọc được manifest và receipt đã tạo trên nhánh upstream vì phép kiểm trên không đổi. Không cần chạy lại simulator để `list` hoặc `combine`.
+`queue.py` đọc được manifest và receipt đã tạo trên nhánh upstream vì phép kiểm trên không đổi. Không cần chạy lại simulator để `list`, `combine` hoặc `audit`.
 
 ## Dữ liệu lịch sử ở upstream
 
@@ -58,12 +58,25 @@ Fixture tổng hợp, sinh trong remote tạm, không lấy từ batch lịch s�
 
 ```sh
 python3 scripts/compute-queue/test_smoke.py
+python3 scripts/compute-queue/test_audit.py -v
 node --test scripts/economy-pilot/simulation.test.js
 ```
 
-Smoke thực hiện `list`, `claim`, `submit`, `combine` với 4 scenario × 1 trial × 3 phương án.
+Smoke thực hiện `list`, `claim`, `submit`, `combine` với 4 scenario × 1 trial × 3 phương án. Sáu case `audit` cũng sinh fixture trong remote tạm.
 
-Lệnh `audit` không nằm ở PR này. Implementation và 6 test của nó ở draft PR #24 (`cursor/tft-compute-queue-audit-0a03`). Xếp thử #24 lên nhánh này được ghi trong bàn giao; base của #24 không đổi.
+Mã `audit` và 6 test lấy từ draft PR #24 (`cursor/tft-compute-queue-audit-0a03`, head `433e4cdc9503dc07525af8bb78ab88df905fe76f`). Base và head của #24 không đổi.
+
+## Kiểm tra độ phủ
+
+`audit` đọc cùng receipt và cùng phép kiểm dải với `combine`, nhưng không claim, không ghi file nộp và không push. Dải hỏng không chặn báo cáo: lệnh vẫn in những gì đã kiểm được. `list`, `combine` và các lệnh lease giữ nguyên cách từ chối dải lệch hoặc receipt lệch.
+
+```sh
+python3 scripts/compute-queue/queue.py --remote <tên-remote> economy-scale-20261201 audit
+```
+
+Báo cáo có `missing_jobs` (job chưa `submitted`), `missing_ranges` (shard trong manifest chưa có job), `overlapping_ranges`, `out_of_manifest`, `bad_receipts` (`receipt`, `lease`, `checksum`, `schema`, `fingerprint`, `range` hoặc `summary`) và `samples_checked`. `samples_checked` là tổng `scenarios` của các receipt đã qua đủ kiểm tra trên, không khử trùng. Cùng HEAD thì chạy lại ra cùng JSON. `combine` chỉ thành công khi báo cáo này `ok` và mọi job đã nộp đúng.
+
+Batch `economy-scale-20261201` chỉ đọc receipt. Manifest scale không có `scenarioReserve` và hash `implementation` khác runner trong PR này, nên không chạy lại batch đó bằng runner mới.
 
 ## Ngoài phạm vi
 
