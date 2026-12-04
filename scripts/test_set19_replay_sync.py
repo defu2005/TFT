@@ -17,12 +17,16 @@ ROOT = Path(__file__).resolve().parent.parent
 DETECTOR = ROOT / "rust/shop-change/target/release/shop-change"
 
 
-def make_clip(directory, *, cover=False, replace=True):
+def make_clip(directory, *, cover=False, replace=True, economy=False):
     profile = directory / "profile.json"
     boxes = [(x, 112, x + 32, 128) for x in range(32, 225, 48)]
-    profile.write_text(json.dumps({
-        "shop": [[x1 / 320, y1 / 160, x2 / 320, y2 / 160] for x1, y1, x2, y2 in boxes],
-    }))
+    regions = {"shop": [[x1 / 320, y1 / 160, x2 / 320, y2 / 160] for x1, y1, x2, y2 in boxes]}
+    if economy:
+        regions.update(gold=[0.1, 0.2, 0.2, 0.3], level=[0.3, 0.2, 0.4, 0.3], xp=[0.5, 0.2, 0.6, 0.3])
+        tile = bytes(range(64))
+        vacancy = Image.frombytes("L", (8, 8), tile).resize((32, 16), Image.Resampling.NEAREST)
+        regions["bench_empty"] = {"slot": 4, "box": [0.1, 0.3, 0.2, 0.4], "signature": tile.hex()}
+    profile.write_text(json.dumps(regions))
     frames = bytearray()
     for index in range(25):
         frame = Image.new("L", (320, 160), 30)
@@ -35,6 +39,12 @@ def make_clip(directory, *, cover=False, replace=True):
                 card = Image.frombytes("L", (16, 16), bytes(rng.randrange(60, 220) for _ in range(256)))
                 lift = 13 if slot == 2 and 3 <= index < 8 else 0
                 frame.paste(card.resize((32, 72), Image.Resampling.NEAREST), (x, 64 - lift))
+        if economy:
+            frame.paste(190 if index >= 10 else 90, (35, 35, 51, 43))
+            if index == 5:
+                frame.putpixel((60, 41), 220)
+            if not 9 <= index <= 12:
+                frame.paste(vacancy, (32, 48))
         frames.extend(frame.tobytes())
     clip = directory / "shop.mkv"
     subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "gray",
@@ -45,6 +55,26 @@ def make_clip(directory, *, cover=False, replace=True):
 
 @unittest.skipUnless(DETECTOR.is_file(), "build the Rust release binary to run the video integration test")
 class Set19ReplaySyncTests(unittest.TestCase):
+    def test_synchronized_economy_and_bench_observations(self):
+        with tempfile.TemporaryDirectory() as directory:
+            clip, profile = make_clip(Path(directory), replace=False, economy=True)
+            command = [sys.executable, str(ROOT / "scripts/detect-set19-shop.py"), "--video", str(clip),
+                       "--profile", str(profile), "--sync-playback", "--track-economy", "--track-bench"]
+            with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as detector:
+                try:
+                    self.assertTrue(select.select([detector.stdout], [], [], 5)[0])
+                    self.assertEqual(json.loads(detector.stdout.readline())["firstPts"], 2000)
+                    start = time.time_ns() // 1_000_000 + 25
+                    output, _ = detector.communicate(json.dumps({"playbackStartMs": start}) + "\n", timeout=5)
+                    self.assertEqual(detector.returncode, 0)
+                finally:
+                    if detector.poll() is None:
+                        detector.kill()
+            events = [json.loads(line) for line in output.splitlines()]
+            self.assertEqual([(row["frame"], row["pts"]) for row in events if row["economyChanged"]], [(10, 2500)])
+            self.assertEqual([row["benchFreeSlot"] for row in events], [4] * 9 + [None] * 4 + [4] * 12)
+            self.assertTrue(all(row["type"] == "shopProgress" for row in events))
+
     def test_detector_waits_for_start_and_differentiates_lift_from_one_slot_change(self):
         with tempfile.TemporaryDirectory() as directory:
             clip, profile = make_clip(Path(directory))
@@ -67,7 +97,12 @@ class Set19ReplaySyncTests(unittest.TestCase):
                     if detector.poll() is None:
                         detector.kill()
 
-            events = [json.loads(line) for line in stdout.splitlines()]
+            progress = [json.loads(line) for line in stdout.splitlines()]
+            self.assertEqual([event["pts"] for event in progress], list(range(2000, 3250, 50)))
+            self.assertEqual([event["nextMediaTimeMs"] for event in progress], [*range(50, 1250, 50), None])
+            self.assertEqual([event["frame"] for event in progress if event["pendingChange"]], list(range(12, 20)))
+            self.assertTrue(all(event["detectedAtMs"] >= start_ms + event["mediaTimeMs"] for event in progress))
+            events = [event for event in progress if event["type"] != "shopProgress"]
             self.assertEqual([(event["slot"], event["frame"], event["pts"]) for event in events], [(3, 20, 3000)])
             self.assertEqual(events[0]["mediaTimeMs"], 1000)
             self.assertGreaterEqual(events[0]["detectedAtMs"], start_ms + 1000)

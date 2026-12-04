@@ -26,7 +26,13 @@ function prepareConfig(config) {
   if (levelUpReserveGold !== undefined && !integer(levelUpReserveGold)) {
     throw Error("levelUpReserveGold must be a non-negative safe integer")
   }
-  return { profile, priorities, levelUpReserveGold }
+  const xpThresholdsByLevel = config.xpThresholdsByLevel ?? {}
+  if (!xpThresholdsByLevel || typeof xpThresholdsByLevel !== "object" || Array.isArray(xpThresholdsByLevel) ||
+      Object.entries(xpThresholdsByLevel).some(([level, xp]) => !/^\d+$/.test(level) ||
+        !integer(Number(level), 1) || !integer(xp, 1))) {
+    throw Error("xpThresholdsByLevel must map positive player levels to positive XP thresholds")
+  }
+  return { profile, priorities, levelUpReserveGold, xpThresholdsByLevel }
 }
 
 function prepare(input, config) {
@@ -111,7 +117,7 @@ function completeRoster(reading, read, owner, isBench) {
 }
 
 function decideSnapshot(input, config, prepared, snapshot, pilot = null) {
-  const { profile, priorities, evidence, levelUpReserveGold } = prepared
+  const { profile, priorities, evidence, levelUpReserveGold, xpThresholdsByLevel } = prepared
   const { at, self } = snapshot
   const proof = new Set()
   const read = (reading, meta = false) => {
@@ -157,7 +163,7 @@ function decideSnapshot(input, config, prepared, snapshot, pilot = null) {
     if (!completeOffer) completeShop = false
     // Count every unidentified unit as the target for the legality bound. The
     // engine still scores only identified copies and never uses this for roll.
-    const canBuy = identitiesComplete || canBoundPurchase && roster.reduce((copies, unit) =>
+    const canBuy = pilot?.purchaseBenchSlot != null || identitiesComplete || canBoundPurchase && roster.reduce((copies, unit) =>
       unit.id === null || unit.id === id ? copies + 3 ** (unit.star - 1) : copies, 0) < 9
     if (!completeOffer || !canBuy) {
       if (priority) unclearTarget = true
@@ -175,7 +181,7 @@ function decideSnapshot(input, config, prepared, snapshot, pilot = null) {
   // A configured roll scenario can rely on observed bench capacity. It models
   // the supplied target and pool without inferring the rest of the lineup.
   const benchSpaceOnly = candidate?.rosterMode === "bench_space_only"
-  const rollRosterReady = pilot ? pilot.assumeBenchSpace && singlePriority
+  const rollRosterReady = pilot ? (pilot.assumeBenchSpace || pilot.rollBenchSlot != null) && singlePriority
     : benchSpaceOnly ? singlePriority && bench?.includes(null)
       : candidate?.rosterMode === undefined && identitiesComplete
   const target = completeShop && rollRosterReady && supportedRollPrice && candidate?.mode === "ordinary" && priority &&
@@ -186,11 +192,16 @@ function decideSnapshot(input, config, prepared, snapshot, pilot = null) {
         champsAtCost: candidate.champsAtCost, priority } : null
   const xp = read(self.xp)
   const safeXp = integer(xp?.current) && integer(xp?.needed, 1) && xp.current < xp.needed &&
+    (xpThresholdsByLevel[level] === undefined || xp.needed === xpThresholdsByLevel[level]) &&
     (config.patch !== "19.1" || level !== 7 || xp.needed === 60)
+  const xpInvalidReason = !xp ? "xp_unobserved"
+    : !integer(xp.current) || !integer(xp.needed, 1) || xp.current >= xp.needed ? "xp_inconsistent"
+      : xpThresholdsByLevel[level] !== undefined && xp.needed !== xpThresholdsByLevel[level] ? "xp_threshold_mismatch"
+        : config.patch === "19.1" && level === 7 && xp.needed !== 60 ? "xp_threshold_mismatch" : null
   const xpRemaining = safeXp ? xp.needed - xp.current : null
   const xpPurchasesToLevel = safeXp ? Math.ceil(xpRemaining / XP_PER_PURCHASE) : null
   const goldToNextLevel = safeXp ? xpPurchasesToLevel * BUY_XP_COST : null
-  const xpGoldRequired = levelUpReserveGold === undefined ? undefined
+  const xpGoldRequired = pilot?.shopActionOnly ? null : levelUpReserveGold === undefined ? undefined
     : safeXp ? goldToNextLevel + levelUpReserveGold : null
   const trace = []
   const freeRolls = rollGoldCost === 0 ? 1 : 0
@@ -199,6 +210,12 @@ function decideSnapshot(input, config, prepared, snapshot, pilot = null) {
   const context = { type: "suggestion", action, evidenceIds: [...proof] }
   if (action === "buy") {
     const unit = shop[result.slot]
+    if (pilot?.purchaseBenchSlot != null) {
+      return { ...context, slot: result.slot + 1, unitId: unit.id, goldCost: unit.price,
+        assumptions: { benchFreeSlot: pilot.purchaseBenchSlot, ownedCopies: "unresolved", view: "self", phase: "planning",
+          patchSource: "configured_catalog" },
+        reason: "observed_offer_and_bench_vacancy" }
+    }
     return { ...context, slot: result.slot + 1, unitId: unit.id, goldCost: unit.price,
       reason: identitiesComplete ? "observed_shop_and_configured_line" : "purchase_legal_with_unidentified_units" }
   }
@@ -206,7 +223,9 @@ function decideSnapshot(input, config, prepared, snapshot, pilot = null) {
     const { needs } = trace.find(item => item.action === "roll")
     const assumptions = { ordinaryShop: true, remainingCopies: target.copiesLeft, championsAtTier: target.champsAtCost }
     if (pilot) Object.assign(assumptions, {
-      benchSpace: "assumed", view: "self", phase: "planning", patchSource: "configured_catalog",
+      benchSpace: pilot.rollBenchSlot != null ? "observed" : "assumed",
+      ...(pilot.rollBenchSlot != null && { benchFreeSlot: pilot.rollBenchSlot }),
+      view: "self", phase: "planning", patchSource: "configured_catalog",
     })
     else if (benchSpaceOnly) assumptions.rosterMode = candidate.rosterMode
     return { ...context, goldCost: rollGoldCost, goldFloor: needs - rollGoldCost, targetId: target.id,
@@ -214,25 +233,84 @@ function decideSnapshot(input, config, prepared, snapshot, pilot = null) {
       reason: "one_refresh_then_reassess" }
   }
   if (action === "xp") {
-    if (!safeXp) return skip("xp_unconfirmed")
-    const suggestion = { ...context, goldCost: BUY_XP_COST, xpRemaining, reason: "one_xp_purchase_then_reassess" }
-    if (levelUpReserveGold === undefined) return suggestion
-    return { ...suggestion, xpPurchasesToLevel, goldToNextLevel, goldAfterLevel: gold - goldToNextLevel, levelUpReserveGold }
+    if (!safeXp) return skip(xpInvalidReason ?? "xp_unconfirmed")
+    const suggestion = { ...context, goldCost: BUY_XP_COST, xpRemaining, xpPurchasesToLevel,
+      goldToNextLevel, goldAfterLevel: gold - goldToNextLevel, reason: "one_xp_purchase_then_reassess" }
+    return levelUpReserveGold === undefined ? suggestion : { ...suggestion, levelUpReserveGold }
   }
   return skip("no_supported_action")
+}
+
+// XP pilot: the caller confirms that the selected clip is a self-view planning segment.
+// Match/patch come from the pinned config; all economy fields remain frame-local HUD reads.
+export function createHudXpDecider(config, { now = Date.now, maxAgeMs = 250 } = {}) {
+  const settings = prepareConfig(config)
+  if (config.dataKind !== "vod" || Object.keys(settings.priorities).length !== 0 ||
+      Object.keys(config.rollContext ?? {}).length !== 0 || !positive(maxAgeMs)) {
+    throw Error("HUD XP pilot requires a VOD configuration without buy or roll targets")
+  }
+  return hud => {
+    const at = { frame: hud.frame, pts: hud.pts }
+    const context = { at, mediaTimeMs: hud.mediaTimeMs, snapshotId: `hud-${at.frame}` }
+    const abstain = reason => ({ ...context, type: "abstain", reason, validUntilMediaMs: null })
+    if (hud.set !== 19 || hud.patch !== config.patch) return abstain("patch_unconfirmed")
+    if (!hud.hudDetected || !integer(at.frame) || !Number.isSafeInteger(at.pts) ||
+        !Number.isFinite(hud.mediaTimeMs) || !Number.isFinite(hud.scheduledAtMs) ||
+        !integer(hud.round, 1) || hud.round > 7 || !integer(hud.stage, 1) ||
+        !integer(hud.gold) || !integer(hud.level, 1) || !integer(hud.hp) || !Array.isArray(hud.shopSlots)) {
+      return abstain("hud_unobserved")
+    }
+    const xp = hud.xp
+    if (!xp || !integer(xp.current) || !integer(xp.needed, 1) || xp.current >= xp.needed) {
+      return abstain(xp ? "xp_inconsistent" : "xp_unobserved")
+    }
+    const expected = settings.xpThresholdsByLevel[hud.level]
+    if ((expected !== undefined && xp.needed !== expected) ||
+        config.patch === "19.1" && hud.level === 7 && xp.needed !== 60) {
+      return abstain("xp_threshold_mismatch")
+    }
+    const xpRemaining = xp.needed - xp.current
+    const xpPurchasesToLevel = Math.ceil(xpRemaining / XP_PER_PURCHASE)
+    const goldToNextLevel = xpPurchasesToLevel * BUY_XP_COST
+    if (hud.gold < BUY_XP_COST) return abstain("insufficient_gold_for_one_purchase")
+    if (settings.levelUpReserveGold !== undefined &&
+        hud.gold < goldToNextLevel + settings.levelUpReserveGold) return abstain("insufficient_level_budget")
+
+    const id = `hud-${at.frame}`
+    const evidence = new Map([[id, { kind: "frame", at }], ["configured-catalog", { kind: "reference" }]])
+    const observed = value => ({ status: "observed", value, evidence_ids: [id] })
+    const catalog = value => ({ status: "observed", value, evidence_ids: ["configured-catalog"] })
+    const shop = hud.shopSlots.map(slot => !slot ? null : slot.kind === "empty" ? observed({ kind: "empty" })
+      : observed({ kind: "champion", identity: observed({ id: slot.id }),
+        cost_tier: observed(slot.cost), price: observed(slot.price) }))
+    const input = { data_kind: "vod", match: { set: catalog("19"), patch: catalog(config.patch) } }
+    const snapshot = { id, at, stage: observed(hud.stage), phase: observed("planning"), view: observed("self"),
+      self: { gold: observed(hud.gold), level: observed(hud.level), hp: observed(hud.hp), xp: observed(xp),
+        reroll_price: observed(hud.rerollPrice), shop } }
+    const result = decideSnapshot(input, config, { ...settings, evidence }, snapshot,
+      { target: null, assumeBenchSpace: false })
+    const lagMs = Math.max(0, now() - hud.scheduledAtMs)
+    if (lagMs >= maxAgeMs) return { ...abstain("state_expired_before_emit"), lagMs }
+    if (result.action !== "xp") return { ...abstain(result.reason ?? "no_supported_action"), lagMs }
+    return { ...context, ...result, assumptions: { phase: "planning", view: "self", patchSource: "configured_catalog" },
+      lagMs, validUntilMediaMs: hud.mediaTimeMs + maxAgeMs }
+  }
 }
 
 // This adapter accepts a clip selected by the caller as self-view planning.
 // It has no access to VOD labels or later snapshots.
 export function createHudRollDecider(config, {
-  assumeBenchSpace = false, now = Date.now, maxAgeMs = 250,
+  assumeBenchSpace = false, useObservedRollBench = false, shopActionOnly = false,
+  now = Date.now, maxAgeMs = 250,
 } = {}) {
   const settings = prepareConfig(config)
   const targets = Object.values(config.rollContext ?? {})
-  if (config.dataKind !== "vod" || targets.length !== 1 || !positive(maxAgeMs)) {
-    throw Error("HUD roll pilot requires a VOD configuration with one roll target and positive max age")
+  const purchaseOnly = config.purchaseMode === "visible_bench"
+  const validMode = purchaseOnly ? targets.length === 0 && Object.keys(settings.priorities).length === 1
+    : config.purchaseMode === undefined && targets.length === 1
+  if (config.dataKind !== "vod" || !validMode || !positive(maxAgeMs)) {
+    throw Error("HUD pilot requires a VOD configuration with one roll target or one visible-bench purchase priority")
   }
-  const pilot = { target: targets[0], assumeBenchSpace }
   return hud => {
     const at = { frame: hud.frame, pts: hud.pts }
     const id = `hud-${at.frame}`
@@ -253,15 +331,75 @@ export function createHudRollDecider(config, {
         cost_tier: observed(slot.cost), price: observed(slot.price) })
     })
     const input = { data_kind: "vod", match: { set: catalogReading(String(hud.set)), patch: catalogReading(hud.patch) } }
+    const benchSlot = integer(hud.benchFreeSlot, 1) && hud.benchFreeSlot <= 9
+      ? hud.benchFreeSlot : null
+    const purchaseBenchSlot = purchaseOnly ? benchSlot : null
+    const rollBenchSlot = !purchaseOnly && useObservedRollBench ? benchSlot : null
+    if (benchSlot === null && (purchaseOnly || (useObservedRollBench && !assumeBenchSpace))) {
+      return abstain("bench_vacancy_unobserved")
+    }
     const snapshot = { id, at, stage: observed(hud.stage), self: {
       gold: observed(hud.gold), hp: observed(hud.hp), level: observed(hud.level),
       xp: observed(hud.xp), reroll_price: observed(hud.rerollPrice), shop,
     } }
-    const result = decideSnapshot(input, config, { ...settings, evidence }, snapshot, pilot)
+    const result = decideSnapshot(input, config, { ...settings, evidence }, snapshot,
+      { target: targets[0], assumeBenchSpace, purchaseBenchSlot, rollBenchSlot, shopActionOnly })
     const lagMs = Math.max(0, now() - hud.scheduledAtMs)
     if (lagMs >= maxAgeMs) return { ...abstain("state_expired_before_emit"), lagMs }
-    if (result.action !== "roll") return { ...abstain(result.reason ?? "no_supported_action"), lagMs }
+    if (result.action !== (purchaseOnly ? "buy" : "roll")) return { ...abstain(result.reason ?? "no_supported_action"), lagMs }
     return { ...context, ...result, lagMs, validUntilMediaMs: hud.mediaTimeMs + maxAgeMs }
+  }
+}
+
+export function createHudCombinedDecider({ actionOrder, buy, roll, xp, planningWindows }, options = {}) {
+  const actions = ["buy", "roll", "xp"]
+  if (!Array.isArray(actionOrder) || actionOrder.length !== actions.length ||
+      !actions.every(action => actionOrder.includes(action))) {
+    throw Error("combined replay action order must contain buy, roll and xp once each")
+  }
+  if (buy?.purchaseMode !== "visible_bench" || !roll || roll.purchaseMode !== undefined ||
+      !xp || buy.patch !== roll.patch || buy.patch !== xp.patch) {
+    throw Error("combined replay requires buy, roll and XP configurations for the same patch")
+  }
+  if (options.assumeBenchSpace) throw Error("combined replay requires observed bench availability")
+  if (planningWindows !== undefined && (!Array.isArray(planningWindows) || !planningWindows.length ||
+      planningWindows.some((window, index) => !Number.isSafeInteger(window?.startPts) ||
+        !Number.isSafeInteger(window.endPts) || window.startPts >= window.endPts ||
+        (index > 0 && window.startPts < planningWindows[index - 1].endPts)))) {
+    throw Error("planning windows must contain ordered, non-overlapping source PTS intervals")
+  }
+  const now = options.now ?? Date.now
+  const deciders = {
+    buy: createHudRollDecider(buy, { ...options, shopActionOnly: true }),
+    roll: createHudRollDecider(roll, { ...options, shopActionOnly: true, useObservedRollBench: true }),
+    xp: createHudXpDecider(xp, options),
+  }
+  return hud => {
+    let validUntilMediaMs = Infinity
+    if (planningWindows) {
+      const window = planningWindows.find(({ startPts, endPts }) => startPts <= hud.pts && hud.pts < endPts)
+      const abstain = reason => ({ type: "abstain", reason, at: { frame: hud.frame, pts: hud.pts },
+        snapshotId: `hud-${hud.frame}`, mediaTimeMs: hud.mediaTimeMs, validUntilMediaMs: null })
+      const [numerator, denominator] = hud.timeBase ?? []
+      if (!window || !integer(numerator, 1) || !integer(denominator, 1) ||
+          !Number.isFinite(hud.scheduledAtMs) || !Number.isFinite(hud.mediaTimeMs)) {
+        return abstain("planning_window_unconfirmed")
+      }
+      const remainingMs = (window.endPts - hud.pts) * numerator * 1000 / denominator
+      if (now() + 1 >= hud.scheduledAtMs + remainingMs) return abstain("planning_window_ended")
+      validUntilMediaMs = hud.mediaTimeMs + remainingMs
+    }
+    const actionReasons = {}
+    let abstain
+    for (const action of actionOrder) {
+      const result = deciders[action](hud)
+      if (result.type === "suggestion") {
+        return { ...result, validUntilMediaMs: Math.min(validUntilMediaMs, result.validUntilMediaMs) }
+      }
+      abstain ??= result
+      actionReasons[action] = result.reason
+    }
+    return { ...abstain, reason: "no_combined_action", actionReasons }
   }
 }
 
