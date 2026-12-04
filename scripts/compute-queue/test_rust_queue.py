@@ -2,7 +2,6 @@
 
 import argparse
 from copy import deepcopy
-from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import io
 import json
@@ -106,15 +105,20 @@ class QueueFixture(unittest.TestCase):
 
     def competing_claims(self, first, second):
         def claim(client):
-            return subprocess.run([
+            return subprocess.Popen([
                 sys.executable, str(SCRIPT), "--queue-script", str(QUEUE), "--remote", "queue",
                 BATCH, "claim", "shard-0", "worker",
-            ], cwd=client, capture_output=True, text=True)
+            ], cwd=client, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
 
         before = self.head()
-        with ThreadPoolExecutor(max_workers=2) as executor:
-            results = sorted(executor.map(claim, (first, second)), key=lambda result: result.returncode)
-        winner, loser = results
+        # Launch both before collecting results. The queue stack has its own
+        # queue.py beside this script, which shadows ThreadPoolExecutor's queue.
+        with claim(first) as first_process, claim(second) as second_process:
+            results = []
+            for process in (first_process, second_process):
+                stdout, stderr = process.communicate()
+                results.append(subprocess.CompletedProcess(process.args, process.returncode, stdout, stderr))
+        winner, loser = sorted(results, key=lambda result: result.returncode)
         self.assertEqual([winner.returncode, loser.returncode], [0, 1], results)
         self.assertRegex(loser.stderr, r"job unavailable|queue changed")
         self.assertEqual(git(self.bare, "rev-parse", f"{REF}^"), before)
