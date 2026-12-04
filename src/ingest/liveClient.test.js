@@ -3,6 +3,7 @@ import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import test from "node:test"
+import { setTimeout as delay } from "node:timers/promises"
 import { toState } from "./liveClient.js"
 import { captureSource } from "./sources.js"
 import { startCapture } from "./capture.js"
@@ -87,15 +88,22 @@ test("capture source replays raw payloads through toState and loops", async () =
   assert.equal((await src.read()).gold, 42)
 })
 
-test("capture writer appends only when the payload changes", async () => {
+test("capture writer appends only when the payload changes", async t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tft-capw-"))
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
   const file = path.join(dir, "out", "c.jsonl")
-  const payloads = [fullPayload(), fullPayload(), { activePlayer: { currentGold: 1 } }]
+  const initial = fullPayload()
+  const changed = { activePlayer: { currentGold: 1 } }
+  const payloads = [initial, fullPayload(), changed]
   let i = 0
   const cap = startCapture({ outFile: file, pollMs: 5, fetchPayload: async () => payloads[Math.min(i++, payloads.length - 1)], write: () => {} })
-  await new Promise((r) => setTimeout(r, 80))
-  cap.stop()
-  const lines = fs.readFileSync(file, "utf8").trim().split("\n")
-  assert.equal(lines.length, 2)
-  assert.ok(JSON.parse(lines[0]).payload.shop)
+  try {
+    const deadline = performance.now() + 2000
+    while (cap.lines() < 2 && performance.now() < deadline) await delay(5)
+    assert.equal(cap.lines(), 2, "expected the writer to append the initial and changed payloads")
+  } finally {
+    cap.stop()
+  }
+  const records = fs.readFileSync(file, "utf8").trim().split("\n").map(line => JSON.parse(line))
+  assert.deepEqual(records.map(record => record.payload), [initial, changed])
 })
