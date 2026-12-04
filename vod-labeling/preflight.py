@@ -1,10 +1,13 @@
 """Report import errors from the three VOD JSON files without editing submissions."""
 
 import argparse
+from collections import Counter
 import json
 from pathlib import Path
 
-from companions import check_core, coverage_conflicts, needs_owner, validate_coverage, validate_labels, validate_projection
+from companions import (
+    check_core, coverage_conflicts, observation_owner_error, validate_coverage, validate_labels, validate_projection,
+)
 from validate import check_event, index, read_json, validate_input
 
 VALIDATION_ERRORS = (ValueError, OSError, KeyError, TypeError, IndexError)
@@ -30,6 +33,36 @@ def event_issues(base, frame_map):
             yield {"index": offset, "id": fields.get("id"), "type": fields.get("type"), "error": error}
 
 
+def owner_issues(labels):
+    for row in labels["observations"]:
+        error = observation_owner_error(row)
+        if error:
+            yield {**{key: row.get(key) for key in ("frame", "pts", "region", "field", "subject", "owner")},
+                   "error": error}
+
+
+def coverage_summary(coverage, frame_map, required_fields):
+    validate_coverage(coverage, frame_map)
+    start, end = coverage["core"]
+    fields = coverage["fields"]
+    required = tuple(dict.fromkeys(required_fields or fields))
+    counts = Counter()
+    for field in required:
+        if field not in fields:
+            counts["undeclared"] += end - start
+            continue
+        for entry in fields[field]:
+            left, right = entry["range"]
+            counts[entry["status"]] += right - left
+    total = len(required) * (end - start)
+    return {
+        "required_fields": len(required),
+        "required_field_frames": total,
+        "field_frames_by_status": dict(counts),
+        "reviewed_fraction": counts["reviewed"] / total,
+    }
+
+
 def diagnose(base, labels, coverage, frame_map, assets=None, required_fields=()):
     checks = {
         "input.json": validation_error(validate_input, base, frame_map, assets, labeling_profile=True),
@@ -41,10 +74,8 @@ def diagnose(base, labels, coverage, frame_map, assets=None, required_fields=())
     report = {"valid": all(error is None for error in checks.values()), "checks": checks}
     for name, gather in (
         ("events", lambda: list(event_issues(base, frame_map))),
-        ("owners", lambda: [
-            {key: row.get(key) for key in ("frame", "region", "field", "subject")}
-            for row in labels["observations"] if needs_owner(row)
-        ]),
+        ("owners", lambda: list(owner_issues(labels))),
+        ("coverage_summary", lambda: coverage_summary(coverage, frame_map, required_fields)),
         ("coverage_conflicts", lambda: [
             {"field": field, "frame": frame} for field, frame in coverage_conflicts(coverage, labels)
         ]),

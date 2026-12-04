@@ -28,6 +28,15 @@ For a known Coach `self.gold`, `self.level`, `self.xp` or `self.reroll_price`, i
 
 Rich labels can cite a PNG listed in `frame-map.json` or an MP4 part listed in its `transports` array. A trusted source map records each verified MP4 filename, SHA-256 and half-open `source_frame_range`. Build it with `verify_transport.py` or copy the part records from an existing decoded-pixel and PTS proof for the same source. Place the cited files beside the verification map. The validator verifies file bytes, checks that an observation frame is inside the cited part, and checks that event evidence intersects the inclusive event interval. The Coach v1 projection still uses indexed PNG evidence with its exact hash. The companion can retain frame-level and event-level video findings beyond the Coach PNG projection.
 
+For a dense visual review across adjacent verified MP4 parts, extract a half-open source window. Omit `--crop` to retain the full frame. The crop uses source pixel coordinates.
+
+```bash
+python "$SKILL_DIR/scripts/review_window.py" --frame-map RUN/frame-map.json \
+  --start 9598 --end 9602 --crop 480 0 805 42 --out RUN/round-window
+```
+
+`review.json` records each extracted PNG hash and the original source frame, PTS and time base. Count semantic coverage only after inspecting pixels for the specific field. For MP4-only runs, cite the verified MP4 as companion evidence. Use an indexed PNG when the Coach projection requires it.
+
 ### Small synthetic example
 
 The example reads gold only at frame 1 and declares the other two frames unreviewed for `economy.gold`. Its PNG is a synthetic HUD swatch. The source hash is a fixture placeholder, so this example does not verify any source video. Use the example to see the shape of [input.json](examples/input.json), [labels.json](examples/labels.json), [coverage.json](examples/coverage.json), and [frame-map.json](examples/frame-map.json).
@@ -42,10 +51,10 @@ python3 "$SKILL_DIR/scripts/companions.py" "$demo_dir" --frame-map "$demo_dir/fr
 
 ## Check the three files before scoring
 
-The preflight command checks the three files independently and returns a JSON report, including when a submission file is missing or unreadable. It lists the first semantic timing, evidence or labeling-profile error per event, rows missing an owner, and distinct frame/field coverage conflicts. Schema errors appear in the input-file check. A failed check exits with code 1 and leaves the submission unchanged. Supply the trusted source frame map next to the reproduced PNG evidence. Run the strict companion validator before ingest.
+The preflight command checks the three files independently and returns a JSON report, including when a submission file is missing or unreadable. It lists the first semantic timing, evidence or labeling-profile error per event, all observation owner errors, and distinct frame/field coverage conflicts. With the benchmark's `--required-field` options, it reports reviewed and required frame counts per field. Schema errors appear in the input-file check. A failed check exits with code 1 and leaves the submission unchanged. Supply the trusted source frame map next to the reproduced PNG evidence. Run the strict companion validator before ingest.
 
 - **Event frames.** If frame 40 still shows the old state and frame 47 shows the new state, the inclusive possible event interval is `[41, 47]`. Frame 40 is eligible as `before_snapshot_id`. Use the native source PTS of frames 41 and 47 for those interval endpoints. An adjacent visual cut may instead use `first_visible` at 41. Evidence of an earlier state remains separate from the first visible change and the settled frame.
-- **Owner.** Use the actual player or the `pov` alias for player fields. The reserved owner `match` is for `round.stage`, `round.round`, `round.phase` and `round.timer_s`. Use `scene` for `camera.arena_skin`. An observed skin can coexist with an ambiguous arena owner. When ownership of a player field is unresolved, keep the observation ambiguous with a null value and describe the visual cue in its reason.
+- **Owner.** Use the actual player or the `pov` alias for player fields. Reserve `match` for `round.stage`, `round.round`, `round.phase` and `round.timer_s`. Reserve `scene` for `camera.arena_skin`, including when other camera rows are unknown. For `camera.arena_owner`, use the verified arena player as owner. For the recorder's `camera.target` and `camera.view`, use `pov` and record the target or view as the value. If ownership of a player field is unresolved, keep `owner` and `value` null with status `ambiguous` and describe the visual cue.
 - **Coverage.** Every observed in-core `region.field` row must fall within a `reviewed` range for that exact key. For example, one observed trait count beside an unreadable one makes the field at that frame reviewed. Keep each trait's own status in `labels.json`. A reviewed image at frame 47 supports `[47, 48)` only unless the field was also inspected on more frames.
 
 ## Blind pilot

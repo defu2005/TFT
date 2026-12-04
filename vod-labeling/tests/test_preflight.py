@@ -38,7 +38,10 @@ class PreflightTests(unittest.TestCase):
         self.assertFalse(result["valid"])
         self.assertEqual(len(result["events"]), 1)
         self.assertIn("before snapshot crosses event window", result["events"][0]["error"])
-        self.assertEqual(result["owners"], [{"frame": 60, "region": "economy", "field": "gold", "subject": None}])
+        self.assertEqual(result["owners"], [{
+            "frame": 60, "pts": 90000, "region": "economy", "field": "gold", "subject": None,
+            "owner": None, "error": "observation owner must be nonempty text",
+        }])
         self.assertEqual(result["coverage_conflicts"], [
             {"field": "board.items", "frame": 61}, {"field": "economy.gold", "frame": 60},
         ])
@@ -56,6 +59,36 @@ class PreflightTests(unittest.TestCase):
         row.update(region="economy", field="gold", owner="match")
         with self.assertRaisesRegex(ValueError, "reserved"):
             validate_labels(labels, self.frame_map)
+
+    def test_reports_reserved_scene_alias_violations_for_each_camera_row(self):
+        original = self.labels["observations"][0]
+        self.labels["observations"] = [
+            dict(original, region="camera", field="arena_owner", owner="scene"),
+            dict(original, region="camera", field="target", owner="scene",
+                 status="ambiguous", value=None, reason="Target not visible."),
+            dict(original, region="camera", field="arena_skin", owner="scene"),
+            dict(original, region="round", field="stage", owner="pov"),
+        ]
+        result = diagnose(self.base, self.labels, self.coverage, self.frame_map)
+        self.assertEqual([row["field"] for row in result["owners"]], ["arena_owner", "target", "stage"])
+        self.assertEqual(result["owners"][0]["frame"], 60)
+        self.assertEqual(result["owners"][0]["pts"], 90000)
+        self.assertIn("reserved", result["owners"][0]["error"])
+        self.assertIn("needs owner 'match'", result["owners"][2]["error"])
+
+    def test_measures_required_fields_without_credit_for_extra_or_unreviewed_fields(self):
+        self.coverage["fields"]["extra.hud"] = [{"range": [0, 120], "status": "reviewed"}]
+        self.coverage["fields"]["economy.gold"] = [
+            {"range": [0, 1], "status": "reviewed"},
+            {"range": [1, 4], "status": "obscured", "reason": "Covered."},
+            {"range": [4, 120], "status": "unreviewed", "reason": "No review."},
+        ]
+        result = diagnose(self.base, self.labels, self.coverage, self.frame_map,
+                          required_fields=["economy.gold", "round.stage"])
+        self.assertEqual(result["coverage_summary"]["required_field_frames"], 240)
+        self.assertEqual(result["coverage_summary"]["field_frames_by_status"], {
+            "reviewed": 1, "obscured": 3, "unreviewed": 116, "undeclared": 120,
+        })
 
     def test_unreadable_input_does_not_hide_other_checks(self):
         with TemporaryDirectory() as tmp:

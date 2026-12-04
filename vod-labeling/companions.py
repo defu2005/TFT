@@ -30,6 +30,18 @@ def needs_owner(row):
     return row["status"] in KNOWN_READING_STATES and (not isinstance(owner, str) or not owner.strip())
 
 
+def observation_owner_error(row):
+    owner = row.get("owner")
+    if needs_owner(row):
+        return "observation owner must be nonempty text"
+    expected = SHARED_FIELD_OWNERS.get((row["region"], row["field"]))
+    if owner in SHARED_OWNERS and owner != expected:
+        return f"owner {owner!r} is reserved for shared display fields"
+    if row["status"] in KNOWN_READING_STATES and expected is not None and owner != expected:
+        return f"shared field needs owner {expected!r}"
+    return None
+
+
 def require_text(value, label):
     if not isinstance(value, str) or not value.strip():
         raise ValueError(f"{label} must be nonempty text")
@@ -88,14 +100,10 @@ def validate_labels(labels, frame_map, asset_root=None):
         status, value = row["status"], row["value"]
         if status not in READING_STATES:
             raise ValueError(f"{key}: unsupported observation status")
-        if needs_owner(row):
-            raise ValueError(f"{key}: observation owner must be nonempty text")
-        shared_owner = SHARED_FIELD_OWNERS.get((row["region"], row["field"]))
-        if owner in SHARED_OWNERS and owner != shared_owner:
-            raise ValueError(f"{key}: owner {owner!r} is reserved for shared display fields")
+        owner_error = observation_owner_error(row)
+        if owner_error:
+            raise ValueError(f"{key}: {owner_error}")
         if status in KNOWN_READING_STATES:
-            if shared_owner is not None and owner != shared_owner:
-                raise ValueError(f"{key}: shared field needs owner {shared_owner!r}")
             if value is None:
                 raise ValueError(f"{key}: {status} observation must carry a value")
         elif value is not None:

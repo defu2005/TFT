@@ -52,10 +52,14 @@ def frame_selection(frames):
     return f"if(lt(n,{frames[middle]}),{left},{right})"
 
 
-def extract(path, directory, frames, pts):
+def extract(path, directory, frames, pts, *, crop=None):
     # A filter file avoids the argument size limit for long recordings.
     filter_path = directory / "select-frames.filter"
-    filter_path.write_text(f"select='{frame_selection(frames)}',showinfo\n", encoding="ascii")
+    filters = f"select='{frame_selection(frames)}',showinfo"
+    if crop is not None:
+        left, top, right, bottom = crop
+        filters += f",crop={right - left}:{bottom - top}:{left}:{top}:exact=1"
+    filter_path.write_text(filters + "\n", encoding="ascii")
     command = [
         "ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "info", "-nostats", "-copyts", "-i", str(path),
         "-map", "0:v:0", "-filter_script:v", str(filter_path), "-threads", "2",
