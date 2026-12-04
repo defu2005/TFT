@@ -1,0 +1,115 @@
+{
+  "schema": "tft.decision-parity.cases.v1",
+  "base": "013450a6d57ad766401660e6999fa92f99cceb42",
+  "sources": [
+    {
+      "id": "replay-synthetic",
+      "path": "src/data/fixtures/replay-synthetic.json",
+      "synthetic": true,
+      "note": "Fixture synthetic sẵn có trên master. Harness đọc đúng file này, không chép thành nguồn thứ hai và không lấy fixture từ nhánh Set 19 chưa merge.",
+      "frameNotes": [
+        "Vàng và cấp đủ, shop trống, stage 4: xp.",
+        "Shop có tướng priority > 0 và poolCopies: buy.",
+        "Tướng trong shop có priority 0: hold.",
+        "HP thấp, điểm mua vẫn thắng: buy.",
+        "Có target nhưng điểm roll dưới ngưỡng: hold.",
+        "Vàng thấp, không target: hold."
+      ]
+    }
+  ],
+  "minimal": [
+    {
+      "id": "sufficient",
+      "intent": "sufficient",
+      "note": "Ca cực tiểu, dữ liệu synthetic tự đặt. Đủ các trường optional mà engine đọc: board rỗng, bench đã biết và chưa đầy, freeRolls, poolCopies.",
+      "input": {
+        "level": 7,
+        "gold": 42,
+        "hp": 55,
+        "stage": 4,
+        "shop": [
+          null,
+          { "id": "SyntheticB", "cost": 3, "copiesOwned": 2, "priority": 5, "poolCopies": 18 },
+          null,
+          null,
+          null
+        ],
+        "target": null,
+        "board": [],
+        "bench": [null, null, null],
+        "freeRolls": 0
+      }
+    },
+    {
+      "id": "optional-unknown",
+      "intent": "optional-unknown",
+      "note": "Bỏ board, bench, freeRolls, target và copiesOwned. Cấp null, một ô shop chưa đọc, một giá null. Mua ô đã đọc được vẫn được phép; hit của ô đó là null.",
+      "input": {
+        "level": null,
+        "gold": 30,
+        "hp": 80,
+        "stage": 3,
+        "hudLevelUnknown": true,
+        "shopUnknownSlots": [1],
+        "shop": [
+          { "id": "Known", "cost": 1, "priority": 1, "price": 1 },
+          null,
+          { "id": "NoPrice", "cost": 1, "priority": 5, "price": null },
+          null,
+          null
+        ]
+      }
+    },
+    {
+      "id": "missing-gold-declines",
+      "intent": "stale-missing-decline",
+      "note": "Có tướng mua được và target, nhưng vàng null. Engine từ chối mua, roll và xp (hold). Đây là hệ quả quyết định của dữ liệu thiếu, không phải đồng hồ HUD.",
+      "input": {
+        "level": 7,
+        "gold": null,
+        "hp": 80,
+        "stage": 3,
+        "shop": [
+          { "id": "Known", "cost": 1, "copiesOwned": 0, "priority": 4 },
+          null,
+          null,
+          null,
+          null
+        ],
+        "target": { "id": "Known", "cost": 1, "copiesLeft": 12, "priority": 4 }
+      }
+    },
+    {
+      "id": "stale-hud-rejection-shape",
+      "intent": "stale-missing-decline",
+      "note": "Hình state sau khi standaloneSource bỏ HUD stale hoặc không dùng được: gold null, level null, shop null. usableHud dùng Date.now() nên harness không gọi nó. Kết quả khóa là hold.",
+      "input": {
+        "level": null,
+        "gold": null,
+        "hp": 100,
+        "stage": 1,
+        "shop": null,
+        "target": null
+      }
+    },
+    {
+      "id": "tie-slot-order",
+      "intent": "tie-order",
+      "note": "Hai ô shop giống hệt nhau. decide() giữ ô sớm hơn vì so sánh score > bestBuy, không phải >=. Thứ tự candidates là thứ tự trace, không sắp theo điểm.",
+      "input": {
+        "level": 7,
+        "gold": 50,
+        "hp": 80,
+        "stage": 4,
+        "shop": [
+          { "id": "Twin", "cost": 2, "copiesOwned": 0, "priority": 3 },
+          { "id": "Twin", "cost": 2, "copiesOwned": 0, "priority": 3 },
+          null,
+          null,
+          null
+        ],
+        "target": null
+      }
+    }
+  ]
+}
