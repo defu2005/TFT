@@ -1,0 +1,2127 @@
+{
+  "cases": {
+    "missing-gold-declines": {
+      "cli": {
+        "record": {
+          "decision": {
+            "action": "hold",
+            "bench": -1,
+            "hit": 0,
+            "score": 0,
+            "slot": -1
+          },
+          "known": {
+            "shop": true,
+            "target": true
+          },
+          "reason": {
+            "action": "hold",
+            "candidates": [
+              {
+                "action": "buy",
+                "cost": 1,
+                "note": "chưa đọc được vàng",
+                "price": 1,
+                "score": 0,
+                "slot": 0,
+                "unit": "Known"
+              },
+              {
+                "action": "buy",
+                "note": "ô trống",
+                "score": 0,
+                "slot": 1
+              },
+              {
+                "action": "buy",
+                "note": "ô trống",
+                "score": 0,
+                "slot": 2
+              },
+              {
+                "action": "buy",
+                "note": "ô trống",
+                "score": 0,
+                "slot": 3
+              },
+              {
+                "action": "buy",
+                "note": "ô trống",
+                "score": 0,
+                "slot": 4
+              },
+              {
+                "action": "xp",
+                "level": 7,
+                "note": "level 7 đã đạt mục tiêu 6",
+                "score": 0,
+                "stage": 3,
+                "wanted": 6
+              },
+              {
+                "action": "roll",
+                "free": 0,
+                "hit": 0,
+                "hitWithin": 0,
+                "needs": 12,
+                "note": "mục tiêu đang có trong shop",
+                "rolls": 0,
+                "score": 0
+              },
+              {
+                "action": "sell",
+                "note": "không có dữ liệu bench",
+                "score": 0
+              }
+            ],
+            "caveats": [
+              "bảng tỉ lệ shop trong rules.js chưa xác minh cho Set 18",
+              "vàng chưa biết nên không mua, roll hay xp"
+            ],
+            "factors": {
+              "gold": null,
+              "hpUrgent": false,
+              "level": 7,
+              "oddsMismatch": null,
+              "oddsObserved": null,
+              "shopKnown": true,
+              "stage": 3,
+              "targetSet": true
+            },
+            "text": "Giữ vàng: không có hành động nào vượt ngưỡng. Mua: chưa đọc được vàng. XP 0 (ngưỡng 0.5) — level 7 đã đạt mục tiêu 6. Roll 0 (ngưỡng 0.45) — mục tiêu đang có trong shop. (bảng tỉ lệ shop trong rules.js chưa xác minh cho Set 18) (vàng chưa biết nên không mua, roll hay xp)"
+          },
+          "schema": 2,
+          "source": "engine",
+          "sourceKind": "replay",
+          "state": {
+            "gold": null,
+            "hp": 80,
+            "hudGoldUnknown": true,
+            "level": 7,
+            "shop": [
+              {
+                "copiesOwned": 0,
+                "cost": 1,
+                "id": "Known",
+                "priority": 4
+              },
+              null,
+              null,
+              null,
+              null
+            ],
+            "stage": 3,
+            "target": {
+              "copiesLeft": 12,
+              "cost": 1,
+              "id": "Known",
+              "priority": 4
+            }
+          },
+          "stateHash": "7|null|80|3|Known:4:0:,-,-,-,-,|Known:1:12:4:||||G?"
+        }
+      },
+      "mcp": {
+        "action": "hold",
+        "candidates": [
+          {
+            "action": "buy",
+            "cost": 1,
+            "note": "chưa đọc được vàng",
+            "price": 1,
+            "score": 0,
+            "slot": 0,
+            "unit": "Known"
+          },
+          {
+            "action": "buy",
+            "note": "ô trống",
+            "score": 0,
+            "slot": 1
+          },
+          {
+            "action": "buy",
+            "note": "ô trống",
+            "score": 0,
+            "slot": 2
+          },
+          {
+            "action": "buy",
+            "note": "ô trống",
+            "score": 0,
+            "slot": 3
+          },
+          {
+            "action": "buy",
+            "note": "ô trống",
+            "score": 0,
+            "slot": 4
+          },
+          {
+            "action": "xp",
+            "level": 7,
+            "note": "level 7 đã đạt mục tiêu 6",
+            "score": 0,
+            "stage": 3,
+            "wanted": 6
+          },
+          {
+            "action": "roll",
+            "free": 0,
+            "hit": 0,
+            "hitWithin": 0,
+            "needs": 12,
+            "note": "mục tiêu đang có trong shop",
+            "rolls": 0,
+            "score": 0
+          },
+          {
+            "action": "sell",
+            "note": "không có dữ liệu bench",
+            "score": 0
+          }
+        ],
+        "caveats": [
+          "bảng tỉ lệ shop trong rules.js chưa xác minh cho Set 18"
+        ],
+        "factors": {
+          "gold": null,
+          "hpUrgent": false,
+          "level": 7,
+          "shopKnown": true,
+          "stage": 3,
+          "targetSet": true
+        },
+        "text": "Giữ vàng: không có hành động nào vượt ngưỡng. Mua: chưa đọc được vàng. XP 0 (ngưỡng 0.5) — level 7 đã đạt mục tiêu 6. Roll 0 (ngưỡng 0.45) — mục tiêu đang có trong shop. (bảng tỉ lệ shop trong rules.js chưa xác minh cho Set 18)"
+      }
+    },
+    "optional-unknown": {
+      "cli": {
+        "record": {
+          "decision": {
+            "action": "buy",
+            "bench": -1,
+            "hit": null,
+            "score": 0.05,
+            "slot": 0
+          },
+          "known": {
+            "shop": false,
+            "target": false
+          },
+          "reason": {
+            "action": "buy",
+            "candidates": [
+              {
+                "action": "buy",
+                "copiesLeft": 30,
+                "copiesOwned": 0,
+                "copiesSource": "pool - copiesOwned (ước lượng)",
+                "cost": 1,
+                "hit": null,
+                "interestLoss": 1,
+                "note": "",
+                "price": 1,
+                "priority": 1,
+                "score": 0.05,
+                "slot": 0,
+                "takenByOthers": 0,
+                "unit": "Known"
+              },
+              {
+                "action": "buy",
+                "note": "chưa đọc được ô này",
+                "score": 0,
+                "slot": 1,
+                "unknown": true
+              },
+              {
+                "action": "buy",
+                "cost": 1,
+                "note": "chưa đọc được giá mua",
+                "price": null,
+                "score": 0,
+                "slot": 2,
+                "unit": "NoPrice"
+              },
+              {
+                "action": "buy",
+                "note": "ô trống",
+                "score": 0,
+                "slot": 3
+              },
+              {
+                "action": "buy",
+                "note": "ô trống",
+                "score": 0,
+                "slot": 4
+              },
+              {
+                "action": "xp",
+                "level": null,
+                "note": "chưa đọc được cấp",
+                "score": 0,
+                "stage": 3,
+                "wanted": 6
+              },
+              {
+                "action": "roll",
+                "free": 0,
+                "hit": 0,
+                "hitWithin": 0,
+                "needs": 12,
+                "note": "không có mục tiêu (set_target chưa được gọi)",
+                "rolls": 10,
+                "score": 0
+              },
+              {
+                "action": "sell",
+                "note": "không có dữ liệu bench",
+                "score": 0
+              }
+            ],
+            "caveats": [
+              "bảng tỉ lệ shop trong rules.js chưa xác minh cho Set 18",
+              "số bản còn lại là ước lượng vì state không có số bản của người chơi khác",
+              "cấp chưa biết nên không roll hay xp",
+              "ô shop chưa đọc được: ô 2 (không mua được ô đó; quyết định trên các ô còn lại)"
+            ],
+            "factors": {
+              "gold": 30,
+              "hpUrgent": false,
+              "level": null,
+              "oddsMismatch": null,
+              "oddsObserved": null,
+              "shopKnown": false,
+              "stage": 3,
+              "targetSet": false
+            },
+            "text": "Mua ô 1 (Known, cost 1): điểm 0.05, xác suất chưa tính (chưa đọc được cấp), còn 30 bản (nguồn số bản: pool - copiesOwned (ước lượng)), mất 1 lãi. (bảng tỉ lệ shop trong rules.js chưa xác minh cho Set 18; số bản còn lại là ước lượng vì state không có số bản của người chơi khác) (cấp chưa biết nên không roll hay xp) (ô shop chưa đọc được: ô 2 (không mua được ô đó; quyết định trên các ô còn lại))"
+          },
+          "schema": 2,
+          "source": "engine",
+          "sourceKind": "replay",
+          "state": {
+            "gold": 30,
+            "hp": 80,
+            "hudLevelUnknown": true,
+            "level": null,
+            "shop": [
+              {
+                "cost": 1,
+                "id": "Known",
+                "price": 1,
+                "priority": 1
+              },
+              null,
+              {
+                "cost": 1,
+                "id": "NoPrice",
+                "price": null,
+                "priority": 5
+              },
+              null,
+              null
+            ],
+            "shopUnknownSlots": [
+              1
+            ],
+            "stage": 3,
+            "target": null
+          },
+          "stateHash": "null|30|80|3|Known:1:0::p1,-,NoPrice:5:0::pnull,-,-,|none||||L?U1"
+        }
+      },
+      "mcp": {
+        "action": "buy",
+        "candidates": [
+          {
+            "action": "buy",
+            "copiesLeft": 30,
+            "copiesOwned": 0,
+            "copiesSource": "pool - copiesOwned (ước lượng)",
+            "cost": 1,
+            "hit": null,
+            "interestLoss": 1,
+            "note": "",
+            "price": 1,
+            "priority": 1,
+            "score": 0.05,
+            "slot": 0,
+            "takenByOthers": 0,
+            "unit": "Known"
+          },
+          {
+            "action": "buy",
+            "note": "chưa đọc được ô này",
+            "score": 0,
+            "slot": 1,
+            "unknown": true
+          },
+          {
+            "action": "buy",
+            "cost": 1,
+            "note": "chưa đọc được giá mua",
+            "price": null,
+            "score": 0,
+            "slot": 2,
+            "unit": "NoPrice"
+          },
+          {
+            "action": "buy",
+            "note": "ô trống",
+            "score": 0,
+            "slot": 3
+          },
+          {
+            "action": "buy",
+            "note": "ô trống",
+            "score": 0,
+            "slot": 4
+          },
+          {
+            "action": "xp",
+            "level": null,
+            "note": "chưa đọc được cấp",
+            "score": 0,
+            "stage": 3,
+            "wanted": 6
+          },
+          {
+            "action": "roll",
+            "free": 0,
+            "hit": 0,
+            "hitWithin": 0,
+            "needs": 12,
+            "note": "không có mục tiêu (set_target chưa được gọi)",
+            "rolls": 10,
+            "score": 0
+          },
+          {
+            "action": "sell",
+            "note": "không có dữ liệu bench",
+            "score": 0
+          }
+        ],
+        "caveats": [
+          "bảng tỉ lệ shop trong rules.js chưa xác minh cho Set 18",
+          "số bản còn lại là ước lượng vì state không có số bản của người chơi khác"
+        ],
+        "factors": {
+          "gold": 30,
+          "hpUrgent": false,
+          "level": null,
+          "shopKnown": false,
+          "stage": 3,
+          "targetSet": false
+        },
+        "text": "Mua ô 1 (Known, cost 1): điểm 0.05, xác suất chưa tính (chưa đọc được cấp), còn 30 bản (nguồn số bản: pool - copiesOwned (ước lượng)), mất 1 lãi. (bảng tỉ lệ shop trong rules.js chưa xác minh cho Set 18; số bản còn lại là ước lượng vì state không có số bản của người chơi khác)"
+      }
+    },
+    "replay-synthetic#0": {
+      "cli": {
+        "record": {
+          "decision": {
+            "action": "xp",
+            "bench": -1,
+            "hit": 0,
+            "score": 2.2,
+            "slot": -1
+          },
+          "known": {
+            "shop": true,
+            "target": false
+          },
+          "reason": {
+            "action": "xp",
+            "candidates": [
+              {
+                "action": "buy",
+                "note": "ô trống",
+                "score": 0,
+                "slot": 0
+              },
+              {
+                "action": "buy",
+                "note": "ô trống",
+                "score": 0,
+                "slot": 1
+              },
+              {
+                "action": "buy",
+                "note": "ô trống",
+                "score": 0,
+                "slot": 2
+              },
+              {
+                "action": "buy",
+                "note": "ô trống",
+                "score": 0,
+                "slot": 3
+              },
+              {
+                "action": "buy",
+                "note": "ô trống",
+                "score": 0,
+                "slot": 4
+              },
+              {
+                "action": "xp",
+                "level": 6,
+                "note": "",
+                "score": 2.2,
+                "stage": 4,
+                "wanted": 8
+              },
+              {
+                "action": "roll",
+                "free": 0,
+                "hit": 0,
+                "hitWithin": 0,
+                "needs": 12,
+                "note": "không có mục tiêu (set_target chưa được gọi)",
+                "rolls": 24,
+                "score": 0
+              },
+              {
+                "action": "sell",
+                "note": "không có dữ liệu bench",
+                "score": 0
+              }
+            ],
+            "caveats": [
+              "bảng tỉ lệ shop trong rules.js chưa xác minh cho Set 18"
+            ],
+            "factors": {
+              "gold": 58,
+              "hpUrgent": false,
+              "level": 6,
+              "oddsMismatch": null,
+              "oddsObserved": null,
+              "shopKnown": true,
+              "stage": 4,
+              "targetSet": false
+            },
+            "text": "Lên level: level 6 dưới mục tiêu 8 của stage 4, vàng 58 đủ điều kiện. (bảng tỉ lệ shop trong rules.js chưa xác minh cho Set 18)"
+          },
+          "schema": 2,
+          "source": "engine",
+          "sourceKind": "replay",
+          "state": {
+            "gold": 58,
+            "hp": 80,
+            "level": 6,
+            "shop": [
+              null,
+              null,
+              null,
+              null,
+              null
+            ],
+            "stage": 4,
+            "target": null
+          },
+          "stateHash": "6|58|80|4|-,-,-,-,-,|none|||"
+        }
+      },
+      "mcp": {
+        "action": "xp",
+        "candidates": [
+          {
+            "action": "buy",
+            "note": "ô trống",
+            "score": 0,
+            "slot": 0
+          },
+          {
+            "action": "buy",
+            "note": "ô trống",
+            "score": 0,
+            "slot": 1
+          },
+          {
+            "action": "buy",
+            "note": "ô trống",
+            "score": 0,
+            "slot": 2
+          },
+          {
+            "action": "buy",
+            "note": "ô trống",
+            "score": 0,
+            "slot": 3
+          },
+          {
+            "action": "buy",
+            "note": "ô trống",
+            "score": 0,
+            "slot": 4
+          },
+          {
+            "action": "xp",
+            "level": 6,
+            "note": "",
+            "score": 2.2,
+            "stage": 4,
+            "wanted": 8
+          },
+          {
+            "action": "roll",
+            "free": 0,
+            "hit": 0,
+            "hitWithin": 0,
+            "needs": 12,
+            "note": "không có mục tiêu (set_target chưa được gọi)",
+            "rolls": 24,
+            "score": 0
+          },
+          {
+            "action": "sell",
+            "note": "không có dữ liệu bench",
+            "score": 0
+          }
+        ],
+        "caveats": [
+          "bảng tỉ lệ shop trong rules.js chưa xác minh cho Set 18"
+        ],
+        "factors": {
+          "gold": 58,
+          "hpUrgent": false,
+          "level": 6,
+          "shopKnown": true,
+          "stage": 4,
+          "targetSet": false
+        },
+        "text": "Lên level: level 6 dưới mục tiêu 8 của stage 4, vàng 58 đủ điều kiện. (bảng tỉ lệ shop trong rules.js chưa xác minh cho Set 18)"
+      }
+    },
+    "replay-synthetic#1": {
+      "cli": {
+        "record": {
+          "decision": {
+            "action": "buy",
+            "bench": -1,
+            "hit": 0.131,
+            "score": 9.108,
+            "slot": 1
+          },
+          "known": {
+            "shop": true,
+            "target": false
+          },
+          "reason": {
+            "action": "buy",
+            "candidates": [
+              {
+                "action": "buy",
+                "copiesLeft": 30,
+                "copiesOwned": 0,
+                "copiesSource": "pool - copiesOwned (ước lượng)",
+                "cost": 1,
+                "hit": 0.070972,
+                "interestLoss": 0,
+                "note": "",
+                "price": 1,
+                "priority": 1,
+                "score": 0.471,
+                "slot": 0,
+                "takenByOthers": 0,
+                "unit": "SyntheticA"
+              },
+              {
+                "action": "buy",
+                "copiesLeft": 16,
+                "copiesOwned": 2,
+                "copiesSource": "poolCopies",
+                "cost": 3,
+                "hit": 0.130528,
+                "interestLoss": 1,
+                "note": "",
+                "price": 3,
+                "priority": 5,
+                "score": 9.108,
+                "slot": 1,
+                "takenByOthers": 0,
+                "unit": "SyntheticB"
+              },
+              {
+                "action": "buy",
+                "note": "ô trống",
+                "score": 0,
+                "slot": 2
+              },
+              {
+                "action": "buy",
+                "note": "ô trống",
+                "score": 0,
+                "slot": 3
+              },
+              {
+                "action": "buy",
+                "note": "ô trống",
+                "score": 0,
+                "slot": 4
+              },
+              {
+                "action": "xp",
+                "level": 7,
+                "note": "chưa đủ điều kiện (vàng 42, cần 50 và 4)",
+                "score": 0,
+                "stage": 4,
+                "wanted": 8
+              },
+              {
+                "action": "roll",
+                "free": 0,
+                "hit": 0,
+                "hitWithin": 0,
+                "needs": 12,
+                "note": "không có mục tiêu (set_target chưa được gọi)",
+                "rolls": 16,
+                "score": 0
+              },
+              {
+                "action": "sell",
+                "note": "không có dữ liệu bench",
+                "score": 0
+              }
+            ],
+            "caveats": [
+              "bảng tỉ lệ shop trong rules.js chưa xác minh cho Set 18"
+            ],
+            "factors": {
+              "gold": 42,
+              "hpUrgent": false,
+              "level": 7,
+              "oddsMismatch": null,
+              "oddsObserved": null,
+              "shopKnown": true,
+              "stage": 4,
+              "targetSet": false
+            },
+            "text": "Mua ô 2 (SyntheticB, cost 3): điểm 9.11, xác suất gặp 13.1%, còn 16 bản (nguồn số bản: poolCopies), mất 1 lãi. (bảng tỉ lệ shop trong rules.js chưa xác minh cho Set 18)"
+          },
+          "schema": 2,
+          "source": "engine",
+          "sourceKind": "replay",
+          "state": {
+            "gold": 42,
+            "hp": 55,
+            "level": 7,
+            "shop": [
+              {
+                "copiesOwned": 0,
+                "cost": 1,
+                "id": "SyntheticA",
+                "priority": 1
+              },
+              {
+                "copiesOwned": 2,
+                "cost": 3,
+                "id": "SyntheticB",
+                "poolCopies": 18,
+                "priority": 5
+              },
+              null,
+              null,
+              null
+            ],
+            "stage": 4,
+            "target": null
+          },
+          "stateHash": "7|42|55|4|SyntheticA:1:0:,SyntheticB:5:2:,-,-,-,|none|||"
+        }
+      },
+      "mcp": {
+        "action": "buy",
+        "candidates": [
+          {
+            "action": "buy",
+            "copiesLeft": 30,
+            "copiesOwned": 0,
+            "copiesSource": "pool - copiesOwned (ước lượng)",
+            "cost": 1,
+            "hit": 0.070972,
+            "interestLoss": 0,
+            "note": "",
+            "price": 1,
+            "priority": 1,
+            "score": 0.471,
+            "slot": 0,
+            "takenByOthers": 0,
+            "unit": "SyntheticA"
+          },
+          {
+            "action": "buy",
+            "copiesLeft": 16,
+            "copiesOwned": 2,
+            "copiesSource": "poolCopies",
+            "cost": 3,
+            "hit": 0.130528,
+            "interestLoss": 1,
+            "note": "",
+            "price": 3,
+            "priority": 5,
+            "score": 9.108,
+            "slot": 1,
+            "takenByOthers": 0,
+            "unit": "SyntheticB"
+          },
+          {
+            "action": "buy",
+            "note": "ô trống",
+            "score": 0,
+            "slot": 2
+          },
+          {
+            "action": "buy",
+            "note": "ô trống",
+            "score": 0,
+            "slot": 3
+          },
+          {
+            "action": "buy",
+            "note": "ô trống",
+            "score": 0,
+            "slot": 4
+          },
+          {
+            "action": "xp",
+            "level": 7,
+            "note": "chưa đủ điều kiện (vàng 42, cần 50 và 4)",
+            "score": 0,
+            "stage": 4,
+            "wanted": 8
+          },
+          {
+            "action": "roll",
+            "free": 0,
+            "hit": 0,
+            "hitWithin": 0,
+            "needs": 12,
+            "note": "không có mục tiêu (set_target chưa được gọi)",
+            "rolls": 16,
+            "score": 0
+          },
+          {
+            "action": "sell",
+            "note": "không có dữ liệu bench",
+            "score": 0
+          }
+        ],
+        "caveats": [
+          "bảng tỉ lệ shop trong rules.js chưa xác minh cho Set 18"
+        ],
+        "factors": {
+          "gold": 42,
+          "hpUrgent": false,
+          "level": 7,
+          "shopKnown": true,
+          "stage": 4,
+          "targetSet": false
+        },
+        "text": "Mua ô 2 (SyntheticB, cost 3): điểm 9.11, xác suất gặp 13.1%, còn 16 bản (nguồn số bản: poolCopies), mất 1 lãi. (bảng tỉ lệ shop trong rules.js chưa xác minh cho Set 18)"
+      }
+    },
+    "replay-synthetic#2": {
+      "cli": {
+        "record": {
+          "decision": {
+            "action": "hold",
+            "bench": -1,
+            "hit": 0,
+            "score": 0,
+            "slot": -1
+          },
+          "known": {
+            "shop": true,
+            "target": false
+          },
+          "reason": {
+            "action": "hold",
+            "candidates": [
+              {
+                "action": "buy",
+                "cost": 2,
+                "note": "không nằm trong line (priority 0)",
+                "score": 0,
+                "slot": 0,
+                "unit": "SyntheticC"
+              },
+              {
+                "action": "buy",
+                "note": "ô trống",
+                "score": 0,
+                "slot": 1
+              },
+              {
+                "action": "buy",
+                "note": "ô trống",
+                "score": 0,
+                "slot": 2
+              },
+              {
+                "action": "buy",
+                "note": "ô trống",
+                "score": 0,
+                "slot": 3
+              },
+              {
+                "action": "buy",
+                "note": "ô trống",
+                "score": 0,
+                "slot": 4
+              },
+              {
+                "action": "xp",
+                "level": 7,
+                "note": "level 7 đã đạt mục tiêu 6",
+                "score": 0,
+                "stage": 3,
+                "wanted": 6
+              },
+              {
+                "action": "roll",
+                "free": 0,
+                "hit": 0,
+                "hitWithin": 0,
+                "needs": 12,
+                "note": "không có mục tiêu (set_target chưa được gọi)",
+                "rolls": 1,
+                "score": 0
+              },
+              {
+                "action": "sell",
+                "note": "không có dữ liệu bench",
+                "score": 0
+              }
+            ],
+            "caveats": [
+              "bảng tỉ lệ shop trong rules.js chưa xác minh cho Set 18"
+            ],
+            "factors": {
+              "gold": 12,
+              "hpUrgent": false,
+              "level": 7,
+              "oddsMismatch": null,
+              "oddsObserved": null,
+              "shopKnown": true,
+              "stage": 3,
+              "targetSet": false
+            },
+            "text": "Giữ vàng: không có hành động nào vượt ngưỡng. Mua: không nằm trong line (priority 0). XP 0 (ngưỡng 0.5) — level 7 đã đạt mục tiêu 6. Roll 0 (ngưỡng 0.45) — không có mục tiêu (set_target chưa được gọi). (bảng tỉ lệ shop trong rules.js chưa xác minh cho Set 18)"
+          },
+          "schema": 2,
+          "source": "engine",
+          "sourceKind": "replay",
+          "state": {
+            "gold": 12,
+            "hp": 40,
+            "level": 7,
+            "shop": [
+              {
+                "copiesOwned": 0,
+                "cost": 2,
+                "id": "SyntheticC",
+                "priority": 0
+              },
+              null,
+              null,
+              null,
+              null
+            ],
+            "stage": 3,
+            "target": null
+          },
+          "stateHash": "7|12|40|3|SyntheticC:0:0:,-,-,-,-,|none|||"
+        }
+      },
+      "mcp": {
+        "action": "hold",
+        "candidates": [
+          {
+            "action": "buy",
+            "cost": 2,
+            "note": "không nằm trong line (priority 0)",
+            "score": 0,
+            "slot": 0,
+            "unit": "SyntheticC"
+          },
+          {
+            "action": "buy",
+            "note": "ô trống",
+            "score": 0,
+            "slot": 1
+          },
+          {
+            "action": "buy",
+            "note": "ô trống",
+            "score": 0,
+            "slot": 2
+          },
+          {
+            "action": "buy",
+            "note": "ô trống",
+            "score": 0,
+            "slot": 3
+          },
+          {
+            "action": "buy",
+            "note": "ô trống",
+            "score": 0,
+            "slot": 4
+          },
+          {
+            "action": "xp",
+            "level": 7,
+            "note": "level 7 đã đạt mục tiêu 6",
+            "score": 0,
+            "stage": 3,
+            "wanted": 6
+          },
+          {
+            "action": "roll",
+            "free": 0,
+            "hit": 0,
+            "hitWithin": 0,
+            "needs": 12,
+            "note": "không có mục tiêu (set_target chưa được gọi)",
+            "rolls": 1,
+            "score": 0
+          },
+          {
+            "action": "sell",
+            "note": "không có dữ liệu bench",
+            "score": 0
+          }
+        ],
+        "caveats": [
+          "bảng tỉ lệ shop trong rules.js chưa xác minh cho Set 18"
+        ],
+        "factors": {
+          "gold": 12,
+          "hpUrgent": false,
+          "level": 7,
+          "shopKnown": true,
+          "stage": 3,
+          "targetSet": false
+        },
+        "text": "Giữ vàng: không có hành động nào vượt ngưỡng. Mua: không nằm trong line (priority 0). XP 0 (ngưỡng 0.5) — level 7 đã đạt mục tiêu 6. Roll 0 (ngưỡng 0.45) — không có mục tiêu (set_target chưa được gọi). (bảng tỉ lệ shop trong rules.js chưa xác minh cho Set 18)"
+      }
+    },
+    "replay-synthetic#3": {
+      "cli": {
+        "record": {
+          "decision": {
+            "action": "buy",
+            "bench": -1,
+            "hit": 0.089,
+            "score": 1.467,
+            "slot": 0
+          },
+          "known": {
+            "shop": true,
+            "target": false
+          },
+          "reason": {
+            "action": "buy",
+            "candidates": [
+              {
+                "action": "buy",
+                "copiesLeft": 25,
+                "copiesOwned": 0,
+                "copiesSource": "pool - copiesOwned (ước lượng)",
+                "cost": 2,
+                "hit": 0.088962,
+                "interestLoss": 1,
+                "note": "",
+                "price": 2,
+                "priority": 3,
+                "score": 1.467,
+                "slot": 0,
+                "takenByOthers": 0,
+                "unit": "SyntheticD"
+              },
+              {
+                "action": "buy",
+                "note": "ô trống",
+                "score": 0,
+                "slot": 1
+              },
+              {
+                "action": "buy",
+                "note": "ô trống",
+                "score": 0,
+                "slot": 2
+              },
+              {
+                "action": "buy",
+                "note": "ô trống",
+                "score": 0,
+                "slot": 3
+              },
+              {
+                "action": "buy",
+                "note": "ô trống",
+                "score": 0,
+                "slot": 4
+              },
+              {
+                "action": "xp",
+                "level": 8,
+                "note": "level 8 đã đạt mục tiêu 8",
+                "score": 0,
+                "stage": 5,
+                "wanted": 8
+              },
+              {
+                "action": "roll",
+                "free": 0,
+                "hit": 0,
+                "hitWithin": 0,
+                "needs": 2,
+                "note": "không có mục tiêu (set_target chưa được gọi)",
+                "rolls": 15,
+                "score": 0
+              },
+              {
+                "action": "sell",
+                "note": "không có dữ liệu bench",
+                "score": 0
+              }
+            ],
+            "caveats": [
+              "bảng tỉ lệ shop trong rules.js chưa xác minh cho Set 18",
+              "số bản còn lại là ước lượng vì state không có số bản của người chơi khác"
+            ],
+            "factors": {
+              "gold": 30,
+              "hpUrgent": true,
+              "level": 8,
+              "oddsMismatch": null,
+              "oddsObserved": null,
+              "shopKnown": true,
+              "stage": 5,
+              "targetSet": false
+            },
+            "text": "Mua ô 1 (SyntheticD, cost 2): điểm 1.47, xác suất gặp 8.9%, còn 25 bản (nguồn số bản: pool - copiesOwned (ước lượng)), mất 1 lãi. (bảng tỉ lệ shop trong rules.js chưa xác minh cho Set 18; số bản còn lại là ước lượng vì state không có số bản của người chơi khác)"
+          },
+          "schema": 2,
+          "source": "engine",
+          "sourceKind": "replay",
+          "state": {
+            "gold": 30,
+            "hp": 25,
+            "level": 8,
+            "shop": [
+              {
+                "copiesOwned": 0,
+                "cost": 2,
+                "id": "SyntheticD",
+                "priority": 3
+              },
+              null,
+              null,
+              null,
+              null
+            ],
+            "stage": 5,
+            "target": null
+          },
+          "stateHash": "8|30|25|5|SyntheticD:3:0:,-,-,-,-,|none|||"
+        }
+      },
+      "mcp": {
+        "action": "buy",
+        "candidates": [
+          {
+            "action": "buy",
+            "copiesLeft": 25,
+            "copiesOwned": 0,
+            "copiesSource": "pool - copiesOwned (ước lượng)",
+            "cost": 2,
+            "hit": 0.088962,
+            "interestLoss": 1,
+            "note": "",
+            "price": 2,
+            "priority": 3,
+            "score": 1.467,
+            "slot": 0,
+            "takenByOthers": 0,
+            "unit": "SyntheticD"
+          },
+          {
+            "action": "buy",
+            "note": "ô trống",
+            "score": 0,
+            "slot": 1
+          },
+          {
+            "action": "buy",
+            "note": "ô trống",
+            "score": 0,
+            "slot": 2
+          },
+          {
+            "action": "buy",
+            "note": "ô trống",
+            "score": 0,
+            "slot": 3
+          },
+          {
+            "action": "buy",
+            "note": "ô trống",
+            "score": 0,
+            "slot": 4
+          },
+          {
+            "action": "xp",
+            "level": 8,
+            "note": "level 8 đã đạt mục tiêu 8",
+            "score": 0,
+            "stage": 5,
+            "wanted": 8
+          },
+          {
+            "action": "roll",
+            "free": 0,
+            "hit": 0,
+            "hitWithin": 0,
+            "needs": 2,
+            "note": "không có mục tiêu (set_target chưa được gọi)",
+            "rolls": 15,
+            "score": 0
+          },
+          {
+            "action": "sell",
+            "note": "không có dữ liệu bench",
+            "score": 0
+          }
+        ],
+        "caveats": [
+          "bảng tỉ lệ shop trong rules.js chưa xác minh cho Set 18",
+          "số bản còn lại là ước lượng vì state không có số bản của người chơi khác"
+        ],
+        "factors": {
+          "gold": 30,
+          "hpUrgent": true,
+          "level": 8,
+          "shopKnown": true,
+          "stage": 5,
+          "targetSet": false
+        },
+        "text": "Mua ô 1 (SyntheticD, cost 2): điểm 1.47, xác suất gặp 8.9%, còn 25 bản (nguồn số bản: pool - copiesOwned (ước lượng)), mất 1 lãi. (bảng tỉ lệ shop trong rules.js chưa xác minh cho Set 18; số bản còn lại là ước lượng vì state không có số bản của người chơi khác)"
+      }
+    },
+    "replay-synthetic#4": {
+      "cli": {
+        "record": {
+          "decision": {
+            "action": "hold",
+            "bench": -1,
+            "hit": 0,
+            "score": 0,
+            "slot": -1
+          },
+          "known": {
+            "shop": true,
+            "target": true
+          },
+          "reason": {
+            "action": "hold",
+            "candidates": [
+              {
+                "action": "buy",
+                "note": "ô trống",
+                "score": 0,
+                "slot": 0
+              },
+              {
+                "action": "buy",
+                "note": "ô trống",
+                "score": 0,
+                "slot": 1
+              },
+              {
+                "action": "buy",
+                "note": "ô trống",
+                "score": 0,
+                "slot": 2
+              },
+              {
+                "action": "buy",
+                "note": "ô trống",
+                "score": 0,
+                "slot": 3
+              },
+              {
+                "action": "buy",
+                "note": "ô trống",
+                "score": 0,
+                "slot": 4
+              },
+              {
+                "action": "xp",
+                "level": 8,
+                "note": "level 8 đã đạt mục tiêu 8",
+                "score": 0,
+                "stage": 5,
+                "wanted": 8
+              },
+              {
+                "action": "roll",
+                "free": 0,
+                "hit": 0.060547,
+                "hitWithin": 0.268229,
+                "needs": 12,
+                "note": "",
+                "rolls": 5,
+                "score": -0.258
+              },
+              {
+                "action": "sell",
+                "note": "không có dữ liệu bench",
+                "score": 0
+              }
+            ],
+            "caveats": [
+              "bảng tỉ lệ shop trong rules.js chưa xác minh cho Set 18"
+            ],
+            "factors": {
+              "gold": 20,
+              "hpUrgent": false,
+              "level": 8,
+              "oddsMismatch": null,
+              "oddsObserved": null,
+              "shopKnown": true,
+              "stage": 5,
+              "targetSet": true
+            },
+            "text": "Giữ vàng: không có hành động nào vượt ngưỡng. XP 0 (ngưỡng 0.5) — level 8 đã đạt mục tiêu 8. Roll -0.258 (ngưỡng 0.45). Roll hết 5 lượt trong ngân sách: 26.8%. (bảng tỉ lệ shop trong rules.js chưa xác minh cho Set 18)"
+          },
+          "schema": 2,
+          "source": "engine",
+          "sourceKind": "replay",
+          "state": {
+            "gold": 20,
+            "hp": 60,
+            "level": 8,
+            "shop": [
+              null,
+              null,
+              null,
+              null,
+              null
+            ],
+            "stage": 5,
+            "target": {
+              "champsAtCost": 12,
+              "copiesLeft": 6,
+              "cost": 4,
+              "id": "SyntheticE",
+              "priority": 5
+            }
+          },
+          "stateHash": "8|20|60|5|-,-,-,-,-,|SyntheticE:4:6:5:12|||"
+        }
+      },
+      "mcp": {
+        "action": "hold",
+        "candidates": [
+          {
+            "action": "buy",
+            "note": "ô trống",
+            "score": 0,
+            "slot": 0
+          },
+          {
+            "action": "buy",
+            "note": "ô trống",
+            "score": 0,
+            "slot": 1
+          },
+          {
+            "action": "buy",
+            "note": "ô trống",
+            "score": 0,
+            "slot": 2
+          },
+          {
+            "action": "buy",
+            "note": "ô trống",
+            "score": 0,
+            "slot": 3
+          },
+          {
+            "action": "buy",
+            "note": "ô trống",
+            "score": 0,
+            "slot": 4
+          },
+          {
+            "action": "xp",
+            "level": 8,
+            "note": "level 8 đã đạt mục tiêu 8",
+            "score": 0,
+            "stage": 5,
+            "wanted": 8
+          },
+          {
+            "action": "roll",
+            "free": 0,
+            "hit": 0.060547,
+            "hitWithin": 0.268229,
+            "needs": 12,
+            "note": "",
+            "rolls": 5,
+            "score": -0.258
+          },
+          {
+            "action": "sell",
+            "note": "không có dữ liệu bench",
+            "score": 0
+          }
+        ],
+        "caveats": [
+          "bảng tỉ lệ shop trong rules.js chưa xác minh cho Set 18"
+        ],
+        "factors": {
+          "gold": 20,
+          "hpUrgent": false,
+          "level": 8,
+          "shopKnown": true,
+          "stage": 5,
+          "targetSet": true
+        },
+        "text": "Giữ vàng: không có hành động nào vượt ngưỡng. XP 0 (ngưỡng 0.5) — level 8 đã đạt mục tiêu 8. Roll -0.258 (ngưỡng 0.45). Roll hết 5 lượt trong ngân sách: 26.8%. (bảng tỉ lệ shop trong rules.js chưa xác minh cho Set 18)"
+      }
+    },
+    "replay-synthetic#5": {
+      "cli": {
+        "record": {
+          "decision": {
+            "action": "hold",
+            "bench": -1,
+            "hit": 0,
+            "score": 0,
+            "slot": -1
+          },
+          "known": {
+            "shop": true,
+            "target": false
+          },
+          "reason": {
+            "action": "hold",
+            "candidates": [
+              {
+                "action": "buy",
+                "note": "ô trống",
+                "score": 0,
+                "slot": 0
+              },
+              {
+                "action": "buy",
+                "note": "ô trống",
+                "score": 0,
+                "slot": 1
+              },
+              {
+                "action": "buy",
+                "note": "ô trống",
+                "score": 0,
+                "slot": 2
+              },
+              {
+                "action": "buy",
+                "note": "ô trống",
+                "score": 0,
+                "slot": 3
+              },
+              {
+                "action": "buy",
+                "note": "ô trống",
+                "score": 0,
+                "slot": 4
+              },
+              {
+                "action": "xp",
+                "level": 9,
+                "note": "level 9 đã đạt mục tiêu 9",
+                "score": 0,
+                "stage": 6,
+                "wanted": 9
+              },
+              {
+                "action": "roll",
+                "free": 0,
+                "hit": 0,
+                "hitWithin": 0,
+                "needs": 12,
+                "note": "không có mục tiêu (set_target chưa được gọi)",
+                "rolls": 0,
+                "score": 0
+              },
+              {
+                "action": "sell",
+                "note": "không có dữ liệu bench",
+                "score": 0
+              }
+            ],
+            "caveats": [
+              "bảng tỉ lệ shop trong rules.js chưa xác minh cho Set 18"
+            ],
+            "factors": {
+              "gold": 5,
+              "hpUrgent": false,
+              "level": 9,
+              "oddsMismatch": null,
+              "oddsObserved": null,
+              "shopKnown": true,
+              "stage": 6,
+              "targetSet": false
+            },
+            "text": "Giữ vàng: không có hành động nào vượt ngưỡng. XP 0 (ngưỡng 0.5) — level 9 đã đạt mục tiêu 9. Roll 0 (ngưỡng 0.45) — không có mục tiêu (set_target chưa được gọi). (bảng tỉ lệ shop trong rules.js chưa xác minh cho Set 18)"
+          },
+          "schema": 2,
+          "source": "engine",
+          "sourceKind": "replay",
+          "state": {
+            "gold": 5,
+            "hp": 70,
+            "level": 9,
+            "shop": [
+              null,
+              null,
+              null,
+              null,
+              null
+            ],
+            "stage": 6,
+            "target": null
+          },
+          "stateHash": "9|5|70|6|-,-,-,-,-,|none|||"
+        }
+      },
+      "mcp": {
+        "action": "hold",
+        "candidates": [
+          {
+            "action": "buy",
+            "note": "ô trống",
+            "score": 0,
+            "slot": 0
+          },
+          {
+            "action": "buy",
+            "note": "ô trống",
+            "score": 0,
+            "slot": 1
+          },
+          {
+            "action": "buy",
+            "note": "ô trống",
+            "score": 0,
+            "slot": 2
+          },
+          {
+            "action": "buy",
+            "note": "ô trống",
+            "score": 0,
+            "slot": 3
+          },
+          {
+            "action": "buy",
+            "note": "ô trống",
+            "score": 0,
+            "slot": 4
+          },
+          {
+            "action": "xp",
+            "level": 9,
+            "note": "level 9 đã đạt mục tiêu 9",
+            "score": 0,
+            "stage": 6,
+            "wanted": 9
+          },
+          {
+            "action": "roll",
+            "free": 0,
+            "hit": 0,
+            "hitWithin": 0,
+            "needs": 12,
+            "note": "không có mục tiêu (set_target chưa được gọi)",
+            "rolls": 0,
+            "score": 0
+          },
+          {
+            "action": "sell",
+            "note": "không có dữ liệu bench",
+            "score": 0
+          }
+        ],
+        "caveats": [
+          "bảng tỉ lệ shop trong rules.js chưa xác minh cho Set 18"
+        ],
+        "factors": {
+          "gold": 5,
+          "hpUrgent": false,
+          "level": 9,
+          "shopKnown": true,
+          "stage": 6,
+          "targetSet": false
+        },
+        "text": "Giữ vàng: không có hành động nào vượt ngưỡng. XP 0 (ngưỡng 0.5) — level 9 đã đạt mục tiêu 9. Roll 0 (ngưỡng 0.45) — không có mục tiêu (set_target chưa được gọi). (bảng tỉ lệ shop trong rules.js chưa xác minh cho Set 18)"
+      }
+    },
+    "stale-hud-rejection-shape": {
+      "cli": {
+        "record": {
+          "decision": {
+            "action": "hold",
+            "bench": -1,
+            "hit": null,
+            "score": 0,
+            "slot": -1
+          },
+          "known": {
+            "shop": false,
+            "target": false
+          },
+          "reason": {
+            "action": "hold",
+            "candidates": [
+              {
+                "action": "xp",
+                "level": null,
+                "note": "chưa đọc được vàng",
+                "score": 0,
+                "stage": 1,
+                "wanted": 2
+              },
+              {
+                "action": "roll",
+                "free": 0,
+                "hit": 0,
+                "hitWithin": 0,
+                "needs": 12,
+                "note": "không có mục tiêu (set_target chưa được gọi)",
+                "rolls": 0,
+                "score": 0
+              },
+              {
+                "action": "sell",
+                "note": "không có dữ liệu bench",
+                "score": 0
+              }
+            ],
+            "caveats": [
+              "bảng tỉ lệ shop trong rules.js chưa xác minh cho Set 18",
+              "vàng chưa biết nên không mua, roll hay xp; cấp chưa biết nên không roll hay xp"
+            ],
+            "factors": {
+              "gold": null,
+              "hpUrgent": false,
+              "level": null,
+              "oddsMismatch": null,
+              "oddsObserved": null,
+              "shopKnown": false,
+              "stage": 1,
+              "targetSet": false
+            },
+            "text": "Giữ vàng: không có hành động nào vượt ngưỡng. XP 0 (ngưỡng 0.5) — chưa đọc được vàng. Roll 0 (ngưỡng 0.45) — không có mục tiêu (set_target chưa được gọi). (bảng tỉ lệ shop trong rules.js chưa xác minh cho Set 18) (vàng chưa biết nên không mua, roll hay xp; cấp chưa biết nên không roll hay xp)"
+          },
+          "schema": 2,
+          "source": "engine",
+          "sourceKind": "replay",
+          "state": {
+            "gold": null,
+            "hp": 100,
+            "hudGoldUnknown": true,
+            "hudLevelUnknown": true,
+            "level": null,
+            "shop": null,
+            "stage": 1,
+            "target": null
+          },
+          "stateHash": "null|null|100|1||none||||G?L?"
+        }
+      },
+      "mcp": {
+        "action": "hold",
+        "candidates": [
+          {
+            "action": "xp",
+            "level": null,
+            "note": "chưa đọc được vàng",
+            "score": 0,
+            "stage": 1,
+            "wanted": 2
+          },
+          {
+            "action": "roll",
+            "free": 0,
+            "hit": 0,
+            "hitWithin": 0,
+            "needs": 12,
+            "note": "không có mục tiêu (set_target chưa được gọi)",
+            "rolls": 0,
+            "score": 0
+          },
+          {
+            "action": "sell",
+            "note": "không có dữ liệu bench",
+            "score": 0
+          }
+        ],
+        "caveats": [
+          "bảng tỉ lệ shop trong rules.js chưa xác minh cho Set 18"
+        ],
+        "factors": {
+          "gold": null,
+          "hpUrgent": false,
+          "level": null,
+          "shopKnown": false,
+          "stage": 1,
+          "targetSet": false
+        },
+        "text": "Giữ vàng: không có hành động nào vượt ngưỡng. XP 0 (ngưỡng 0.5) — chưa đọc được vàng. Roll 0 (ngưỡng 0.45) — không có mục tiêu (set_target chưa được gọi). (bảng tỉ lệ shop trong rules.js chưa xác minh cho Set 18)"
+      }
+    },
+    "sufficient": {
+      "cli": {
+        "record": {
+          "decision": {
+            "action": "buy",
+            "bench": -1,
+            "hit": 0.131,
+            "score": 9.108,
+            "slot": 1
+          },
+          "known": {
+            "shop": true,
+            "target": false
+          },
+          "reason": {
+            "action": "buy",
+            "candidates": [
+              {
+                "action": "buy",
+                "note": "ô trống",
+                "score": 0,
+                "slot": 0
+              },
+              {
+                "action": "buy",
+                "copiesLeft": 16,
+                "copiesOwned": 2,
+                "copiesSource": "poolCopies",
+                "cost": 3,
+                "hit": 0.130528,
+                "interestLoss": 1,
+                "note": "",
+                "price": 3,
+                "priority": 5,
+                "score": 9.108,
+                "slot": 1,
+                "takenByOthers": 0,
+                "unit": "SyntheticB"
+              },
+              {
+                "action": "buy",
+                "note": "ô trống",
+                "score": 0,
+                "slot": 2
+              },
+              {
+                "action": "buy",
+                "note": "ô trống",
+                "score": 0,
+                "slot": 3
+              },
+              {
+                "action": "buy",
+                "note": "ô trống",
+                "score": 0,
+                "slot": 4
+              },
+              {
+                "action": "xp",
+                "level": 7,
+                "note": "chưa đủ điều kiện (vàng 42, cần 50 và 4)",
+                "score": 0,
+                "stage": 4,
+                "wanted": 8
+              },
+              {
+                "action": "roll",
+                "free": 0,
+                "hit": 0,
+                "hitWithin": 0,
+                "needs": 12,
+                "note": "không có mục tiêu (set_target chưa được gọi)",
+                "rolls": 16,
+                "score": 0
+              }
+            ],
+            "caveats": [
+              "bảng tỉ lệ shop trong rules.js chưa xác minh cho Set 18"
+            ],
+            "factors": {
+              "gold": 42,
+              "hpUrgent": false,
+              "level": 7,
+              "oddsMismatch": null,
+              "oddsObserved": null,
+              "shopKnown": true,
+              "stage": 4,
+              "targetSet": false
+            },
+            "text": "Mua ô 2 (SyntheticB, cost 3): điểm 9.11, xác suất gặp 13.1%, còn 16 bản (nguồn số bản: poolCopies), mất 1 lãi. (bảng tỉ lệ shop trong rules.js chưa xác minh cho Set 18)"
+          },
+          "schema": 2,
+          "source": "engine",
+          "sourceKind": "replay",
+          "state": {
+            "bench": [
+              null,
+              null,
+              null
+            ],
+            "board": [],
+            "freeRolls": 0,
+            "gold": 42,
+            "hp": 55,
+            "level": 7,
+            "shop": [
+              null,
+              {
+                "copiesOwned": 2,
+                "cost": 3,
+                "id": "SyntheticB",
+                "poolCopies": 18,
+                "priority": 5
+              },
+              null,
+              null,
+              null
+            ],
+            "stage": 4,
+            "target": null
+          },
+          "stateHash": "7|42|55|4|-,SyntheticB:5:2:,-,-,-,|none||-,-,-,|0"
+        }
+      },
+      "mcp": {
+        "action": "buy",
+        "candidates": [
+          {
+            "action": "buy",
+            "note": "ô trống",
+            "score": 0,
+            "slot": 0
+          },
+          {
+            "action": "buy",
+            "copiesLeft": 16,
+            "copiesOwned": 2,
+            "copiesSource": "poolCopies",
+            "cost": 3,
+            "hit": 0.130528,
+            "interestLoss": 1,
+            "note": "",
+            "price": 3,
+            "priority": 5,
+            "score": 9.108,
+            "slot": 1,
+            "takenByOthers": 0,
+            "unit": "SyntheticB"
+          },
+          {
+            "action": "buy",
+            "note": "ô trống",
+            "score": 0,
+            "slot": 2
+          },
+          {
+            "action": "buy",
+            "note": "ô trống",
+            "score": 0,
+            "slot": 3
+          },
+          {
+            "action": "buy",
+            "note": "ô trống",
+            "score": 0,
+            "slot": 4
+          },
+          {
+            "action": "xp",
+            "level": 7,
+            "note": "chưa đủ điều kiện (vàng 42, cần 50 và 4)",
+            "score": 0,
+            "stage": 4,
+            "wanted": 8
+          },
+          {
+            "action": "roll",
+            "free": 0,
+            "hit": 0,
+            "hitWithin": 0,
+            "needs": 12,
+            "note": "không có mục tiêu (set_target chưa được gọi)",
+            "rolls": 16,
+            "score": 0
+          }
+        ],
+        "caveats": [
+          "bảng tỉ lệ shop trong rules.js chưa xác minh cho Set 18"
+        ],
+        "factors": {
+          "gold": 42,
+          "hpUrgent": false,
+          "level": 7,
+          "shopKnown": true,
+          "stage": 4,
+          "targetSet": false
+        },
+        "text": "Mua ô 2 (SyntheticB, cost 3): điểm 9.11, xác suất gặp 13.1%, còn 16 bản (nguồn số bản: poolCopies), mất 1 lãi. (bảng tỉ lệ shop trong rules.js chưa xác minh cho Set 18)"
+      }
+    },
+    "tie-slot-order": {
+      "cli": {
+        "record": {
+          "decision": {
+            "action": "buy",
+            "bench": -1,
+            "hit": 0.11,
+            "score": 1.181,
+            "slot": 0
+          },
+          "known": {
+            "shop": true,
+            "target": false
+          },
+          "reason": {
+            "action": "buy",
+            "candidates": [
+              {
+                "action": "buy",
+                "copiesLeft": 25,
+                "copiesOwned": 0,
+                "copiesSource": "pool - copiesOwned (ước lượng)",
+                "cost": 2,
+                "hit": 0.110181,
+                "interestLoss": 1,
+                "note": "",
+                "price": 2,
+                "priority": 3,
+                "score": 1.181,
+                "slot": 0,
+                "takenByOthers": 0,
+                "unit": "Twin"
+              },
+              {
+                "action": "buy",
+                "copiesLeft": 25,
+                "copiesOwned": 0,
+                "copiesSource": "pool - copiesOwned (ước lượng)",
+                "cost": 2,
+                "hit": 0.110181,
+                "interestLoss": 1,
+                "note": "",
+                "price": 2,
+                "priority": 3,
+                "score": 1.181,
+                "slot": 1,
+                "takenByOthers": 0,
+                "unit": "Twin"
+              },
+              {
+                "action": "buy",
+                "note": "ô trống",
+                "score": 0,
+                "slot": 2
+              },
+              {
+                "action": "buy",
+                "note": "ô trống",
+                "score": 0,
+                "slot": 3
+              },
+              {
+                "action": "buy",
+                "note": "ô trống",
+                "score": 0,
+                "slot": 4
+              },
+              {
+                "action": "xp",
+                "level": 7,
+                "note": "",
+                "score": 1.1,
+                "stage": 4,
+                "wanted": 8
+              },
+              {
+                "action": "roll",
+                "free": 0,
+                "hit": 0,
+                "hitWithin": 0,
+                "needs": 12,
+                "note": "không có mục tiêu (set_target chưa được gọi)",
+                "rolls": 20,
+                "score": 0
+              },
+              {
+                "action": "sell",
+                "note": "không có dữ liệu bench",
+                "score": 0
+              }
+            ],
+            "caveats": [
+              "bảng tỉ lệ shop trong rules.js chưa xác minh cho Set 18",
+              "số bản còn lại là ước lượng vì state không có số bản của người chơi khác"
+            ],
+            "factors": {
+              "gold": 50,
+              "hpUrgent": false,
+              "level": 7,
+              "oddsMismatch": null,
+              "oddsObserved": null,
+              "shopKnown": true,
+              "stage": 4,
+              "targetSet": false
+            },
+            "text": "Mua ô 1 (Twin, cost 2): điểm 1.18, xác suất gặp 11.0%, còn 25 bản (nguồn số bản: pool - copiesOwned (ước lượng)), mất 1 lãi. (bảng tỉ lệ shop trong rules.js chưa xác minh cho Set 18; số bản còn lại là ước lượng vì state không có số bản của người chơi khác)"
+          },
+          "schema": 2,
+          "source": "engine",
+          "sourceKind": "replay",
+          "state": {
+            "gold": 50,
+            "hp": 80,
+            "level": 7,
+            "shop": [
+              {
+                "copiesOwned": 0,
+                "cost": 2,
+                "id": "Twin",
+                "priority": 3
+              },
+              {
+                "copiesOwned": 0,
+                "cost": 2,
+                "id": "Twin",
+                "priority": 3
+              },
+              null,
+              null,
+              null
+            ],
+            "stage": 4,
+            "target": null
+          },
+          "stateHash": "7|50|80|4|Twin:3:0:,Twin:3:0:,-,-,-,|none|||"
+        }
+      },
+      "mcp": {
+        "action": "buy",
+        "candidates": [
+          {
+            "action": "buy",
+            "copiesLeft": 25,
+            "copiesOwned": 0,
+            "copiesSource": "pool - copiesOwned (ước lượng)",
+            "cost": 2,
+            "hit": 0.110181,
+            "interestLoss": 1,
+            "note": "",
+            "price": 2,
+            "priority": 3,
+            "score": 1.181,
+            "slot": 0,
+            "takenByOthers": 0,
+            "unit": "Twin"
+          },
+          {
+            "action": "buy",
+            "copiesLeft": 25,
+            "copiesOwned": 0,
+            "copiesSource": "pool - copiesOwned (ước lượng)",
+            "cost": 2,
+            "hit": 0.110181,
+            "interestLoss": 1,
+            "note": "",
+            "price": 2,
+            "priority": 3,
+            "score": 1.181,
+            "slot": 1,
+            "takenByOthers": 0,
+            "unit": "Twin"
+          },
+          {
+            "action": "buy",
+            "note": "ô trống",
+            "score": 0,
+            "slot": 2
+          },
+          {
+            "action": "buy",
+            "note": "ô trống",
+            "score": 0,
+            "slot": 3
+          },
+          {
+            "action": "buy",
+            "note": "ô trống",
+            "score": 0,
+            "slot": 4
+          },
+          {
+            "action": "xp",
+            "level": 7,
+            "note": "",
+            "score": 1.1,
+            "stage": 4,
+            "wanted": 8
+          },
+          {
+            "action": "roll",
+            "free": 0,
+            "hit": 0,
+            "hitWithin": 0,
+            "needs": 12,
+            "note": "không có mục tiêu (set_target chưa được gọi)",
+            "rolls": 20,
+            "score": 0
+          },
+          {
+            "action": "sell",
+            "note": "không có dữ liệu bench",
+            "score": 0
+          }
+        ],
+        "caveats": [
+          "bảng tỉ lệ shop trong rules.js chưa xác minh cho Set 18",
+          "số bản còn lại là ước lượng vì state không có số bản của người chơi khác"
+        ],
+        "factors": {
+          "gold": 50,
+          "hpUrgent": false,
+          "level": 7,
+          "shopKnown": true,
+          "stage": 4,
+          "targetSet": false
+        },
+        "text": "Mua ô 1 (Twin, cost 2): điểm 1.18, xác suất gặp 11.0%, còn 25 bản (nguồn số bản: pool - copiesOwned (ước lượng)), mất 1 lãi. (bảng tỉ lệ shop trong rules.js chưa xác minh cho Set 18; số bản còn lại là ước lượng vì state không có số bản của người chơi khác)"
+      }
+    }
+  },
+  "generatedFrom": "013450a6d57ad766401660e6999fa92f99cceb42",
+  "numberScale": 1000000,
+  "schema": "tft.decision-parity.expected.v1",
+  "volatileRecordKeys": [
+    "ts",
+    "latencyMs"
+  ]
+}

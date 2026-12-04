@@ -1,0 +1,27 @@
+name: Replay Preview smoke
+
+on:
+  push:
+    branches: [codex/tft-replay-preview]
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    name: Replay Preview (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Report runtime
+        run: node -p "process.platform + ' ' + process.version"
+      - name: Show and withdraw the three synthetic cards
+        run: node --test scripts/replay-preview.test.mjs
