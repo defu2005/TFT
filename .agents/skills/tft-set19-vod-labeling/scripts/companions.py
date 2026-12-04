@@ -13,6 +13,12 @@ from validate import EVENT_DETAILS, check_asset, check_point, file_sha256, image
 READING_STATES = {"observed", "inferred", "obscured", "ambiguous", "untested", "not_applicable", "conflict"}
 POV_ECONOMY_FIELDS = {"gold", "level", "xp", "reroll_price"}
 COVERAGE_STATES = {"reviewed", "obscured", "ambiguous", "unreviewed", "not_applicable"}
+FRAME_REVIEW_STATUSES = {
+    "reviewed": {"observed", "inferred"},
+    "obscured": {"obscured"},
+    "ambiguous": {"ambiguous", "conflict"},
+    "not_applicable": {"not_applicable"},
+}
 VISIBILITY_CAUSES = {
     "external_overlay", "off_game", "in_game_overlay", "not_displayed", "outside_capture",
 }
@@ -131,7 +137,7 @@ def validate_combat_action(row, start, end, pts, has_evidence, validator):
         raise ValueError("combat_action bounds must span its known phases and impacts")
 
 
-def validate_labels(labels, frame_map, asset_root=None):
+def validate_labels(labels, frame_map, asset_root=None, *, per_frame=False):
     source_matches(labels, frame_map)
     pts = frame_map["pts"]
     images = image_index(frame_map, pts)
@@ -182,6 +188,10 @@ def validate_labels(labels, frame_map, asset_root=None):
         validate_visibility(row)
         if "visibility" in row and not has_evidence(row.get("evidence", []), frame, frame):
             raise ValueError(f"{key}: visibility cause needs evidence at its source frame")
+        if per_frame and status not in {"observed", "untested"} and not has_evidence(
+            row.get("evidence", []), frame, frame
+        ):
+            raise ValueError(f"{key}: per-frame review needs evidence at its source frame")
         owner_error = observation_owner_error(row)
         if owner_error:
             raise ValueError(f"{key}: {owner_error}")
@@ -232,7 +242,7 @@ def validate_labels(labels, frame_map, asset_root=None):
             action_ids.add(subject)
 
 
-def validate_coverage(coverage, frame_map, labels=None, required_fields=()):
+def validate_coverage(coverage, frame_map, labels=None, required_fields=(), *, per_frame=False):
     source_matches(coverage, frame_map)
     start, end = coverage["core"]
     size = len(frame_map["pts"])
@@ -247,6 +257,14 @@ def validate_coverage(coverage, frame_map, labels=None, required_fields=()):
     missing = set(required_fields) - fields.keys()
     if missing:
         raise ValueError(f"undeclared coverage fields: {', '.join(sorted(missing))}")
+    entries_by_frame = {}
+    if per_frame:
+        if labels is None:
+            raise ValueError("per-frame coverage needs labels.json")
+        entries_by_frame = defaultdict(list)
+        for row in labels["observations"]:
+            entries_by_frame[(f"{row['region']}.{row['field']}", row["frame"])].append(row)
+    full_review_fields = set(required_fields or fields) if per_frame else set()
     for field, ranges in fields.items():
         require_text(field, "coverage field")
         next_frame = start
@@ -261,7 +279,18 @@ def validate_coverage(coverage, frame_map, labels=None, required_fields=()):
                 raise ValueError(f"{field}: unsupported coverage status {status}")
             validate_visibility(entry)
             if status != "reviewed":
-                require_text(entry.get("reason"), "coverage reason")
+                require_text(entry.get("reason"), f"{field} [{left}, {right}): coverage reason")
+            if field in full_review_fields:
+                if status == "unreviewed":
+                    raise ValueError(f"{field} [{left}, {right}): per-frame review incomplete (unreviewed)")
+                for frame in range(left, right):
+                    if not any(
+                        row["status"] in FRAME_REVIEW_STATUSES[status]
+                        and row.get("evidence")
+                        and (status != "obscured" or row.get("visibility") == entry.get("visibility"))
+                        for row in entries_by_frame[(field, frame)]
+                    ):
+                        raise ValueError(f"{field}: frame {frame} needs a matching evidenced {status} reading")
             next_frame = right
         if next_frame != end:
             raise ValueError(f"{field}: coverage gap at end of core")
@@ -335,9 +364,11 @@ def main():
                         help="Validate a scoped labels.json without the Coach and coverage files.")
     parser.add_argument("--required-field", action="append", default=[],
                         help="Require declared coverage for this region.field (repeatable).")
+    parser.add_argument("--per-frame", action="store_true",
+                        help="Require a matching evidenced reading at every frame of every required field.")
     args = parser.parse_args()
-    if args.labels_only and args.required_field:
-        parser.error("--required-field requires coverage validation")
+    if args.labels_only and (args.required_field or args.per_frame):
+        parser.error("--required-field and --per-frame require coverage validation")
     try:
         frame_map = read_json(args.frame_map)
         if args.source_media and file_sha256(args.source_media) != frame_map["media_sha256"]:
@@ -350,8 +381,8 @@ def main():
         base = read_json(args.directory / "input.json")
         coverage = read_json(args.directory / "coverage.json")
         validate_input(base, frame_map, args.frame_map.parent, labeling_profile=True)
-        validate_labels(rich, frame_map, args.frame_map.parent)
-        validate_coverage(coverage, frame_map, rich, args.required_field)
+        validate_labels(rich, frame_map, args.frame_map.parent, per_frame=args.per_frame)
+        validate_coverage(coverage, frame_map, rich, args.required_field, per_frame=args.per_frame)
         validate_projection(base, rich)
         check_core(base, coverage)
     except (ValueError, OSError, KeyError, TypeError) as error:

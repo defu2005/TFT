@@ -35,6 +35,41 @@ class CompanionTests(unittest.TestCase):
         validate_labels(self.labels, self.frame_map)
         validate_coverage(self.coverage, self.frame_map)
 
+    def test_per_frame_profile_rejects_partial_review_and_unsupported_spans(self):
+        with self.assertRaisesRegex(ValueError, "per-frame review incomplete"):
+            validate_coverage(self.coverage, self.frame_map, self.labels, per_frame=True)
+        self.coverage["fields"]["planning_board.cell"] = [{"range": [0, 4], "status": "reviewed"}]
+        with self.assertRaisesRegex(ValueError, "frame 0 needs a matching evidenced reviewed reading"):
+            validate_coverage(self.coverage, self.frame_map, self.labels, per_frame=True)
+
+    def test_per_frame_profile_matches_abstention_and_checks_its_evidence(self):
+        coverage = self.coverage
+        coverage["core"] = [1, 3]
+        coverage["fields"]["planning_board.cell"] = [
+            {"range": [1, 2], "status": "reviewed"},
+            {"range": [2, 3], "status": "obscured", "visibility": "not_displayed",
+             "reason": "The view hides the board"},
+        ]
+        reading = {
+            **self.labels["observations"][0], "frame": 2, "pts": 305, "status": "obscured",
+            "value": None, "visibility": "not_displayed", "reason": "The view hides the board",
+        }
+        self.labels["observations"].append(reading)
+        with self.assertRaisesRegex(ValueError, "needs evidence at its source frame"):
+            validate_labels(self.labels, self.frame_map, per_frame=True)
+
+        self.frame_map["images"].append({"frame": 2, "pts": 305, "asset": "frame-000002.png"})
+        reading["evidence"] = ["frame-000002.png"]
+        validate_labels(self.labels, self.frame_map, per_frame=True)
+        validate_coverage(coverage, self.frame_map, self.labels, per_frame=True)
+
+        reading.pop("visibility")
+        with self.assertRaisesRegex(ValueError, "frame 2 needs a matching evidenced obscured reading"):
+            validate_coverage(coverage, self.frame_map, self.labels, per_frame=True)
+        reading.update(status="ambiguous", evidence=["frame-000001.png"])
+        with self.assertRaisesRegex(ValueError, "per-frame review needs evidence"):
+            validate_labels(self.labels, self.frame_map, per_frame=True)
+
     def test_visibility_causes_distinguish_missing_panel_from_overlay(self):
         row = self.labels["observations"][0]
         entry = self.coverage["fields"]["planning_board.cell"][1]

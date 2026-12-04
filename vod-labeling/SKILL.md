@@ -49,3 +49,9 @@ Khi yêu cầu theo dõi từng đòn hoặc kỹ năng, thêm các sự kiện 
 Trả `input.json` theo schema Coach v1 được cung cấp, cùng `labels.json` và `coverage.json` theo hợp đồng đi kèm. Nếu phiên không tạo được file tải xuống, dán từng JSON hợp lệ trong một code block có tên file ở ngay trên. Trả trạng thái đầu vào, danh sách ảnh đã rà, khoảng chưa rõ và lý do. Không đưa kết quả thí nghiệm độ chính xác nếu chưa có bộ chấm độc lập.
 
 Xem [hợp đồng và ma trận](README.md).
+
+### Rà bắt buộc từng frame
+
+Khi yêu cầu rà từng frame hoặc manifest chọn `review_mode: per_frame`, đi theo thứ tự mọi frame native trong từng core, dùng crop gốc và kiểm từng trường đã đăng ký, kể cả khi ảnh trông không đổi. Trong `labels.json`, mỗi cặp trường × frame cần dòng có đúng PTS nguồn và bằng chứng tại frame đó. Phân biệt có giá trị với `obscured`, `ambiguous` hay `not_applicable` đã kiểm từ pixel. Với trường bị che, giữ giá trị null cùng nguyên nhân nhìn thấy, phân biệt lớp ngoài game với HUD không xuất hiện trong game. Điền `reason` cho mọi khoảng coverage ngoài `reviewed`.
+
+Chia core thành lô ngắn liên tiếp nếu cần. Chỉ gộp trạng thái trong `coverage.json`; giữ các dòng bằng chứng từng frame trong `labels.json`. Nếu còn frame chưa mở hoặc chưa kiểm trường đó, ghi `unreviewed` cùng lý do và báo chưa hoàn thành. Chạy cả preflight và strict với `--per-frame` và các `--required-field` đã đăng ký. Đếm đã kiểm và đọc được riêng. Validator kiểm đủ hồ sơ từng frame; dùng nhãn chuẩn để kiểm giá trị và trạng thái có đúng với pixel hay không.

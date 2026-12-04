@@ -68,6 +68,10 @@ Apply the contract’s visibility causes per field in labels.json and coverage.j
 COVERAGE AND ABSTENTION
 For every required region.field from the manifest, declare coverage over the complete half-open full-match core. `reviewed` means you semantically inspected that field at the frame, not merely decoded it. Mark occlusion, ambiguity, unreviewed gaps, and not-applicable intervals explicitly with reasons. State exactly which full-match intervals and fields were inspected. A few sampled cuts do not qualify as full-match coverage. If evidence cannot distinguish possibilities, abstain.
 
+REQUIRED NATIVE-FRAME REVIEW
+
+When the task asks for every frame or the manifest selects `review_mode: per_frame`, work through every native frame of each owned core in order, using small contiguous batches and native-resolution field crops. Read every required field in every frame, including quiet intervals. Decoding, sampling, a change detector, or copying a previous value does not establish a reading. Emit at least one source-PTS-aligned `labels.json` observation with same-frame evidence for each required field/frame. Read each required subject/slot individually when the field is multi-subject. Compact only coverage spans, retaining every frame's observation. For a frame inspected but unresolved, preserve null, reason and the known visibility cause when applicable. Every non-`reviewed` coverage span requires a nonempty `reason`, including `unreviewed`. If any pair remains unchecked, report incomplete and leave it `unreviewed`. Report the assessed and readable counts separately.
+
 DEFAULT OUTPUT FILES
 1. input.json: valid against the attached tft.vod.input.v1.schema.json, preserving source SHA, source frame/PTS map identity, evidence references, and clip core.
 2. labels.json: detailed observations and events with frame, source PTS, region, field, owner, subject, status, value, evidence filename/frame, and reason when needed.

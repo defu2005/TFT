@@ -41,3 +41,9 @@ For a development run with limited review capacity, use `review_batch.py` to all
 For benchmark design and acceptance, read [the registered benchmark protocol](references/benchmark-protocol.md). It requires VOD-level partitioning, frozen denominators, independent gold review, fresh A/B chats, and independent Cloud reproduction. Do not report acceptance while any exit condition remains incomplete.
 
 Every skill update requires [a live fresh-chat regression](references/benchmark-protocol.md#fresh-chat-regression-for-skill-updates) using the revised prompt and contract.
+
+### Required native-frame review
+
+When the task asks for every frame or the manifest selects `review_mode: per_frame`, work through every native frame of each owned core in order, using small contiguous batches and native-resolution field crops. Read every required field in every frame, including quiet intervals. Decoding, sampling, a change detector, or copying a previous value does not establish a reading. Emit at least one source-PTS-aligned `labels.json` observation with same-frame evidence for each required field/frame. Read each required subject/slot individually when the field is multi-subject. Compact only coverage spans, retaining every frame's observation. For a frame inspected but unresolved, preserve null, reason and the known visibility cause when applicable. Every non-`reviewed` coverage span requires a nonempty `reason`, including `unreviewed`. If any pair remains unchecked, report incomplete and leave it `unreviewed`. Report the assessed and readable counts separately.
+
+Run preflight and the strict companion validator with `--per-frame` and the registered fields. The validator checks the per-frame ledger and evidence references. Check the actual readings against independent visual evidence.

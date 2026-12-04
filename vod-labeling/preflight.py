@@ -117,16 +117,21 @@ def registered_scope(manifest, frame_map_path, frame_map):
     return fields, (start, end)
 
 
-def diagnose(base, labels, coverage, frame_map, assets=None, required_fields=(), *, registered_core=None):
+def diagnose(base, labels, coverage, frame_map, assets=None, required_fields=(), *,
+             registered_core=None, per_frame=False):
     checks = {
         "input.json": validation_error(validate_input, base, frame_map, assets, labeling_profile=True),
-        "labels.json": validation_error(validate_labels, labels, frame_map, assets),
+        "labels.json": validation_error(validate_labels, labels, frame_map, assets, per_frame=per_frame),
         "coverage.json": validation_error(validate_coverage, coverage, frame_map, labels, required_fields),
         "economy_projection": validation_error(validate_projection, base, labels),
         "owned_core": validation_error(check_core, base, coverage),
     }
     if registered_core is not None:
         checks["registered_core"] = validation_error(check_registered_core, coverage, labels, registered_core)
+    if per_frame:
+        checks["per_frame_review"] = validation_error(
+            validate_coverage, coverage, frame_map, labels, required_fields, per_frame=True
+        )
     report = {"valid": all(error is None for error in checks.values()), "checks": checks}
     if registered_core is not None:
         report["registered_scope"] = {
@@ -151,7 +156,8 @@ def diagnose(base, labels, coverage, frame_map, assets=None, required_fields=(),
 
 
 
-def diagnose_directory(directory, frame_map, assets=None, required_fields=(), *, registered_core=None):
+def diagnose_directory(directory, frame_map, assets=None, required_fields=(), *,
+                       registered_core=None, per_frame=False):
     documents, read_errors = {}, {}
     for name in ("input.json", "labels.json", "coverage.json"):
         try:
@@ -160,7 +166,7 @@ def diagnose_directory(directory, frame_map, assets=None, required_fields=(), *,
             documents[name] = None
             read_errors[name] = f"{name}: {error}"
     report = diagnose(documents["input.json"], documents["labels.json"], documents["coverage.json"],
-                      frame_map, assets, required_fields, registered_core=registered_core)
+                      frame_map, assets, required_fields, registered_core=registered_core, per_frame=per_frame)
     for section, dependencies in (
         ("economy_projection", ("input.json", "labels.json")),
         ("owned_core", ("input.json", "coverage.json")),
@@ -179,16 +185,21 @@ def main():
     parser.add_argument("--frame-map", type=Path, required=True)
     parser.add_argument("--required-field", action="append", default=[])
     parser.add_argument("--run-manifest", type=Path, help="Enforce the registered frame map, core and coverage fields.")
+    parser.add_argument("--per-frame", action="store_true",
+                        help="Require a matching evidenced reading at every frame of every required field.")
     args = parser.parse_args()
     try:
         frame_map = read_json(args.frame_map)
         required, core = args.required_field, None
+        per_frame = args.per_frame
         if args.run_manifest:
-            required, core = registered_scope(read_json(args.run_manifest), args.frame_map, frame_map)
+            manifest = read_json(args.run_manifest)
+            required, core = registered_scope(manifest, args.frame_map, frame_map)
+            per_frame = per_frame or manifest.get("review_mode") == "per_frame"
             if args.required_field and set(args.required_field) != set(required):
                 raise ValueError("--required-field must agree with the registered manifest")
         report = diagnose_directory(args.directory, frame_map, args.frame_map.parent, required,
-                                    registered_core=core)
+                                    registered_core=core, per_frame=per_frame)
     except VALIDATION_ERRORS as error:
         parser.exit(1, f"{error}\n")
     print(json.dumps(report, ensure_ascii=False, indent=2))
