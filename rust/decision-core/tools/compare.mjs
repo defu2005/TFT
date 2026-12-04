@@ -57,7 +57,7 @@ function verifySource(checkout, requirePinnedHead) {
   }
 }
 
-async function compareHistorical(checkout) {
+async function compareHistorical(checkout, trace) {
   const sandbox = await fs.mkdtemp(path.join(os.tmpdir(), "tft-decision-compare-"))
   try {
     // Read the engine, replay input and dependency lock from the same commit.
@@ -84,7 +84,7 @@ async function compareHistorical(checkout) {
     } catch (error) {
       throw new Error(`Cannot install Node dependencies from lockfile at ${sourcePin}; populate the npm cache: ${error.message}`)
     }
-    await compare(await import(pathToFileURL(path.join(sandbox, harnessPath, "run.mjs")).href))
+    await compare(await import(pathToFileURL(path.join(sandbox, harnessPath, "run.mjs")).href), trace)
   } finally {
     await fs.rm(sandbox, { recursive: true, force: true })
   }
@@ -105,8 +105,8 @@ function buildRust() {
   return artifact.executable
 }
 
-function evaluateRust(binary, input) {
-  const result = spawnSync(binary, [], { input: JSON.stringify(input), encoding: "utf8" })
+function evaluateRust(binary, input, trace = false) {
+  const result = spawnSync(binary, trace ? ["--trace"] : [], { input: JSON.stringify(input), encoding: "utf8" })
   assert.ifError(result.error)
   assert.equal(result.status, 0, result.stderr)
   return JSON.parse(result.stdout)
@@ -162,7 +162,24 @@ const extra = [
     ...state, gold: 20, extra: true, shop: shop({ ...unit, extra: true }),
   }, "buy"],
 ]
-async function compare({ BASE, canonical, evaluateMcp, loadCases, loadManifest, loadOracle }) {
+
+const traceCases = [
+  ["raw-roll-score-below-threshold", { ...state, gold: 20, target: { ...target, priority: 0.5 } }],
+  ["unknown-gold-retains-roll-count", { ...state, gold: 20, hudGoldUnknown: true, target, freeRolls: 1 }],
+  ["unknown-level-at-xp-target", { ...state, level: 8, hudLevelUnknown: true, gold: 55, target }],
+  ["free-roll-without-gold", { ...state, gold: 0, target, freeRolls: 2 }],
+  ["bench-order-and-in-line-reasons", {
+    ...state, gold: 20, shop: shop(unit), target, bench: [
+      { id: "NoValue" }, { id: target.id, sellValue: 4 }, { id: unit.id, sellValue: 3 },
+      { id: "InLine", priority: 1, sellValue: 2 }, { id: "Filler", sellValue: 0 },
+    ],
+  }],
+  ["bench-gap-with-unblocked-buy", {
+    ...state, gold: 20, shop: shop(unit), bench: [null, { id: "Filler", sellValue: 1 }],
+  }],
+]
+
+async function compare({ BASE, canonical, evaluateMcp, loadCases, loadManifest, loadOracle }, trace) {
   assert.equal(BASE, sourcePin, "The oracle harness declares a different Node source pin")
   const oracle = loadOracle()
   assert.equal(oracle.generatedFrom, BASE)
@@ -172,29 +189,46 @@ async function compare({ BASE, canonical, evaluateMcp, loadCases, loadManifest, 
   assert.equal(cases.length, 11)
   assert.deepEqual(cases.map(({ id }) => id).sort(), Object.keys(oracle.cases).sort())
   const binary = buildRust()
+  function compareTrace(id, input, node, projected) {
+    if (!trace) return
+    const actual = evaluateRust(binary, input, true)
+    const expected = { ...projected, candidates: node.candidates }
+    assert.deepEqual(JSON.parse(canonical(actual)), JSON.parse(canonical(expected)), `Rust vs Node ordered full trace: ${id}`)
+  }
   for (const { id, input } of cases) {
     const frozen = oracle.cases[id].mcp
     assert.equal(canonical(await evaluateMcp(input)), canonical(frozen), `live Node vs frozen: ${id}`)
     const expected = projectNode(frozen)
     assert.equal(canonical(evaluateRust(binary, input)), canonical(expected), `Rust vs frozen MCP projection: ${id}`)
+    compareTrace(id, input, frozen, expected)
     console.log(`#43 ${id}: ${expected.decision.reason ?? expected.decision.action}`)
   }
 
   for (const [id, input, action] of extra) {
     const node = await evaluateMcp(input)
     assert.equal(node.action, action, id)
-    assert.equal(canonical(evaluateRust(binary, input)), canonical(projectNode(node)), `Rust vs live MCP: ${id}`)
+    const expected = projectNode(node)
+    assert.equal(canonical(evaluateRust(binary, input)), canonical(expected), `Rust vs live MCP: ${id}`)
+    compareTrace(id, input, node, expected)
     console.log(`extra ${id}: ${action}`)
   }
   console.log(`${cases.length} frozen MCP cases (including all ${minimalIds.size} minimal), ${extra.length} extra live MCP cases`)
+  if (trace) {
+    for (const [id, input] of traceCases) {
+      const node = await evaluateMcp(input)
+      compareTrace(id, input, node, projectNode(node))
+      console.log(`trace ${id}: ${node.action}`)
+    }
+    console.log(`${cases.length + extra.length + traceCases.length} ordered full trace cases`)
+  }
 }
 
 async function main() {
   const { values } = parseArgs({
-    options: { "node-checkout": { type: "string" }, help: { type: "boolean" } },
+    options: { "node-checkout": { type: "string" }, trace: { type: "boolean" }, help: { type: "boolean" } },
   })
   if (values.help) {
-    console.log("Usage: node rust/decision-core/tools/compare.mjs [--node-checkout <pinned worktree>]")
+    console.log("Usage: node rust/decision-core/tools/compare.mjs [--node-checkout <pinned worktree>] [--trace]")
     return
   }
   const historical = values["node-checkout"]
@@ -203,11 +237,11 @@ async function main() {
     const checkout = path.resolve(historical)
     verifySource(checkout, true)
     console.log(`Node oracle checkout: ${sourcePin}`)
-    await compareHistorical(checkout)
+    await compareHistorical(checkout, values.trace)
   } else {
     // Verify before importing the harness, which loads the current engine.
     verifySource(root, false)
-    await compare(await import(pathToFileURL(path.join(root, harnessPath, "run.mjs")).href))
+    await compare(await import(pathToFileURL(path.join(root, harnessPath, "run.mjs")).href), values.trace)
   }
 }
 

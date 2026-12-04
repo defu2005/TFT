@@ -11,6 +11,7 @@ use state::{Price, ShopUnit, State};
 // Default economy thresholds from src/data/rules.js and src/engine/decide.js.
 const LEVEL_BY_STAGE: [i32; 8] = [0, 2, 4, 6, 8, 8, 9, 9];
 const XP_GOLD: i32 = 50;
+const BUY_XP_COST: i32 = 4;
 const REROLL_COST: i32 = 2;
 
 #[derive(Debug, Serialize)]
@@ -61,6 +62,16 @@ pub struct Evaluation {
 /// Accepts the default-profile MCP input shape. Unknown metadata is ignored.
 /// Recognized out-of-scope configuration and winning actions return `Unsupported`.
 pub fn evaluate(input: Value) -> serde_json::Result<Evaluation> {
+    evaluate_input(input, false)
+}
+
+/// Includes XP, roll and sell candidates in Node order without expanding the
+/// set of supported decisions. Candidate scores use Node's report rounding.
+pub fn evaluate_with_trace(input: Value) -> serde_json::Result<Evaluation> {
+    evaluate_input(input, true)
+}
+
+fn evaluate_input(input: Value, full_trace: bool) -> serde_json::Result<Evaluation> {
     let Some(object) = input.as_object() else {
         return Err(serde_json::Error::custom("expected a state object"));
     };
@@ -114,7 +125,7 @@ pub fn evaluate(input: Value) -> serde_json::Result<Evaluation> {
             "target must be an object or null",
         ));
     }
-    Ok(evaluate_state(&serde_json::from_value(input)?))
+    Ok(evaluate_state(&serde_json::from_value(input)?, full_trace))
 }
 
 #[derive(Clone, Copy)]
@@ -136,7 +147,7 @@ impl Buy {
     }
 }
 
-fn evaluate_state(state: &State) -> Evaluation {
+fn evaluate_state(state: &State, full_trace: bool) -> Evaluation {
     let gold = state.known_gold();
     let level = state.known_level();
     let urgent = state.urgent();
@@ -197,17 +208,18 @@ fn evaluate_state(state: &State) -> Evaluation {
         }
     }
 
-    // These scores only arbitrate whether the engine can return buy/hold.
-    // The slice never emits an XP, roll, or sell recommendation.
     let wanted = LEVEL_BY_STAGE.get(stage as usize).copied().unwrap_or(9);
-    let xp = match (gold, level) {
-        (Some(gold), Some(level)) if gold >= XP_GOLD && level < wanted => {
+    let xp_affordable = gold.is_some_and(|gold| gold >= XP_GOLD) && level.is_some();
+    let xp = match level {
+        Some(level) if xp_affordable && level < wanted => {
             f64::from(wanted - level) * if urgent { 0.6 } else { 1.1 }
         }
         _ => 0.0,
     };
-    let roll = match (gold, level, &state.target) {
-        (Some(gold), Some(level), Some(target)) if gold >= roll_needs && !target_in_shop => {
+    let roll_affordable =
+        gold.is_some_and(|gold| gold >= roll_needs) && level.is_some() && state.target.is_some();
+    let (roll_score, roll_hit) = match (level, &state.target) {
+        (Some(level), Some(target)) if roll_affordable && !target_in_shop => {
             let hit = hit_chance(
                 level,
                 target.cost.0 as usize,
@@ -216,18 +228,70 @@ fn evaluate_state(state: &State) -> Evaluation {
             );
             let penalty = if !urgent && free == 0 { 0.5 } else { 0.0 };
             let score = hit * target.priority.0 * if urgent { 2.0 } else { 0.8 } - penalty;
-            if score > 0.45 {
-                score
-            } else {
-                0.0
-            }
+            (score, hit)
         }
-        _ => 0.0,
+        _ => (0.0, 0.0),
     };
+    let roll = if roll_score > 0.45 { roll_score } else { 0.0 };
+
+    if full_trace {
+        // The engine retains the raw numbers even when a HUD flag marks them
+        // unknown. XP's first note and the roll count use these raw numbers.
+        let raw_level = state.level.map_or(0, |value| value.0 as i32);
+        let raw_gold = state.gold.map_or(0, |value| value.0 as i32);
+        let xp_note = if raw_level >= wanted {
+            format!("level {raw_level} đã đạt mục tiêu {wanted}")
+        } else if gold.is_none() {
+            "chưa đọc được vàng".into()
+        } else if level.is_none() {
+            "chưa đọc được cấp".into()
+        } else if !xp_affordable {
+            format!("chưa đủ điều kiện (vàng {raw_gold}, cần {XP_GOLD} và {BUY_XP_COST})")
+        } else {
+            String::new()
+        };
+        candidates.push(json!({
+            "action": "xp", "score": round_score(xp), "level": level,
+            "wanted": wanted, "stage": stage, "note": xp_note,
+        }));
+
+        let rolls = i64::from(free) + i64::from((raw_gold.max(reserve) - reserve) / REROLL_COST);
+        let hit_within = match (level, &state.target) {
+            (Some(level), Some(target)) if gold.is_some() && !target_in_shop && rolls > 0 => {
+                let hit = hit_chance(
+                    level,
+                    target.cost.0 as usize,
+                    target.copies_left.0 as f64,
+                    target.champs_at_cost.map(|n| n.0),
+                );
+                1.0 - (1.0 - hit).powf(rolls as f64)
+            }
+            _ => 0.0,
+        };
+        let roll_note = if state.target.is_none() {
+            "không có mục tiêu (set_target chưa được gọi)".into()
+        } else if target_in_shop {
+            "mục tiêu đang có trong shop".into()
+        } else if gold.is_none() {
+            "chưa đọc được vàng".into()
+        } else if level.is_none() {
+            "chưa đọc được cấp".into()
+        } else if !roll_affordable {
+            format!("thiếu vàng để roll (cần {roll_needs})")
+        } else {
+            String::new()
+        };
+        candidates.push(json!({
+            "action": "roll", "score": round_score(roll_score), "hit": roll_hit,
+            "needs": roll_needs, "free": free, "rolls": rolls, "hitWithin": hit_within,
+            "note": roll_note,
+        }));
+    }
 
     // The sell score is the best blocked buy score. The only sell value
     // needed here is the largest eligible one, for the roll budget check.
-    let sell = blocked.and_then(|buy| best_sell_value(state).map(|value| (buy, value)));
+    let sell_value = sell_candidates(state, blocked, full_trace.then_some(&mut candidates));
+    let sell = blocked.zip(sell_value);
     let sell_wins = best.is_none()
         && sell.is_some_and(|(blocked, _)| blocked.score >= xp && blocked.score >= roll);
     let decision = if sell_wins {
@@ -274,27 +338,64 @@ fn evaluate_state(state: &State) -> Evaluation {
     }
 }
 
-fn best_sell_value(state: &State) -> Option<f64> {
-    state
-        .bench
-        .iter()
-        .flatten()
-        .flatten()
-        .filter(|unit| {
-            unit.priority.is_none_or(|priority| priority.0 == 0.0)
-                && !state
-                    .target
-                    .as_ref()
-                    .is_some_and(|target| target.id.as_deref() == Some(unit.id.as_str()))
-                && !state
-                    .shop
-                    .iter()
-                    .flatten()
-                    .flatten()
-                    .any(|shop_unit| shop_unit.id == unit.id && shop_unit.priority.0 > 0.0)
-        })
-        .filter_map(|unit| unit.sell_value.map(|value| value.0))
-        .reduce(f64::max)
+fn sell_candidates(
+    state: &State,
+    blocked: Option<Buy>,
+    mut trace: Option<&mut Vec<Value>>,
+) -> Option<f64> {
+    if blocked.is_none() && trace.is_none() {
+        return None;
+    }
+    let Some(bench) = state.bench.as_ref().filter(|bench| !bench.is_empty()) else {
+        if let Some(trace) = trace {
+            trace.push(json!({"action": "sell", "score": 0, "note": "không có dữ liệu bench"}));
+        }
+        return None;
+    };
+    let blocked_unit = blocked
+        .and_then(|buy| state.shop.as_ref()?.get(buy.slot)?.as_ref())
+        .map(|unit| unit.id.as_str());
+    let mut best_value: Option<f64> = None;
+    for (slot, unit) in bench.iter().enumerate() {
+        let Some(unit) = unit else { continue };
+        let in_line = unit.priority.is_some_and(|priority| priority.0 > 0.0)
+            || state
+                .target
+                .as_ref()
+                .is_some_and(|target| target.id.as_deref() == Some(unit.id.as_str()))
+            || state
+                .shop
+                .iter()
+                .flatten()
+                .flatten()
+                .any(|shop_unit| shop_unit.id == unit.id && shop_unit.priority.0 > 0.0);
+        let value = unit.sell_value.map(|value| value.0);
+        let score = if !in_line && value.is_some() {
+            blocked.map_or(0.0, |buy| buy.score)
+        } else {
+            0.0
+        };
+        if let Some(trace) = trace.as_deref_mut() {
+            let note = if in_line {
+                "nằm trong line hoặc là mục tiêu"
+            } else if value.is_none() {
+                "thiếu sellValue"
+            } else if blocked.is_some() {
+                ""
+            } else {
+                "không có lượt mua nào bị chặn vì bench đầy"
+            };
+            trace.push(json!({
+                "action": "sell", "bench": slot, "unit": unit.id, "sellValue": value,
+                "score": round_score(score), "makesRoomFor": blocked_unit.filter(|_| score > 0.0),
+                "note": note,
+            }));
+        }
+        if let Some(value) = value.filter(|_| score > 0.0) {
+            best_value = Some(best_value.map_or(value, |best| best.max(value)));
+        }
+    }
+    best_value
 }
 
 fn score_buy(
