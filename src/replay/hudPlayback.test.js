@@ -1,11 +1,19 @@
 import assert from "node:assert/strict"
 import { spawn } from "node:child_process"
+import { EventEmitter } from "node:events"
 import { readFileSync } from "node:fs"
+import { PassThrough } from "node:stream"
 import test from "node:test"
 import { replayHud } from "../../scripts/replay-set19-hud.js"
-import { createHudRollDecider } from "./realtimeReplay.js"
+import { createHudCombinedDecider, createHudRollDecider, createHudXpDecider } from "./realtimeReplay.js"
 
 const config = JSON.parse(readFileSync(new URL("../data/fixtures/set19-live-roll/config.json", import.meta.url)))
+const xpConfig = { ...JSON.parse(readFileSync(new URL("../data/fixtures/set19-live-xp/config.json", import.meta.url))),
+  levelUpReserveGold: 20, xpThresholdsByLevel: { 7: 60, 8: 68 } }
+const purchaseConfig = {
+  ...JSON.parse(readFileSync(new URL("../data/fixtures/set19-live-varus/config.json", import.meta.url))),
+  purchaseMode: "visible_bench",
+}
 const hud = {
   set: 19, patch: "19.1", hudDetected: true, gold: 49, hp: 82, level: 8, stage: 4, round: 5,
   xp: { current: 8, needed: 68 }, rerollPrice: 2,
@@ -39,6 +47,278 @@ function sample(frame, mediaTimeMs, arrivesAt) {
   return { ...hud, frame, pts: 90000 + mediaTimeMs, mediaTimeMs, arrivesAt }
 }
 
+function controlledWorker() {
+  const worker = new EventEmitter()
+  worker.stdout = new PassThrough()
+  worker.stdin = new PassThrough()
+  worker.exitCode = worker.signalCode = null
+  worker.send = row => worker.stdout.write(JSON.stringify(row) + "\n")
+  worker.finish = (code = 0) => {
+    worker.exitCode = code
+    worker.stdout.end()
+    worker.emit("close", code)
+  }
+  worker.kill = () => worker.finish(1)
+  return worker
+}
+
+function controlledReplay(maxAgeMs = 250, decisionDelayMs = 0, makeDecider = null) {
+  const ocr = controlledWorker()
+  const detector = controlledWorker()
+  const rows = []
+  let clock = Date.now()
+  const now = () => clock
+  const decide = makeDecider ? makeDecider(now)
+    : createHudRollDecider(config, { assumeBenchSpace: true, maxAgeMs, now })
+  const done = replayHud({ ocr, detector, maxAgeMs, now,
+    decide(hud) {
+      clock += decisionDelayMs
+      return decide(hud)
+    },
+    emit: row => rows.push(row) })
+  const ready = { type: "ready", firstPts: 90000, timeBase: [1, 1000] }
+  ocr.send(ready)
+  detector.send(ready)
+  const start = rows[0].playbackStartMs
+  return {
+    ocr, detector, rows, done,
+    ocrAt(frame, mediaTimeMs, arrival, updates = {}) {
+      clock = start + arrival
+      ocr.send({ ...sample(frame, mediaTimeMs), ...updates, scheduledAtMs: start + mediaTimeMs })
+    },
+    shopAt(frame, mediaTimeMs, nextMediaTimeMs, options = {}) {
+      const { arrival = mediaTimeMs, ...event } = options
+      clock = start + arrival
+      detector.send({ type: "shopProgress", frame, pts: 90000 + mediaTimeMs, timeBase: [1, 1000],
+        mediaTimeMs, detectedAtMs: clock, nextMediaTimeMs, pendingChange: false, ...event })
+    },
+  }
+}
+
+test("guarded combined replay publishes buy, XP and roll only from current HUD", async () => {
+  const { ocr, detector, rows, done, ocrAt, shopAt } = controlledReplay(250, 0,
+    now => createHudCombinedDecider({
+      actionOrder: ["buy", "xp", "roll"], buy: purchaseConfig, xp: xpConfig, roll: config,
+    }, { now }))
+  shopAt(0, 0, 17, { benchFreeSlot: 4 })
+  ocrAt(0, 0, 4, { level: 3, stage: 1, round: 4, gold: 2, xp: null, benchFreeSlot: 4,
+    shopSlots: [{ id: "varus", cost: 1, price: 1 }, ...hud.shopSlots.slice(1)] })
+  shopAt(1, 17, 34, { benchFreeSlot: null, economyChanged: true })
+  ocrAt(1, 17, 22, { level: 7, gold: 28, xp: { current: 52, needed: 60 }, benchFreeSlot: null })
+  ocrAt(2, 34, 35, { xp: null, benchFreeSlot: 4 })
+  assert.equal(rows.at(-1).reason, "detector_behind")
+  shopAt(2, 34, null, { arrival: 36, benchFreeSlot: 4, economyChanged: true })
+  ocr.finish()
+  detector.finish()
+  await done
+
+  const suggestions = rows.filter(row => row.type === "suggestion")
+  assert.deepEqual(suggestions.map(row => [row.action, row.snapshotId, row.validUntilMediaMs]),
+    [["buy", "hud-0", 250], ["xp", "hud-1", 267], ["roll", "hud-2", 284]])
+  assert.equal(suggestions[1].goldAfterLevel, 20)
+  assert.equal(suggestions[2].freshnessWaitMs, 1)
+})
+
+test("XP changes withdraw the suggestion and delayed older OCR cannot restore it", async () => {
+  const replay = controlledReplay(250, 0,
+    now => createHudXpDecider(xpConfig, { maxAgeMs: 250, now }))
+  const originalNow = replay.ocrAt
+  replay.shopAt(0, 0, 17)
+  originalNow(0, 0, 4, { level: 7, stage: 4, gold: 28, xp: { current: 56, needed: 60 } })
+  assert.equal(replay.rows.find(row => row.type === "suggestion")?.action, "xp", JSON.stringify(replay.rows))
+  replay.shopAt(1, 17, 34)
+  originalNow(1, 17, 22, { hudDetected: false, xp: null })
+  replay.shopAt(2, 34, 51)
+  originalNow(2, 34, 38, { level: 8, stage: 4, gold: 24, xp: { current: 0, needed: 68 } })
+  originalNow(0, 0, 52, { level: 7, stage: 4, gold: 28, xp: { current: 56, needed: 60 } })
+  replay.shopAt(3, 51, null)
+  replay.ocr.finish()
+  replay.detector.finish()
+  await replay.done
+  assert.equal(replay.rows.find(row => row.type === "invalidate")?.reason, "state_changed")
+  assert.ok(replay.rows.some(row => row.type === "abstain" && row.reason === "hud_unobserved"))
+  assert.deepEqual(replay.rows.filter(row => row.type === "suggestion").map(row => row.at.frame), [0])
+  assert.equal(replay.rows.find(row => row.type === "staleOcrDropped")?.reason, "older_hud_after_newer_state")
+})
+
+test("a visual economy change blocks old XP OCR even when the shop stays the same", async () => {
+  const { ocr, detector, rows, done, ocrAt, shopAt } = controlledReplay(250, 0,
+    now => createHudXpDecider(xpConfig, { maxAgeMs: 250, now }))
+  const economy = { level: 7, stage: 4, gold: 48, xp: { current: 48, needed: 60 } }
+  try {
+    shopAt(0, 0, 17)
+    ocrAt(0, 0, 4, economy)
+    shopAt(1, 17, 34)
+    ocrAt(1, 17, 35, economy)
+    shopAt(2, 34, 51, { economyChanged: true, arrival: 36 })
+    ocrAt(2, 34, 40, { ...economy, gold: 44, xp: { current: 52, needed: 60 } })
+    shopAt(3, 51, null)
+  } finally {
+    ocr.finish()
+    detector.finish()
+    await done
+  }
+  assert.deepEqual(rows.filter(row => row.type === "suggestion").map(row => row.at.frame), [0, 2])
+  assert.equal(rows.find(row => row.type === "invalidate")?.reason, "economy_changed")
+  assert.equal(rows.find(row => row.type === "staleOcrDropped")?.reason, "economy_changed")
+  assert.ok(rows.filter(row => row.type === "suggestion").every(row => row.shopVersion === 0))
+})
+
+test("a visual loss of the bench vacancy blocks old purchase OCR across reopening", async () => {
+  const { ocr, detector, rows, done, ocrAt, shopAt } = controlledReplay(250, 0,
+    now => createHudRollDecider(purchaseConfig, { maxAgeMs: 250, now }))
+  const purchase = { level: 3, stage: 1, round: 4, gold: 2, benchFreeSlot: 4,
+    shopSlots: [{ id: "varus", cost: 1, price: 1 }, ...hud.shopSlots.slice(1)] }
+  try {
+    shopAt(0, 0, 17, { benchFreeSlot: 4 })
+    ocrAt(0, 0, 4, purchase)
+    shopAt(1, 17, 34, { benchFreeSlot: 4 })
+    ocrAt(1, 17, 35, purchase)
+    shopAt(2, 34, 51, { benchFreeSlot: null, arrival: 36 })
+    ocrAt(2, 34, 40, purchase)
+    shopAt(3, 51, 68, { benchFreeSlot: 4 })
+    ocrAt(2, 34, 55, purchase)
+    ocrAt(3, 51, 57, purchase)
+    shopAt(4, 68, null, { benchFreeSlot: 4 })
+  } finally {
+    ocr.finish()
+    detector.finish()
+    await done
+  }
+  assert.deepEqual(rows.filter(row => row.type === "suggestion").map(row => row.at.frame), [0, 3])
+  assert.equal(rows.find(row => row.type === "invalidate")?.reason, "bench_vacancy_lost")
+  assert.ok(rows.some(row => row.type === "abstain" && row.reason === "bench_vacancy_unobserved"))
+  assert.deepEqual(rows.filter(row => row.type === "staleOcrDropped").map(row => row.reason),
+    ["bench_visibility_changed", "bench_visibility_changed"])
+})
+
+test("old OCR arriving after the change frame waits even before the detector reports suspicion", async () => {
+  const replay = controlledReplay()
+  try {
+    replay.ocrAt(0, 0, 18)
+    assert.equal(replay.rows.filter(row => row.type === "suggestion").length, 0)
+    replay.shopAt(0, 0, 17, { arrival: 18 })
+    replay.shopAt(1, 17, 34, { pendingChange: true, arrival: 19 })
+    replay.shopAt(2, 34, null, { type: "shopChange", shopVersion: 1, slot: 1 })
+  } finally {
+    replay.ocr.finish()
+    replay.detector.finish()
+    await replay.done
+  }
+  assert.equal(replay.rows.filter(row => row.type === "suggestion").length, 0)
+  const dropped = replay.rows.find(row => row.type === "staleOcrDropped")
+  assert.equal(dropped.reason, "shop_version_changed")
+  assert.equal(dropped.currentShopVersion, 1)
+})
+
+test("stable shop releases OCR as soon as the detector catches up and clears a candidate", async () => {
+  const { ocr, detector, rows, done, ocrAt, shopAt } = controlledReplay()
+  shopAt(0, 0, 17)
+  ocrAt(0, 0, 6)
+  shopAt(1, 17, 34, { pendingChange: true })
+  ocrAt(1, 17, 22)
+  assert.deepEqual(rows.filter(row => row.type === "suggestion").map(row => row.at.frame), [0])
+  shopAt(2, 34, 50)
+  const suggestions = rows.filter(row => row.type === "suggestion")
+  assert.deepEqual(suggestions.map(row => row.at.frame), [0, 1])
+  assert.deepEqual(suggestions.map(row => row.freshnessWaitMs), [0, 12])
+  shopAt(3, 50, null)
+  ocr.finish()
+  detector.finish()
+  await done
+})
+
+test("the previous frame cannot authorize OCR when the next detector record is late", async () => {
+  const { ocr, detector, rows, done, ocrAt, shopAt } = controlledReplay()
+  shopAt(0, 0, 17)
+  ocrAt(0, 0, 18)
+  assert.equal(rows.at(-1).reason, "detector_behind")
+  shopAt(1, 17, 34, { pendingChange: true, arrival: 21 })
+  assert.equal(rows.some(row => row.type === "suggestion"), false)
+  shopAt(2, 34, null, { type: "shopChange", shopVersion: 1, slot: 1 })
+  ocr.finish()
+  detector.finish()
+  await done
+  assert.equal(rows.at(-1).reason, "shop_version_changed")
+})
+
+test("a decision that crosses the next frame deadline waits before publishing", async () => {
+  const { ocr, detector, rows, done, ocrAt, shopAt } = controlledReplay(250, 2)
+  shopAt(0, 0, 17)
+  ocrAt(0, 0, 15)
+  assert.equal(rows.at(-1).type, "ocrHeld")
+  shopAt(1, 17, 34, { pendingChange: true })
+  shopAt(2, 34, null, { type: "shopChange", shopVersion: 1, slot: 1 })
+  ocr.finish()
+  detector.finish()
+  await done
+  assert.equal(rows.some(row => row.type === "suggestion"), false)
+  assert.equal(rows.at(-1).reason, "shop_version_changed")
+})
+
+test("covering drops every queued OCR sample and only new OCR can refresh the same shop", async () => {
+  const { ocr, detector, rows, done, ocrAt, shopAt } = controlledReplay()
+  shopAt(0, 0, 17)
+  ocrAt(0, 0, 4)
+  shopAt(1, 17, 34, { pendingChange: true })
+  ocrAt(1, 17, 22)
+  ocrAt(2, 34, 35)
+  shopAt(2, 34, 50, { type: "shopCovered", reason: "shop_panel_occluded", arrival: 36 })
+  shopAt(3, 50, 67, { type: "shopVisible" })
+  ocrAt(2, 34, 51)
+  ocrAt(3, 50, 52)
+  shopAt(4, 67, null)
+  ocr.finish()
+  detector.finish()
+  await done
+  assert.deepEqual(rows.filter(row => row.type === "staleOcrDropped").map(row => row.reason),
+    ["shop_covered", "shop_covered", "before_shop_reopened"])
+  assert.deepEqual(rows.filter(row => row.type === "suggestion").map(row => [row.at.frame, row.shopVersion]),
+    [[0, 0], [3, 0]])
+  assert.equal(rows.find(row => row.type === "invalidate").reason, "shop_covered")
+})
+
+test("queued samples age out and the stream discards any remaining sample on a clean end", async () => {
+  const { ocr, detector, rows, done, ocrAt, shopAt } = controlledReplay(40)
+  shopAt(0, 0, 17)
+  ocrAt(0, 0, 4)
+  shopAt(1, 17, 34, { pendingChange: true })
+  ocrAt(1, 17, 20)
+  shopAt(2, 34, 67, { pendingChange: true })
+  ocrAt(2, 34, 47)
+  shopAt(3, 67, null, { pendingChange: true })
+  ocr.finish()
+  detector.finish()
+  await done
+  assert.deepEqual(rows.filter(row => row.type === "staleOcrDropped").map(row => [row.frame, row.reason]),
+    [[1, "state_expired_before_emit"], [2, "stream_ended"]])
+  assert.equal(rows.at(-1).reason, "stream_ended")
+})
+
+test("a failed worker ends replay, drops queued OCR and withdraws the active suggestion", async () => {
+  const { ocr, detector, rows, done, ocrAt, shopAt } = controlledReplay()
+  shopAt(0, 0, 17)
+  ocrAt(0, 0, 4)
+  ocrAt(1, 17, 18)
+  detector.finish(2)
+  ocrAt(2, 34, 35)
+  await assert.rejects(done, /shop detector ended with 2/)
+  assert.equal(ocr.exitCode, 1)
+  assert.equal(rows.some(row => row.frame === 2 || row.at?.frame === 2), false)
+  assert.deepEqual(rows.slice(-2).map(row => [row.type, row.reason]),
+    [["staleOcrDropped", "stream_ended"], ["invalidate", "stream_ended"]])
+})
+
+test("a worker that stops reporting after its peer exits cannot keep replay open", async () => {
+  const { ocr, detector, rows, done, ocrAt, shopAt } = controlledReplay(15)
+  shopAt(0, 0, 17)
+  ocrAt(0, 0, 3)
+  ocr.finish()
+  await assert.rejects(done, /shop detector stalled after its peer ended/)
+  assert.equal(detector.exitCode, 1)
+  assert.equal(rows.at(-1).type, "invalidate")
+})
+
 const change = {
   type: "shopChange", pts: 90150, frame: 9, mediaTimeMs: 150,
   arrivesAt: 150, shopVersion: 1, slot: 3, timeBase: [1, 1000],
@@ -47,9 +327,16 @@ const change = {
 async function replay(startupMs, samples, detectorEvents = [change]) {
   const emitted = []
   const maxAgeMs = 1000
+  const explicitEvents = new Map(detectorEvents.map(row => [row.mediaTimeMs, row]))
+  const offsets = [...new Set([0, ...explicitEvents.keys(), ...samples.map(row => row.mediaTimeMs)])].sort((a, b) => a - b)
+  const records = offsets.map((offset, i) => ({
+    type: "shopProgress", frame: i, mediaTimeMs: offset, pts: 90000 + offset, arrivesAt: offset,
+    timeBase: [1, 1000], ...explicitEvents.get(offset),
+    pendingChange: false, nextMediaTimeMs: offsets[i + 1] ?? null,
+  }))
   await replayHud({
     ocr: worker(startupMs, samples),
-    detector: worker(0, detectorEvents),
+    detector: worker(0, records),
     decide: createHudRollDecider(config, { assumeBenchSpace: true, maxAgeMs }),
     maxAgeMs,
     emit: record => emitted.push(record),

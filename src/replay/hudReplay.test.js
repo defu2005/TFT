@@ -1,7 +1,9 @@
 import assert from "node:assert/strict"
 import fs from "node:fs"
 import test from "node:test"
-import { createHudRollDecider } from "./realtimeReplay.js"
+import * as replay from "./realtimeReplay.js"
+
+const { createHudRollDecider } = replay
 
 const config = JSON.parse(fs.readFileSync(new URL("../data/fixtures/set19-live-roll/config.json", import.meta.url)))
 const hud = {
@@ -29,4 +31,67 @@ test("the HUD roll pilot uses fresh vision output and exposes its assumptions", 
   assert.equal(decide({ ...hud, scheduledAtMs: 9_750 }).reason, "state_expired_before_emit")
   const strict = createHudRollDecider(config, { now: () => 10_040 })
   assert.equal(strict(hud).type, "abstain")
+})
+
+test("a purchase needs a fresh observed bench vacancy and an exact priced offer", () => {
+  const decide = createHudRollDecider({ ...config, rollContext: {}, purchaseMode: "visible_bench" }, {
+    now: () => 10_040, assumeBenchSpace: true,
+  })
+  const buyHud = { ...hud, stage: 1, round: 4, gold: 2, level: 3, benchFreeSlot: 4,
+    shopSlots: [{ id: "ekko", cost: 3, price: 1 }, ...hud.shopSlots.slice(1)] }
+  const result = decide(buyHud)
+  assert.deepEqual([result.action, result.unitId, result.slot, result.goldCost], ["buy", "ekko", 1, 1])
+  assert.equal(result.assumptions.benchFreeSlot, 4)
+  assert.equal(decide({ ...buyHud, benchFreeSlot: null }).type, "abstain")
+  assert.equal(decide({ ...buyHud, benchFreeSlot: 10 }).type, "abstain")
+  assert.equal(decide({ ...buyHud, gold: 0 }).type, "abstain")
+  assert.equal(decide({ ...buyHud, shopSlots: [{ ...buyHud.shopSlots[0], price: null }, ...hud.shopSlots.slice(1)] }).type, "abstain")
+  assert.equal(decide({ ...buyHud, scheduledAtMs: 9_750 }).reason, "state_expired_before_emit")
+})
+
+const xpConfig = { ...JSON.parse(fs.readFileSync(new URL("../data/fixtures/set19-live-xp/config.json", import.meta.url))),
+  levelUpReserveGold: 20, xpThresholdsByLevel: { 7: 60, 8: 68 } }
+
+test("combined HUD replay picks one eligible action in the configured order", () => {
+  const decide = replay.createHudCombinedDecider({
+    actionOrder: ["buy", "xp", "roll"],
+    buy: { ...config, rollContext: {}, purchaseMode: "visible_bench" },
+    roll: config,
+    xp: xpConfig,
+  }, { now: () => 10_040 })
+  const state = { ...hud, gold: 60, level: 7, stage: 4, xp: { current: 56, needed: 60 }, benchFreeSlot: 4 }
+  const offer = { ...state, shopSlots: [{ id: "ekko", cost: 3, price: 3 }, ...state.shopSlots.slice(1)] }
+  assert.equal(decide(offer).action, "buy")
+  assert.equal(decide({ ...offer, benchFreeSlot: null }).action, "xp")
+  assert.equal(decide(state).action, "xp")
+  const roll = decide({ ...state, xp: null })
+  assert.equal(roll.action, "roll")
+  assert.equal(roll.assumptions.benchSpace, "observed")
+  assert.equal(roll.assumptions.benchFreeSlot, 4)
+  const abstain = decide({ ...state, benchFreeSlot: null, xp: null })
+  assert.equal(abstain.type, "abstain")
+  assert.deepEqual(abstain.actionReasons, {
+    buy: "bench_vacancy_unobserved", xp: "xp_unobserved", roll: "bench_vacancy_unobserved",
+  })
+  assert.equal(decide({ ...offer, scheduledAtMs: 9_700 }).type, "abstain")
+  assert.throws(() => replay.createHudCombinedDecider({ actionOrder: ["buy", "buy", "roll"] }), /order/)
+})
+
+test("combined planning windows reject old evidence at the end boundary", () => {
+  let clock = 10_040
+  const combined = {
+    actionOrder: ["buy", "xp", "roll"],
+    buy: { ...config, rollContext: {}, purchaseMode: "visible_bench" },
+    roll: config,
+    xp: xpConfig,
+    planningWindows: [{ startPts: hud.pts, endPts: hud.pts + 50_000 }],
+  }
+  const decide = replay.createHudCombinedDecider(combined, { now: () => clock })
+  const input = { ...hud, benchFreeSlot: 4, timeBase: [1, 1_000_000] }
+  assert.equal(decide({ ...input, pts: input.pts - 1 }).reason, "planning_window_unconfirmed")
+  assert.equal(decide(input).validUntilMediaMs, 5050)
+  clock = 10_050
+  assert.equal(decide(input).reason, "planning_window_ended")
+  assert.equal(decide({ ...input, pts: input.pts + 50_000 }).reason, "planning_window_unconfirmed")
+  assert.throws(() => replay.createHudCombinedDecider(combined, { assumeBenchSpace: true }), /observed bench/)
 })

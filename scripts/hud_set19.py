@@ -1,13 +1,75 @@
 """Patch 19.1 HUD fields beyond the shared shop, gold, and level reader."""
 
 import re
+from statistics import correlation
 
-from PIL import ImageOps
+from PIL import Image, ImageChops, ImageOps
 
 from hud_ocr import HudReader, darkest_channel, text_row
 
 
 FIELD_NAMES = ("hp", "stage_round", "xp", "reroll_price")
+SIGNATURE_SIZE = (8, 8)
+NAMEPLATE_EDGE = re.compile(rb"\x01+(?:\x00{1,4}\x01+)*")
+
+
+def matches_signature(region, signature, *, max_error, min_correlation, max_tile_error=None):
+    if min(region.size) < 2:
+        return False
+    pixels = ImageOps.grayscale(region).resize(SIGNATURE_SIZE, Image.Resampling.BOX).tobytes()
+    errors = [abs(a - b) for a, b in zip(pixels, signature)]
+    mean_error = sum(errors) / len(signature)
+    # Dark overlays can have the right brightness but lack the icon's shape.
+    return (mean_error <= max_error and max(pixels) - min(pixels) >= 6
+            and (max_tile_error is None or max(errors) <= max_tile_error)
+            and correlation(pixels, signature) >= min_correlation)
+
+
+def decode_signature(value):
+    signature = bytes.fromhex(value) if isinstance(value, str) else b""
+    if len(signature) != 64 or max(signature) - min(signature) < 6:
+        raise ValueError("HUD signature requires 64 grayscale bytes with visible contrast")
+    return signature
+
+
+def lifted_nameplates(image, search, name_height, slot_width):
+    """Yield the horizontal span of each detached shop nameplate outline."""
+    region = ImageOps.grayscale(image.crop(search))
+    if name_height < 2 or slot_width < 2 or min(region.size) < 2:
+        return
+    # Normalize the measured name band so the edge tolerance scales with the HUD.
+    scale = 35 / name_height
+    if scale != 1:
+        scaled_size = tuple(max(1, round(length * scale)) for length in region.size)
+        region = region.resize(scaled_size, Image.Resampling.BOX)
+    width, height = region.size
+    if width < 8 or height < 39:
+        return
+    above = region.crop((0, 0, width, height - 2))
+    below = region.crop((0, 2, width, height))
+    lower_edges = ImageChops.subtract(above, below).point([int(n >= 24) for n in range(256)]).tobytes()
+    horizontal = ImageChops.difference(above, below)
+    vertical = ImageChops.difference(region.crop((0, 0, width - 2, height)),
+                                    region.crop((2, 0, width, height)))
+    nominal_width = slot_width * scale
+    # A render seam or tooltip can have a strong horizontal edge. Require the
+    # matching upper line and both sides of the card's narrow title rectangle.
+    for y in range(36, height - 2):
+        row = lower_edges[y * width:(y + 1) * width]
+        for edge in NAMEPLATE_EDGE.finditer(row):
+            left, right = edge.span()
+            if not .88 * nominal_width <= right - left <= 1.03 * nominal_width:
+                continue
+            if left < 3 or right + 3 > vertical.width:
+                continue
+            top = horizontal.crop((left + 4, y - 36, right - 4, y - 28))
+            if not any(sum(value >= 11 for value in top.crop((0, i, top.width, i + 1)).tobytes())
+                       >= .72 * top.width for i in range(top.height)):
+                continue
+            sides = [vertical.crop((x - 3, y - 27, x + 3, y - 4)) for x in (left, right)]
+            if all(sum(max(side.crop((0, i, side.width, i + 1)).tobytes()) >= 13
+                       for i in range(side.height)) >= .72 * side.height for side in sides):
+                yield (search[0] + left / scale, search[0] + right / scale)
 
 
 def agreed_text(rows, pattern):
@@ -37,23 +99,93 @@ def parse_fields(rows):
 class Set19HudReader(HudReader):
     def __init__(self, profile):
         super().__init__(profile, set_number=19)
-        for name in FIELD_NAMES:
-            box = self.profile.get(name)
-            if not isinstance(box, list) or len(box) != 4 or not (
-                0 <= box[0] < box[2] <= 1 and 0 <= box[1] < box[3] <= 1
-            ):
-                self.close()
-                raise ValueError(f"Set 19 replay profile requires normalized {name} bounds")
+        self.empty_boxes = []
+        self.empty_signature = b""
+        self.lift_search_box = None
+        self.bench_box = None
+        try:
+            for name in FIELD_NAMES:
+                if not self.valid_box(self.profile.get(name)):
+                    raise ValueError(f"Set 19 replay profile requires normalized {name} bounds")
+            self.shop_text_boxes = self.profile.get("shop_text", self.profile["shop"])
+            if not self.valid_shop_boxes(self.shop_text_boxes):
+                raise ValueError("shop_text requires five normalized boxes")
+            empty = self.profile.get("shop_empty")
+            if empty is not None:
+                if not isinstance(empty, dict) or not self.valid_shop_boxes(empty.get("boxes")):
+                    raise ValueError("shop_empty requires five normalized boxes and a hex signature")
+                self.empty_boxes = empty["boxes"]
+                self.empty_signature = decode_signature(empty.get("signature"))
+                if "lift_search" in empty:
+                    self.lift_search_box = empty["lift_search"]
+                    if not self.valid_box(self.lift_search_box):
+                        raise ValueError("shop_empty lift_search requires normalized bounds")
+            bench = self.profile.get("bench_empty")
+            if bench is not None:
+                slot = bench.get("slot") if isinstance(bench, dict) else None
+                if type(slot) is not int or not 1 <= slot <= 9 or not self.valid_box(bench.get("box")):
+                    raise ValueError("bench_empty requires a slot from 1 to 9, normalized box and hex signature")
+                self.bench_slot = slot
+                self.bench_box = bench["box"]
+                self.bench_signature = decode_signature(bench.get("signature"))
+        except ValueError:
+            self.close()
+            raise
+
+    @staticmethod
+    def valid_box(box):
+        return (isinstance(box, list) and len(box) == 4 and all(isinstance(value, (int, float)) for value in box)
+                and 0 <= box[0] < box[2] <= 1 and 0 <= box[1] < box[3] <= 1)
+
+    @classmethod
+    def valid_shop_boxes(cls, boxes):
+        return isinstance(boxes, list) and len(boxes) == 5 and all(map(cls.valid_box, boxes))
 
     def hud_boxes(self):
-        return [*super().hud_boxes(), *(self.profile[name] for name in FIELD_NAMES)]
+        gold, level, *shop_and_prices = super().hud_boxes()
+        return [gold, level, *self.shop_text_boxes, *shop_and_prices[5:],
+                *(self.profile[name] for name in FIELD_NAMES), *self.empty_boxes,
+                *([self.lift_search_box] if self.lift_search_box is not None else []),
+                *([self.bench_box] if self.bench_box is not None else [])]
 
     def read_crops(self, image, boxes):
-        field_start = len(boxes) - len(FIELD_NAMES)
+        shop_end = len(boxes) - (self.bench_box is not None) - (self.lift_search_box is not None)
+        field_end = shop_end - len(self.empty_boxes)
+        field_start = field_end - len(FIELD_NAMES)
         hud = super().read_crops(image, boxes[:field_start])
         if not hud["hudDetected"]:
             return hud
-        regions = [image.crop(box) for box in boxes[field_start:]]
+        if self.empty_boxes:
+            slots = list(hud["shopSlots"])
+            empty = set()
+            for i, (slot, box) in enumerate(zip(slots, boxes[field_end:shop_end], strict=True)):
+                # A lifted card can overlap just an icon's edge, leaving the
+                # aggregate match close even though part of the slot is obscured.
+                if slot is None and matches_signature(image.crop(box), self.empty_signature,
+                                                      max_error=4, min_correlation=0.25, max_tile_error=12):
+                    empty.add(i)
+            if empty and self.lift_search_box is not None:
+                names = boxes[2:7]
+                starts = [box[0] for box in names]
+                slot_width = min(b - a for a, b in zip(starts, starts[1:]))
+                name_height = names[0][3] - names[0][1]
+                shop_options = hud.get("shopOptions", {})
+                for left, right in lifted_nameplates(image, boxes[shop_end], name_height, slot_width):
+                    # Attribute the nameplate only if it intersects a unique
+                    # source slot without a visible champion or shop option.
+                    origins = [i for i, x in enumerate(starts) if slots[i] is None
+                               and i + 1 not in shop_options
+                               and min(right, x + slot_width) - max(left, x) >= slot_width * .20]
+                    if len(origins) == 1:
+                        empty.discard(origins[0])
+            for i in empty:
+                slots[i] = {"kind": "empty"}
+            hud = {**hud, "shopSlots": slots}
+        if self.bench_box is not None:
+            visibly_empty = matches_signature(image.crop(boxes[-1]), self.bench_signature,
+                                               max_error=24, min_correlation=0.97)
+            hud = {**hud, "benchFreeSlot": self.bench_slot if visibly_empty else None}
+        regions = [image.crop(box) for box in boxes[field_start:field_end]]
         masks = [text_row(channel, threshold=cutoff, height=75)
                  for region in regions
                  for channel, cutoff in ((ImageOps.grayscale(region), 155), (darkest_channel(region), 125))]
