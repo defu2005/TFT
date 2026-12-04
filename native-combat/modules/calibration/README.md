@@ -1,0 +1,21 @@
+# A24 - calibration prototype (PREP_ONLY)
+
+Python 3.11+ standard library only. This is a local mock contract, not a TFT formula or shared schema. No game access, video, production wiring or holdout data.
+
+```sh
+cd native-combat/modules/calibration
+python3 -m unittest discover -s tests -v
+python3 calibration.py fixtures/plan.json fixtures/calibration.json --plan-sha "$(cat fixtures/plan.sha256)" --rng fixtures/rng.json
+```
+
+## Registry and experiment protocol
+
+- `scale`: output = known raw * integer multiplier 1..4; `offset`: output = raw + integer offset 0..6. These 11 candidates are mock counterexamples, not Riot hypotheses. Fixed order, no optimizer or seed search. Exact integer labels or closed integer intervals; loss is distance outside interval. Report every candidate, errors and first divergence. Only one compatible grid point permits freezing. Multiple compatible points (even within one family) -> NONIDENTIFIABLE; no compatible point -> FALSIFIED_ON_GRID; neither fits a model. No general confidence set outside this finite grid.
+- Before evaluation, fix registry, eligible ordered observation IDs, patch, input digest, seeds and RNG null probability in plan; retain seal separately with auditor. The checked-in plan and evidence are tiny synthetic fixtures. All rows must be eligible; exclusions are not modeled (excluded=0); any unknown label, raw stat or independent-stat flag blocks all fitting. Zero is a valid observed value. Numeric bounds 0..1e9; Python integers avoid overflow. In real experiments require independent source provenance for each starting stat, not a stat inferred from the same outcome.
+- Canonical JSON SHA-256: sorted keys, compact separators, ASCII escapes, no NaN. Model digest binds selected rule/parameter, code bytes SHA-256, registry, version, patch, plan and input. Regression compares the same plan/input/registry and explicit model, reports mismatch-count delta and first changed error; does not silently refit. Save original report externally before changes.
+- `distribution` requires exactly one binary outcome per ordered predeclared trial ID/seed; 1..1000 trials. Reports observed rate, Wilson 95% CI, exact two-sided binomial p-value by probability ordering and Brier score against fixed p. Unique IDs alone cannot prove independence. No binary statistical acceptance decision or claim from failure to reject. Fixture RNG generated with `int(random.Random(s).random() < .5)` for each s in range(100,140), before evaluation; synthetic labels hand-selected for falsification, not fitted to TFT.
+- Plan/registry/seed gate runs before evidence callback. The API does not authenticate a mislabeled file or prevent an operator replacing both plan and trusted digest; A03 must physically isolate holdout and retain trusted seals. No holdout reader, no real-data mode, no implicit file discovery. Do not point CLI at holdout paths.
+
+## Real work blocked (A01-A05, accepted mechanics, A00 contract)
+
+A01/A02/A03/A04/A05 must provide authorized hashed calibration observations, independent starting stats, patch/version and sealed scope; A03 owns split by source/match and sealed holdout. Freeze real candidate registry and evidence/tolerances before running. Audit candidate variants on isolated interventions: same known raw with different defense to distinguish mitigation from raw scaling; different starting shield/HP to separate absorption, display rounding, HP loss/overkill; controlled distance and cadence to separate cast/windup/projectile timing; vary each confounder independently. If observations overlap for competing models, request discriminating calibration scenarios rather than invent a value. Random effects: sample independent combats, not correlated frames/hits; predeclare stratum, sample size, hypotheses, multiplicity, alpha/power and distribution metric/CI. If independence or observability cannot be justified, block. This prototype has no actual mechanics adapter, cluster-aware inference, multi-category calibration, real exclusion schema or real holdout evaluator. Send frozen candidate hash and version to A03/audit, not labels or post-hoc tolerance adjustments. A synthetic freeze is only a mock handoff demonstration.

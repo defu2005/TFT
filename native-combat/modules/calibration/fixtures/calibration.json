@@ -1,0 +1,1 @@
+{"kind":"synthetic","partition":"calibration","patch":"mock-1","rows":[{"id":"a","label":4,"raw":2,"stats_known":true},{"id":"b","label":6,"raw":3,"stats_known":true},{"id":"c","label":[9,11],"raw":5,"stats_known":true}]}
