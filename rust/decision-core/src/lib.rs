@@ -59,19 +59,42 @@ pub struct Evaluation {
     pub candidates: Vec<Value>,
 }
 
+#[derive(Debug, Serialize)]
+pub struct EvaluationWithExplanation {
+    #[serde(flatten)]
+    pub evaluation: Evaluation,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub explanation: Option<ExplanationScores>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExplanationScores {
+    /// Score of the selected buy, including a budget-preserving buy before roll.
+    pub buy_score: Option<f64>,
+    /// Roll candidate score before rounding or applying the action threshold.
+    pub roll_score: f64,
+}
+
 /// Accepts the default-profile MCP input shape. Unknown metadata is ignored.
 /// Recognized out-of-scope configuration and winning actions return `Unsupported`.
 pub fn evaluate(input: Value) -> serde_json::Result<Evaluation> {
-    evaluate_input(input, false)
+    Ok(evaluate_input(input, false)?.evaluation)
 }
 
 /// Includes XP, roll and sell candidates in Node order without expanding the
 /// set of supported decisions. Candidate scores use Node's report rounding.
 pub fn evaluate_with_trace(input: Value) -> serde_json::Result<Evaluation> {
+    Ok(evaluate_input(input, true)?.evaluation)
+}
+
+/// Includes the full rounded trace and the raw scores used in buy explanations.
+/// Unsupported configurations that bypass evaluation have no explanation data.
+pub fn evaluate_with_explanation(input: Value) -> serde_json::Result<EvaluationWithExplanation> {
     evaluate_input(input, true)
 }
 
-fn evaluate_input(input: Value, full_trace: bool) -> serde_json::Result<Evaluation> {
+fn evaluate_input(input: Value, full_trace: bool) -> serde_json::Result<EvaluationWithExplanation> {
     let Some(object) = input.as_object() else {
         return Err(serde_json::Error::custom("expected a state object"));
     };
@@ -100,10 +123,13 @@ fn evaluate_input(input: Value, full_trace: bool) -> serde_json::Result<Evaluati
         None
     };
     if let Some(reason) = extension {
-        return Ok(Evaluation {
-            decision: Decision::Unsupported { reason },
-            factors: None,
-            candidates: Vec::new(),
+        return Ok(EvaluationWithExplanation {
+            evaluation: Evaluation {
+                decision: Decision::Unsupported { reason },
+                factors: None,
+                candidates: Vec::new(),
+            },
+            explanation: None,
         });
     }
     // Serde structs also accept positional arrays. MCP requires objects.
@@ -147,7 +173,7 @@ impl Buy {
     }
 }
 
-fn evaluate_state(state: &State, full_trace: bool) -> Evaluation {
+fn evaluate_state(state: &State, full_trace: bool) -> EvaluationWithExplanation {
     let gold = state.known_gold();
     let level = state.known_level();
     let urgent = state.urgent();
@@ -294,11 +320,13 @@ fn evaluate_state(state: &State, full_trace: bool) -> Evaluation {
     let sell = blocked.zip(sell_value);
     let sell_wins = best.is_none()
         && sell.is_some_and(|(blocked, _)| blocked.score >= xp && blocked.score >= roll);
+    let mut buy_score = None;
     let decision = if sell_wins {
         Decision::Unsupported {
             reason: Unsupported::Sell,
         }
     } else if let Some(buy) = best.filter(|buy| buy.score >= xp && buy.score >= roll) {
+        buy_score = Some(buy.score);
         buy.decision()
     } else if xp > 0.5 && xp >= roll {
         Decision::Unsupported {
@@ -306,6 +334,7 @@ fn evaluate_state(state: &State, full_trace: bool) -> Evaluation {
         }
     } else if roll > 0.0 {
         if let Some(buy) = before_roll {
+            buy_score = Some(buy.score);
             buy.decision()
         } else if sell.is_some_and(|(blocked, value)| {
             f64::from(gold.unwrap_or_default()) + value - f64::from(blocked.price)
@@ -323,18 +352,24 @@ fn evaluate_state(state: &State, full_trace: bool) -> Evaluation {
         Decision::Hold
     };
 
-    Evaluation {
-        decision,
-        factors: Some(Factors {
-            gold,
-            level,
-            hp_urgent: urgent,
-            stage,
-            shop_known: state.shop.is_some()
-                && state.shop_unknown_slots.as_ref().is_none_or(Vec::is_empty),
-            target_set: state.target.is_some(),
+    EvaluationWithExplanation {
+        evaluation: Evaluation {
+            decision,
+            factors: Some(Factors {
+                gold,
+                level,
+                hp_urgent: urgent,
+                stage,
+                shop_known: state.shop.is_some()
+                    && state.shop_unknown_slots.as_ref().is_none_or(Vec::is_empty),
+                target_set: state.target.is_some(),
+            }),
+            candidates,
+        },
+        explanation: Some(ExplanationScores {
+            buy_score,
+            roll_score,
         }),
-        candidates,
     }
 }
 

@@ -105,8 +105,8 @@ function buildRust() {
   return artifact.executable
 }
 
-function evaluateRust(binary, input, trace = false) {
-  const result = spawnSync(binary, trace ? ["--trace"] : [], { input: JSON.stringify(input), encoding: "utf8" })
+function evaluateRust(binary, input, flag) {
+  const result = spawnSync(binary, flag ? [flag] : [], { input: JSON.stringify(input), encoding: "utf8" })
   assert.ifError(result.error)
   assert.equal(result.status, 0, result.stderr)
   return JSON.parse(result.stdout)
@@ -179,6 +179,20 @@ const traceCases = [
   }],
 ]
 
+// The two inputs reproduce the explanation mismatches reported by #76.
+const explanationCases = [
+  ["double-rounding", {
+    level: null, gold: 2, stage: 2, hp: 80,
+    shop: shop({ id: "Tiny", cost: 1, priority: 0.0115 }),
+  }],
+  ["roll-threshold", {
+    level: 7, gold: 14, stage: 4, hp: 80,
+    shop: shop({ id: "Offer", cost: 3, price: 1, priority: 0.4 }),
+    target: { id: "Target", cost: 3, copiesLeft: 18, champsAtCost: 1,
+      priority: (0.4501 + 0.5) / (0.92224 * 0.8) },
+  }],
+]
+
 async function compare({ BASE, canonical, evaluateMcp, loadCases, loadManifest, loadOracle }, trace) {
   assert.equal(BASE, sourcePin, "The oracle harness declares a different Node source pin")
   const oracle = loadOracle()
@@ -191,7 +205,7 @@ async function compare({ BASE, canonical, evaluateMcp, loadCases, loadManifest, 
   const binary = buildRust()
   function compareTrace(id, input, node, projected) {
     if (!trace) return
-    const actual = evaluateRust(binary, input, true)
+    const actual = evaluateRust(binary, input, "--trace")
     const expected = { ...projected, candidates: node.candidates }
     assert.deepEqual(JSON.parse(canonical(actual)), JSON.parse(canonical(expected)), `Rust vs Node ordered full trace: ${id}`)
   }
@@ -220,6 +234,29 @@ async function compare({ BASE, canonical, evaluateMcp, loadCases, loadManifest, 
       console.log(`trace ${id}: ${node.action}`)
     }
     console.log(`${cases.length + extra.length + traceCases.length} ordered full trace cases`)
+    for (const [id, input] of explanationCases) {
+      const node = await evaluateMcp(input)
+      const projected = projectNode(node)
+      assert.equal(projected.decision.action, "buy", id)
+      assert.equal(canonical(evaluateRust(binary, input)), canonical(projected), id)
+      compareTrace(id, input, node, projected)
+      const { explanation, ...report } = evaluateRust(binary, input, "--explain-data")
+      assert.deepEqual(report, evaluateRust(binary, input, "--trace"), id)
+      const { buyScore, rollScore } = explanation
+      const displayed = /điểm (\d+\.\d{2}),/u.exec(node.text)?.[1]
+      assert.equal(buyScore.toFixed(2), displayed, id)
+      assert.equal(rollScore > 0.45 && rollScore > buyScore, node.text.includes("Mua trước rồi mới roll"), id)
+      if (id === "double-rounding") {
+        assert.ok(Math.abs(buyScore - 0.0046) < 1e-12)
+        assert.equal(report.decision.score, 0.005)
+        assert.equal(displayed, "0.00")
+      } else {
+        assert.ok(Math.abs(rollScore - 0.4501) < 1e-12)
+        assert.equal(report.candidates.find(candidate => candidate.action === "roll").score, 0.45)
+        assert.ok(rollScore > buyScore)
+      }
+      console.log(`explanation ${id}: matches pinned Node`)
+    }
   }
 }
 
