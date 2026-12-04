@@ -1,6 +1,7 @@
 """Validate a local synthetic calibration manifest and its evidence files."""
 import argparse
 import hashlib
+from io import BytesIO
 import json
 import math
 from pathlib import Path
@@ -79,7 +80,11 @@ def check_bundle(manifest_path):
     labels = {split: set() for split in SPLITS}
     identities = set()
     previous = {}
-    file_splits = {}
+    previous_evidence = {}
+    planning_pairs = set()
+    path_splits = {}
+    sha_splits = {}
+    pixel_splits = {}
     for sample in samples:
         require(isinstance(sample, dict), "invalid frame evidence")
         stream, label = sample.get("streamId"), sample.get("label")
@@ -99,18 +104,29 @@ def check_bundle(manifest_path):
 
         file = local_file(path.parent, sample.get("image"))
         split = by_stream[stream]
-        require(file_splits.setdefault(file, split) == split, "image crosses calibration/evaluation")
-        require(hashlib.sha256(file.read_bytes()).hexdigest() == sample.get("sha256"),
-                f"{stream}/{number}: image SHA-256 mismatch")
-        with Image.open(file) as image:
-            require(image.format == "PNG" and image.size == tuple(size),
-                    f"{stream}/{number}: image geometry or format mismatch")
+        frame_name = f"{stream}/{number}"
+        require(path_splits.setdefault(file, split) == split, f"{frame_name}: image path crosses calibration/evaluation")
+        data = file.read_bytes()
+        sha256 = hashlib.sha256(data).hexdigest()
+        require(sha256 == sample.get("sha256"), f"{frame_name}: image SHA-256 mismatch")
+        require(sha_splits.setdefault(sha256, split) == split, f"{frame_name}: image SHA-256 crosses calibration/evaluation")
+        with Image.open(BytesIO(data)) as image:
+            require(image.format == "PNG" and image.size == tuple(size), f"{frame_name}: image geometry or format mismatch")
             image.verify()
+        with Image.open(BytesIO(data)) as image:
+            pixel_digest = hashlib.sha256(image.convert("RGBA").tobytes()).digest()
+        require(pixel_splits.setdefault(pixel_digest, split) == split,
+                f"{frame_name}: image pixel digest crosses calibration/evaluation")
+        prior_label, prior_file = previous_evidence.get(stream, (None, None))
+        if label == prior_label == "self_planning" and file != prior_file:
+            planning_pairs.add(split)
+        previous_evidence[stream] = label, file
         labels[split].add(label)
 
     for split, seen in sorted(labels.items()):
         missing = sorted(LABELS - seen)
         require(not missing, f"{split}: missing labels: {', '.join(missing)}")
+        require(split in planning_pairs, f"{split}: expected two successive self_planning frames in one stream")
     return {"status": "bundle_valid", "live": "NOT_RUN", "frames": len(samples),
             "coverage": {split: sorted(seen) for split, seen in sorted(labels.items())}}
 

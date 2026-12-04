@@ -3,6 +3,7 @@ import copy
 import hashlib
 import json
 from pathlib import Path
+import shutil
 import sys
 import tempfile
 import unittest
@@ -40,7 +41,11 @@ def write_fixture(root):
                                     "timeBase": [1, 1000], "clock": "monotonic_ns"})
         for index, (label, patterns) in enumerate(tiles):
             path = root / f"{split}-{index}.png"
-            frame(*patterns).save(path)
+            image = frame(*patterns)
+            # Vary the holdout background outside the detector's anchors.
+            if split == "evaluation":
+                image.paste(120, (8, 8, 24, 16))
+            image.save(path)
             manifest["samples"].append({"streamId": split, "frame": index, "pts": 2100 + index * 50,
                                         "captureStartedNs": 8_000_000 + index * 50_000_000,
                                         "capturedNs": 9_000_000 + index * 50_000_000,
@@ -123,6 +128,59 @@ class BundleTests(unittest.TestCase):
         self.write(self.manifest)
         with self.assertRaisesRegex(ValueError, "session crosses"):
             check_bundle(self.path)
+
+    def set_evaluation_scout(self, image):
+        self.manifest["samples"][8].update(image=image.name, sha256=hashlib.sha256(image.read_bytes()).hexdigest())
+        self.write(self.manifest)
+
+    def test_image_path_cannot_cross_splits(self):
+        self.set_evaluation_scout(self.path.parent / "calibration-2.png")
+        with self.assertRaisesRegex(ValueError, "image path crosses"):
+            check_bundle(self.path)
+
+    def test_renamed_copy_cannot_cross_splits(self):
+        source = self.path.parent / "calibration-2.png"
+        duplicate = self.path.parent / "renamed-scout.png"
+        shutil.copyfile(source, duplicate)
+        self.set_evaluation_scout(duplicate)
+        with self.assertRaisesRegex(ValueError, "image SHA-256 crosses"):
+            check_bundle(self.path)
+
+    def test_reencoded_pixels_cannot_cross_splits(self):
+        source = self.path.parent / "calibration-2.png"
+        duplicate = self.path.parent / "reencoded-scout.png"
+        with Image.open(source) as image:
+            image.convert("RGB").save(duplicate, compress_level=0)
+        self.assertNotEqual(hashlib.sha256(source.read_bytes()).digest(), hashlib.sha256(duplicate.read_bytes()).digest())
+        self.set_evaluation_scout(duplicate)
+        with self.assertRaisesRegex(ValueError, "image pixel digest crosses"):
+            check_bundle(self.path)
+
+    def test_each_split_needs_two_successive_planning_frames_in_one_stream(self):
+        for split in ("calibration", "evaluation"):
+            for case in ("single", "different_stream", "negative_between", "same_path", "reversed"):
+                with self.subTest(split=split, case=case):
+                    variant = copy.deepcopy(self.manifest)
+                    samples = variant["samples"]
+                    offset = 0 if split == "calibration" else 6
+                    first, second, scout = samples[offset:offset + 3]
+                    if case == "single":
+                        samples.pop(offset + 1)
+                    elif case == "different_stream":
+                        stream = next(item for item in variant["streams"] if item["streamId"] == split)
+                        variant["streams"].append({**stream, "streamId": f"{split}-other"})
+                        second["streamId"] = f"{split}-other"
+                    elif case == "negative_between":
+                        for field in ("label", "image", "sha256"):
+                            second[field], scout[field] = scout[field], second[field]
+                    elif case == "same_path":
+                        second.update(image=first["image"], sha256=first["sha256"])
+                    else:
+                        samples[offset:offset + 2] = second, first
+                    self.write(variant)
+                    reason = "must advance" if case == "reversed" else f"{split}: expected two successive self_planning"
+                    with self.assertRaisesRegex(ValueError, reason):
+                        check_bundle(self.path)
 
 
 if __name__ == "__main__":
