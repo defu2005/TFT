@@ -100,3 +100,58 @@ Thử lệch pin trong worktree tạm và sạch vừa tạo, với `$checkout` 
 ```
 
 Compare chạy từ thư mục bất kỳ và cần Git history chứa SHA Node pin. Cài dependency Node trong checkout chứa harness để ESM resolve đúng các package của lockfile. Không có blocker tích hợp để review trên đầu #43 đã kiểm tra.
+
+## Đối chiếu Node lịch sử từ stack Set 19
+
+- Base tích hợp thử #56 `e234c265b60c82058dfcbdc4312980a90089f864`. Ref cục bộ `refs/codex/tft-44-set19-parity-proof` đứng tại `9cb5614e7fd447317a258b3cecd6e12620882685`, tree `db8199741425bffc57d27aa86739333419079a87`.
+- Ref tạm xếp #43 và #51 tới `d503e534f83702cb5a77a47163e9e21e1f95e2c6), rồi #54 từ `08c9890c85c56be8371e66c68b720a7afb292a17` tới commit tooling `5646d77b25b3f64a4f4c5604ac34bbc44873ca56`. Đã đối chiếu diff của `test/harness/decision-parity` với #51 và của `src` cùng hai file npm với #56. Cả hai diff rỗng.
+- Node checkout riêng đứng chính xác tại `013450a6d57ad766401660e6999fa92f99cceb42`. Comparator lấy source MCP, replay và lockfile từ commit đó, cài dependency offline trong thư mục tạm, rồi nạp nguyên harness, manifest và expected từ stack. Không cần `node_modules` ở stack hay Node checkout sau khi cache đã nạp.
+- Node v22.23.5, npm 10.9.9, Cargo/Rust 1.100.1 trên Linux. Lockfile Node ghim blob `7df84a3ad6a89f467da7235037b350e76ca06e22`, với `zod@4.6.7` và `@modelcontextprotocol/sdk@1.32.2`. Replay ghim blob `fef2740d4c4d7f60b1d2599656310e8cf507d159`. Expected #51 giữ blob `0076f64c04c1c7ae2b13ad578de31a84498c63d3`. Cargo chạy `--locked` với blob lockfile `c5786594f467f2aac15c322d5bbae5901343754d`.
+
+| Checkout và lệnh | Pass | Fail | Skip |
+| --- | ---: | ---: | ---: |
+| Stack tạm, `node rust/decision-core/tools/compare.mjs --node-checkout "$node_checkout"` | 25 | 0 | 0 |
+| Stack tạm, `node test/harness/decision-parity/run.mjs pin` của #51 | 11 | 0 | 0 |
+| Stack tạm, `cargo test --locked --manifest-path rust/decision-core/Cargo.toml` | 7 | 0 | 0 |
+| Nhánh #54, comparator mặc định | 25 | 0 | 0 |
+| Stack tạm, sáu ca âm kiểm exit và thông báo | 6 | 0 | 0 |
+
+Cargo fmt và Clippy đều qua. Trong 25 ca có 11 fixture oracle MCP và 14 ca bổ sung. Các ca âm đều thoát 1 như kỳ vọng: chạy mặc định trên Set 19 báo lệch `src/data/rules.js` và `src/engine/decide.js`; truyền nhầm checkout Set 19 báo HEAD sai; repo thiếu commit pin báo đủ SHA; lockfile hoặc replay bị sửa trong checkout pin báo đúng đường dẫn; cache npm trống yêu cầu nạp lại từ lockfile ghim. Hai worktree sạch sau khi thử. Không có blocker.
+
+### Dựng lại từ các ref Git đã lấy về
+
+Chạy trong repo với Git, Node, npm, tar và Cargo trên `PATH`. Nạp cache từ checkout Node riêng một lần trước khi chạy offline.
+
+```sh
+scratch=$(mktemp -d)
+stack="$scratch/set19"
+node_checkout="$scratch/node-pin"
+node_pin=013450a6d57ad766401660e6999fa92f99cceb42
+set19_head=e234c265b60c82058dfcbdc4312980a90089f864
+harness_head=d503e534f83702cb5a77a47163e9e21e1f95e2c6
+port_base=58503312199ae65641e73c5a5d1a507bfa67aa83
+compare_head=5646d77b25b3f64a4f4c5604ac34bbc44873ca56
+
+git worktree add --detach "$stack" "$set19_head"
+git -C "$stack" cherry-pick -x "$node_pin..$harness_head"
+git -C "$stack" cherry-pick -x "$port_base..$compare_head"
+git worktree add --detach "$node_checkout" "$node_pin"
+export NPM_CONFIG_CACHE="$scratch/npm-cache"
+(cd "$node_checkout" && npm ci --ignore-scripts --no-audit --no-fund)
+(cd "$stack" && node test/harness/decision-parity/run.mjs pin)
+node "$stack/rust/decision-core/tools/compare.mjs" --node-checkout "$node_checkout"
+cargo test --locked --manifest-path "$stack/rust/decision-core/Cargo.toml"
+```
+
+Để kiểm bốn đường lỗi trực tiếp, chạy các lệnh dưới đây độc lập. Mỗi lệnh có kỳ vọng exit 1.
+
+```sh
+compare="$stack/rust/decision-core/tools/compare.mjs"
+git init -q "$scratch/no-pin"
+node "$compare"
+node "$compare" --node-checkout "$stack"
+node "$compare" --node-checkout "$scratch/no-pin"
+NPM_CONFIG_CACHE="$scratch/empty-npm-cache" node "$compare" --node-checkout "$node_checkout"
+```
+
+Hai ca âm còn lại thêm một dòng trống vào `package-lock.json` hoặc `src/data/fixtures/replay-synthetic.json` trong worktree Node tạm, chạy compare với checkout đó, rồi khôi phục đúng file sau từng ca. Compare nêu file lệch và thoát trước khi cài npm hoặc build Rust.
