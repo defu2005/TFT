@@ -15,6 +15,7 @@ EXTRA_EVENTS = {
     "refresh", "shop_lock", "xp_tick", "unlock", "loot_reveal", "loot_claim", "item_transfer",
     "cast_impact", "damage", "shield", "heal", "summon", "death", "resurrect",
 }
+COMBAT_UI_SUBJECTS = {"combat-banner", "combat-timer-reset"}
 
 
 SHARED_FIELD_OWNERS = {
@@ -128,6 +129,9 @@ def validate_labels(labels, frame_map, asset_root=None):
         start, end = check_point(row["start"], pts), check_point(row["end"], pts)
         if end < start or row["type"] not in EVENT_DETAILS.keys() | EXTRA_EVENTS:
             raise ValueError("invalid companion event type or interval")
+        subject = row.get("subject")
+        if isinstance(subject, str) and subject in COMBAT_UI_SUBJECTS and row["type"] != "ui_change":
+            raise ValueError(f"frame {start}: {subject} must use ui_change")
         if row["status"] not in {"observed", "inferred", "ambiguous"}:
             raise ValueError("invalid companion event status")
         if row["status"] == "observed":

@@ -90,6 +90,19 @@ class CompanionTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "null"):
             validate_labels(self.labels, self.frame_map)
 
+    def test_combat_hud_cues_use_ui_change(self):
+        point = {"frame": 1, "pts": 200}
+        event = {"type": "ui_change", "owner": "pov", "status": "observed",
+                 "start": point, "end": point, "evidence": ["frame-000001.png"]}
+        for subject in ("combat-banner", "combat-timer-reset"):
+            with self.subTest(subject=subject):
+                cue = dict(event, subject=subject)
+                self.labels["events"] = [cue]
+                validate_labels(self.labels, self.frame_map)
+                cue["type"] = "combat_start"
+                with self.assertRaisesRegex(ValueError, "must use ui_change"):
+                    validate_labels(self.labels, self.frame_map)
+
     def test_detects_required_fields_omitted_from_coverage(self):
         with self.assertRaisesRegex(ValueError, "economy.gold"):
             validate_coverage(self.coverage, self.frame_map, required_fields=["economy.gold"])
