@@ -49,6 +49,8 @@ python3 "$SKILL_DIR/scripts/preflight.py" "$demo_dir" --frame-map "$demo_dir/fra
 python3 "$SKILL_DIR/scripts/companions.py" "$demo_dir" --frame-map "$demo_dir/frame-map.json" --required-field economy.gold
 ```
 
+Use one observation per `(frame, region, field, subject)`. If the players of multiple leaderboard rows cannot be identified, distinguish the rows by their top-to-bottom screen positions, such as `lobby-row-03`. Use null owners for unresolved identities.
+
 ## Check the three files before scoring
 
 The preflight command checks the three files independently and returns a JSON report, including when a submission file is missing or unreadable. It lists the first semantic timing, evidence or labeling-profile error per event, all observation owner errors, and distinct frame/field coverage conflicts. With the benchmark's `--required-field` options, it reports reviewed and required frame counts per field. Schema errors appear in the input-file check. A failed check exits with code 1 and leaves the submission unchanged. Supply the trusted source frame map next to the reproduced PNG evidence. Run the strict companion validator before ingest.
