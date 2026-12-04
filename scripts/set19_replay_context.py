@@ -1,4 +1,6 @@
 """Offline context classifier for one ordered stream of source frames."""
+from dataclasses import dataclass
+
 from hud_ocr import pixel_box
 from hud_set19 import decode_signature, matches_signature
 
@@ -13,7 +15,64 @@ def positive_pair(value):
             and all(type(n) is int and n > 0 for n in value))
 
 
+@dataclass(frozen=True)
+class FrameIdentity:
+    stream_id: str
+    frame: int
+    pts: int
+    time_base: tuple[int, int]
+    frame_size: tuple[int, int]
+
+
+def closed(reason):
+    return {"phase": "unknown", "view": "unknown", "eligible": False, "reason": reason, "evidence": []}
+
+
 class ReplayContext:
+    def __init__(self, profile, frame_size):
+        self._profile = profile
+        self._detector = _ContextEvidence(profile, frame_size)
+        self._frame_size = tuple(frame_size)
+        self._stream_key = None
+        self._last_point = None
+
+    def observe(self, crop, identity=None):
+        """Check the source envelope before counting evidence from the crop."""
+        if (not isinstance(identity, FrameIdentity)
+                or not isinstance(identity.stream_id, str) or not identity.stream_id.strip()
+                or type(identity.frame) is not int or identity.frame < 0
+                or type(identity.pts) is not int
+                or not positive_pair(identity.time_base) or not positive_pair(identity.frame_size)):
+            self._detector.readable_frames = 0
+            return closed("frame_identity_missing")
+
+        frame_size = tuple(identity.frame_size)
+        stream_key = (identity.stream_id, tuple(identity.time_base), frame_size)
+        point = (identity.frame, identity.pts)
+        if stream_key != self._stream_key:
+            self._detector.readable_frames = 0
+            if frame_size != self._frame_size:
+                try:
+                    self._detector = _ContextEvidence(self._profile, frame_size)
+                except ValueError:
+                    return closed("frame_geometry_invalid")
+                self._frame_size = frame_size
+            previous_stream = self._stream_key
+            self._stream_key = stream_key
+            if previous_stream is not None:
+                self._last_point = point
+                return closed("frame_source_changed")
+        elif point == self._last_point:
+            return closed("duplicate_frame")
+        elif point[0] <= self._last_point[0] or point[1] <= self._last_point[1]:
+            self._detector.readable_frames = 0
+            return closed("frame_order_invalid")
+
+        self._last_point = point
+        return self._detector.observe(crop)
+
+
+class _ContextEvidence:
     def __init__(self, profile, frame_size):
         if not positive_pair(frame_size):
             raise ValueError("invalid replay frame size")
