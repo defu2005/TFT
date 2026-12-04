@@ -56,11 +56,23 @@ class RunnerTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.directory = Path(tmp.name)
         self.log = []
+        self.test_now_ns = 100_000_000
+        self.test_clock_active = False
 
     def case(self, execute=True):
+        if not self.test_clock_active:
+            # Unit cases advance both clocks together. Windows wall-clock ticks
+            # can lag the monotonic clock even after a short real sleep.
+            for name, clock_ns in (
+                ("monotonic_ns", lambda: self.test_now_ns),
+                ("time_ns", lambda: 1_000_000_000_000 + self.test_now_ns),
+            ):
+                clock_patch = patch(f"run.time.{name}", side_effect=clock_ns)
+                clock_patch.start()
+                self.addCleanup(clock_patch.stop)
+            self.test_clock_active = True
         clock = Clock()
-        clock.wall_ms -= 30
-        clock.origin_ns -= 30_000_000
+        self.test_now_ns += 30_000_000
         source = self.directory / "events.jsonl"
         source.unlink(missing_ok=True)
         synthetic_event_stream(source, CONFIG)
@@ -78,7 +90,7 @@ class RunnerTests(unittest.TestCase):
         with self.assertRaisesRegex(StopCase, "input_already_attempted"):
             case.dispatch(window, Batch(), ReadyClip())
         self.assertEqual(window.count, 1)
-        time.sleep(0.005)
+        self.test_now_ns += 5_000_000
         now = time.time_ns() // 1_000_000
         hud = copy.deepcopy(events[0])
         observation = hud["observation"]
