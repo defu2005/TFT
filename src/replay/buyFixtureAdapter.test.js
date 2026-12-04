@@ -68,10 +68,14 @@ test("the fixture checks both TTL limits at the exact deadline and validates the
   assert.equal(verdict(invalid).reason, "suggestion_clock_or_ttl_invalid")
 })
 
-test("context or fresh HUD before the check blocks the accepted card", () => {
-  const context = rows()
-  context.splice(3, 0, { type: "contextObservation", fixtureAtMs: 121, eligible: true })
-  assert.equal(verdict(context).reason, "card_or_context_changed_before_input")
+test("an eligible context heartbeat before the check still blocks the accepted card", () => {
+  const replay = rows()
+  const { at, ...context } = replay[1].observation.context
+  replay.splice(3, 0, { type: "contextObservation", fixtureAtMs: 121, ...at, ...context })
+  assert.equal(verdict(replay).reason, "card_or_context_changed_before_input")
+})
+
+test("new HUD before the check blocks the card even with the same shop and context", () => {
   const changed = rows()
   const freshHud = structuredClone(changed[1])
   freshHud.fixtureAtMs = 123
@@ -79,6 +83,34 @@ test("context or fresh HUD before the check blocks the accepted card", () => {
   freshHud.observation.at.pts++
   changed.splice(3, 0, freshHud)
   assert.equal(verdict(changed).reason, "hud_changed_before_input")
+})
+
+test("an invalidate without a reason still withdraws the matching card as unspecified", () => {
+  const replay = rows()
+  replay.splice(3, 0, { type: "invalidate", fixtureAtMs: 121, suggestionFrame: 7, stateRevision: 3 })
+  const output = adaptBuyFixture(replay)
+  assert.equal(output.at(-1).reason, "invalidated_before_input")
+  assert.equal(output.find(row => row.type === "invalidate")?.reason, "unspecified")
+})
+
+test("an invalidate without a reason still rejects a different frame or revision", () => {
+  for (const [suggestionFrame, stateRevision] of [[8, 3], [7, 4]]) {
+    const replay = rows()
+    replay.splice(3, 0, { type: "invalidate", fixtureAtMs: 121, suggestionFrame, stateRevision })
+    const output = adaptBuyFixture(replay)
+    assert.equal(output.at(-1).reason, "invalidate_identity_mismatch")
+    assert.equal(output.some(row => row.type === "invalidate"), false)
+  }
+})
+
+test("a malformed invalidate reason is logged as unspecified without changing the verdict", () => {
+  for (const reason of [null, "", "Shop_Changed", "shop_changed\n", "x".repeat(61)]) {
+    const replay = rows()
+    replay.splice(3, 0, { type: "invalidate", fixtureAtMs: 121, suggestionFrame: 7, stateRevision: 3, reason })
+    const output = adaptBuyFixture(replay)
+    assert.equal(output.at(-1).reason, "invalidated_before_input")
+    assert.equal(output.find(row => row.type === "invalidate")?.reason, "unspecified")
+  }
 })
 
 test("invalidate must identify the same frame and any supplied revision", () => {
@@ -90,7 +122,8 @@ test("invalidate must identify the same frame and any supplied revision", () => 
     replay.splice(3, 0, { type: "invalidate", fixtureAtMs: 121, suggestionFrame, stateRevision, reason: "shop_changed" })
     const output = adaptBuyFixture(replay)
     assert.equal(output.at(-1).reason, expected)
-    assert.equal(output.some(row => row.type === "invalidate"), expected === "invalidated_before_input")
+    assert.equal(output.find(row => row.type === "invalidate")?.reason,
+      expected === "invalidated_before_input" ? "shop_changed" : undefined)
   }
 })
 

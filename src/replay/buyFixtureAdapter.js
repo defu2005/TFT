@@ -101,20 +101,21 @@ export function adaptBuyFixture(rows) {
         card = result
         break
       }
-      case "invalidate":
-        if (!whole(row.suggestionFrame) || !text(row.reason) ||
+      case "invalidate": {
+        if (!whole(row.suggestionFrame) ||
             (row.stateRevision !== undefined && !whole(row.stateRevision)) ||
             (card && (row.suggestionFrame !== card.row.at.frame ||
               (row.stateRevision !== undefined && row.stateRevision !== card.row.stateRevision)))) {
           return finish("invalidate_identity_mismatch")
         }
-        if (card) {
-          output.push({ ...row, fixture: "synthetic" })
-          return finish("invalidated_before_input")
-        }
+        const reason = text(row.reason) && row.reason.length <= 60 && !/[^a-z_]/.test(row.reason)
+          ? row.reason : "unspecified"
+        output.push({ ...row, reason, fixture: "synthetic" })
+        if (card) return finish("invalidated_before_input")
         withdrawn.add(row.suggestionFrame)
         hud = undefined
-        break
+        continue
+      }
       case "fixtureCheck":
         if (!card) return finish("suggestion_missing")
         return finish(now >= card.expiresAtMs ? "stale_suggestion" : undefined)
