@@ -19,6 +19,7 @@ concurrency:
 
 env:
   MCP_NODE_ORACLE: "013450a6d57ad766401660e6999fa92f99cceb42"
+  MCP_DECISION_TRACE: "3c045524d7bc12ebdb6c66c7d7147f27ab11955e"
 
 jobs:
   parity:
@@ -67,3 +68,17 @@ jobs:
 
       - name: Stdio framing and process parity against Node
         run: cargo +1.83.0 test --locked --manifest-path rust/mcp-transport/Cargo.toml --test process_parity
+
+      - name: Test-only evaluate adapter against pinned decision trace
+        shell: bash
+        run: |
+          git fetch --no-tags --depth=1 origin "$MCP_DECISION_TRACE"
+          scratch="$(mktemp -d)"
+          trap 'rm -rf -- "$scratch"' EXIT
+          git archive "$MCP_DECISION_TRACE" rust/decision-core | tar -x -C "$scratch"
+          cargo +1.83.0 build --locked --target-dir "$scratch/target" --manifest-path "$scratch/rust/decision-core/Cargo.toml"
+          binary="$scratch/target/debug/tft-decision-core"
+          if [[ "$RUNNER_OS" == "Windows" ]]; then
+            binary="$(cygpath -m "$binary.exe")"
+          fi
+          TFT_EVALUATE_TRACE_BIN="$binary" node --test rust/mcp-transport/tests/evaluate_oracle/adapter.test.mjs
