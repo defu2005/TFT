@@ -81,6 +81,17 @@
     },
     {
       "platform": "youtube",
+      "video_id": "-jBcJlDrBos",
+      "canonical_url": "https://www.youtube.com/watch?v=-jBcJlDrBos",
+      "title": "Dev drop TFT : Prismatic Tour | Dev video - Teamfight Tactics",
+      "channel": "Teamfight Tactics - France",
+      "patch": "19.x",
+      "duration_sec": 1189,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
       "video_id": "-n7AY6NLMMQ",
       "canonical_url": "https://www.youtube.com/watch?v=-n7AY6NLMMQ",
       "title": "Another 3 Hours Of Set 19 Gameplay!",
@@ -92,12 +103,56 @@
     },
     {
       "platform": "youtube",
+      "video_id": "02iTn3toEfA",
+      "canonical_url": "https://www.youtube.com/watch?v=02iTn3toEfA",
+      "title": "🔴SET 19 PBE HYPE🔴This Set is too cool | Set 19 | 11/17/2026",
+      "channel": "dpei",
+      "patch": "19.x",
+      "duration_sec": 26741,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
+      "video_id": "0CseJ-zAMdw",
+      "canonical_url": "https://www.youtube.com/watch?v=0CseJ-zAMdw",
+      "title": "NEW Neeko K/DA Reroll Guide | BEST META Comp in TFT Set 19",
+      "channel": "JakeskiTFT",
+      "patch": "19.x",
+      "duration_sec": 902,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
       "video_id": "0e5b3mD3vm0",
       "canonical_url": "https://www.youtube.com/watch?v=0e5b3mD3vm0",
       "title": "🔴 [TFT Set 19] Road to My First-Time Challenger! Start PLAT 3 33LP 🔥 Day 4 #TFTPartner",
       "channel": "Shylence",
       "patch": "19.x",
       "duration_sec": 18098,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
+      "video_id": "1ldKK54TgkU",
+      "canonical_url": "https://www.youtube.com/watch?v=1ldKK54TgkU",
+      "title": "k3soju TFT | 4th December 2026 | Part 1",
+      "channel": "k3soju vods",
+      "patch": "19.x",
+      "duration_sec": 31787,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
+      "video_id": "2uR8A2InB5w",
+      "canonical_url": "https://www.youtube.com/watch?v=2uR8A2InB5w",
+      "title": "How to play Hyperpop opener into Zeri Fast 9",
+      "channel": "Wasianiverson",
+      "patch": "19.x",
+      "duration_sec": 2001,
       "published_at": null,
       "status": "queued"
     },
@@ -125,6 +180,17 @@
     },
     {
       "platform": "youtube",
+      "video_id": "3TuVryoypZ0",
+      "canonical_url": "https://www.youtube.com/watch?v=3TuVryoypZ0",
+      "title": "ALLES WAS MAN ZU TFT SET 19 WISSEN MUSS! Mein Rundown",
+      "channel": "Sologesang",
+      "patch": "19.x",
+      "duration_sec": 8648,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
       "video_id": "3YFADuKYH5o",
       "canonical_url": "https://www.youtube.com/watch?v=3YFADuKYH5o",
       "title": "TFT set 19 | day 4 ranked EUNE gold 1 start | patch 19.1b | Master rank last set | CHILL CLIMB ONLY",
@@ -147,6 +213,28 @@
     },
     {
       "platform": "youtube",
+      "video_id": "3mgMnv5OpDg",
+      "canonical_url": "https://www.youtube.com/watch?v=3mgMnv5OpDg",
+      "title": "🔴SET 19 PBE🔴need to climb for ProjectPBE !disciples | Set 19 | 11/24/2026",
+      "channel": "dpei",
+      "patch": "19.x",
+      "duration_sec": 24329,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
+      "video_id": "3vTEH03Y2Jk",
+      "canonical_url": "https://www.youtube.com/watch?v=3vTEH03Y2Jk",
+      "title": "This NEW Reroll Comp is BROKEN",
+      "channel": "Subzeroark",
+      "patch": "19.x",
+      "duration_sec": 1031,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
       "video_id": "5SgAu_5Opeo",
       "canonical_url": "https://www.youtube.com/watch?v=5SgAu_5Opeo",
       "title": null,
@@ -158,12 +246,45 @@
     },
     {
       "platform": "youtube",
+      "video_id": "5q38ecjaYLc",
+      "canonical_url": "https://www.youtube.com/watch?v=5q38ecjaYLc",
+      "title": "🔴 LIVE: [TFT Set 19 PBE] Day 1 | Learn Before LIVE Server 🔒",
+      "channel": "Shylence",
+      "patch": "19.x",
+      "duration_sec": 22175,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
+      "video_id": "62A3y9DBpzQ",
+      "canonical_url": "https://www.youtube.com/watch?v=62A3y9DBpzQ",
+      "title": "BEST Team Comp to main in the new Set 19 - AHRI JAZZ | TFT Challenger",
+      "channel": "Sologesang",
+      "patch": "19.x",
+      "duration_sec": 2096,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
       "video_id": "6bcjpB6DTeM",
       "canonical_url": "https://www.youtube.com/watch?v=6bcjpB6DTeM",
       "title": "NEW TFT SET 19 GAMEPLAY w/ JINX & MEL 3-STAR! | Teamfight Tactics Prismatic Tour PBE Reveal Guide",
       "channel": "Redox - Teamfight Tactics TFT",
       "patch": "19.x",
       "duration_sec": 1374,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
+      "video_id": "6hvyhqQdDbI",
+      "canonical_url": "https://www.youtube.com/watch?v=6hvyhqQdDbI",
+      "title": "Winning Every Game Today! | Prismatic Tour 19.1 PBE VOD | November 25th, 2026",
+      "channel": "Wasianiverson VODs",
+      "patch": "19.1",
+      "duration_sec": 28731,
       "published_at": null,
       "status": "queued"
     },
@@ -301,6 +422,17 @@
     },
     {
       "platform": "youtube",
+      "video_id": "AvqBLvWjVbc",
+      "canonical_url": "https://www.youtube.com/watch?v=AvqBLvWjVbc",
+      "title": "SO MANY BANGERS IN TODAYS STREAM! | TFT Set 19 PBE VOD",
+      "channel": "CammyTFT VODs",
+      "patch": "19.x",
+      "duration_sec": 12801,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
       "video_id": "BAQVhj7r79U",
       "canonical_url": "https://www.youtube.com/watch?v=BAQVhj7r79U",
       "title": "TFT Set 19 PBE | Ελληνικό Challenger VOD! (Patch 19.1)",
@@ -326,7 +458,7 @@
       "video_id": "Bqxi13RgFx8",
       "canonical_url": "https://www.youtube.com/watch?v=Bqxi13RgFx8",
       "title": "NEW TFT SET 19 GAMEPLAY w/ BARON! | Teamfight Tactics Prismatic Tour PBE Reveal Champions Guide",
-      "channel": null,
+      "channel": "Redox - Teamfight Tactics TFT",
       "patch": "19.x",
       "duration_sec": 972,
       "published_at": null,
@@ -422,12 +554,34 @@
     },
     {
       "platform": "youtube",
+      "video_id": "EPeFxy8cV0c",
+      "canonical_url": "https://www.youtube.com/watch?v=EPeFxy8cV0c",
+      "title": "How To Evaluate Every Augment in Set 19",
+      "channel": "BrosephTFT",
+      "patch": "19.x",
+      "duration_sec": 3824,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
       "video_id": "Eb8UFdtuNFo",
       "canonical_url": "https://www.youtube.com/watch?v=Eb8UFdtuNFo",
       "title": "How I Reached LEVEL 11 & Activated Set 19's NEW Strongest Trait",
       "channel": "CammyTFT",
       "patch": "19.x",
       "duration_sec": 1853,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
+      "video_id": "Ekzy6yexXeI",
+      "canonical_url": "https://www.youtube.com/watch?v=Ekzy6yexXeI",
+      "title": "2 DAYS UNTIL RANKED DROPS WE MUST LOCK IN! | TFT Set 19 PBE VOD",
+      "channel": "CammyTFT VODs",
+      "patch": "19.x",
+      "duration_sec": 15848,
       "published_at": null,
       "status": "queued"
     },
@@ -455,6 +609,17 @@
     },
     {
       "platform": "youtube",
+      "video_id": "FBQChbe9wLk",
+      "canonical_url": "https://www.youtube.com/watch?v=FBQChbe9wLk",
+      "title": "TFT SET 19 PBE!!! 🔴 PRISMATIC TOUR",
+      "channel": "Phaethon - TFT",
+      "patch": "19.x",
+      "duration_sec": 24424,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
       "video_id": "FDhy4VXuLWo",
       "canonical_url": "https://www.youtube.com/watch?v=FDhy4VXuLWo",
       "title": "The TFT Flowchart to Follow for INFINITE LP in Set 19",
@@ -466,12 +631,45 @@
     },
     {
       "platform": "youtube",
+      "video_id": "FJo4SWtKhJ8",
+      "canonical_url": "https://www.youtube.com/watch?v=FJo4SWtKhJ8",
+      "title": "3 Star Locke ⭐⭐⭐ | Set 19 TFT",
+      "channel": "TFT4ONLY",
+      "patch": "19.x",
+      "duration_sec": 884,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
       "video_id": "FyfbymlUm_U",
       "canonical_url": "https://www.youtube.com/watch?v=FyfbymlUm_U",
       "title": "k3soju TFT | 3rd December 2026 | Part 1",
       "channel": "k3soju vods",
       "patch": "19.x",
       "duration_sec": 36685,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
+      "video_id": "GslQdjzU0Rk",
+      "canonical_url": "https://www.youtube.com/watch?v=GslQdjzU0Rk",
+      "title": "NEW TFT SET 19 w/ ZIGGS 3 HYPER-CARRY! | Teamfight Tactics Prismatic Tour PBE Gameplay Guide",
+      "channel": "Redox - Teamfight Tactics TFT",
+      "patch": "19.x",
+      "duration_sec": 859,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
+      "video_id": "H8WZZOJiv_E",
+      "canonical_url": "https://www.youtube.com/watch?v=H8WZZOJiv_E",
+      "title": "Renata Bodyguards with blighting jewel | TFT Patch 19.1b",
+      "channel": "GrindHard",
+      "patch": "19.1b",
+      "duration_sec": 2037,
       "published_at": null,
       "status": "queued"
     },
@@ -565,6 +763,17 @@
     },
     {
       "platform": "youtube",
+      "video_id": "N5mrBP8HDOQ",
+      "canonical_url": "https://www.youtube.com/watch?v=N5mrBP8HDOQ",
+      "title": "New Set Is Here And AND ITS ALL PRISMATIC!",
+      "channel": "robinsongz - TFT",
+      "patch": "19.x",
+      "duration_sec": 1602,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
       "video_id": "OiTVw0V4be0",
       "canonical_url": "https://www.youtube.com/watch?v=OiTVw0V4be0",
       "title": "TFT set 19 ranked EUNE day 2 | patch 19.1b | Master rank last set | TRYHARD ONLY",
@@ -587,6 +796,28 @@
     },
     {
       "platform": "youtube",
+      "video_id": "PJIQssFge_s",
+      "canonical_url": "https://www.youtube.com/watch?v=PJIQssFge_s",
+      "title": "I Finally Escaped Emerald | 4th December Prismatic Tour Set 19",
+      "channel": "SendTFT VODs",
+      "patch": "19.x",
+      "duration_sec": 41851,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
+      "video_id": "PJSeF87nz0Y",
+      "canonical_url": "https://www.youtube.com/watch?v=PJSeF87nz0Y",
+      "title": "Chill Short Stream because I am still Sick :( | BOOTCAMP SIGNUPS NOW OPEN | TFT Set 19 PBE Stream",
+      "channel": "BoxBox VODs",
+      "patch": "19.x",
+      "duration_sec": 11093,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
       "video_id": "Pb_C-LAKF3s",
       "canonical_url": "https://www.youtube.com/watch?v=Pb_C-LAKF3s",
       "title": "🔴 LIVE: [TFT Set 19 PBE] Day 2 | Learn Before LIVE Server 🔒",
@@ -604,6 +835,17 @@
       "channel": "emilyywang",
       "patch": "19.x",
       "duration_sec": 1867,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
+      "video_id": "QaHsp2XyKaw",
+      "canonical_url": "https://www.youtube.com/watch?v=QaHsp2XyKaw",
+      "title": "Project PBE Major Day 1 | Prismatic Tour 19.1 PBE VOD | November 28th, 2026",
+      "channel": "Wasianiverson VODs",
+      "patch": "19.1",
+      "duration_sec": 17561,
       "published_at": null,
       "status": "queued"
     },
@@ -697,6 +939,39 @@
     },
     {
       "platform": "youtube",
+      "video_id": "SxaWGg_i_z8",
+      "canonical_url": "https://www.youtube.com/watch?v=SxaWGg_i_z8",
+      "title": "S19 ALL 7-Cost 3 Star!!⭐⭐⭐",
+      "channel": "Tyan TFT",
+      "patch": "19.x",
+      "duration_sec": 687,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
+      "video_id": "TAFdSY5aflM",
+      "canonical_url": "https://www.youtube.com/watch?v=TAFdSY5aflM",
+      "title": "Project PBE Domination! | Prismatic Tour 19.1 PBE VOD | November 24th, 2026",
+      "channel": "Wasianiverson VODs",
+      "patch": "19.1",
+      "duration_sec": 23061,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
+      "video_id": "TIHRqyiiitw",
+      "canonical_url": "https://www.youtube.com/watch?v=TIHRqyiiitw",
+      "title": "Grinding To Rank 1 Project PBE | Prismatic Tour 19.1 PBE VOD | November 22nd, 2026",
+      "channel": "Wasianiverson VODs",
+      "patch": "19.1",
+      "duration_sec": 40721,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
       "video_id": "TXEgXmQ2RXY",
       "canonical_url": "https://www.youtube.com/watch?v=TXEgXmQ2RXY",
       "title": "Top 5 Meta Comps for Set 19 Launch | 19.1 Guide | TFT",
@@ -730,6 +1005,39 @@
     },
     {
       "platform": "youtube",
+      "video_id": "V2mfoKCCM0Q",
+      "canonical_url": "https://www.youtube.com/watch?v=V2mfoKCCM0Q",
+      "title": "TFT WORLD RECORD: FIRST 3 STAR RAKAN IN SET 19?!",
+      "channel": "Send TFT",
+      "patch": "19.x",
+      "duration_sec": 2167,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
+      "video_id": "V7zo2p7S3Kg",
+      "canonical_url": "https://www.youtube.com/watch?v=V7zo2p7S3Kg",
+      "title": "This is the HIGHEST CAP Comp of Set 19",
+      "channel": "Subzeroark",
+      "patch": "19.x",
+      "duration_sec": 1171,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
+      "video_id": "VJKO3WfDz-k",
+      "canonical_url": "https://www.youtube.com/watch?v=VJKO3WfDz-k",
+      "title": "TFT SET 19 PBE!!! 🔴 PRISMATIC TOUR",
+      "channel": "Phaethon - TFT",
+      "patch": "19.x",
+      "duration_sec": 17942,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
       "video_id": "VY_aAA3MkxQ",
       "canonical_url": "https://www.youtube.com/watch?v=VY_aAA3MkxQ",
       "title": "The BEST Comps of Set 19 - TFT Tier List",
@@ -747,6 +1055,17 @@
       "channel": "emilyywang",
       "patch": "19.x",
       "duration_sec": 1880,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
+      "video_id": "WNvLXOkW0Cw",
+      "canonical_url": "https://www.youtube.com/watch?v=WNvLXOkW0Cw",
+      "title": "SET 19 LET'S DUCKING GO",
+      "channel": "leduckVODs",
+      "patch": "19.x",
+      "duration_sec": 16414,
       "published_at": null,
       "status": "queued"
     },
@@ -780,6 +1099,17 @@
       "channel": "CammyTFT",
       "patch": "19.x",
       "duration_sec": 1723,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
+      "video_id": "YJmosTACIeA",
+      "canonical_url": "https://www.youtube.com/watch?v=YJmosTACIeA",
+      "title": "TFT Set 19 Prismatic Tour Ranked Live Stream 3! Teamfight Tactics Guide Gameplay Build Meta",
+      "channel": "AskJoshy Gaming",
+      "patch": "19.x",
+      "duration_sec": 6662,
       "published_at": null,
       "status": "queued"
     },
@@ -829,12 +1159,45 @@
     },
     {
       "platform": "youtube",
+      "video_id": "_RpJlpuFBj0",
+      "canonical_url": "https://www.youtube.com/watch?v=_RpJlpuFBj0",
+      "title": "The 7 Best Comps in TFT Set 19 (19.1): How to Play Each",
+      "channel": "Hex Sheet",
+      "patch": "19.1",
+      "duration_sec": 809,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
+      "video_id": "a1pcPsmZ0Fk",
+      "canonical_url": "https://www.youtube.com/watch?v=a1pcPsmZ0Fk",
+      "title": "SO MANY BANGERS IN TODAYS STREAM! | TFT Set 19 PBE VOD",
+      "channel": "CammyTFT VODs",
+      "patch": "19.x",
+      "duration_sec": 15102,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
       "video_id": "aKBmILnRtqI",
       "canonical_url": "https://www.youtube.com/watch?v=aKBmILnRtqI",
       "title": "🔴SET 19 PBE🔴ProjectPBE ranked games | Set 19 | 11/20/2026",
       "channel": "dpei",
       "patch": "19.x",
       "duration_sec": 27774,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
+      "video_id": "apJxyTdmPcU",
+      "canonical_url": "https://www.youtube.com/watch?v=apJxyTdmPcU",
+      "title": "BOXBOX BOOTCAMP ROSTER ANNOUNCEMENT TODAY | TFT Set 19 PBE Stream",
+      "channel": "BoxBox VODs",
+      "patch": "19.x",
+      "duration_sec": 18848,
       "published_at": null,
       "status": "queued"
     },
@@ -884,6 +1247,28 @@
     },
     {
       "platform": "youtube",
+      "video_id": "cCZfD6ohPv4",
+      "canonical_url": "https://www.youtube.com/watch?v=cCZfD6ohPv4",
+      "title": "Set 19 Day 2 No End Until Emerald GGs",
+      "channel": "Subzeroark",
+      "patch": "19.x",
+      "duration_sec": 21465,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
+      "video_id": "cFb4dCUldaY",
+      "canonical_url": "https://www.youtube.com/watch?v=cFb4dCUldaY",
+      "title": "2.6 AVP Rank 1 Incoming! | Prismatic Tour Patch 19.1b VOD | December 4th, 2026",
+      "channel": "Wasianiverson VODs",
+      "patch": "19.1b",
+      "duration_sec": 27510,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
       "video_id": "cHWxf17QIjw",
       "canonical_url": "https://www.youtube.com/watch?v=cHWxf17QIjw",
       "title": "SET 19 IS LIVE!!!",
@@ -895,12 +1280,56 @@
     },
     {
       "platform": "youtube",
+      "video_id": "cZmOIh_hwuc",
+      "canonical_url": "https://www.youtube.com/watch?v=cZmOIh_hwuc",
+      "title": "Qiyanna Evelynn reroll gameplay | TFT Set 19 PBE",
+      "channel": "GrindHard",
+      "patch": "19.x",
+      "duration_sec": 2149,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
+      "video_id": "ctOJOXwByIc",
+      "canonical_url": "https://www.youtube.com/watch?v=ctOJOXwByIc",
+      "title": "Prismatic Tour | Original Soundtrack - Teamfight Tactics",
+      "channel": "Teamfight Tactics",
+      "patch": "19.x",
+      "duration_sec": 6763,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
+      "video_id": "d5lv48JSKcc",
+      "canonical_url": "https://www.youtube.com/watch?v=d5lv48JSKcc",
+      "title": "Renata Bodyguards reroll | TFT Patch 19.1b",
+      "channel": "GrindHard",
+      "patch": "19.1b",
+      "duration_sec": 2301,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
       "video_id": "e-Ozw1sRsTk",
       "canonical_url": "https://www.youtube.com/watch?v=e-Ozw1sRsTk",
       "title": "TFT Set 19 Ranked LIVE #2 | Day 2 | Silver III · 18 LP",
       "channel": "KubPomJin",
       "patch": "19.x",
       "duration_sec": 8901,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
+      "video_id": "ehNDT_IYjSQ",
+      "canonical_url": "https://www.youtube.com/watch?v=ehNDT_IYjSQ",
+      "title": "TFT Dev Drop: Prismatic Tour I Dev Video - Teamfight Tactics",
+      "channel": "Teamfight Tactics",
+      "patch": "19.x",
+      "duration_sec": 1189,
       "published_at": null,
       "status": "queued"
     },
@@ -994,6 +1423,17 @@
     },
     {
       "platform": "youtube",
+      "video_id": "gXAwyAzRdRY",
+      "canonical_url": "https://www.youtube.com/watch?v=gXAwyAzRdRY",
+      "title": "Time to start building my SET 19 FLOWCHART | Arkheron w/ Sneaky & Pobelter | TFT Set 19 PBE",
+      "channel": "BoxBox VODs",
+      "patch": "19.x",
+      "duration_sec": 16008,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
       "video_id": "ggtLWv4R9Bk",
       "canonical_url": "https://www.youtube.com/watch?v=ggtLWv4R9Bk",
       "title": "3 Comps to Get Started in Set 19 - TFT",
@@ -1027,6 +1467,17 @@
     },
     {
       "platform": "youtube",
+      "video_id": "hJKy8LXAr9k",
+      "canonical_url": "https://www.youtube.com/watch?v=hJKy8LXAr9k",
+      "title": "TFT Dev Drop: Prismatic Tour I Dev Video - Teamfight Tactics",
+      "channel": "Teamfight Tactics APAC",
+      "patch": "19.x",
+      "duration_sec": 1189,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
       "video_id": "hebQDmuVPcM",
       "canonical_url": "https://www.youtube.com/watch?v=hebQDmuVPcM",
       "title": "🔴SET 19 PBE LIVE🔴 | Set 19 | 11/17/2026",
@@ -1044,6 +1495,17 @@
       "channel": "Send TFT",
       "patch": "19.x",
       "duration_sec": 2081,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
+      "video_id": "ie3MRYN_3y0",
+      "canonical_url": "https://www.youtube.com/watch?v=ie3MRYN_3y0",
+      "title": "Lvl 11 Gu Feng gameplay | TFT Set 19 PBE",
+      "channel": "GrindHard",
+      "patch": "19.x",
+      "duration_sec": 1893,
       "published_at": null,
       "status": "queued"
     },
@@ -1093,12 +1555,56 @@
     },
     {
       "platform": "youtube",
+      "video_id": "kTrkQqetMVQ",
+      "canonical_url": "https://www.youtube.com/watch?v=kTrkQqetMVQ",
+      "title": "Hyperpop, Seraphine, True Damage, Blind Box. MAX GREED | 24th November Prismatic Tour Set 19",
+      "channel": "SendTFT VODs",
+      "patch": "19.x",
+      "duration_sec": 18856,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
+      "video_id": "kW_CLi_M5SQ",
+      "canonical_url": "https://www.youtube.com/watch?v=kW_CLi_M5SQ",
+      "title": "🔴SET 19 PBE🔴The Anti-McCarthy !disciples | Set 19 | 11/25/2026",
+      "channel": "dpei",
+      "patch": "19.x",
+      "duration_sec": 31251,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
       "video_id": "kgicHBJHhRk",
       "canonical_url": "https://www.youtube.com/watch?v=kgicHBJHhRk",
       "title": "🔴 [TFT Set 19] Road to My First-Time Challenger! 🔥 Day 1 #TFTPartner",
       "channel": "Shylence",
       "patch": "19.x",
       "duration_sec": 27797,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
+      "video_id": "kjhTo5f_WeY",
+      "canonical_url": "https://www.youtube.com/watch?v=kjhTo5f_WeY",
+      "title": "First Stream of Set 19! | Prismatic Tour 19.1 PBE VOD | November 19th, 2026",
+      "channel": "Wasianiverson VODs",
+      "patch": "19.1",
+      "duration_sec": 20861,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
+      "video_id": "kscnxl9lHTA",
+      "canonical_url": "https://www.youtube.com/watch?v=kscnxl9lHTA",
+      "title": "Locked In Larry's Set 19 Debut",
+      "channel": "Subzeroark",
+      "patch": "19.x",
+      "duration_sec": 25809,
       "published_at": null,
       "status": "queued"
     },
@@ -1115,12 +1621,67 @@
     },
     {
       "platform": "youtube",
+      "video_id": "lw4HA4V514U",
+      "canonical_url": "https://www.youtube.com/watch?v=lw4HA4V514U",
+      "title": "Fast 9 Limit Testing | Prismatic Tour 19.1 PBE VOD | November 23rd, 2026",
+      "channel": "Wasianiverson VODs",
+      "patch": "19.1",
+      "duration_sec": 22121,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
+      "video_id": "m2Wf8-c93aY",
+      "canonical_url": "https://www.youtube.com/watch?v=m2Wf8-c93aY",
+      "title": "NEW Classical Comp in TFT Set 19 Prismatic Tour",
+      "channel": "KaosCatGaming",
+      "patch": "19.x",
+      "duration_sec": 2121,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
+      "video_id": "m7-JnVYsuAs",
+      "canonical_url": "https://www.youtube.com/watch?v=m7-JnVYsuAs",
+      "title": "Trickshot Draven has one of the coolest abilities in Set 19! Tier 3 Reroll is saved!",
+      "channel": "leduckVODs",
+      "patch": "19.x",
+      "duration_sec": 1989,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
       "video_id": "n1aonDxfYmc",
       "canonical_url": "https://www.youtube.com/watch?v=n1aonDxfYmc",
       "title": "🔴 [TFT Set 19] Road to My First-Time Challenger! Start Gold IV 50LP🔥 Day 2 #TFTPartner",
       "channel": "Shylence",
       "patch": "19.x",
       "duration_sec": 25943,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
+      "video_id": "n6kXqwvQB8U",
+      "canonical_url": "https://www.youtube.com/watch?v=n6kXqwvQB8U",
+      "title": "Project PBE Tryhard Day! | Fire Emblem: Fortune's Weave Continues | TFT Set 19 PBE",
+      "channel": "BoxBox VODs",
+      "patch": "19.x",
+      "duration_sec": 23857,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
+      "video_id": "oNoCe_r-yFY",
+      "canonical_url": "https://www.youtube.com/watch?v=oNoCe_r-yFY",
+      "title": "Project PBE Major Finals | Prismatic Tour 19.1 PBE VOD | November 29th, 2026",
+      "channel": "Wasianiverson VODs",
+      "patch": "19.1",
+      "duration_sec": 13751,
       "published_at": null,
       "status": "queued"
     },
@@ -1170,12 +1731,45 @@
     },
     {
       "platform": "youtube",
+      "video_id": "ppSxEVXNMlQ",
+      "canonical_url": "https://www.youtube.com/watch?v=ppSxEVXNMlQ",
+      "title": "First Game of Set 19 Prismatic Tour! 🤩😯 | TFT Set 19 Prismatic Tour",
+      "channel": "RainbowSplash",
+      "patch": "19.x",
+      "duration_sec": 1948,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
       "video_id": "pzgZxKo0CFs",
       "canonical_url": "https://www.youtube.com/watch?v=pzgZxKo0CFs",
       "title": "🔴SET 19 HYPE🔴New Set + Worlds Review | Set 18 | 11/15/2026",
       "channel": "dpei",
       "patch": "19.x",
       "duration_sec": 18206,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
+      "video_id": "q8DRs0N0ssA",
+      "canonical_url": "https://www.youtube.com/watch?v=q8DRs0N0ssA",
+      "title": "Why GTA when you can TFT PBE? | Livestream | Teamfight Tactics: Prismatic Tour PBE",
+      "channel": "Hypocritic GG",
+      "patch": "19.x",
+      "duration_sec": 11874,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
+      "video_id": "qUolKcUWTH4",
+      "canonical_url": "https://www.youtube.com/watch?v=qUolKcUWTH4",
+      "title": "TFT Set 19 PBE LIVE - First Look at Prismatic Tour! New Comps, Unlocks & Augments",
+      "channel": "HERSHTFT",
+      "patch": "19.x",
+      "duration_sec": 6540,
       "published_at": null,
       "status": "queued"
     },
@@ -1192,12 +1786,56 @@
     },
     {
       "platform": "youtube",
+      "video_id": "rBGFaVlfnM0",
+      "canonical_url": "https://www.youtube.com/watch?v=rBGFaVlfnM0",
+      "title": "TFT Dev Drop: Prismatic Tour I วิดีโอผู้พัฒนา - Teamfight Tactics",
+      "channel": "Teamfight Tactics Thailand",
+      "patch": "19.x",
+      "duration_sec": 1189,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
+      "video_id": "s12y3MrSNWs",
+      "canonical_url": "https://www.youtube.com/watch?v=s12y3MrSNWs",
+      "title": "TFT Set 19 PBE LIVE - First Look at Prismatic Tour! New Comps, Unlocks & Augments",
+      "channel": "HERSHTFT",
+      "patch": "19.x",
+      "duration_sec": 4378,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
       "video_id": "sKpk5cL3zuk",
       "canonical_url": "https://www.youtube.com/watch?v=sKpk5cL3zuk",
       "title": "How to play Tempo Collab into Sona in Set 19",
       "channel": "Kiyoon",
       "patch": "19.x",
       "duration_sec": 1930,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
+      "video_id": "snwQjoBQcmw",
+      "canonical_url": "https://www.youtube.com/watch?v=snwQjoBQcmw",
+      "title": "TFT SET 19 PBE!!! 🔴 PRISMATIC TOUR",
+      "channel": "Phaethon - TFT",
+      "patch": "19.x",
+      "duration_sec": 12705,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
+      "video_id": "t06eyTzWEvM",
+      "canonical_url": "https://www.youtube.com/watch?v=t06eyTzWEvM",
+      "title": "TFT SET 19 PBE!!! 🔴 PRISMATIC TOUR",
+      "channel": "Phaethon - TFT",
+      "patch": "19.x",
+      "duration_sec": 17201,
       "published_at": null,
       "status": "queued"
     },
@@ -1231,6 +1869,28 @@
       "channel": "robinsongz - TFT",
       "patch": "19.x",
       "duration_sec": 1793,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
+      "video_id": "uwyTgkKNOGo",
+      "canonical_url": "https://www.youtube.com/watch?v=uwyTgkKNOGo",
+      "title": "I hit the first ever LEVEL 11 in TFT Set 19 - Prismatic Tour",
+      "channel": "tleyds",
+      "patch": "19.x",
+      "duration_sec": 1965,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
+      "video_id": "vB1WPy7olgY",
+      "canonical_url": "https://www.youtube.com/watch?v=vB1WPy7olgY",
+      "title": "Climbing to Rank 1! | Prismatic Tour Patch 19.1b VOD | December 3rd, 2026",
+      "channel": "Wasianiverson VODs",
+      "patch": "19.1b",
+      "duration_sec": 21311,
       "published_at": null,
       "status": "queued"
     },
@@ -1277,10 +1937,21 @@
       "duration_sec": 21710,
       "published_at": null,
       "status": "queued"
+    },
+    {
+      "platform": "youtube",
+      "video_id": "z7SMuyoF-0o",
+      "canonical_url": "https://www.youtube.com/watch?v=z7SMuyoF-0o",
+      "title": "Set 19 Is LIVE! | Prismatic Tour Patch 19.1 VOD | December 2nd, 2026",
+      "channel": "Wasianiverson VODs",
+      "patch": "19.1",
+      "duration_sec": 31081,
+      "published_at": null,
+      "status": "queued"
     }
   ],
   "stats": {
-    "accepted": 116,
+    "accepted": 177,
     "rejected_non_set19": 2,
     "rejected_duplicate": 0,
     "rejected_invalid": 0
