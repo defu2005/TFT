@@ -20,6 +20,7 @@ concurrency:
 env:
   MCP_NODE_ORACLE: "013450a6d57ad766401660e6999fa92f99cceb42"
   MCP_DECISION_TRACE: "ee60172b791cfe73049050757ad1c7b9cf559079"
+  MCP_SET19_FIXTURE: "0653c8c5f146bc27dc33bb01f7c95acaa72ba8a7"
 
 jobs:
   parity:
@@ -73,15 +74,26 @@ jobs:
         shell: bash
         run: |
           git fetch --no-tags --depth=1 origin "$MCP_DECISION_TRACE"
+          git fetch --no-tags --depth=1 origin refs/pull/62/head
+          test "$(git rev-parse FETCH_HEAD)" = "$MCP_SET19_FIXTURE"
           scratch="$(mktemp -d)"
-          trap 'rm -rf -- "$scratch"' EXIT
+          oracle="$scratch/oracle"
+          trap 'git worktree remove --force "$oracle"; rm -rf -- "$scratch"' EXIT
+          git worktree add --detach "$oracle" "$MCP_NODE_ORACLE"
           git archive "$MCP_DECISION_TRACE" rust/decision-core | tar -x -C "$scratch"
           cargo +1.83.0 build --locked --target-dir "$scratch/target" --manifest-path "$scratch/rust/decision-core/Cargo.toml"
           binary="$scratch/target/debug/tft-decision-core"
+          fixture_source="$PWD"
+          oracle_root="$oracle"
           if [[ "$RUNNER_OS" == "Windows" ]]; then
             binary="$(cygpath -m "$binary.exe")"
+            fixture_source="$(cygpath -m "$fixture_source")"
+            oracle_root="$(cygpath -m "$oracle_root")"
           fi
-          TFT_EVALUATE_TRACE_BIN="$binary" node --test \
+          npm ci --offline --no-audit --no-fund --prefix "$oracle_root"
+          # The Set 19 test is opt-in locally. Supply both roots on every matrix runner.
+          TFT_TEST_SET19_SOURCE="$fixture_source" TFT_TEST_NODE_ORACLE_ROOT="$oracle_root" \
+            TFT_EVALUATE_TRACE_BIN="$binary" node --test \
             rust/mcp-transport/tests/evaluate_oracle/adapter.test.mjs \
             rust/mcp-transport/tests/evaluate_oracle/router.test.mjs \
             rust/mcp-transport/tests/evaluate_oracle/router-lifecycle.test.mjs \
