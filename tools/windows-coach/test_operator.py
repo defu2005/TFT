@@ -37,6 +37,17 @@ class PinnedSimulation(Operation):
         return {key: Path(os.environ[f"TFT_UI_TEST_{key.upper()}"]) for key in ("runner", "producer", "scorer")}
 
 
+class FakeReadOnly(PinnedSimulation):
+    def prerequisites(self, log, live=False):
+        super().prerequisites(log, live=False)
+
+    def read_only(self, parts, directory, log, configs):
+        producer, runner = configs
+        assert producer["window"] == WINDOW.identity() and runner["hwnd"] == WINDOW.hwnd
+        (directory / "fake-read-only-started").touch()
+        return "not_dispatched"
+
+
 class GuiTests(unittest.TestCase):
     def setUp(self):
         try:
@@ -74,8 +85,14 @@ class GuiTests(unittest.TestCase):
     def profile_fixture(self):
         one = self.store / "hud.json"
         two = self.store / "context.json"
-        one.write_text("{}", encoding="utf-8")
-        two.write_text("{}", encoding="utf-8")
+        box = [0, 0, 1, 1]
+        hud = dict.fromkeys(("hp", "stage_round", "xp", "reroll_price"), box)
+        hud["bench_empty"] = {"slot": 4, "box": box, "signature": bytes(range(64)).hex()}
+        write_json(one, hud)
+        anchor = {"box": box, "signatures": [bytes(range(64)).hex()],
+                  "max_error": 15, "min_correlation": .95}
+        groups = ("capacity", "arena", "controls", "scouting", "combat", "transition", "occluded")
+        write_json(two, {"aspect_ratio": [16, 9], **dict.fromkeys(groups, [anchor])})
         path = self.store / "profile.json"
         write_json(path, {
             "profileApproval": {"reference": "fixture only",
@@ -129,6 +146,50 @@ class GuiTests(unittest.TestCase):
         self.assertEqual(json_file(path / "operator-manifest.json")["status"], "stopped")
         time.sleep(1.7)
         self.assertFalse((path / "child-finished").exists())
+
+    @unittest.skipUnless(all(os.environ.get(f"TFT_UI_TEST_{p}") for p in ("RUNNER", "PRODUCER", "SCORER")),
+                         "optional pinned integration paths")
+    def test_read_only_buttons_validate_pinned_profile_content_before_start(self):
+        self.app.operation = FakeReadOnly
+        self.live_selection()
+        for kind, content in (("hud", "{}"), ("context", "{}"), ("context", "{broken"),
+                              ("hud", "{broken"), ("context", '{"aspect_ratio":[16,9]}')):
+            with self.subTest(kind=kind, content=content):
+                self.profile = self.profile_fixture()
+                config = json_file(self.profile)
+                entry = config["profileApproval"][kind]
+                target = self.store / entry["path"]
+                target.write_text(content, encoding="utf-8")
+                entry["sha256"] = sha256(target)
+                write_json(self.profile, config)
+                self.app.profile_button.invoke()
+                self.app.confirmed.set(True)
+                for button in (self.app.check_button, self.app.start_button):
+                    button.invoke()
+                    self.until(lambda: self.app.active is None)
+                    label = "HUD" if kind == "hud" else "Context"
+                    self.assertIn(f"Profile {label} lỗi", self.app.status.get())
+                    self.assertIn("Chọn lại hồ sơ", self.app.status.get())
+                    self.assertFalse((self.store / "sessions").exists())
+        self.profile = self.profile_fixture()
+        config = json_file(self.profile)
+        del config["profileApproval"]["hud"]["sha256"]
+        write_json(self.profile, config)
+        self.app.profile_button.invoke()
+        self.app.confirmed.set(True)
+        self.app.check_button.invoke()
+        self.until(lambda: self.app.active is None)
+        self.assertIn("Profile HUD lỗi", self.app.status.get())
+
+        self.profile = self.profile_fixture()
+        self.app.profile_button.invoke()
+        self.app.confirmed.set(True)
+        self.app.check_button.invoke()
+        self.until(lambda: self.app.active is None)
+        self.assertIn("sẵn sàng", self.app.status.get())
+        self.app.start_button.invoke()
+        self.until(lambda: self.app.active is None)
+        self.assertTrue((self.app.last_evidence / "fake-read-only-started").is_file(), self.app.status.get())
 
     @unittest.skipUnless(all(os.environ.get(f"TFT_UI_TEST_{p}") for p in ("RUNNER", "PRODUCER", "SCORER")),
                          "optional pinned integration paths")

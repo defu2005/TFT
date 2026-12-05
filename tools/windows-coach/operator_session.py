@@ -131,18 +131,21 @@ def approved_profile(profile_path, window, slot, confirmed, inventory=windows):
         if (len(config["slotCentersPx"]) != 5 or not isinstance(center, list) or len(center) != 2
                 or any(type(n) is not int or not 0 <= n < size for n, size in zip(center, window.size))):
             raise SessionError("Tọa độ ô BUY chưa được hiệu chỉnh cho vùng client.")
-        for key in ("hud", "context"):
-            entry = approval[key]
-            source = (profile_path.parent / entry["path"]).resolve()
-            if sha256(source) != entry["sha256"]:
-                raise SessionError(f"SHA-256 của profile {key} không khớp hồ sơ.")
-            entry["path"] = str(source)
+        for key, label in (("hud", "HUD"), ("context", "Context")):
+            try:
+                entry = approval[key]
+                source = (profile_path.parent / entry["path"]).resolve()
+                if sha256(source) != entry["sha256"]:
+                    raise ValueError("SHA-256 không khớp")
+                entry["path"] = str(source)
+            except (KeyError, TypeError, OSError, ValueError) as error:
+                raise SessionError(f"Profile {label} lỗi. Chọn lại hồ sơ đã duyệt có file {label} hợp lệ. ({error})") from error
         producer = {"window": window.identity(), "profileApproval": approval, "decision": decision}
         runner = {**window.identity(), "clientSize": list(window.size), "slotCenter": center, "slot": slot,
                   "unitId": next(iter(decision["priorities"])), "stateRevision": 1, "capture": "screen"}
         return producer, runner
     except (KeyError, TypeError, IndexError, OSError, ValueError) as error:
-        raise SessionError(f"Hồ sơ hiệu chỉnh không dùng được: {error}") from error
+        raise SessionError(f"Hồ sơ hiệu chỉnh không dùng được. Chọn lại hồ sơ JSON đã duyệt. ({error})") from error
 
 
 def suggest(events, wall_ms, simulation):
@@ -254,6 +257,11 @@ class Operation:
             self.last_card = card
             self.notify("card", card)
 
+    def validate_profiles(self, producer_root, config, log):
+        args = [python_console(), "-B", Path(__file__).with_name("profile_preflight.py"), producer_root]
+        payload = json.dumps(config).encode("utf-8")
+        self.wait(self.launch(args, log, stdin=payload), log, timeout=15)
+
     def simulation(self, parts, directory, log):
         runner = parts["runner"] / HARNESS
         checkpoint = directory / "checkpoint"
@@ -334,15 +342,17 @@ class Operation:
             self.processes = ProcessGroup()
             if mode == "read_only" and task != "prepare":
                 cfg = approved_profile(profile, window, slot, confirmed, self.inventory)
+            log = self.store / "operator.log"
+            parts = self.components(log, fetch=task == "prepare")
+            self.prerequisites(log, live=mode == "read_only" and task != "prepare")
+            if cfg is not None:
+                self.validate_profiles(parts["producer"], cfg[0], log)
+            self.check_cancel()
             if task == "start":
                 directory = self.store / "sessions" / uuid4().hex
                 directory.mkdir(parents=True)
                 self.notify("evidence", directory)
-            log = (directory or self.store) / "operator.log"
-            parts = self.components(log, fetch=task == "prepare")
-            self.prerequisites(log, live=mode == "read_only" and task != "prepare")
-            self.check_cancel()
-            if task == "start":
+                log = directory / "operator.log"
                 verdict = self.simulation(parts, directory, log) if cfg is None else self.read_only(parts, directory, log, cfg)
                 message = "Hoàn tất · " + verdict
             else:

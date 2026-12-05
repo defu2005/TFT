@@ -12,7 +12,7 @@ Dữ liệu nằm trong `%LOCALAPPDATA%\TFTCoach`. Mỗi thư mục bên dưới
 
 ## Theo dõi chỉ đọc sau khi đủ điều kiện
 
-Cần thêm pywin32 và Tesseract, máy Windows được phép, client TFT đã mở trong phiên luyện tập và hồ sơ đúng layout đã duyệt. Chọn **Theo dõi Windows · chỉ đọc**, chọn cửa sổ theo HWND/PID, nhập bằng cách chọn file hồ sơ JSON và chọn ô BUY. Xác nhận patch, UI scale và phiên luyện tập. **Kiểm tra** xác minh hash profile, geometry, DPI, công cụ và SHA checkout. Khi nhấn **Bắt đầu**, đưa TFT ra foreground trong 5 giây và giữ cửa sổ ổn định.
+Cần thêm pywin32 và Tesseract, máy Windows được phép, client TFT đã mở trong phiên luyện tập và hồ sơ đúng layout đã duyệt. Chọn **Theo dõi Windows · chỉ đọc**, chọn cửa sổ theo HWND/PID, nhập bằng cách chọn file hồ sơ JSON và chọn ô BUY. Xác nhận patch, UI scale và phiên luyện tập. **Kiểm tra** và **Bắt đầu** đều xác minh geometry, DPI, công cụ, SHA checkout và nội dung profile HUD/Context bằng validator của producer ghim. Nếu giao diện báo lỗi profile, nhờ người phụ trách cung cấp hồ sơ đã duyệt đúng file HUD hoặc Context được nêu, chọn lại bằng **Chọn hồ sơ…**, xác nhận layout và chọn **Kiểm tra**. Khi nhấn **Bắt đầu** và các bước kiểm đã qua, đưa TFT ra foreground trong 5 giây và giữ cửa sổ ổn định.
 
 Hồ sơ dùng cấu trúc `profileApproval` và `decision` của producer #79. Bổ sung `slotCentersPx` là danh sách năm cặp tọa độ vật lý đã hiệu chỉnh theo thứ tự ô shop. `profileApproval` cần `reference`, `layout`, `hud`, `context`. Layout có `patch`, `backend: "screen"`, `clientOriginPx`, `clientSizePx`, `dpiScalePercent`, `uiScalePercent`; mỗi profile có `path` và `sha256`. Decision dùng `purchaseMode: "visible_bench"`, một priority và `rollContext` rỗng. Đường dẫn profile được giải theo thư mục hồ sơ. Hồ sơ và tọa độ do người phụ trách hiệu chỉnh cung cấp. Giao diện không tự duyệt profile.
 
@@ -24,4 +24,4 @@ Hồ sơ dùng cấu trúc `profileApproval` và `decision` của producer #79. 
 - Producer #79 `f70c4f61995e94f7b97f17e605ddc12696d522c2`
 - Scorer #64 `add2b7e9f309be255c6e2ee3725e038f0c889aa4`
 
-Test GUI cần display Tk. Test tích hợp đặt ba đường dẫn checkout `TFT_UI_TEST_RUNNER`, `TFT_UI_TEST_PRODUCER`, `TFT_UI_TEST_SCORER` trước khi chạy `python -B -m unittest discover -s tools/windows-coach -v`. Các biến này riêng cho test. CI Windows dùng cửa sổ giả và clip synthetic.
+Test GUI cần display Tk. Test tích hợp đặt ba đường dẫn checkout `TFT_UI_TEST_RUNNER`, `TFT_UI_TEST_PRODUCER`, `TFT_UI_TEST_SCORER` trước khi chạy `python -B -m unittest discover -s tools/windows-coach -v`. Các biến này riêng cho test. CI Windows dùng cửa sổ giả và clip synthetic. Probe file association dùng shell verb Open trên image có sẵn Python windowed handler cho `.pyw`; bước này xác nhận cửa sổ Tk mặc định xuất hiện và đóng được. Khi thiếu handler, probe báo skip. Thao tác nhấp đúp Explorer trên máy người dùng vẫn cần xác minh riêng.
