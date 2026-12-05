@@ -122,7 +122,7 @@ class ModelTests(unittest.TestCase):
             probe = Path(tmp) / "move.jsonl"
             probe.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
             completed = subprocess.run(["node", str(root / "scripts/score-set19-simulator.js"), "--log", str(probe)],
-                                       capture_output=True, text=True, timeout=15)
+                                       capture_output=True, encoding="utf-8", timeout=15)
         self.assertEqual(completed.returncode, 1)
         self.assertIn("expected buy with unitId and slot 1–5, roll, or xp", completed.stderr)
 
