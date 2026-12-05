@@ -437,7 +437,7 @@ def save_evidence(path, rows):
     (path / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
-def frame_integrity(path, digest, state):
+def frame_integrity(path, digest, state, scenario):
     from PIL import Image, ImageChops
     from player_table import HEIGHT, WIDTH, draw_frame
 
@@ -455,7 +455,7 @@ def frame_integrity(path, digest, state):
             pixels = image.convert("RGBA")
     except (OSError, SyntaxError, ValueError, Image.DecompressionBombError):
         return "frame_decode_failed"
-    with draw_frame(state) as expected:
+    with draw_frame(state, scenario) as expected:
         if ImageChops.difference(pixels, expected.convert("RGBA")).getbbox(alpha_only=False):
             return "frame_state_mismatch"
     return None
@@ -467,13 +467,14 @@ def audit_evidence(path):
     require(manifest["schemaVersion"] == SCHEMA and manifest["source"] == "synthetic"
             and manifest["timelineSha256"] == hashlib.sha256(data).hexdigest(), "timeline_hash_mismatch")
     rows = [json.loads(line) for line in data.splitlines()]
+    scenario = rows[0]["scenario"]
     reference_errors = set()
-    require(manifest["scenario"] == rows[0]["scenario"]
+    require(manifest["scenario"] == scenario
             and manifest["finalState"] == verify_replay(rows, reference_errors=reference_errors),
             "manifest_replay_mismatch")
     dispatches = sum(row["type"] == "dispatch" for row in rows)
     require(manifest["dispatches"] == dispatches, "manifest_dispatch_mismatch")
-    if rows[0]["scenario"] == MATCH_SCENARIO:
+    if scenario == MATCH_SCENARIO:
         require(manifest.get("patch") == MATCH_PATCH and manifest.get("mode") == MATCH_MODE,
                 "manifest_rules_mismatch")
     errors = {}
@@ -482,7 +483,7 @@ def audit_evidence(path):
             continue
         index = row["seq"]
         image = f"frames/{index:04d}.png"
-        problem = frame_integrity(path / image, manifest["frames"].get(image), row["state"])
+        problem = frame_integrity(path / image, manifest["frames"].get(image), row["state"], scenario)
         if problem:
             errors[index] = problem
     integrity_errors = [{"seq": seq, "reason": reason} for seq, reason in errors.items()]

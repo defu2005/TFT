@@ -4,7 +4,7 @@ from tkinter import ttk
 
 from PIL import Image, ImageDraw, ImageTk
 
-from player_model import (BENCH, BOARD, CHOICE_OPTIONS, HOME, MATCH_SCENARIO, SEATS, PlayerSession,
+from player_model import (BENCH, BOARD, CHOICE_OPTIONS, HOME, LEGACY_SCENARIO, MATCH_SCENARIO, SEATS, PlayerSession,
                           save_evidence, snapshot)
 
 WIDTH, HEIGHT = 544, 432
@@ -47,15 +47,21 @@ CATEGORY_NAMES = {"augment": "Augment", "armory": "Kho lựa chọn", "carousel"
                   "patch_event": "Sự kiện fixture", "reward": "Phần thưởng"}
 
 
-def draw_frame(state):
+def draw_frame(state, scenario=MATCH_SCENARIO):
     image = Image.new("RGB", (WIDTH, HEIGHT), "#111821")
     draw = ImageDraw.Draw(image)
     view = state["view"]
+    legacy = scenario == LEGACY_SCENARIO
     seat = SEATS[view]
     accent = seat.color
     draw.line((39, 28, 505, 28), fill=accent, width=3)
     title = "OWN TABLE" if view == HOME else view.upper()
-    draw.text((39, 39), f"SEAT {seat.number:02} / {title}", fill=accent, font_size=17)
+    # tabletop-1 recorded the seat name without a number and drew the round footer in scout views.
+    if legacy and view != HOME:
+        title += " TABLE"
+    if not legacy:
+        title = f"SEAT {seat.number:02} / {title}"
+    draw.text((39, 39), title, fill=accent, font_size=17)
     if view == HOME:
         own = f"{state['gold']} COINS  /  LEVEL {state['level']}  /  XP {state['xp']}  /  GEAR {state['gear']}"
         if "items" in state:
@@ -86,6 +92,7 @@ def draw_frame(state):
                   fill=accent, font_size=12)
     if view == HOME:
         draw.text((39, 310), "RESERVE", fill="#dce5f1", font_size=13)
+    if view == HOME or legacy:
         draw.text((39, 410), f"ROUND {state['round']}  /  {state['phase'].upper()}  /  REV {state['revision']}",
                   fill=accent, font_size=12)
     if state.get("scoreboard"):
@@ -197,7 +204,7 @@ class PlayerTable:
         return button
 
     def render(self, state):
-        image = draw_frame(state)
+        image = draw_frame(state, self.session.scenario)
         self.image = ImageTk.PhotoImage(image, master=self.window)
         self.board.delete("all")
         self.board.create_image(0, 0, anchor="nw", image=self.image)

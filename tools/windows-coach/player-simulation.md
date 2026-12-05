@@ -25,4 +25,6 @@
 
 Timeline `tft.player.sim.v1` có `actor`, `target`, intent, dispatch, frame trước/sau và quan sát. `seq` phân xử các event cùng `tUs`. Replay dùng cùng intent/thời điểm và kiểm trạng thái xác định. Frame scout chỉ có board hiện tại và điều khiển quan sát công khai của chính view đó. `tabletop-1` và `tabletop-8-seats` cũ vẫn replay/audit được. Scorer #64 chỉ nhận BUY, roll, XP trong contract thẻ gợi ý; bàn thử dùng replay riêng. Proof BUY cũ giữ nguyên.
 
+Audit chọn cách dựng PNG theo `scenario` đã được replay xác minh. `tabletop-1` dùng tiêu đề cũ và dòng vòng/pha trong ảnh scout. Archive fixture `fixtures/tabletop-audit-history.zip` chứa nguyên byte PNG, JSONL và manifest synthetic do hai bản gốc ghi, gồm 26 frame từ `65aa00d24b86a032a0aad224799e8a3452c6c2d6` và 6 frame từ `3a12d19ea3265b5e9ba98e6bd45389f263047052`. Từ checkout có hai commit này và Pillow 13.0.0, chạy `python -B tools/windows-coach/fixtures/generate_tabletop_history.py` để tái tạo archive bằng mã gốc.
+
 Kiểm thử bằng `python -B -m unittest discover -s tools/windows-coach -v` với display Tk và các checkout ghim như [hướng dẫn](README.md). Base #81 `3a12d19ea3265b5e9ba98e6bd45389f263047052` trên #80 `c3bca9a77530c1cc828e8d84f1ab5d1fc1100ce1`.

@@ -9,13 +9,14 @@ import tempfile
 import tkinter as tk
 import unittest
 from unittest.mock import patch
+from zipfile import ZipFile
 
 from PIL import Image
 
 from operator_ui import Operator
 from player_model import (HOME, LEGACY_SCENARIO, MATCH_SCENARIO, SCENARIO, SEATS, PlayerSession, Rejected,
-                          audit_evidence, observe, save_evidence, snapshot, verify_replay)
-from player_table import SLOT_BOXES, draw_frame
+                          audit_evidence, observe, snapshot, verify_replay)
+from player_table import SLOT_BOXES
 
 
 EXPECTED_BOARDS = {
@@ -95,22 +96,64 @@ class ModelTests(unittest.TestCase):
         self.assertEqual(session.perform(intent(session, "scout", {"board": "coral"}), 0)["reason"], "wrong_board")
 
     def test_audit_reads_legacy_bundles(self):
-        for scenario in (LEGACY_SCENARIO, SCENARIO):
-            with self.subTest(scenario=scenario), tempfile.TemporaryDirectory() as tmp:
-                folder = Path(tmp)
-                (folder / "frames").mkdir()
+        fixture = Path(__file__).with_name("fixtures") / "tabletop-audit-history.zip"
 
-                def capture(state, index):
-                    with draw_frame(state) as image:
-                        image.save(folder / "frames" / f"{index:04d}.png")
-                    return state
+        def evidence_bytes(folder):
+            return {path.relative_to(folder).as_posix(): path.read_bytes()
+                    for path in folder.rglob("*") if path.is_file()}
 
-                session = PlayerSession(capture, scenario)
-                session.perform(intent(session, "scout", {"board": "amber"}), 0)
-                save_evidence(folder, session.rows)
-                audit = audit_evidence(folder)
-                self.assertEqual(audit["integrityErrors"], [])
-                self.assertEqual(audit["results"][0]["verdict"], "matched")
+        with tempfile.TemporaryDirectory() as tmp, ZipFile(fixture) as archive:
+            root = Path(tmp)
+            archive.extractall(root)
+            for scenario, count in ((LEGACY_SCENARIO, 13), (SCENARIO, 3)):
+                with self.subTest(scenario=scenario):
+                    folder = root / scenario
+                    originals = {name.removeprefix(f"{scenario}/"): archive.read(name)
+                                 for name in archive.namelist() if name.startswith(f"{scenario}/")}
+                    manifest = json.loads(originals["manifest.json"])
+                    self.assertEqual(len(manifest["frames"]), 2 * count)
+                    intact = audit_evidence(folder)
+                    self.assertEqual(intact["replay"], "verified")
+                    self.assertEqual(intact["dispatches"], count)
+                    self.assertEqual(intact["integrityErrors"], [])
+                    self.assertEqual([row["verdict"] for row in intact["results"]], ["matched"] * count)
+                    self.assertEqual(evidence_bytes(folder), originals)
+
+                    rows = [json.loads(line) for line in originals["timeline.jsonl"].splitlines()]
+                    move = next(row for row in rows if row["type"] == "observed" and row["kind"] == "move")
+                    scout = next(row for row in rows if row["type"] == "observed" and row["kind"] == "scout")
+                    after = f"frames/{move['after']:04d}.png"
+                    for reason in ("missing_frame", "frame_state_mismatch", "frame_reference_mismatch",
+                                   "frame_decode_failed"):
+                        with self.subTest(reason=reason):
+                            copied = root / f"{scenario}-{reason}"
+                            shutil.copytree(folder, copied)
+                            case_manifest = json.loads(originals["manifest.json"])
+                            if reason == "missing_frame":
+                                (copied / after).unlink()
+                            elif reason == "frame_reference_mismatch":
+                                altered = [dict(row) for row in rows]
+                                altered[move["seq"]].update(before=move["after"], after=move["before"])
+                                timeline = "".join(json.dumps(row) + "\n" for row in altered).encode("utf-8")
+                                (copied / "timeline.jsonl").write_bytes(timeline)
+                                case_manifest["timelineSha256"] = hashlib.sha256(timeline).hexdigest()
+                            else:
+                                image = (originals[f"frames/{scout['after']:04d}.png"]
+                                         if reason == "frame_state_mismatch" else b"not a PNG")
+                                (copied / after).write_bytes(image)
+                                case_manifest["frames"][after] = hashlib.sha256(image).hexdigest()
+                            (copied / "manifest.json").write_text(json.dumps(case_manifest), encoding="utf-8")
+                            submitted = evidence_bytes(copied)
+                            audit = audit_evidence(copied)
+                            self.assertEqual(audit["dispatches"], count)
+                            expected = [dict(result) for result in intact["results"]]
+                            affected = next(row for row in expected if row["seq"] == move["seq"])
+                            affected.update(verdict="unknown", reason=reason)
+                            self.assertEqual(audit["results"], expected)
+                            self.assertEqual(affected["recordedVerdict"], "matched")
+                            self.assertEqual([error["reason"] for error in audit["integrityErrors"]], [reason])
+                            self.assertEqual(evidence_bytes(copied), submitted)
+                    self.assertEqual(evidence_bytes(folder), originals)
 
     def test_move_evidence_and_reproducible_replay(self):
         session = PlayerSession(lambda frame, _: frame)
