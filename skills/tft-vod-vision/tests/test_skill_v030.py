@@ -234,6 +234,109 @@ class SkillV030Tests(unittest.TestCase):
                 self.assertIn("SKILL.md", names)
                 self.assertFalse(any("__pycache__" in n or n.endswith(".pyc") for n in names))
 
+    def test_lexicon_shorthand_aliases_resolve_cleanly(self) -> None:
+        raw = {
+            "coverage": {},
+            "boundary_candidates": [],
+            "timeline": [
+                {
+                    "pts_ns": 1000,
+                    "gold": 25,
+                    "level": 6,
+                    "shop": [
+                        "kaisa",
+                        "ksante",
+                        "mundo",
+                        "nunu",
+                        "baron",
+                    ],
+                    "board": [
+                        {"champion": "akali kda"},
+                        {"champion": "true damage akali"},
+                        {"champion": "mf"},
+                        {"champion": "tf"},
+                        {"champion": "lee"},
+                        {"champion": "renata"},
+                    ],
+                }
+            ],
+            "events": [
+                {"pts_ns": 1000, "kind": "buy", "champion": "K'Sante"},
+                {"pts_ns": 1100, "kind": "buy", "champion": "Akali (K/DA)"},
+            ],
+        }
+        canonical, report = canonicalize_vod_output.canonicalize_document(raw, require_complete=True)
+        self.assertTrue(report["valid"], report)
+        self.assertEqual(report["unknown_champions"], [])
+        self.assertEqual(report["ambiguous_champions"], [])
+        self.assertEqual(
+            canonical["timeline"][0]["shop"],
+            ["kai'sa", "k'sante", "dr-mundo", "nunu-willump", "baron-nashor"],
+        )
+        self.assertEqual(
+            [u["champion"] for u in canonical["timeline"][0]["board"]],
+            ["akali-kda", "akali-true-damage", "miss-fortune", "twisted-fate", "lee-sin", "renata-glasc"],
+        )
+        self.assertEqual([e["champion"] for e in canonical["events"]], ["k'sante", "akali-kda"])
+
+    def test_bare_akali_fails_closed_as_ambiguous(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            src = pathlib.Path(tmp) / "raw.json"
+            out = pathlib.Path(tmp) / "canonical.json"
+            src.write_text(
+                json.dumps(
+                    {
+                        "coverage": {},
+                        "boundary_candidates": [],
+                        "timeline": [],
+                        "events": [{"pts_ns": 1000, "kind": "buy", "champion": "Akali"}],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    str(SCRIPTS_DIR / "canonicalize_vod_output.py"),
+                    str(src),
+                    "--out",
+                    str(out),
+                    "--require-complete",
+                    "--strict",
+                ],
+                capture_output=True,
+                text=True,
+            )
+        self.assertEqual(result.returncode, 1, result.stderr)
+        audit = json.loads(result.stdout)
+        self.assertFalse(audit["valid"])
+        self.assertEqual(audit["ambiguous_champions"], ["Akali"])
+        self.assertEqual(audit["unknown_champions"], ["Akali"])
+
+    def test_lexicon_has_no_unintended_alias_collisions(self) -> None:
+        lex = json.loads((SKILL_ROOT / "references" / "set19-lexicon.json").read_text(encoding="utf-8"))
+        self.assertEqual(len(lex["champions"]), 94)
+        self.assertIn("akali", lex.get("ambiguous_aliases", {}))
+        self.assertEqual(lex["economy_rules"]["shop_slots"], 5)
+        self.assertEqual(lex["economy_rules"]["tier_prices"], [1, 2, 3, 4, 5, 7])
+        self.assertIn("locked", lex["enums"]["shop_slot_state"])
+        self.assertIn("win", lex["enums"]["streak_kind"])
+        ambig = canonicalize_vod_output._ambiguous_keys(lex)
+        seen: dict[str, str] = {}
+        for champ in lex["champions"]:
+            cid = champ["id"]
+            for raw in [cid, champ.get("name"), champ.get("riotId"), *champ.get("aliases", [])]:
+                if not raw:
+                    continue
+                low = str(raw).strip().casefold()
+                compact = "".join(ch for ch in low if ch.isalnum())
+                for key in (low, compact):
+                    if not key or key in ambig:
+                        continue
+                    if key in seen:
+                        self.assertEqual(seen[key], cid, f"Alias collision on {key!r}: {seen[key]} vs {cid}")
+                    seen[key] = cid
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -175,8 +175,14 @@ def extract_hud_crops(
     manifest_dir: Path = drive_manifest.DEFAULT_MANIFEST_DIR,
     config_path: Path = drive_manifest.DEFAULT_FOLDERS_CONFIG,
     dry_run: bool = False,
+    interval_seconds: float = 10,
+    max_crops: int | None = None,
 ) -> dict:
     """Check VOD provenance, then extract and upload unique real OCR crops."""
+    if isinstance(interval_seconds, bool) or not isinstance(interval_seconds, (int, float)) or not (0 < interval_seconds < float("inf")):
+        raise ValueError("interval_seconds must be finite and positive")
+    if max_crops is not None and (isinstance(max_crops, bool) or not isinstance(max_crops, int) or max_crops < 1):
+        raise ValueError("max_crops must be a positive integer")
     canonical_url = canonical_url.strip()
     canonical = canonicalize_vod_url(canonical_url, reject_shorts=False)
     if canonical is None:
@@ -213,9 +219,18 @@ def extract_hud_crops(
         out_dir.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(prefix=".extract-", dir=out_dir) as work:
             extracted = Path(work)
-            run_ffmpeg_crop(staged_video, extracted)
+            if interval_seconds == 10:
+                run_ffmpeg_crop(staged_video, extracted)
+            else:
+                run_ffmpeg_crop(staged_video, extracted, interval_seconds=interval_seconds)
+
+            def _crop_sort_key(path: Path) -> tuple[int, str]:
+                m = re.search(r"-(\d+)\.png$", path.name)
+                return (int(m.group(1)), path.name) if m else (10**9, path.name)
+
             candidates = [
-                (png, drive_manifest.compute_sha256(png)) for png in sorted(extracted.rglob("*.png"))
+                (png, drive_manifest.compute_sha256(png))
+                for png in sorted(extracted.rglob("*.png"), key=_crop_sort_key)
             ]
             with evidence_lock(manifest_dir):
                 check_holdout()
@@ -243,6 +258,8 @@ def extract_hud_crops(
                     if digest in seen:
                         result["duplicates"] += 1
                         continue
+                    if max_crops is not None and result["recorded"] >= max_crops:
+                        break
                     name = f"{digest}-{png.name}"
                     staged = png.replace(png.with_name(name))
                     pending_entry = pending.get(digest)
@@ -250,6 +267,8 @@ def extract_hud_crops(
                         drive_id = pending_entry["drive_id"]
                     else:
                         drive_id = drive_manifest.upload_to_drive(staged, folder_id)
+                        if not isinstance(drive_id, str) or not drive_id.strip():
+                            raise ValueError(f"Invalid Drive file ID returned for {staged.name}")
                         pending[digest] = {"drive_id": drive_id, "folder_id": str(folder_id)}
                         write_json_atomic(journal_path, pending)
                     entry = evidence_entry(
@@ -279,12 +298,15 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--manifest-dir", type=Path, default=drive_manifest.DEFAULT_MANIFEST_DIR)
     parser.add_argument("--config", type=Path, default=drive_manifest.DEFAULT_FOLDERS_CONFIG)
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--interval-seconds", type=float, default=10.0)
+    parser.add_argument("--max-crops", type=int, default=None)
     args = parser.parse_args(argv)
     try:
         result = extract_hud_crops(
             args.video_path, args.crops_dir, canonical_url=args.canonical_url,
             video_id=args.video_id, patch=args.patch, manifest_dir=args.manifest_dir,
             config_path=args.config, dry_run=args.dry_run,
+            interval_seconds=args.interval_seconds, max_crops=args.max_crops,
         )
     except (ValueError, OSError, RuntimeError, subprocess.SubprocessError) as exc:
         print(f"Error: {exc}", file=sys.stderr)

@@ -121,7 +121,8 @@
       "patch": "19.x",
       "duration_sec": 902,
       "published_at": null,
-      "status": "queued"
+      "status": "uploaded",
+      "split": "calibration"
     },
     {
       "platform": "youtube",
@@ -242,7 +243,8 @@
       "patch": "19.x",
       "duration_sec": 1031,
       "published_at": null,
-      "status": "queued"
+      "status": "uploaded",
+      "split": "holdout-sealed"
     },
     {
       "platform": "youtube",

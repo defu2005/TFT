@@ -12,8 +12,10 @@ import argparse
 import datetime as dt
 import hashlib
 import json
+import os
 import pathlib
 import re
+import shutil
 import subprocess
 import sys
 from typing import Any
@@ -36,7 +38,10 @@ REQUIRED_ENTRY_FIELDS = (
     "recorded_at",
 )
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
-DRIVE_ID_RE = re.compile(r"(?:ID:\s*|id=|\b)([A-Za-z0-9_-]{15,})")
+FOLDER_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
+VALID_DRIVE_ID_RE = re.compile(r"^[A-Za-z0-9_-]{15,}$")
+CMD_META_RE = re.compile(r'[&|<>^%"!\r\n]')
+DRIVE_ID_RE = re.compile(r'(?:"id"\s*:\s*"|\b(?:ID:\s*|id=))([A-Za-z0-9_-]{15,})')
 
 
 def compute_sha256(file_path: pathlib.Path) -> str:
@@ -59,17 +64,49 @@ def load_folder_config(config_path: pathlib.Path) -> dict[str, Any]:
 
 def upload_to_drive(local_file: pathlib.Path, folder_id: str) -> str:
     """Upload local_file into folder_id via bare `gdrive` CLI and return its file ID."""
-    cmd = ["gdrive", "mutate", "upload", str(local_file), "--parent", folder_id]
+    folder_id = str(folder_id).strip()
+    if not FOLDER_ID_RE.match(folder_id):
+        raise ValueError(f"Invalid Drive folder ID: {folder_id!r}")
+    gdrive_bin = shutil.which("gdrive") or "gdrive"
+    args = ["mutate", "upload", str(local_file), "--parent", folder_id, "--json"]
+    if os.name == "nt" and pathlib.Path(gdrive_bin).suffix.lower() in (".cmd", ".bat"):
+        if CMD_META_RE.search(gdrive_bin) or CMD_META_RE.search(str(local_file)):
+            raise ValueError("Unsafe characters rejected in Windows gdrive command arguments")
+        cmd = [os.environ.get("COMSPEC") or "cmd.exe", "/d", "/c", gdrive_bin, *args]
+    else:
+        cmd = [gdrive_bin, *args]
     proc = subprocess.run(cmd, text=True, capture_output=True, encoding="utf-8", errors="replace")
     if proc.returncode != 0:
         raise RuntimeError(
             f"gdrive upload failed (exit {proc.returncode}): {(proc.stdout + proc.stderr).strip()}"
         )
+    stdout_text = proc.stdout.strip()
+    if stdout_text:
+        for line in reversed(stdout_text.splitlines()):
+            line = line.strip()
+            if not line.startswith("{"):
+                continue
+            try:
+                payload = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if isinstance(payload, dict) and isinstance(payload.get("id"), str):
+                candidate = payload["id"].strip()
+                if VALID_DRIVE_ID_RE.match(candidate):
+                    return candidate
+        try:
+            payload = json.loads(stdout_text)
+        except json.JSONDecodeError:
+            payload = None
+        if isinstance(payload, dict) and isinstance(payload.get("id"), str):
+            candidate = payload["id"].strip()
+            if VALID_DRIVE_ID_RE.match(candidate):
+                return candidate
     combined = proc.stdout + "\n" + proc.stderr
-    match = DRIVE_ID_RE.search(combined)
-    if not match:
+    matches = DRIVE_ID_RE.findall(combined)
+    if not matches or not VALID_DRIVE_ID_RE.match(matches[-1]):
         raise RuntimeError(f"Upload succeeded but could not parse Drive file ID from: {combined.strip()}")
-    return match.group(1)
+    return matches[-1]
 
 
 def validate_manifest_doc(doc: dict[str, Any]) -> list[str]:
