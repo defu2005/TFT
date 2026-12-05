@@ -1,0 +1,131 @@
+{
+  "schema": "tft.vod.intake.sources.v1",
+  "sources": [
+    {
+      "id": "kiyoon",
+      "platform": "youtube",
+      "url": "https://www.youtube.com/@Kiyoon/videos",
+      "kind": "channel",
+      "max_items": 30
+    },
+    {
+      "id": "dishsoap",
+      "platform": "youtube",
+      "url": "https://www.youtube.com/@dishsoaptft/videos",
+      "kind": "channel",
+      "max_items": 30
+    },
+    {
+      "id": "frodan",
+      "platform": "youtube",
+      "url": "https://www.youtube.com/@FrodanTV/videos",
+      "kind": "channel",
+      "max_items": 30
+    },
+    {
+      "id": "robinsongz",
+      "platform": "youtube",
+      "url": "https://www.youtube.com/@robinsongz/videos",
+      "kind": "channel",
+      "max_items": 30
+    },
+    {
+      "id": "boxbox",
+      "platform": "youtube",
+      "url": "https://www.youtube.com/@boxbox/videos",
+      "kind": "channel",
+      "max_items": 30
+    },
+    {
+      "id": "setsukotft",
+      "platform": "youtube",
+      "url": "https://www.youtube.com/@Setsuko_TFT/videos",
+      "kind": "channel",
+      "max_items": 30
+    },
+    {
+      "id": "k3soju",
+      "platform": "youtube",
+      "url": "https://www.youtube.com/@k3soju/videos",
+      "kind": "channel",
+      "max_items": 30
+    },
+    {
+      "id": "subzeroark",
+      "platform": "youtube",
+      "url": "https://www.youtube.com/@Subzeroark/videos",
+      "kind": "channel",
+      "max_items": 30
+    },
+    {
+      "id": "sendtft",
+      "platform": "youtube",
+      "url": "https://www.youtube.com/@SendTFT/videos",
+      "kind": "channel",
+      "max_items": 30
+    },
+    {
+      "id": "bunnymuffins",
+      "platform": "youtube",
+      "url": "https://www.youtube.com/@BunnyMuffins/videos",
+      "kind": "channel",
+      "max_items": 30
+    },
+    {
+      "id": "mortdogtft",
+      "platform": "youtube",
+      "url": "https://www.youtube.com/user/MortdogTFT/videos",
+      "kind": "channel",
+      "max_items": 30
+    },
+    {
+      "id": "tftvods",
+      "platform": "youtube",
+      "url": "https://www.youtube.com/@tftvods/videos",
+      "kind": "channel",
+      "max_items": 30
+    },
+    {
+      "id": "search-set19-challenger-full-game",
+      "platform": "youtube",
+      "url": "ytsearch40:TFT Set 19 Challenger full game",
+      "kind": "search",
+      "max_items": 40
+    },
+    {
+      "id": "search-set19-gameplay-vod",
+      "platform": "youtube",
+      "url": "ytsearch40:TFT Set 19 gameplay VOD",
+      "kind": "search",
+      "max_items": 40
+    },
+    {
+      "id": "search-set19-rank-one",
+      "platform": "youtube",
+      "url": "ytsearch40:Teamfight Tactics Set 19 rank 1",
+      "kind": "search",
+      "max_items": 40
+    },
+    {
+      "id": "search-patch-19-1-full-game",
+      "platform": "youtube",
+      "url": "ytsearch40:TFT patch 19.1 full game",
+      "kind": "search",
+      "max_items": 40
+    },
+    {
+      "id": "search-patch-19-2-full-game",
+      "platform": "youtube",
+      "url": "ytsearch40:TFT patch 19.2 full game",
+      "kind": "search",
+      "max_items": 40
+    },
+    {
+      "id": "search-set19-challenger-vod",
+      "platform": "youtube",
+      "url": "ytsearch40:TFT Set 19 challenger VOD",
+      "kind": "search",
+      "max_items": 40
+    }
+  ]
+}

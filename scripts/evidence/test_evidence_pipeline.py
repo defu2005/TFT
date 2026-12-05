@@ -208,6 +208,7 @@ class VodIntakeCollectorTests(unittest.TestCase):
             "rejected_non_set19": 1,
             "rejected_duplicate": 1,
             "rejected_invalid": 2,
+            "rejected_live_or_unavailable": 0,
         })
         items = queue["items"]
         self.assertEqual([(i["platform"], i["video_id"]) for i in items], [
@@ -220,6 +221,170 @@ class VodIntakeCollectorTests(unittest.TestCase):
         self.assertIsNone(yt_item["duration_sec"])
         for forbidden in ("cookies", "local_path", "token"):
             self.assertNotIn(forbidden, yt_item)
+
+
+    def test_flat_youtube_ids_and_tracking_parameters(self) -> None:
+        video_id = "EruDldVOOO4"
+        canonical = f"https://www.youtube.com/watch?v={video_id}"
+        self.assertEqual(
+            vod_intake_collector.canonicalize_vod_url(video_id, platform_hint="youtube"),
+            ("youtube", video_id, canonical),
+        )
+        self.assertIsNone(vod_intake_collector.canonicalize_vod_url(video_id))
+        for url in (
+            video_id,
+            f"https://www.youtube.com/watch?v={video_id}&t=1&list=L&si=S&pp=P&feature=share&utm_source=X",
+        ):
+            with self.subTest(url=url):
+                queue = vod_intake_collector.collect_intake_queue(
+                    [{"url": url, "webpage_url": "https://www.youtube.com/",
+                      "ie_key": "Youtube", "set": 19, "duration": 0}],
+                    target_drive_folder_id="folder",
+                )
+                self.assertEqual(queue["items"][0]["canonical_url"], canonical)
+                self.assertIsNone(queue["items"][0]["duration_sec"])
+
+    def test_shorts_and_twitch_clips_are_rejected(self) -> None:
+        short = "https://www.youtube.com/shorts/EruDldVOOO4"
+        self.assertIsNone(vod_intake_collector.canonicalize_vod_url(short))
+        self.assertIsNotNone(vod_intake_collector.canonicalize_vod_url(short, reject_shorts=False))
+        self.assertIsNone(vod_intake_collector.canonicalize_vod_url("https://clips.twitch.tv/MyClip"))
+
+    def test_live_upcoming_and_unavailable_items_are_counted(self) -> None:
+        rejected = [
+            {"live_status": "is_live"},
+            {"live_status": "is_upcoming"},
+            {"live_status": "post_live"},
+            {"availability": "private"},
+            {"availability": "subscriber_only"},
+            {"availability": "needs_auth"},
+            {"availability": "premium_only"},
+        ]
+        entries = [
+            {"url": f"https://www.twitch.tv/videos/{index}", "set": 19, **metadata}
+            for index, metadata in enumerate([*rejected, {"live_status": "was_live", "availability": "public"}])
+        ]
+        queue = vod_intake_collector.collect_intake_queue(entries, target_drive_folder_id="folder")
+        self.assertEqual(queue["stats"]["rejected_live_or_unavailable"], len(rejected))
+        self.assertEqual([item["video_id"] for item in queue["items"]], [str(len(rejected))])
+
+    def test_set19_filters_and_patch_extraction(self) -> None:
+        rejected = [
+            {"set": 18, "patch": "19.2", "title": "TFT Set 19"},
+            {"set": 19, "patch": "18.2"},
+            {"set": 19, "title": "TFT Set 19 Revival"},
+            {"patch": "19.2", "title": "TFT Set 19 Double Up"},
+            {"title": "TFT 19.2 Hyper Roll"},
+            {"title": "TFT Set 19 Choncc's Treasure"},
+            {"title": "TFT Set 18", "description": "TFT Set 19"},
+            {"title": "Set 19 of another game"},
+        ]
+        for entry in rejected:
+            with self.subTest(entry=entry):
+                self.assertFalse(vod_intake_collector.is_set19_eligible(entry))
+        self.assertTrue(vod_intake_collector.is_set19_eligible({"tags": ["TFT"], "description": "Patch 19.2"}))
+        self.assertTrue(vod_intake_collector.is_set19_eligible({"title": "TFT Set 19 vs Set 18"}))
+        queue = vod_intake_collector.collect_intake_queue(
+            [{"url": "https://youtu.be/EruDldVOOO4", "title": "TFT 19.2 full game"}],
+            target_drive_folder_id="folder",
+        )
+        self.assertEqual(queue["items"][0]["patch"], "19.2")
+
+    def test_shards_are_deterministic_disjoint_and_cover_all_sources(self) -> None:
+        path = vod_intake_collector.REPO_ROOT / "contracts" / "vod-intake-sources.json"
+        all_sources = vod_intake_collector.load_sharded_sources(path)
+        self.assertEqual(len(all_sources), 18)
+        shards = [
+            vod_intake_collector.load_sharded_sources(path, shard_index=index, shard_count=6)
+            for index in range(6)
+        ]
+        self.assertEqual(shards, [all_sources[index::6] for index in range(6)])
+        source_ids = [source["id"] for shard in shards for source in shard]
+        self.assertEqual(len(source_ids), len(set(source_ids)))
+        self.assertCountEqual(source_ids, [source["id"] for source in all_sources])
+
+    def test_merge_shards_preserves_status_enriches_metadata_and_deduplicates_manifest(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = pathlib.Path(temp)
+            existing = root / "queue.json"
+            shards = root / "shards"
+            shards.mkdir()
+            first_shard = shards / "shard-0.json"
+            second_shard = shards / "shard-1.json"
+            manifest = root / "vods.manifest.json"
+            video = {
+                "platform": "youtube",
+                "video_id": "EruDldVOOO4",
+                "canonical_url": "https://youtu.be/EruDldVOOO4",
+            }
+            twitch = {"platform": "twitch", "video_id": "123", "canonical_url": "https://twitch.tv/videos/123"}
+            existing.write_text(json.dumps({"items": [
+                {**video, "status": "labeled", "title": None, "patch": None, "token": "secret"},
+                {**twitch, "status": "downloading"},
+                {"canonical_url": "https://twitch.tv/videos/321", "status": "skipped_duplicate"},
+            ]}), encoding="utf-8")
+            first_shard.write_text(json.dumps({"items": [
+                {**video, "status": "queued", "patch": "18.2", "title": "TFT 19.2 full game"},
+                {**twitch, "canonical_url": "", "status": "downloaded"},
+            ]}), encoding="utf-8")
+            second_shard.write_text(json.dumps({"items": [
+                {**video, "video_id": "legacy-id", "status": "uploaded", "patch": "19.2",
+                 "channel": "Kiyoon", "duration_sec": 1200, "published_at": "20261206"},
+                {"canonical_url": "https://www.twitch.tv/videos/456", "status": "queued"},
+                {"canonical_url": "https://www.twitch.tv/videos/321", "status": "queued"},
+                {"canonical_url": "https://www.youtube.com/shorts/5SgAu_5Opeo", "status": "queued"},
+            ]}), encoding="utf-8")
+            manifest.write_text(json.dumps({"entries": [
+                {"source": "https://twitch.tv/videos/456?t=12"},
+            ]}), encoding="utf-8")
+            result = vod_intake_collector.main([
+                "--existing-queue", str(existing), "--merge-shards", str(first_shard),
+                "--merge-shards", str(shards), "--existing-manifest", str(manifest),
+                "--output", str(existing),
+            ])
+            self.assertEqual(result, 0)
+            items = json.loads(existing.read_text(encoding="utf-8"))["items"]
+            self.assertEqual([(item["video_id"], item["status"]) for item in items], [
+                ("123", "downloaded"), ("321", "skipped_duplicate"), ("EruDldVOOO4", "labeled"),
+            ])
+            self.assertEqual(items[2], {
+                "platform": "youtube",
+                "video_id": "EruDldVOOO4",
+                "canonical_url": "https://www.youtube.com/watch?v=EruDldVOOO4",
+                "status": "labeled",
+                "title": "TFT 19.2 full game",
+                "channel": "Kiyoon",
+                "duration_sec": 1200,
+                "published_at": "20261206",
+                "patch": "19.2",
+            })
+            self.assertTrue(all(set(item) == set(vod_intake_collector.ALLOWLISTED_ITEM_KEYS) for item in items))
+
+    def test_continue_on_channel_error_and_playlist_limit(self) -> None:
+        bad_url = "https://www.youtube.com/@broken/videos"
+        good_url = "https://www.youtube.com/@working/videos"
+        with tempfile.TemporaryDirectory() as temp:
+            output = pathlib.Path(temp) / "shard.json"
+            args = ["--channel-url", bad_url, "--channel-url", good_url,
+                    "--max-per-channel", "12", "--output", str(output)]
+            failed = mock.Mock(returncode=1, stderr="fetch failed")
+            good = mock.Mock(returncode=0, stdout=json.dumps({"entries": [
+                {"url": "EruDldVOOO4", "ie_key": "Youtube", "title": "TFT Set 19"},
+            ]}))
+            with mock.patch.object(vod_intake_collector.subprocess, "run", side_effect=[failed, good]) as run:
+                self.assertEqual(vod_intake_collector.main([*args, "--continue-on-channel-error"]), 0)
+                self.assertEqual(run.call_count, 2)
+                for call in run.call_args_list:
+                    command = call.args[0]
+                    self.assertEqual(command[command.index("--playlist-end") + 1], "12")
+            queue = json.loads(output.read_text(encoding="utf-8"))
+            self.assertEqual([item["video_id"] for item in queue["items"]], ["EruDldVOOO4"])
+            self.assertEqual(len(queue["channel_errors"]), 1)
+            self.assertEqual(queue["channel_errors"][0]["source"], bad_url)
+            self.assertIn("fetch failed", queue["channel_errors"][0]["error"])
+            with mock.patch.object(vod_intake_collector.subprocess, "run", return_value=failed) as run:
+                self.assertEqual(vod_intake_collector.main(args), 1)
+                run.assert_called_once()
 
 
 class GdriveUploaderBridgeTests(unittest.TestCase):

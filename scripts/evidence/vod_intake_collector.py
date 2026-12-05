@@ -15,6 +15,7 @@ import pathlib
 import re
 import subprocess
 import sys
+import tempfile
 import urllib.parse
 from typing import Any
 
@@ -25,9 +26,22 @@ DEFAULT_REGISTERED_SOURCES_PATH = REPO_ROOT / "vod-factory" / "sources"
 
 TWITCH_VIDEO_RE = re.compile(r"^/videos/(\d+)$")
 YOUTUBE_WATCH_RE = re.compile(r"^/(?:shorts|live)/([A-Za-z0-9_-]{6,})$")
-SET19_TOKEN_RE = re.compile(r"\bset\s*19\b|\bset19\b", re.IGNORECASE)
+YOUTUBE_ID_RE = re.compile(r"[A-Za-z0-9_-]{6,}")
+SET19_TOKEN_RE = re.compile(r"\bset\s*19\b", re.IGNORECASE)
+SET19_CONTEXT_RE = re.compile(r"\b(?:set\s*19|(?:patch|tft)\s+19\.\d+[a-z]?)\b", re.IGNORECASE)
+OTHER_SET_TITLE_RE = re.compile(r"\bset\s*1[0-8](?:\.\d+)?\b", re.IGNORECASE)
+SIDE_MODE_TITLE_RE = re.compile(r"\b(?:revival|hyper[\s-]+roll|double[\s-]+up|choncc)\b", re.IGNORECASE)
 TFT_TOKEN_RE = re.compile(r"\btft\b|\bteamfight\s+tactics\b", re.IGNORECASE)
 PATCH19_RE = re.compile(r"^19(?:\.[0-9a-zA-Z]+)?$")
+TITLE_PATCH19_RE = re.compile(r"(?<![\w.])19\.\d+[a-z]?\b", re.IGNORECASE)
+REJECTED_LIVE_STATUSES = {"is_live", "is_upcoming", "post_live"}
+REJECTED_AVAILABILITIES = {"private", "subscriber_only", "needs_auth", "premium_only"}
+STATUS_PRECEDENCE = {
+    status: rank for rank, status in enumerate(("queued", "downloading", "downloaded", "uploaded", "labeled", "verified"))
+}
+# The uploader bridge can persist either of these outcomes in an existing queue.
+STATUS_PRECEDENCE.update(missing_local_file=STATUS_PRECEDENCE["queued"], skipped_duplicate=STATUS_PRECEDENCE["uploaded"])
+ENRICHABLE_ITEM_KEYS = ("title", "channel", "duration_sec", "published_at", "patch")
 
 ALLOWLISTED_ITEM_KEYS = (
     "platform",
@@ -53,87 +67,90 @@ def load_target_vods_folder_id(config_path: pathlib.Path) -> str:
     return str(folder_id)
 
 
-def canonicalize_vod_url(raw_url: str) -> tuple[str, str, str] | None:
-    """Return (platform, video_id, canonical_url) for supported Twitch/YouTube VOD URLs."""
+def canonicalize_vod_url(
+    raw_url: str, *, platform_hint: str | None = None, reject_shorts: bool = True
+) -> tuple[str, str, str] | None:
+    """Return the platform, ID and tracking-free URL for a supported VOD."""
     text = (raw_url or "").strip()
-    if not text:
+    if (platform_hint or "").lower() == "youtube" and YOUTUBE_ID_RE.fullmatch(text):
+        return ("youtube", text, f"https://www.youtube.com/watch?v={text}")
+
+    try:
+        parsed = urllib.parse.urlparse(text)
+    except ValueError:
         return None
-    parsed = urllib.parse.urlparse(text)
     if parsed.scheme not in ("http", "https"):
         return None
-    host = parsed.netloc.lower()
-    if host.startswith("www."):
-        host = host[4:]
-    if host.startswith("m."):
-        host = host[2:]
+    host = parsed.netloc.lower().removeprefix("www.").removeprefix("m.")
+    path = parsed.path.rstrip("/")
 
     if host == "twitch.tv":
-        match = TWITCH_VIDEO_RE.match(parsed.path.rstrip("/"))
-        if not match:
-            return None
-        vid = match.group(1)
-        return ("twitch", vid, f"https://www.twitch.tv/videos/{vid}")
+        match = TWITCH_VIDEO_RE.fullmatch(path)
+        if match:
+            video_id = match.group(1)
+            return ("twitch", video_id, f"https://www.twitch.tv/videos/{video_id}")
+        return None
 
     if host == "youtu.be":
-        vid = parsed.path.strip("/").split("/")[0]
-        if not vid or not re.match(r"^[A-Za-z0-9_-]{6,}$", vid):
+        video_id = path.strip("/").split("/")[0]
+    elif host == "youtube.com":
+        if reject_shorts and path.startswith("/shorts/"):
             return None
-        return ("youtube", vid, f"https://www.youtube.com/watch?v={vid}")
+        if path == "/watch":
+            query = urllib.parse.parse_qs(parsed.query)
+            video_id = (query.get("v") or [""])[0].strip()
+        else:
+            match = YOUTUBE_WATCH_RE.fullmatch(path)
+            video_id = match.group(1) if match else ""
+    else:
+        return None
 
-    if host == "youtube.com":
-        if parsed.path == "/watch":
-            qs = urllib.parse.parse_qs(parsed.query)
-            vid = (qs.get("v") or [""])[0].strip()
-            if vid and re.match(r"^[A-Za-z0-9_-]{6,}$", vid):
-                return ("youtube", vid, f"https://www.youtube.com/watch?v={vid}")
-            return None
-        match = YOUTUBE_WATCH_RE.match(parsed.path.rstrip("/"))
-        if match:
-            vid = match.group(1)
-            return ("youtube", vid, f"https://www.youtube.com/watch?v={vid}")
-
+    if YOUTUBE_ID_RE.fullmatch(video_id):
+        return ("youtube", video_id, f"https://www.youtube.com/watch?v={video_id}")
     return None
 
 
 def parse_duration_sec(raw_entry: dict[str, Any]) -> int | None:
-    """Parse duration in seconds, preserving missing/unknown as None (never 0)."""
+    """Parse a positive duration in seconds, preserving unknown duration as None."""
     for key in ("duration_sec", "duration"):
-        if key in raw_entry and raw_entry[key] is not None:
-            val = raw_entry[key]
-            if isinstance(val, bool):
-                return None
-            if isinstance(val, (int, float)):
-                return int(val)
-            if isinstance(val, str) and val.strip().isdigit():
-                return int(val.strip())
-            return None
+        val = raw_entry.get(key)
+        if isinstance(val, bool):
+            continue
+        if isinstance(val, str) and val.strip().isdecimal():
+            val = int(val.strip())
+        if isinstance(val, (int, float)) and 1 <= val < float("inf"):
+            return int(val)
     return None
 
 
-def is_set19_eligible(raw_entry: dict[str, Any]) -> bool:
-    """Strictly verify TFT Set 19 eligibility without guessing."""
+def has_conflicting_set_metadata(raw_entry: dict[str, Any]) -> bool:
     explicit_set = raw_entry.get("set")
-    if explicit_set is not None and str(explicit_set).strip():
-        if str(explicit_set).strip() != "19":
-            return False
+    set_value = str(explicit_set).strip() if explicit_set is not None else ""
+    patch = str(raw_entry.get("patch") or "").strip()
+    title = str(raw_entry.get("title") or "")
+    return bool(
+        (set_value and set_value != "19")
+        or (patch and not PATCH19_RE.fullmatch(patch))
+        or SIDE_MODE_TITLE_RE.search(title)
+        or (OTHER_SET_TITLE_RE.search(title) and not SET19_TOKEN_RE.search(title))
+    )
 
-    patch_val = str(raw_entry.get("patch") or "").strip()
-    if patch_val:
-        if not PATCH19_RE.match(patch_val):
-            return False
-        if explicit_set is None or str(explicit_set).strip() == "19":
-            return True
 
-    if str(explicit_set or "").strip() == "19":
+def is_set19_eligible(raw_entry: dict[str, Any]) -> bool:
+    """Verify TFT Set 19 eligibility using supplied metadata."""
+    if has_conflicting_set_metadata(raw_entry):
+        return False
+    if str(raw_entry.get("set")).strip() == "19" or PATCH19_RE.fullmatch(
+        str(raw_entry.get("patch") or "").strip()
+    ):
         return True
 
     title = str(raw_entry.get("title") or "")
     description = str(raw_entry.get("description") or "")
     tags = raw_entry.get("tags") or []
-    tags_text = " ".join(str(t) for t in tags) if isinstance(tags, list) else str(tags)
+    tags_text = " ".join(str(tag) for tag in tags) if isinstance(tags, list) else str(tags)
     combined = f"{title}\n{tags_text}\n{description}"
-
-    return bool(SET19_TOKEN_RE.search(combined) and TFT_TOKEN_RE.search(combined))
+    return bool(SET19_CONTEXT_RE.search(combined) and TFT_TOKEN_RE.search(combined))
 
 
 def load_entries_from_json_path(path: pathlib.Path) -> list[dict[str, Any]]:
@@ -152,16 +169,33 @@ def load_entries_from_json_path(path: pathlib.Path) -> list[dict[str, Any]]:
     return out
 
 
-def fetch_channel_entries(channel_url: str) -> list[dict[str, Any]]:
-    """Inspect public channel/playlist metadata via yt-dlp without downloading media or loading user configs."""
+def load_sharded_sources(
+    path: pathlib.Path, *, shard_index: int = 0, shard_count: int = 1
+) -> list[dict[str, Any]]:
+    """Select sources by their zero-based position in the registry."""
+    if not 0 <= shard_index < shard_count:
+        raise ValueError("Expected 0 <= shard index < shard count")
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(doc, dict) or doc.get("schema") != "tft.vod.intake.sources.v1":
+        raise ValueError(f"Invalid VOD intake sources schema: {path}")
+    sources = doc.get("sources")
+    if not isinstance(sources, list):
+        raise ValueError(f"Expected a list of VOD sources in {path}")
+    return [source for index, source in enumerate(sources) if index % shard_count == shard_index]
+
+
+def fetch_channel_entries(channel_url: str, *, max_items: int | None = None) -> list[dict[str, Any]]:
+    """Inspect public channel or search metadata with media downloads disabled."""
     cmd = [
         "yt-dlp",
         "--ignore-config",
         "--flat-playlist",
         "--dump-single-json",
         "--skip-download",
-        channel_url,
     ]
+    if max_items is not None:
+        cmd.extend(["--playlist-end", str(max_items)])
+    cmd.append(channel_url)
     proc = subprocess.run(cmd, text=True, capture_output=True, encoding="utf-8", errors="replace")
     if proc.returncode != 0:
         raise RuntimeError(f"yt-dlp metadata fetch failed for {channel_url}: {proc.stderr.strip()}")
@@ -169,7 +203,9 @@ def fetch_channel_entries(channel_url: str) -> list[dict[str, Any]]:
     entries = payload.get("entries") if isinstance(payload, dict) else None
     if not isinstance(entries, list):
         return []
-    channel_name = payload.get("uploader") or payload.get("channel") or payload.get("title")
+    channel_name = payload.get("uploader") or payload.get("channel")
+    if not channel_name and not channel_url.startswith("ytsearch"):
+        channel_name = payload.get("title")
     normalized: list[dict[str, Any]] = []
     for entry in entries:
         if not isinstance(entry, dict):
@@ -221,20 +257,31 @@ def collect_intake_queue(
         "rejected_non_set19": 0,
         "rejected_duplicate": 0,
         "rejected_invalid": 0,
+        "rejected_live_or_unavailable": 0,
     }
 
     for entry in raw_entries:
-        raw_url = str(entry.get("canonical_url") or entry.get("url") or entry.get("webpage_url") or "").strip()
-        canon = canonicalize_vod_url(raw_url)
+        if (
+            entry.get("live_status") in REJECTED_LIVE_STATUSES
+            or entry.get("availability") in REJECTED_AVAILABILITIES
+            or entry.get("is_live") is True
+            or entry.get("title") in ("[Private video]", "[Deleted video]", "[Unavailable video]")
+        ):
+            stats["rejected_live_or_unavailable"] += 1
+            continue
+
+        raw_url = str(entry.get("canonical_url") or entry.get("url") or entry.get("webpage_url") or entry.get("id") or "")
+        hint = "youtube" if entry.get("ie_key") == "Youtube" else str(entry.get("platform") or "")
+        canon = canonicalize_vod_url(raw_url, platform_hint=hint)
         if canon is None:
             stats["rejected_invalid"] += 1
             continue
         platform, video_id, canonical_url = canon
 
         source_status = str(entry.get("status") or "").strip().lower()
+        trusted = trust_registered_sources and source_status == "registered"
         if source_status == "blocked" or not (
-            (trust_registered_sources and source_status == "registered")
-            or is_set19_eligible(entry)
+            is_set19_eligible(entry) or (trusted and not has_conflicting_set_metadata(entry))
         ):
             stats["rejected_non_set19"] += 1
             continue
@@ -252,8 +299,11 @@ def collect_intake_queue(
         seen_keys.add(dedup_key)
         known_urls.add(canonical_url)
 
-        patch_val = str(entry.get("patch") or default_patch).strip() or default_patch
         title_val = str(entry.get("title") or "").strip() or None
+        patch_val = str(entry.get("patch") or "").strip()
+        if not patch_val:
+            match = TITLE_PATCH19_RE.search(title_val or "")
+            patch_val = match.group(0).lower() if match else default_patch
         channel_val = str(entry.get("channel") or entry.get("uploader") or "").strip() or None
         published_val = str(entry.get("published_at") or entry.get("upload_date") or "").strip() or None
 
@@ -282,10 +332,115 @@ def collect_intake_queue(
     }
 
 
+def _merge_item_metadata(item: dict[str, Any], other: dict[str, Any]) -> None:
+    if STATUS_PRECEDENCE.get(other["status"], 0) > STATUS_PRECEDENCE.get(item["status"], 0):
+        item["status"] = other["status"]
+    for key in ENRICHABLE_ITEM_KEYS:
+        if item[key] is not None and not (key == "patch" and item[key] == "19.x"):
+            continue
+        value = other[key]
+        if key == "patch" and value != "19.x" and not TITLE_PATCH19_RE.fullmatch(str(value)):
+            continue
+        if value is not None:
+            item[key] = value
+
+
+def merge_intake_queues(
+    existing_queue: dict[str, Any] | None = None,
+    shard_queues: list[dict[str, Any]] | None = None,
+    *,
+    target_drive_folder_id: str | None = None,
+    existing_sources: set[str] | None = None,
+) -> dict[str, Any]:
+    """Merge queue documents, matching both video keys and canonical URLs."""
+    existing_queue = existing_queue or {}
+    queues = [existing_queue, *(shard_queues or [])]
+    known_urls = {
+        (canon[2] if (canon := canonicalize_vod_url(url, reject_shorts=False)) else url)
+        for url in existing_sources or ()
+    }
+    groups: dict[int, tuple[dict[str, Any], set[str | tuple[str, str]]]] = {}
+    group_by_alias: dict[str | tuple[str, str], int] = {}
+    next_group_id = 0
+
+    for index, queue in enumerate(queues):
+        target_drive_folder_id = target_drive_folder_id or queue.get("target_drive_folder_id")
+        for raw_item in queue.get("items", []):
+            if not isinstance(raw_item, dict):
+                continue
+            platform = str(raw_item.get("platform") or "").lower()
+            video_id = str(raw_item.get("video_id") or "")
+            url = str(raw_item.get("canonical_url") or "")
+            if not url and platform == "twitch" and video_id.isdecimal():
+                url = f"https://www.twitch.tv/videos/{video_id}"
+            canon = canonicalize_vod_url(url or video_id, platform_hint=platform, reject_shorts=index != 0)
+            if canon is None:
+                continue
+
+            item = {key: raw_item.get(key) for key in ALLOWLISTED_ITEM_KEYS}
+            item["platform"], item["video_id"], item["canonical_url"] = canon
+            item["status"] = str(item["status"] or "").strip().lower() or "queued"
+            item["duration_sec"] = parse_duration_sec(item)
+
+            aliases: set[str | tuple[str, str]] = {canon[:2], canon[2]}
+            if platform and video_id:
+                aliases.add((platform, video_id))
+            matches = sorted({group_by_alias[alias] for alias in aliases if alias in group_by_alias})
+            if matches:
+                group_id = matches[0]
+                primary, primary_aliases = groups[group_id]
+                for duplicate_id in matches[1:]:
+                    duplicate, duplicate_aliases = groups.pop(duplicate_id)
+                    _merge_item_metadata(primary, duplicate)
+                    aliases.update(duplicate_aliases)
+                _merge_item_metadata(primary, item)
+                primary_aliases.update(aliases)
+            else:
+                group_id = next_group_id
+                next_group_id += 1
+                groups[group_id] = (item, aliases)
+            for alias in aliases:
+                group_by_alias[alias] = group_id
+
+    items = [item for item, aliases in groups.values() if known_urls.isdisjoint(aliases)]
+    items.sort(key=lambda item: (item["platform"], item["video_id"]))
+    stats = dict(existing_queue.get("stats") or {})
+    stats["accepted"] = len(items)
+    return {
+        "schema": "tft.vod.intake.queue.v1",
+        "target_drive_folder_id": target_drive_folder_id,
+        "items": items,
+        "stats": stats,
+    }
+
+
+def _load_shard_queues(paths: list[str]) -> list[dict[str, Any]]:
+    files = {}
+    for value in paths:
+        path = pathlib.Path(value)
+        candidates = sorted(path.glob("*.json")) if path.is_dir() else [path]
+        files.update(dict.fromkeys(file.resolve() for file in candidates))
+    return [_read_queue(path) for path in files]
+
+
+def _read_queue(path: pathlib.Path) -> dict[str, Any]:
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(doc, dict) or not isinstance(doc.get("items"), list):
+        raise ValueError(f"Invalid VOD intake queue: {path}")
+    return doc
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Stage-1 Set 19 VOD Intake Collector")
     parser.add_argument("--input-json", action="append", default=[], help="Metadata JSON file or directory")
     parser.add_argument("--channel-url", action="append", default=[], help="Public Twitch/YouTube channel URL")
+    parser.add_argument("--sources-file", type=pathlib.Path, help="Ordered VOD source registry")
+    parser.add_argument("--shard-index", type=int, default=0)
+    parser.add_argument("--shard-count", type=int, default=1)
+    parser.add_argument("--max-per-channel", type=int, help="Override the yt-dlp playlist limit")
+    parser.add_argument("--continue-on-channel-error", action="store_true")
+    parser.add_argument("--existing-queue", type=pathlib.Path, help="Intake queue to merge into the output")
+    parser.add_argument("--merge-shards", action="append", default=[], help="Shard queue file or directory")
     parser.add_argument("--output", default=str(DEFAULT_OUTPUT_PATH), help="Output intake queue JSON path")
     parser.add_argument(
         "--existing-manifest",
@@ -307,20 +462,47 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
-    if not args.input_json and not args.channel_url:
-        parser.error("Provide at least one --input-json or --channel-url.")
+    if not any((args.input_json, args.channel_url, args.sources_file, args.merge_shards, args.existing_queue)):
+        parser.error("Provide --input-json, --channel-url, --sources-file, --merge-shards or --existing-queue.")
+    if not 0 <= args.shard_index < args.shard_count:
+        parser.error("Expected 0 <= --shard-index < --shard-count.")
+    if args.max_per_channel is not None and args.max_per_channel < 1:
+        parser.error("--max-per-channel must be positive.")
 
     try:
         target_folder_id = load_target_vods_folder_id(pathlib.Path(args.config))
+        known = load_existing_sources(args.existing_manifest)
         raw_entries: list[dict[str, Any]] = []
         for path_str in args.input_json:
             raw_entries.extend(load_entries_from_json_path(pathlib.Path(path_str)))
-        for url in args.channel_url:
-            raw_entries.extend(fetch_channel_entries(url))
+
+        sources = [{"url": url} for url in args.channel_url]
+        if args.sources_file:
+            sources.extend(load_sharded_sources(
+                args.sources_file, shard_index=args.shard_index, shard_count=args.shard_count
+            ))
+        channel_errors = []
+        for source in sources:
+            url = source["url"]
+            limit = args.max_per_channel if args.max_per_channel is not None else source.get("max_items")
+            if source.get("kind") == "search" and source.get("max_items") is not None:
+                limit = min(limit, source["max_items"])
+            try:
+                entries = fetch_channel_entries(url) if limit is None else fetch_channel_entries(url, max_items=limit)
+            except (OSError, RuntimeError, subprocess.SubprocessError, ValueError) as exc:
+                if not args.continue_on_channel_error:
+                    raise
+                channel_errors.append({"source": url, "error": str(exc)})
+                print(str(exc), file=sys.stderr)
+                continue
+            for entry in entries:
+                if not entry.get("platform") and source.get("platform"):
+                    entry["platform"] = source["platform"]
+            raw_entries.extend(entries)
+
         if args.trust_registered_sources and DEFAULT_REGISTERED_SOURCES_PATH.is_dir():
             raw_entries.extend(load_entries_from_json_path(DEFAULT_REGISTERED_SOURCES_PATH))
 
-        known = load_existing_sources(args.existing_manifest)
         queue_doc = collect_intake_queue(
             raw_entries,
             target_drive_folder_id=target_folder_id,
@@ -329,10 +511,25 @@ def main(argv: list[str] | None = None) -> int:
             default_patch=args.patch,
             trust_registered_sources=args.trust_registered_sources,
         )
+        if args.merge_shards or args.existing_queue:
+            existing = _read_queue(args.existing_queue) if args.existing_queue and args.existing_queue.exists() else None
+            shards = _load_shard_queues(args.merge_shards)
+            if raw_entries:
+                shards.append(queue_doc)
+            queue_doc = merge_intake_queues(existing, shards, target_drive_folder_id=target_folder_id, existing_sources=known)
+        if args.continue_on_channel_error:
+            queue_doc["channel_errors"] = channel_errors
 
         out_path = pathlib.Path(args.output)
         out_path.parent.mkdir(parents=True, exist_ok=True)
-        out_path.write_text(json.dumps(queue_doc, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        handle = tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=out_path.parent, delete=False)
+        temp_path = pathlib.Path(handle.name)
+        try:
+            with handle:
+                handle.write(json.dumps(queue_doc, indent=2, ensure_ascii=False) + "\n")
+            temp_path.replace(out_path)
+        finally:
+            temp_path.unlink(missing_ok=True)
         print(json.dumps({"output": str(out_path), "stats": queue_doc["stats"]}, indent=2))
         return 0
     except Exception as exc:

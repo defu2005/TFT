@@ -1,0 +1,89 @@
+name: VOD Intake 24x7
+
+on:
+  schedule:
+    - cron: '0 */3 * * *'
+  workflow_dispatch:
+    inputs:
+      max_per_channel:
+        description: Maximum metadata entries per channel
+        type: string
+        required: false
+        default: '30'
+
+concurrency:
+  group: vod-intake-24x7
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  collect-shard:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install yt-dlp
+      - name: Collect VOD metadata
+        env:
+          SHARD_INDEX: ${{ matrix.shard }}
+          MAX_PER_CHANNEL: ${{ inputs.max_per_channel || '30' }}
+        run: |
+          python scripts/evidence/vod_intake_collector.py \
+            --sources-file contracts/vod-intake-sources.json \
+            --shard-index "$SHARD_INDEX" --shard-count 6 \
+            --max-per-channel "$MAX_PER_CHANNEL" \
+            --continue-on-channel-error --output "shard-${SHARD_INDEX}.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vod-shard-${{ matrix.shard }}
+          path: shard-${{ matrix.shard }}.json
+          retention-days: 1
+
+  merge-and-commit:
+    needs: collect-shard
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: master
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: vod-shard-*
+          merge-multiple: true
+          path: shards
+      - name: Merge available shards
+        run: |
+          if ! compgen -G 'shards/*.json' > /dev/null; then
+            echo 'No shard artifacts to merge.'
+            exit 0
+          fi
+          python scripts/evidence/vod_intake_collector.py \
+            --merge-shards shards \
+            --existing-queue compute-queue/vod-intake/queue.json \
+            --output compute-queue/vod-intake/queue.json
+      - name: Test evidence pipeline
+        run: python -m unittest discover -s scripts/evidence -p 'test_*.py' -v
+      - name: Commit and push queue changes
+        run: |
+          git add -- compute-queue/vod-intake/queue.json
+          if git diff --cached --quiet -- compute-queue/vod-intake/queue.json; then
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Update Set 19 VOD intake queue' -- compute-queue/vod-intake/queue.json
+          git pull --rebase origin master
+          git push origin HEAD:master
