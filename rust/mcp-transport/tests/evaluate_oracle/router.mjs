@@ -49,6 +49,7 @@ let nodeExited = false
 let inputEnded = false
 let outputOpen = true
 let stopping = false
+let aborting = false
 let drainTimer
 let shutdownTimer
 const nodeClosed = new Promise(resolve => node.once("close", resolve))
@@ -80,16 +81,18 @@ function finishIfDrained() {
 }
 
 function abortSession(message) {
-  if (stopping) return
+  if (aborting) return
+  aborting = true
   stopping = true
   input.close()
   process.stdin.pause()
   clearTimeout(drainTimer)
+  clearTimeout(shutdownTimer)
   for (const request of pending.values()) {
     request.controller.abort()
     fail(request, message)
   }
-  node.kill("SIGKILL")
+  if (!nodeExited) node.kill("SIGKILL")
   finish()
 }
 
@@ -101,6 +104,7 @@ function backendUnavailable() {
 }
 
 function forward(line, request) {
+  if (stopping) return
   if (!nodeAvailable) {
     if (request) fail(request, "Node backend closed")
     return
@@ -139,6 +143,7 @@ node.on("close", () => {
 })
 node.stdin.on("error", backendUnavailable)
 output.on("line", line => {
+  if (aborting) return
   const frame = parseFrame(line)
   if (frame?.jsonrpc !== "2.0") return
   if (!hasId(frame)) {
@@ -149,6 +154,7 @@ output.on("line", line => {
   if (request?.backend === "node") settle(request, line)
 })
 input.on("line", line => {
+  if (stopping) return
   const frame = parseFrame(line)
   if (!hasId(frame) || typeof frame.method !== "string") {
     forward(line)
@@ -177,6 +183,13 @@ process.stdout.on("error", () => {
   outputOpen = false
   abortSession("Router output closed")
 })
+
+for (const [signal, code] of [["SIGTERM", 143], ["SIGINT", 130]]) {
+  process.on(signal, () => {
+    process.exitCode ??= code
+    abortSession(`Router received ${signal}`)
+  })
+}
 
 await finished
 await nodeClosed

@@ -53,6 +53,18 @@ function start(t, options = {}) {
     rmSync(dir, { recursive: true, force: true })
   })
 
+  async function assertExited(names, code) {
+    await waitFor(() => child.exitCode !== null || child.signalCode !== null, "router exit")
+    // Check PIDs before waiting for close. An orphan can keep inherited pipes open.
+    for (const name of names) {
+      const owned = pid(dir, name)
+      assert.ok(owned, `missing PID for ${name}`)
+      assert.throws(() => process.kill(owned, 0), { code: "ESRCH" }, `${name} child still running`)
+    }
+    assert.equal(await closed, code, stderr)
+    complete = true
+  }
+
   return {
     send(id, method, params) {
       child.stdin.write(JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n")
@@ -66,14 +78,11 @@ function start(t, options = {}) {
     },
     async finish(names) {
       child.stdin.end()
-      await waitFor(() => child.exitCode !== null || child.signalCode !== null, "router exit")
-      assert.equal(await closed, 0, stderr)
-      for (const name of names) {
-        const owned = pid(dir, name)
-        assert.ok(owned, `missing PID for ${name}`)
-        assert.throws(() => process.kill(owned, 0), { code: "ESRCH" }, `${name} child still running`)
-      }
-      complete = true
+      await assertExited(names, 0)
+    },
+    async stopWithSignal(signal, code) {
+      assert.ok(child.kill(signal), `could not send ${signal} to router PID`)
+      await assertExited(["trace", "node"], code)
     },
     get stderr() { return stderr },
   }
@@ -135,3 +144,19 @@ test("client EOF cancels both pending backends after the drain deadline", async 
   assert.deepEqual(session.frames, ["held", "evaluate"].map(id => requestError(id, "Router input closed before response")))
   assert.doesNotMatch(session.stderr, /using Node/)
 })
+
+
+for (const [signal, code] of [["SIGTERM", 143], ["SIGINT", 130]]) {
+  test(`${signal} sent to the router PID cancels requests and reaps both children`, {
+    skip: process.platform === "win32" && "Windows PID signals do not exercise POSIX signal handlers",
+  }, async t => {
+    const session = start(t, { TFT_TEST_REQUEST_MS: "10000" })
+    session.send("held", "test/hold")
+    session.send("evaluate", "tools/call", evaluate)
+    await session.waitForMarker("node-holding")
+    await session.waitForMarker("trace.pid")
+    await session.stopWithSignal(signal, code)
+    assert.deepEqual(session.frames, ["held", "evaluate"].map(id => requestError(id, `Router received ${signal}`)))
+    assert.doesNotMatch(session.stderr, /using Node/)
+  })
+}
