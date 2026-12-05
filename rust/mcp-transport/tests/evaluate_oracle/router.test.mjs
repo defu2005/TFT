@@ -121,6 +121,34 @@ test("stdio routes default buy/hold locally and relays the original Node wire fo
   assert.equal(nodeCount, 10)
 })
 
+test("hit chance keeps Node descriptor, validation and odds for the default and custom profile", () => {
+  const list = { jsonrpc: "2.0", id: "list", method: "tools/list" }
+  const chance = (id, level, cost) => call(id, "tft_hit_chance", { level, cost, copiesLeft: 6 })
+  const requests = [list, chance("level-12", 12, 1), chance("cost-5", 8, 5), chance("level-8", 8, 1)]
+  for (const [groupId, levelCap, costCap, hitChance] of [["default", 11, 5, 0.014], ["profile", 12, 1, 0.098]]) {
+    const group = cases.groups.find(group => group.id === groupId)
+    if (groupId === "profile") assert.equal(group.patch, "1.0")
+    const direct = runParityBatches(oracle, requests, group)
+    const routed = runParityBatches(router, requests, group)
+    for (const { id } of requests) {
+      assert.equal(routed.responses.get(id).line, direct.responses.get(id).line, `${groupId}: ${id}`)
+    }
+    assert.doesNotMatch(routed.stderr, /test router: rust |adapter failed/)
+
+    const result = id => routed.responses.get(id).frame.result
+    const descriptor = result("list").tools.find(tool => tool.name === "tft_hit_chance")
+    const { level, cost } = descriptor.inputSchema.properties
+    assert.deepEqual([level.maximum, cost.maximum], [levelCap, costCap], groupId)
+    const rejected = groupId === "profile" ? "cost-5" : "level-12"
+    const accepted = groupId === "profile" ? "level-12" : "cost-5"
+    assert.equal(result(rejected).isError, true, `${groupId}: ${rejected}`)
+    assert.match(result(rejected).content[0].text,
+      groupId === "profile" ? /expected number to be <=1 at cost/ : /expected number to be <=11 at level/)
+    assert.equal(result(accepted).isError, undefined, `${groupId}: ${accepted}`)
+    assert.equal(JSON.parse(result("level-8").content[0].text).hitChance, hitChance, groupId)
+  }
+})
+
 test("an adapter launch failure returns only the real Node response for that ID", () => {
   const group = cases.groups.find(group => group.id === "default")
   const dir = mkdtempSync(join(tmpdir(), "tft-missing-trace-"))
