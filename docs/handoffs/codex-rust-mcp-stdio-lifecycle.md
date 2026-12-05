@@ -34,11 +34,18 @@ Regression Linux đợi marker `node-holding` và `trace.pid` trước khi gửi
 
 Dispatcher và production giữ nguyên. Giá trị bốn slot áp dụng cho harness. Production còn cần chốt giao diện tạo và hủy backend, ngân sách deadline/EOF, giới hạn admission và mã lỗi phân biệt backend timeout, disconnect và shutdown.
 
+## Client SDK mở phiên stdio mới
+
+`client-reconnect.test.mjs` dùng `Client` và `StdioClientTransport` của SDK 1.32.2. Fixture gọi handler `tft_interest` thật của Node ghim rồi giữ phản hồi cho `gold: 71` và `gold: 82`. Hủy lệnh đầu để kích hoạt phục hồi. Lệnh thứ hai đã tính xong ở Node cũ, nhưng phía client nhận `-32603 Node backend closed` và ghi trạng thái `unknown`. Test khóa admission trong khi đóng stream cũ và mở stream mới, xác minh SDK thương lượng `2025-11-25` rồi gửi `notifications/initialized`, sau đó chạy `ping` và lệnh mới `tft_interest(gold: 34)`. Chỉ lệnh mới xuất hiện ở Node mới. Transcript theo từng stream và log oracle kiểm cả lần gửi lẫn số lần chạy handler.
+
+SDK không tự đóng transport chỉ vì Node con của router mất. Ca này kiểm chính sách đóng và mở lại do client test điều khiển. `.mcp.json` vẫn chỉ khai báo server. Host thực tế chưa được kiểm về nhận gián đoạn, chặn lệnh, reconnect và xử lý kết quả chưa rõ trước cutover.
+
 ## Tái lập
 
 Dựng CLI ghim theo [handoff #76](codex-rust-mcp-evaluate-adapter-harness.md). Chạy từ gốc repo đã cài `npm ci`. Suite lifecycle dùng stub Node nên có thể chạy riêng trước khi dựng CLI.
 
 ```sh
+node --test rust/mcp-transport/tests/evaluate_oracle/client-reconnect.test.mjs
 node --test --test-name-pattern='Node recovery' rust/mcp-transport/tests/evaluate_oracle/router-lifecycle.test.mjs
 node --test --test-name-pattern='(cancellation|cancelled call)' rust/mcp-transport/tests/evaluate_oracle/router-lifecycle.test.mjs
 node --test --test-name-pattern='(tools/call burst|expired Node calls)' rust/mcp-transport/tests/evaluate_oracle/router-lifecycle.test.mjs
