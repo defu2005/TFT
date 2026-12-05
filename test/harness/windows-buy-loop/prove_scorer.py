@@ -10,10 +10,11 @@ import tempfile
 import time
 
 from recorder import Recorder
-from run import Clock, PROTOCOL_REFERENCE, ROOT, Stream, SyntheticWindow, run_case, synthetic_event_stream
+from run import (Clock, PROTOCOL_REFERENCE, ROOT, Stream, SyntheticWindow, load_config, run_case,
+                 synthetic_capture_fields, synthetic_event_stream)
 
 HERE = Path(__file__).resolve().parent
-CONFIG = json.loads((HERE / "synthetic-buy.json").read_text(encoding="utf-8"))
+CONFIG = load_config(HERE / "synthetic-buy.json", synthetic=True)
 
 
 def write_rows(path, rows):
@@ -25,8 +26,9 @@ def load_rows(path):
 
 
 class PurchaseModel(SyntheticWindow):
-    def __init__(self, feed):
+    def __init__(self, feed, clock):
         self.feed = feed
+        self.clock = clock
         self.occupied = True
         self.changed = False
         self.states = []
@@ -41,10 +43,10 @@ class PurchaseModel(SyntheticWindow):
         self.states.append(self.occupied)
         if self.changed:
             self.changed = False
-            now = time.time_ns() // 1_000_000
+            now = int(self.clock.wall_at(time.monotonic_ns()))
             at = {"frame": 8, "pts": 2100, "timeBase": [1, 1000],
                   "captureStartedAtMs": now - 1, "capturedAtMs": now}
-            hud = {"type": "hud", "capturedShopVersion": 2,
+            hud = {"type": "hud", **synthetic_capture_fields(), "capturedShopVersion": 2,
                    "observation": {"source": "screen", "at": at,
                                    "gold": {"status": "observed", "value": 8},
                                    "shop": [None, {"status": "observed", "value": {"kind": "empty"}}, None, None, None]}}
@@ -66,17 +68,24 @@ def controlled_bundle(bundle):
     bundle.mkdir()
     feed = bundle / "synthetic-events.jsonl"
     feed.touch()
-    model = PurchaseModel(feed)
+    clock = Clock()
+    model = PurchaseModel(feed, clock)
     sha = subprocess.check_output(["git", "-C", str(ROOT), "rev-parse", "HEAD"], text=True).strip()
     with (bundle / "timeline.jsonl").open("x", encoding="utf-8") as output, feed.open("rb") as stream:
         def log(kind, **fields):
+            # Leave room to shift capturedNs by one millisecond while keeping
+            # it within the original log bounds. Measure the wait in the same
+            # clock as the timestamps rather than assuming a sleep duration.
+            if kind == "clip_frame":
+                while time.monotonic_ns() < fields["capturedNs"] + 1_000_000:
+                    time.sleep(0.001)
             print(json.dumps({"type": kind, "monotonicNs": time.monotonic_ns(), **fields}), file=output)
 
         log("run", commitSha=sha, runnerVersion=1, coachReferenceSha=PROTOCOL_REFERENCE,
             mode="synthetic_controlled", live="NOT_RUN")
         recorder = Recorder(bundle, model, log)
-        outcome = run_case(CONFIG, Stream(stream), model, recorder, Clock(), True, log,
-                           lambda: synthetic_event_stream(feed, CONFIG))
+        outcome = run_case(CONFIG, Stream(stream), model, recorder, clock, True, log,
+                           lambda: synthetic_event_stream(feed, CONFIG, clock))
         assert outcome == "input_feedback_and_invalidate_observed", outcome
         recorder.finish()
         log("outcome", outcome=outcome, live="NOT_RUN")
@@ -122,8 +131,9 @@ def main():
         print(f"{label}: {rows[0]['verdict']} / {rows[0]['reason']}")
 
     dry = out / "dry-run"
-    subprocess.run([sys.executable, "-B", str(HERE / "run.py"), "--config", str(HERE / "synthetic-buy.json"),
-                    "--synthetic", "--out", str(dry)], check=True, timeout=15, capture_output=True)
+    result = subprocess.run([sys.executable, "-B", str(HERE / "run.py"), "--config", str(HERE / "synthetic-buy.json"),
+                             "--synthetic", "--out", str(dry)], timeout=15, capture_output=True, text=True)
+    assert result.returncode == 0, result.stdout + result.stderr
     dry_log = out / "dry-run.scorer.jsonl"
     result = export(dry, dry_log)
     assert result.returncode == 0, result.stderr
@@ -165,6 +175,22 @@ def main():
             assert [row["type"] for row in action_rows] == ["actionRequested", "actionDispatched"]
             assert action_rows[0]["tUs"] == action_rows[1]["tUs"]
         score(path, label, verdict, reason)
+
+    with tempfile.TemporaryDirectory() as tmp:
+        shifted = Path(tmp)
+        shutil.copyfile(matched / "game.mkv", shifted / "game.mkv")
+        frames = [row for row in rows if row["type"] == "clip_frame"]
+        changed = frames[review["afterFrame"]]
+        captured_ns = changed["capturedNs"] + 1_000_000
+        assert captured_ns <= changed["monotonicNs"]
+        assert captured_ns < frames[review["afterFrame"] + 1]["capturedNs"]
+        write_rows(shifted / "timeline.jsonl", [
+            {**row, "capturedNs": captured_ns} if row is changed else row for row in rows
+        ])
+        result = export(shifted, shifted / "score.jsonl", matched / "review.json")
+        assert result.returncode == 1 and "disagrees with capture clock PTS" in result.stderr, result.stderr
+        assert not (shifted / "score.jsonl").exists()
+    print("shifted-capture: exporter exits 1 with unchanged clip, hash and PTS")
 
     with tempfile.TemporaryDirectory() as tmp:
         corrupt = Path(tmp)

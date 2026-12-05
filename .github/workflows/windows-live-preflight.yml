@@ -80,13 +80,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: e426f0c9447d4b51bbc3c575234dbd15c4676273
+          ref: ${{ github.sha }}
           path: buy-runner
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
           ref: add2b7e9f309be255c6e2ee3725e038f0c889aa4
           path: scorer
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: f70c4f61995e94f7b97f17e605ddc12696d522c2
+          path: producer
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
@@ -120,13 +125,15 @@ jobs:
           $runner = git rev-parse HEAD
           $scorerRoot = Join-Path $env:GITHUB_WORKSPACE 'scorer'
           $scorer = git -C $scorerRoot rev-parse HEAD
-          if ($runner -ne 'e426f0c9447d4b51bbc3c575234dbd15c4676273') { throw 'runner pin mismatch' }
+          if ($runner -ne $env:GITHUB_SHA) { throw 'runner pin mismatch' }
           if ($scorer -ne 'add2b7e9f309be255c6e2ee3725e038f0c889aa4') { throw 'scorer pin mismatch' }
           Write-Output "runner=$runner scorer=$scorer"
           python --version
           node --version
           ffmpeg -version | Select-Object -First 1
           ffprobe -version | Select-Object -First 1
+          python -B -m unittest discover -s test/harness/windows-buy-loop -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $proof = Join-Path $env:RUNNER_TEMP "tft-buy-bundle-$env:GITHUB_RUN_ATTEMPT"
           python -B test/harness/windows-buy-loop/prove_scorer.py --scorer-root $scorerRoot --out $proof
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -140,3 +147,18 @@ jobs:
             $sha = (Get-FileHash -Algorithm SHA256 -LiteralPath $clip).Hash.ToLowerInvariant()
             Write-Output "$case frames=$($media.frames.Count) timeBase=$($media.streams[0].time_base) firstPts=$($media.frames[0].best_effort_timestamp) lastPts=$($media.frames[-1].best_effort_timestamp) sha256=$sha live=NOT_RUN"
           }
+
+      - name: Verify producer acknowledgement through isolated BUY model
+        shell: pwsh
+        working-directory: buy-runner
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $producer = Join-Path $env:GITHUB_WORKSPACE 'producer'
+          $scorer = Join-Path $env:GITHUB_WORKSPACE 'scorer'
+          $checkpoint = Join-Path $env:RUNNER_TEMP "tft-buy-checkpoint-$env:GITHUB_RUN_ATTEMPT"
+          $proof = Join-Path $env:RUNNER_TEMP "tft-buy-external-$env:GITHUB_RUN_ATTEMPT"
+          node test/harness/windows-buy-loop/produce_external_fixture.mjs $producer $checkpoint
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -B test/harness/windows-buy-loop/prove_external_buy.py --checkpoint $checkpoint --scorer-root $scorer --out $proof
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-Content (Join-Path $proof 'manifest.json')

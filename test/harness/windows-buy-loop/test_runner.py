@@ -7,12 +7,16 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest.mock import patch
 
-from run import BuyCase, Clock, StopCase, Stream, renderer_evidence, synthetic_event_stream
+from export_scorer import export
+from recorder import capture_pts
+
+from run import BuyCase, Clock, StopCase, Stream, load_config, renderer_evidence, synthetic_event_stream
 from window_adapter import InputUncertain, WindowLost
 
 HERE = Path(__file__).resolve().parent
-CONFIG = json.loads(HERE.joinpath("synthetic-buy.json").read_text())
+CONFIG = load_config(HERE / "synthetic-buy.json", synthetic=True)
 
 
 class ReadyClip:
@@ -28,6 +32,7 @@ class FakeWindow:
     def check(self):
         if self.failure == "focus":
             raise WindowLost("focus_lost")
+        return (0, 0, *CONFIG["clientSize"])
 
     def buy(self, pending, deadline):
         pending()
@@ -52,14 +57,26 @@ class RunnerTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.directory = Path(tmp.name)
         self.log = []
+        self.test_now_ns = 100_000_000
+        self.test_clock_active = False
 
     def case(self, execute=True):
+        if not self.test_clock_active:
+            # Unit cases advance both clocks together. Windows wall-clock ticks
+            # can lag the monotonic clock even after a short real sleep.
+            for name, clock_ns in (
+                ("monotonic_ns", lambda: self.test_now_ns),
+                ("time_ns", lambda: 1_000_000_000_000 + self.test_now_ns),
+            ):
+                clock_patch = patch(f"run.time.{name}", side_effect=clock_ns)
+                clock_patch.start()
+                self.addCleanup(clock_patch.stop)
+            self.test_clock_active = True
         clock = Clock()
-        clock.wall_ms -= 30
-        clock.origin_ns -= 30_000_000
+        self.test_now_ns += 30_000_000
         source = self.directory / "events.jsonl"
         source.unlink(missing_ok=True)
-        synthetic_event_stream(source, CONFIG)
+        synthetic_event_stream(source, CONFIG, clock)
         events = [json.loads(line) for line in source.read_text().splitlines()]
         return BuyCase(CONFIG, clock, execute, self.record, self.directory), events
 
@@ -74,13 +91,16 @@ class RunnerTests(unittest.TestCase):
         with self.assertRaisesRegex(StopCase, "input_already_attempted"):
             case.dispatch(window, Batch(), ReadyClip())
         self.assertEqual(window.count, 1)
-        time.sleep(0.005)
+        self.test_now_ns += 5_000_000
         now = time.time_ns() // 1_000_000
         hud = copy.deepcopy(events[0])
         observation = hud["observation"]
         observation["at"].update(frame=8, pts=2050, captureStartedAtMs=now - 1, capturedAtMs=now)
         observation["shop"][1] = {"status": "observed", "value": {"kind": "empty"}}
         observation["gold"]["value"] = 8
+        foreign = {**hud, "streamId": "different-stream"}
+        case.read([foreign])
+        self.assertFalse(case.feedback)
         case.read([hud, {"type": "invalidate", "suggestionFrame": 7, "reason": "shop_changed", "emittedAtMs": now}])
         self.assertTrue(case.feedback)
         self.assertTrue(case.invalidated)
@@ -94,6 +114,75 @@ class RunnerTests(unittest.TestCase):
         case.dispatch(window, Batch(), ReadyClip())
         self.assertEqual(window.count, 0)
         self.assertEqual(self.log[-1][0], "input_skipped")
+
+    def test_dry_run_rejects_wrong_window_and_mixed_provenance_before_card(self):
+        for change, reason in (
+            ("hud_wrong_hwnd", "hud_capture_binding_mismatch"),
+            ("card_wrong_hwnd", "suggestion_capture_binding_mismatch"),
+            ("hud_wrong_pid", "hud_capture_binding_mismatch"),
+            ("card_wrong_title", "suggestion_capture_binding_mismatch"),
+            ("card_wrong_size", "suggestion_capture_binding_mismatch"),
+            ("wrong_stream", "suggestion_capture_binding_mismatch"),
+            ("wrong_time_base", "suggestion_capture_binding_mismatch"),
+            ("missing_geometry", "suggestion_capture_binding_mismatch"),
+            ("replay_card", "suggestion_screen_source_required"),
+            ("replay_hud", "matching_screen_hud_required"),
+        ):
+            with self.subTest(change=change):
+                case, (hud, card) = self.case(execute=False)
+                window = FakeWindow()
+                geometry = {"window": {"hwnd": 17, "pid": 25, "title": "TFT"},
+                            "size": [320, 180], "origin": [0, 0]}
+                case.config = {**case.config, **geometry["window"], "clientSize": geometry["size"]}
+                for row in (hud, card):
+                    row.update(source="screen", streamId="producer-fixture", geometry=copy.deepcopy(geometry))
+                if change == "hud_wrong_hwnd":
+                    hud["geometry"]["window"]["hwnd"] = 18
+                elif change == "card_wrong_hwnd":
+                    card["geometry"]["window"]["hwnd"] = 18
+                elif change == "hud_wrong_pid":
+                    hud["geometry"]["window"]["pid"] += 1
+                elif change == "card_wrong_title":
+                    card["geometry"]["window"]["title"] = "TFT other"
+                elif change == "card_wrong_size":
+                    card["geometry"]["size"] = [24, 16]
+                elif change == "wrong_stream":
+                    card["streamId"] = "different-stream"
+                elif change == "wrong_time_base":
+                    card["at"]["timeBase"] = [1, 90000]
+                elif change == "missing_geometry":
+                    del card["geometry"]
+                elif change == "replay_card":
+                    card["source"] = "replay"
+                else:
+                    hud["source"] = "replay"
+                with self.assertRaisesRegex(StopCase, reason):
+                    case.read([hud, card])
+                    case.dispatch(window, Batch(), ReadyClip())
+                self.assertIsNone(case.card)
+                self.assertFalse((self.directory / "card.json").exists())
+                self.assertEqual(window.count, 0)
+                self.assertEqual(self.log, [])
+
+    def test_pending_hud_binding_and_actual_client_origin_are_rechecked(self):
+        for change in ("new_binding", "wrong_origin"):
+            with self.subTest(change=change):
+                case, (hud, card) = self.case(execute=False)
+                window = FakeWindow()
+                pending = []
+                if change == "new_binding":
+                    pending.append({**hud, "streamId": "different-stream"})
+                    reason = "hud_changed_before_input"
+                else:
+                    for event in (hud, card):
+                        event["geometry"]["origin"] = [10, 20]
+                    reason = "window_capture_origin_mismatch"
+                case.read([hud, card])
+                with self.assertRaisesRegex(StopCase, reason):
+                    case.dispatch(window, Batch(*pending), ReadyClip())
+                self.assertEqual(window.count, 0)
+                self.assertEqual([kind for kind, _ in self.log], ["suggestion"])
+                self.log.clear()
 
     def test_action_slot_and_revision_must_match(self):
         for field, value in (("action", "roll"), ("action", "xp"), ("slot", 1), ("stateRevision", 2),
@@ -119,13 +208,23 @@ class RunnerTests(unittest.TestCase):
             case.read(events)
 
     def test_invalidate_and_duplicate_at_input_boundary(self):
-        for kind in ("invalidate", "suggestion"):
+        for kind, reason in (
+            ("invalidate", "invalidated_before_input"),
+            ("wrong_invalidate", "invalidate_identity_mismatch"),
+            ("suggestion", "duplicate_or_replacement_suggestion"),
+            ("replacement", "duplicate_or_replacement_suggestion"),
+        ):
             with self.subTest(kind=kind):
                 case, events = self.case()
                 window = FakeWindow()
                 case.read(events)
-                pending = events[1] if kind == "suggestion" else {"type": kind, "suggestionFrame": 7}
-                with self.assertRaisesRegex(StopCase, "invalidated_before_input|duplicate_or_replacement"):
+                if kind in ("invalidate", "wrong_invalidate"):
+                    pending = {"type": "invalidate", "suggestionFrame": 7 if kind == "invalidate" else 8}
+                else:
+                    pending = dict(events[1])
+                    if kind == "replacement":
+                        pending["stateRevision"] += 1
+                with self.assertRaisesRegex(StopCase, reason):
                     case.dispatch(window, Batch(pending), ReadyClip())
                 self.assertEqual(window.count, 0)
 
@@ -180,11 +279,42 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(self.log[-1][0], "renderer_written")
         self.assertNotIn("private", self.log[-1][1])
 
+    def test_capture_pts_floors_elapsed_ns_including_half_tick(self):
+        # The first capture is off the global millisecond boundary.
+        first = 12_345_678_901_234_567
+        for elapsed, expected in ((0, 0), (500_000, 0), (999_999, 0), (1_000_000, 1),
+                                  (1_500_000, 1), (1_999_999, 1), (2_000_000, 2)):
+            with self.subTest(elapsed=elapsed):
+                self.assertEqual(capture_pts(first + elapsed, first), expected)
+
+    def test_review_brackets_dispatch_in_nanoseconds_and_exported_microseconds(self):
+        first = 1_000_000
+        captured = [first, first + 1_000_500, first + 2_000_000]
+        frames = [{"clipPtsMs": capture_pts(ns, first)} for ns in captured]
+        rows = [
+            {"type": "run", "monotonicNs": 0, "mode": "synthetic_controlled", "commitSha": "synthetic"},
+            {"type": "clip_frame", "monotonicNs": first},
+            {"type": "suggestion", "monotonicNs": first + 100, "suggestionId": "s", "action": "buy",
+             "slot": 2, "unitId": "SyntheticUnit", "stateRevision": 3, "expiresMonotonicNs": 5_000_000},
+            {"type": "input_attempt", "monotonicNs": 2_000_100, "suggestionId": "s", "attemptId": "buy-1"},
+            {"type": "input_sent", "monotonicNs": 2_000_100, "suggestionId": "s", "attemptId": "buy-1"},
+            {"type": "outcome", "monotonicNs": 4_000_000},
+        ]
+        review = {"attemptId": "buy-1", "clipSha256": "hash", "evidence": "simulator_event",
+                  "action": {"kind": "buy", "unitId": "SyntheticUnit", "slot": 2}}
+        with patch("export_scorer.load_timeline", return_value=rows), \
+             patch("export_scorer.clip_frames", return_value=("hash", frames, captured)):
+            for before, after, expected in ((0, 2, "confirmed"), (1, 2, "unknown"), (0, 1, "unknown")):
+                with self.subTest(before=before, after=after):
+                    result = export(self.directory, {**review, "beforeFrame": before, "afterFrame": after})
+                    self.assertEqual(result[-1]["status"], expected)
+
     @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "media tools unavailable")
     def test_synthetic_cli_clip_timeline(self):
         out = self.directory / "proof"
-        subprocess.run([sys.executable, str(HERE / "run.py"), "--config", str(HERE / "synthetic-buy.json"),
-                        "--synthetic", "--out", str(out)], check=True, capture_output=True, timeout=15)
+        result = subprocess.run([sys.executable, str(HERE / "run.py"), "--config", str(HERE / "synthetic-buy.json"),
+                                 "--synthetic", "--out", str(out)], capture_output=True, text=True, timeout=15)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         events = [json.loads(line) for line in out.joinpath("timeline.jsonl").read_text().splitlines()]
         self.assertEqual(events[0]["live"], "NOT_RUN")
         self.assertEqual(events[-1]["outcome"], "dry_run")
