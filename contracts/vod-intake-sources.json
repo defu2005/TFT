@@ -39,7 +39,7 @@
     {
       "id": "setsukotft",
       "platform": "youtube",
-      "url": "https://www.youtube.com/@Setsuko_TFT/videos",
+      "url": "https://www.youtube.com/@setsukotft/videos",
       "kind": "channel",
       "max_items": 30
     },
@@ -74,7 +74,7 @@
     {
       "id": "mortdogtft",
       "platform": "youtube",
-      "url": "https://www.youtube.com/user/MortdogTFT/videos",
+      "url": "https://www.youtube.com/@Mortdog/videos",
       "kind": "channel",
       "max_items": 30
     },

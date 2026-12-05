@@ -68,8 +68,24 @@ jobs:
         run: |
           if ! compgen -G 'shards/*.json' > /dev/null; then
             echo 'No shard artifacts to merge.'
-            exit 0
+            exit 1
           fi
+          python - << 'PY'
+          import glob, json, sys
+          total_accepted = 0
+          for p in sorted(glob.glob('shards/*.json')):
+              doc = json.load(open(p, encoding='utf-8'))
+              st = doc.get('stats', {})
+              acc = int(st.get('accepted', 0))
+              total_accepted += acc
+              errs = doc.get('channel_errors') or []
+              print(f"{p}: accepted={acc}, non_set19={st.get('rejected_non_set19', 0)}, channel_errors={len(errs)}")
+              for e in errs:
+                  print(f"  ERR: {e.get('source')} -> {e.get('error')}")
+          if total_accepted == 0:
+              print('ERROR: 0 Set 19 VODs collected across all shards.', file=sys.stderr)
+              sys.exit(1)
+          PY
           python scripts/evidence/vod_intake_collector.py \
             --merge-shards shards \
             --existing-queue compute-queue/vod-intake/queue.json \
