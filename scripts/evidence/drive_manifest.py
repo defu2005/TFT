@@ -1,0 +1,295 @@
+#!/usr/bin/env python3
+"""Drive Evidence Manifest CLI for TFT Coach (Wave 5A).
+
+Manages SHA-256 + Google Drive ID manifests under manifests/evidence/ so raw VODs,
+snapshots, crops, and checkpoints stay on 5 TB Google Drive instead of Git.
+Pure Python 3 standard library only.
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import hashlib
+import json
+import pathlib
+import re
+import subprocess
+import sys
+from typing import Any
+
+REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
+DEFAULT_FOLDERS_CONFIG = REPO_ROOT / "contracts" / "evidence-drive-folders.json"
+DEFAULT_MANIFEST_DIR = REPO_ROOT / "manifests" / "evidence"
+
+VALID_SPLITS = ("calibration", "holdout-sealed", "vods", "ocr-crops", "labels", "checkpoints")
+VALID_EVIDENCE_KINDS = ("real", "synthetic")
+REQUIRED_ENTRY_FIELDS = (
+    "sha256",
+    "split",
+    "patch",
+    "source",
+    "drive_file_id",
+    "evidence_kind",
+    "file_name",
+    "size_bytes",
+    "recorded_at",
+)
+SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
+DRIVE_ID_RE = re.compile(r"(?:ID:\s*|id=|\b)([A-Za-z0-9_-]{15,})")
+
+
+def compute_sha256(file_path: pathlib.Path) -> str:
+    """Compute lowercase SHA-256 hex digest using streamed reads."""
+    digest = hashlib.sha256()
+    with file_path.open("rb") as fh:
+        while chunk := fh.read(1024 * 1024):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def load_folder_config(config_path: pathlib.Path) -> dict[str, Any]:
+    """Load Drive folder registry JSON."""
+    if not config_path.exists():
+        raise FileNotFoundError(
+            f"Folder config not found at {config_path}. Run 'init-config' first."
+        )
+    return json.loads(config_path.read_text(encoding="utf-8"))
+
+
+def upload_to_drive(local_file: pathlib.Path, folder_id: str) -> str:
+    """Upload local_file into folder_id via bare `gdrive` CLI and return its file ID."""
+    cmd = ["gdrive", "mutate", "upload", str(local_file), "--parent", folder_id]
+    proc = subprocess.run(cmd, text=True, capture_output=True, encoding="utf-8", errors="replace")
+    if proc.returncode != 0:
+        raise RuntimeError(
+            f"gdrive upload failed (exit {proc.returncode}): {(proc.stdout + proc.stderr).strip()}"
+        )
+    combined = proc.stdout + "\n" + proc.stderr
+    match = DRIVE_ID_RE.search(combined)
+    if not match:
+        raise RuntimeError(f"Upload succeeded but could not parse Drive file ID from: {combined.strip()}")
+    return match.group(1)
+
+
+def validate_manifest_doc(doc: dict[str, Any]) -> list[str]:
+    """Validate a manifest document; return a list of human-readable error strings."""
+    errors: list[str] = []
+    if not isinstance(doc, dict):
+        return ["Manifest root must be a JSON object."]
+
+    entries = doc.get("entries")
+    if not isinstance(entries, list):
+        return ["Manifest must contain an 'entries' list."]
+
+    declared_split = doc.get("split")
+    seen_kinds: set[str] = set()
+    seen_hashes: set[str] = set()
+
+    for idx, entry in enumerate(entries):
+        prefix = f"entries[{idx}]"
+        if not isinstance(entry, dict):
+            errors.append(f"{prefix}: must be a JSON object")
+            continue
+
+        for field in REQUIRED_ENTRY_FIELDS:
+            val = entry.get(field)
+            if val is None or (isinstance(val, str) and not val.strip()):
+                errors.append(f"{prefix}: missing required field '{field}'")
+
+        sha = str(entry.get("sha256", "")).strip().lower()
+        if sha and not SHA256_RE.match(sha):
+            errors.append(f"{prefix}: invalid sha256 '{sha}'")
+        elif sha in seen_hashes:
+            errors.append(f"{prefix}: duplicate sha256 '{sha}'")
+        elif sha:
+            seen_hashes.add(sha)
+
+        split = entry.get("split")
+        if split not in VALID_SPLITS:
+            errors.append(f"{prefix}: invalid split '{split}' (expected one of {VALID_SPLITS})")
+        elif declared_split and split != declared_split:
+            errors.append(f"{prefix}: split '{split}' does not match manifest split '{declared_split}'")
+
+        kind = entry.get("evidence_kind")
+        if kind not in VALID_EVIDENCE_KINDS:
+            errors.append(f"{prefix}: invalid evidence_kind '{kind}' (expected 'real' or 'synthetic')")
+        else:
+            seen_kinds.add(kind)
+            if split == "holdout-sealed" and kind != "real":
+                errors.append(f"{prefix}: holdout-sealed only allows evidence_kind='real'")
+
+    if len(seen_kinds) > 1:
+        errors.append(f"Manifest mixes evidence_kind values {sorted(seen_kinds)}; synthetic and real must stay strictly separate.")
+
+    return errors
+
+
+def cmd_init_config(args: argparse.Namespace) -> int:
+    """Create or update contracts/evidence-drive-folders.json."""
+    config_path = pathlib.Path(args.config)
+    existing = json.loads(config_path.read_text(encoding="utf-8")) if config_path.exists() else {}
+    folders = dict(existing.get("folders", {}))
+    folders["root"] = args.root_id
+    for key, val in (
+        ("vods", args.vods_id),
+        ("holdout-sealed", args.holdout_id),
+        ("ocr-crops", args.ocr_crops_id),
+        ("labels", args.labels_id),
+        ("manifests", args.manifests_id),
+        ("checkpoints", args.checkpoints_id),
+    ):
+        if val:
+            folders[key] = val
+
+    payload = {
+        "schema": "tft.evidence.drive-folders.v1",
+        "drive_root_name": "TFT-Evidence",
+        "folders": folders,
+        "split_to_folder": existing.get(
+            "split_to_folder",
+            {
+                "vods": "vods",
+                "calibration": "vods",
+                "holdout-sealed": "holdout-sealed",
+                "ocr-crops": "ocr-crops",
+                "labels": "labels",
+                "checkpoints": "checkpoints",
+            },
+        ),
+    }
+    config_path.parent.mkdir(parents=True, exist_ok=True)
+    config_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    print(f"Wrote Drive folder config to {config_path}")
+    return 0
+
+
+def cmd_record(args: argparse.Namespace) -> int:
+    """Hash a local evidence file, optionally upload to Drive, and update its split manifest."""
+    local_file = pathlib.Path(args.local_file).resolve()
+    if not local_file.is_file():
+        raise FileNotFoundError(f"Evidence file not found: {local_file}")
+
+    if args.split == "holdout-sealed" and args.evidence_kind != "real":
+        raise ValueError("Policy violation: 'holdout-sealed' strictly rejects non-real evidence.")
+
+    drive_id = (args.drive_id or "").strip()
+    if args.upload:
+        cfg = load_folder_config(pathlib.Path(args.config))
+        folder_key = cfg.get("split_to_folder", {}).get(args.split, args.split)
+        folder_id = cfg.get("folders", {}).get(folder_key)
+        if not folder_id:
+            raise ValueError(f"No Drive folder ID configured for split '{args.split}' (folder '{folder_key}').")
+        drive_id = upload_to_drive(local_file, folder_id)
+
+    if not drive_id:
+        raise ValueError("Provide --drive-id <id> or pass --upload to upload via gdrive first.")
+
+    manifest_path = pathlib.Path(args.manifest_dir) / f"{args.split}.manifest.json"
+    if manifest_path.exists():
+        doc = json.loads(manifest_path.read_text(encoding="utf-8"))
+    else:
+        doc = {
+            "schema": "tft.evidence.manifest.v1",
+            "split": args.split,
+            "evidence_kind": args.evidence_kind,
+            "entries": [],
+        }
+
+    existing_kind = doc.get("evidence_kind")
+    if existing_kind and existing_kind != args.evidence_kind:
+        raise ValueError(
+            f"Cannot mix evidence_kind='{args.evidence_kind}' into manifest locked to '{existing_kind}'."
+        )
+
+    sha256 = compute_sha256(local_file)
+    entry = {
+        "file_name": local_file.name,
+        "sha256": sha256,
+        "size_bytes": local_file.stat().st_size,
+        "split": args.split,
+        "evidence_kind": args.evidence_kind,
+        "patch": args.patch,
+        "source": args.source,
+        "drive_file_id": drive_id,
+        "recorded_at": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+    }
+
+    entries = [e for e in doc.get("entries", []) if e.get("sha256") != sha256]
+    entries.append(entry)
+    entries.sort(key=lambda e: (e["patch"], e["file_name"], e["sha256"]))
+    doc["entries"] = entries
+
+    errors = validate_manifest_doc(doc)
+    if errors:
+        raise ValueError("Manifest validation failed:\n- " + "\n- ".join(errors))
+
+    manifest_path.parent.mkdir(parents=True, exist_ok=True)
+    manifest_path.write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
+    print(f"Recorded {local_file.name} (sha256={sha256[:12]}..., drive_id={drive_id}) -> {manifest_path}")
+    return 0
+
+
+def cmd_verify(args: argparse.Namespace) -> int:
+    """Validate an evidence manifest JSON file against Wave 5 invariants."""
+    manifest_path = pathlib.Path(args.manifest_path)
+    if not manifest_path.is_file():
+        print(f"Manifest not found: {manifest_path}", file=sys.stderr)
+        return 1
+    doc = json.loads(manifest_path.read_text(encoding="utf-8"))
+    errors = validate_manifest_doc(doc)
+    if errors:
+        print(f"INVALID manifest ({manifest_path}):", file=sys.stderr)
+        for err in errors:
+            print(f"  - {err}", file=sys.stderr)
+        return 1
+    print(f"OK: {manifest_path} ({len(doc['entries'])} entries verified)")
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description="TFT-Evidence Drive Manifest CLI")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p_init = sub.add_parser("init-config", help="Initialize Drive folder ID registry")
+    p_init.add_argument("--root-id", required=True, help="Google Drive folder ID for TFT-Evidence")
+    p_init.add_argument("--vods-id", default=None)
+    p_init.add_argument("--holdout-id", default=None)
+    p_init.add_argument("--ocr-crops-id", default=None)
+    p_init.add_argument("--labels-id", default=None)
+    p_init.add_argument("--manifests-id", default=None)
+    p_init.add_argument("--checkpoints-id", default=None)
+    p_init.add_argument("--config", default=str(DEFAULT_FOLDERS_CONFIG))
+    p_init.set_defaults(func=cmd_init_config)
+
+    p_rec = sub.add_parser("record", help="Record an evidence artifact into a split manifest")
+    p_rec.add_argument("local_file", help="Path to local evidence file")
+    p_rec.add_argument("--split", required=True, choices=VALID_SPLITS)
+    p_rec.add_argument("--patch", required=True, help="Verified TFT patch (e.g. 19.x)")
+    p_rec.add_argument("--source", required=True, help="Authorized URL or provenance description")
+    p_rec.add_argument("--drive-id", default=None, help="Existing Google Drive file ID")
+    p_rec.add_argument("--upload", action="store_true", help="Upload to Drive via bare gdrive CLI")
+    p_rec.add_argument("--evidence-kind", default="real", choices=VALID_EVIDENCE_KINDS)
+    p_rec.add_argument("--config", default=str(DEFAULT_FOLDERS_CONFIG))
+    p_rec.add_argument("--manifest-dir", default=str(DEFAULT_MANIFEST_DIR))
+    p_rec.set_defaults(func=cmd_record)
+
+    p_ver = sub.add_parser("verify", help="Verify manifest schema and evidence invariants")
+    p_ver.add_argument("manifest_path", help="Path to manifest JSON file")
+    p_ver.set_defaults(func=cmd_verify)
+
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    try:
+        return args.func(args)
+    except Exception as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

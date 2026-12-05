@@ -1,0 +1,21 @@
+{
+  "schema": "tft.evidence.drive-folders.v1",
+  "drive_root_name": "TFT-Evidence",
+  "folders": {
+    "root": "1FH94bDx0D9dPvcdd627iQt8I8IMb7VG8",
+    "vods": "1BHFN3MkupcMjVL0eozyrxn2ylX6c7hOF",
+    "holdout-sealed": "1Oivt02HmBXE4fBcX3w4NrrCp45gvio78",
+    "ocr-crops": "1HzfYaubLn6rSObb2D5twlh-VNup8ioBH",
+    "labels": "13aONAdJBgELivdjeCECX4v4B-yiy42mj",
+    "manifests": "1msALy3V10ZC_XlQQU32gn5YoIDT9CRNN",
+    "checkpoints": "1vBQHbFBnelx9gj_aUobQ4lGcrg9jgI9t"
+  },
+  "split_to_folder": {
+    "vods": "vods",
+    "calibration": "vods",
+    "holdout-sealed": "holdout-sealed",
+    "ocr-crops": "ocr-crops",
+    "labels": "labels",
+    "checkpoints": "checkpoints"
+  }
+}
