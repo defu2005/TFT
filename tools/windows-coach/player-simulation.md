@@ -27,4 +27,18 @@ Timeline `tft.player.sim.v1` có `actor`, `target`, intent, dispatch, frame trư
 
 Audit chọn cách dựng PNG theo `scenario` đã được replay xác minh. `tabletop-1` dùng tiêu đề cũ và dòng vòng/pha trong ảnh scout. Archive fixture `fixtures/tabletop-audit-history.zip` chứa nguyên byte PNG, JSONL và manifest synthetic do hai bản gốc ghi, gồm 26 frame từ `65aa00d24b86a032a0aad224799e8a3452c6c2d6` và 6 frame từ `3a12d19ea3265b5e9ba98e6bd45389f263047052`. Từ checkout có hai commit này và Pillow 13.0.0, chạy `python -B tools/windows-coach/fixtures/generate_tabletop_history.py` để tái tạo archive bằng mã gốc.
 
+### Đầu trận và economy
+
+Chọn **Mô phỏng thao tác người chơi**, **Bắt đầu**, rồi bấm **Đồng hồ fixture** để đi qua tải và PvE. Shop nhận thao tác khi vào pha chuẩn bị. Mỗi pha chuẩn bị có hai tick, pha combat fixture có một tick. Đồng hồ dừng tại lượt chọn. Timeline ghi `fixture_clock` và `effect` với actor `fixture` cho phần tự động, cùng frame trước và sau. Chỉ thao tác của người chơi có `dispatch`.
+
+| Mã nội bộ | Hành vi fixture và tiêu chí kiểm |
+| --- | --- |
+| M2-01 | Tám ghế, seed mặc định 19 được ghi trong session và manifest. Thao tác khi đang tải hoặc PvE bị chặn. Hai tick mở vòng 1 với 12 vàng, một loot và shop theo seed. |
+| M2-02 | Nhặt loot là thao tác riêng. Vào vòng kế tiếp cộng 3 vàng và một loot; lựa chọn, loại ghế và vòng combat theo lịch fixture. |
+| M2-03 | Lock giữ tên, ID và revision offer qua refresh tự động. Unlock cho phép refresh vòng sau. Roll trả phí tạo revision mới; Buy dùng ID/revision của offer đã hiển thị. |
+| M2-04 | Buy, sell, roll và XP kiểm chi phí và thay đổi trạng thái. Từ chối hết hạn, trùng ID, offer cũ, sai bàn, sai pha, thiếu vàng và hết chỗ; kiểm trạng thái trước/sau cùng replay. |
+| M2-05 | Board giới hạn theo cấp, bench có ba ô. Kéo giữa hai ô có quân hoán đổi; đến ô trống phải còn sức chứa. Bản sao 1 sao thứ ba tạo một quân 2 sao theo thứ tự ô cố định. |
+
+Mục tiêu hành vi Set 19.1 dùng theo tóm tắt bàn giao của phiên. Các giá trị tiền, roster, vòng chọn và quy tắc nâng sao là luật của fixture; trang bàn giao riêng và quy tắc nguồn Riot 19.1 chưa đối chiếu trực tiếp. Lát này kiểm hợp đồng tương tác và audit. PvE, sát thương và kết quả các ghế chạy theo dữ liệu định sẵn. Nâng sao kiểm 1 → 2; các cấp cao hơn, giao tranh đầy đủ, RNG của client và dữ liệu patch Riot còn ngoài coverage này.
+
 Kiểm thử bằng `python -B -m unittest discover -s tools/windows-coach -v` với display Tk và các checkout ghim như [hướng dẫn](README.md). Base #81 `3a12d19ea3265b5e9ba98e6bd45389f263047052` trên #80 `c3bca9a77530c1cc828e8d84f1ab5d1fc1100ce1`.
