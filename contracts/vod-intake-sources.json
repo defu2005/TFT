@@ -121,30 +121,30 @@
       "max_items": 50
     },
     {
-      "id": "dishsoap_streams",
+      "id": "boxbox_vods",
       "platform": "youtube",
-      "url": "https://www.youtube.com/@dishsoaptft/streams",
+      "url": "https://www.youtube.com/@BoxBoxVoD/videos",
       "kind": "channel",
       "max_items": 50
     },
     {
-      "id": "frodan_streams",
+      "id": "wasianiverson_vods",
       "platform": "youtube",
-      "url": "https://www.youtube.com/@FrodanTV/streams",
+      "url": "https://www.youtube.com/@WasianiversonVODs/videos",
       "kind": "channel",
       "max_items": 50
     },
     {
-      "id": "k3soju_streams",
+      "id": "k3soju_vods",
       "platform": "youtube",
-      "url": "https://www.youtube.com/@k3soju/streams",
+      "url": "https://www.youtube.com/@k3sojuvodstwitch/videos",
       "kind": "channel",
       "max_items": 50
     },
     {
-      "id": "mortdog_streams",
+      "id": "dpei",
       "platform": "youtube",
-      "url": "https://www.youtube.com/@Mortdog/streams",
+      "url": "https://www.youtube.com/@dpeitft/videos",
       "kind": "channel",
       "max_items": 50
     },
