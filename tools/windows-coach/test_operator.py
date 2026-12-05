@@ -1,6 +1,8 @@
 import gc
 import os
 from pathlib import Path
+import re
+import shutil
 import tempfile
 import time
 import tkinter as tk
@@ -35,6 +37,90 @@ class WaitingOperation(Operation):
 class PinnedSimulation(Operation):
     def components(self, log, fetch):
         return {key: Path(os.environ[f"TFT_UI_TEST_{key.upper()}"]) for key in ("runner", "producer", "scorer")}
+
+
+class BuyGuiSimulation(PinnedSimulation):
+    """Capture a safe failure summary only for the synthetic BUY GUI test."""
+
+    safe_messages = {
+        "BUY_GUI_NODE_FAILURE_PROBE", "renderer did not start", "renderer exited before ack",
+        "ack timed out", "renderer failed", "producer source must be clean",
+        "stale_suggestion", "stale_capture", "capture_clock_adjusted", "ack_identity_or_clock_mismatch",
+        "invalid_provenance", "invalid_frame_identity", "Unexpected end of JSON input",
+    }
+    system_codes = re.compile(r"code: '(EACCES|EBUSY|EEXIST|EINVAL|EIO|ENOENT|ENOSPC|EPERM|EPIPE|ETIMEDOUT)',?")
+    error_line = re.compile(
+        r"((?:Assertion|Type|Syntax|Reference|Range|System|CalledProcess|Timeout|FileNotFound)?Error)"
+        r"(?: \[(ERR_[A-Z_]{2,48})\])?: (.*)"
+    )
+    fixture_frame = re.compile(
+        r"(produce_external_fixture\.mjs|produce-set19-buy-smoke\.js|show-set19-suggestions\.js|"
+        r"prove_external_buy\.py):([0-9]{1,6})(?::([0-9]{1,6}))?\)?$"
+    )
+
+    def __init__(self, *args):
+        super().__init__(*args)
+        self.diagnostic_stage = "preflight"
+        self.diagnostic_process = None
+        self.diagnostic_log = None
+
+    def launch(self, args, log, stdin=b""):
+        if Path(args[0]).stem == "node":
+            self.diagnostic_stage = "producer_fixture"
+        elif len(args) > 2 and Path(args[2]).name == "prove_external_buy.py":
+            self.diagnostic_stage = "scorer_proof"
+        self.diagnostic_log = log
+        self.diagnostic_process = None
+        self.diagnostic_process = super().launch(args, log, stdin=stdin)
+        return self.diagnostic_process
+
+    def diagnostics(self):
+        process = self.diagnostic_process
+        code = process.poll() if process is not None else None
+        summary = [f"synthetic BUY stage={self.diagnostic_stage} exit={code if code is not None else 'unavailable'}"]
+        if self.diagnostic_log is None:
+            return summary[0]
+        try:
+            with self.diagnostic_log.open("rb") as stream:
+                size = stream.seek(0, os.SEEK_END)
+                stream.seek(max(0, size - 16_384))
+                lines = stream.read(16_384).decode("utf-8", errors="replace").splitlines()
+        except OSError:
+            return summary[0] + "\noperator.log unavailable"
+        # Only emit fixed messages and structured fields. Raw log text may contain machine paths or secrets.
+        selected = []
+        for line in lines:
+            error = self.error_line.fullmatch(line)
+            frame = self.fixture_frame.search(line) if line.lstrip().startswith("at ") else None
+            if error:
+                kind, error_code, message = error.groups()
+                label = f"{kind} [{error_code}]" if error_code else kind
+                selected.append(f"{label}: {message if message in self.safe_messages else '[details omitted]'}")
+            elif frame:
+                selected.append("at " + ":".join(part for part in frame.groups() if part))
+            elif system_code := self.system_codes.fullmatch(line.strip()):
+                selected.append(f"system code: {system_code[1]}")
+            elif re.fullmatch(r"Node\.js v[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}", line):
+                selected.append(line)
+        return "\n".join(summary + (list(dict.fromkeys(selected))[-20:] or ["No allowlisted diagnostic lines"]))
+
+
+class FailingBuyGuiSimulation(BuyGuiSimulation):
+    def components(self, log, fetch):
+        return {"runner": self.store, "producer": self.store}
+
+    def prerequisites(self, log, live=False):
+        pass
+
+    def launch(self, args, log, stdin=b""):
+        code = r"""
+console.error("TypeError: profile=C:\\private\\fixture-profile.json token=probe-secret clip=/private/client.mkv");
+console.error("  code: 'ENOENT',");
+const error = new Error("BUY_GUI_NODE_FAILURE_PROBE");
+error.stack += "\n    at probe (C:\\private\\produce_external_fixture.mjs:42:3)";
+throw error;
+"""
+        return super().launch(["node", "-e", code], log, stdin=stdin)
 
 
 class FakeReadOnly(PinnedSimulation):
@@ -73,14 +159,14 @@ class GuiTests(unittest.TestCase):
             del self.app, self.root
             gc.collect()
 
-    def until(self, predicate, timeout=10):
+    def until(self, predicate, timeout=10, diagnostics=None):
         stop = time.monotonic() + timeout
         while time.monotonic() < stop:
             self.root.update()
             if predicate():
                 return
             time.sleep(0.02)
-        self.fail(self.app.status.get())
+        self.fail(f"GUI wait timed out\n{diagnostics()}" if diagnostics else self.app.status.get())
 
     def profile_fixture(self):
         one = self.store / "hud.json"
@@ -191,23 +277,51 @@ class GuiTests(unittest.TestCase):
         self.until(lambda: self.app.active is None)
         self.assertTrue((self.app.last_evidence / "fake-read-only-started").is_file(), self.app.status.get())
 
-    @unittest.skipUnless(all(os.environ.get(f"TFT_UI_TEST_{p}") for p in ("RUNNER", "PRODUCER", "SCORER")),
-                         "optional pinned integration paths")
-    def test_simulation_button_runs_pinned_pipeline_and_opens_evidence(self):
-        self.app.operation = PinnedSimulation
+    def run_buy_gui(self, operation_type):
+        self.app.operation = operation_type
         self.app.start_button.invoke()
+        operation = self.app.active
+        self.assertIsNotNone(operation, "synthetic BUY operation did not start")
         seen = []
-        self.until(lambda: (seen.append(self.app.card_title.get()) or self.app.active is None), timeout=30)
+        self.until(lambda: (seen.append(self.app.card_title.get()) or self.app.active is None),
+                   timeout=30, diagnostics=operation.diagnostics)
         path = self.app.last_evidence
-        summary = json_file(path / "operator-manifest.json")
-        self.assertEqual((summary["status"], summary["verdict"], summary["live"]),
-                         ("passed", "not_dispatched", "NOT_RUN"), self.app.status.get())
-        self.assertTrue(any(title.startswith("BUY") for title in seen))
+        try:
+            summary = json_file(path / "operator-manifest.json") if path else {}
+        except (OSError, ValueError):
+            self.fail(f"Invalid synthetic operator manifest\n{operation.diagnostics()}")
+        diagnostics = operation.diagnostics()
+        self.assertIsNotNone(path, diagnostics)
+        self.assertEqual(tuple(summary.get(key) for key in ("status", "verdict", "live")),
+                         ("passed", "not_dispatched", "NOT_RUN"), diagnostics)
+        self.assertTrue(any(title.startswith("BUY") for title in seen), diagnostics)
         self.app.open_button.invoke()
-        self.assertEqual(self.opened, [path])
+        self.assertTrue(self.opened == [path], f"Synthetic evidence folder was not opened\n{diagnostics}")
         self.assertTrue((path / "proof" / "dry-run" / "game.mkv").is_file())
         self.assertTrue((path / "proof" / "manifest.json").is_file())
         self.assertTrue((path / "proof" / "dry-run.scorer.jsonl").is_file())
+
+    @unittest.skipUnless(all(os.environ.get(f"TFT_UI_TEST_{p}") for p in ("RUNNER", "PRODUCER", "SCORER")),
+                         "optional pinned integration paths")
+    def test_simulation_button_runs_pinned_pipeline_and_opens_evidence(self):
+        self.run_buy_gui(BuyGuiSimulation)
+
+    @unittest.skipUnless(shutil.which("node"), "Node is required for the synthetic failure probe")
+    def test_buy_gui_reports_filtered_node_failure(self):
+        with self.assertRaises(AssertionError) as failed:
+            self.run_buy_gui(FailingBuyGuiSimulation)
+        message = str(failed.exception)
+        self.assertIn("('failed', None, 'NOT_RUN')", message)
+        self.assertIn("stage=producer_fixture exit=1", message)
+        self.assertIn("Error: BUY_GUI_NODE_FAILURE_PROBE", message)
+        self.assertIn("at produce_external_fixture.mjs:42:3", message)
+        self.assertRegex(message, r"Node\.js v\d+\.\d+\.\d+$")
+        self.assertIn("TypeError: [details omitted]", message)
+        self.assertIn("system code: ENOENT", message)
+        for private in ("private", "probe-secret", "fixture-profile.json", "client.mkv"):
+            self.assertNotIn(private, message)
+        log = (self.app.last_evidence / "operator.log").read_text(encoding="utf-8")
+        self.assertRegex(log.rstrip().splitlines()[-1], r"^Node\.js v\d+\.\d+\.\d+$")
 
 
 class CardTests(unittest.TestCase):
