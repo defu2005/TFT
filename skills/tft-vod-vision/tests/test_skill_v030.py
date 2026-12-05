@@ -1,9 +1,10 @@
-"""Tests for standardized tft-vod-vision 0.3.0 skill."""
+"""Tests for the tft-vod-vision canonicalization and consistency gates."""
 
 from __future__ import annotations
 
 import json
 import pathlib
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -22,7 +23,8 @@ import pack_skill_bundle  # noqa: E402
 class SkillV030Tests(unittest.TestCase):
     def test_version_and_lexicon_sync(self) -> None:
         ver = json.loads((SKILL_ROOT / "version.json").read_text(encoding="utf-8"))
-        self.assertEqual(ver["version"], "0.3.0")
+        self.assertEqual(ver["version"], "0.3.1")
+        self.assertEqual(ver["upgraded_from"], "0.3.0")
         lex = json.loads((SKILL_ROOT / "references" / "set19-lexicon.json").read_text(encoding="utf-8"))
         hud = json.loads((REPO_ROOT / "src" / "data" / "set19-hud.json").read_text(encoding="utf-8"))
         self.assertEqual(len(lex["champions"]), len(hud["champions"]))
@@ -46,6 +48,123 @@ class SkillV030Tests(unittest.TestCase):
         self.assertEqual(len(report["invariant_errors"]), 1)
         self.assertFalse(report["valid"])
 
+    def test_canonicalize_rejects_invalid_enums(self) -> None:
+        raw = {
+            "status": "invented",
+            "timeline": [{"hud": {"view_mode": "sideways"}}],
+            "events": [{"kind": "reroll"}, {"event_kind": None}],
+        }
+        _, report = canonicalize_vod_output.canonicalize_document(raw)
+        self.assertEqual(report["invalid_enums"], [
+            {"path": "status", "field": "status", "value": "invented"},
+            {"path": "timeline[0].hud.view_mode", "field": "view_mode", "value": "sideways"},
+            {"path": "events[0].kind", "field": "kind", "value": "reroll"},
+            {"path": "events[1].event_kind", "field": "event_kind", "value": None},
+        ])
+        self.assertFalse(report["valid"])
+
+    def test_canonicalize_checks_nested_zero_and_status_overrides(self) -> None:
+        raw = {"timeline": [{
+            "status": "obscured",
+            "hud": {"gold": 0.0, "level": 0, "level_status": "observed"},
+            "state": {"economy": {"status": "inferred", "level": 0, "price": 0.0}},
+            "player": {"status": "observed", "gold": 0},
+        }]}
+        _, report = canonicalize_vod_output.canonicalize_document(raw)
+        self.assertEqual(report["invariant_errors"], [
+            "timeline[0].hud: field 'gold' is 0 when status='obscured' (unknown != 0)",
+            "timeline[0].state.economy: field 'level' is 0 when status='inferred' (unknown != 0)",
+            "timeline[0].state.economy: field 'price' is 0 when status='inferred' (unknown != 0)",
+        ])
+        self.assertFalse(report["valid"])
+
+    def test_canonicalize_cli_require_complete(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            src = pathlib.Path(tmp) / "raw.json"
+            src.write_text('{"events": []}', encoding="utf-8")
+            command = [
+                sys.executable, str(SCRIPTS_DIR / "canonicalize_vod_output.py"), str(src),
+                "--out", str(src.with_name("canonical.json")), "--strict",
+            ]
+            legacy = subprocess.run(command, capture_output=True, text=True)
+            complete = subprocess.run([*command, "--require-complete"], capture_output=True, text=True)
+        self.assertEqual(legacy.returncode, 0, legacy.stderr)
+        self.assertEqual(complete.returncode, 1, complete.stderr)
+        self.assertEqual(json.loads(complete.stdout)["missing_keys"], ["coverage", "timeline", "boundary_candidates"])
+
+    def _check_runs(self, *runs: dict, tolerance_ms: int = 100) -> tuple[int, dict]:
+        with tempfile.TemporaryDirectory() as tmp:
+            paths = []
+            for index, run in enumerate(runs):
+                path = pathlib.Path(tmp) / f"run_{index}.json"
+                path.write_text(json.dumps(run), encoding="utf-8")
+                paths.append(str(path))
+            result = subprocess.run([
+                sys.executable, str(SCRIPTS_DIR / "check_consistency.py"), *paths,
+                "--strict", "--pts-tolerance-ms", str(tolerance_ms),
+            ], capture_output=True, text=True)
+        self.assertTrue(result.stdout, result.stderr)
+        return result.returncode, json.loads(result.stdout)
+
+    def test_consistency_promotes_within_pts_tolerance(self) -> None:
+        a = {
+            "events": [{"pts_ns": 1_000_000_000, "kind": "buy"}],
+            "timeline": [{"pts_ns": 1_000_000_000, "gold": 12, "level": 4, "stage": "2-1", "shop": ["Elise"]}],
+        }
+        b = {
+            "events": [{"pts_ns": 1_100_000_000, "event_kind": "buy"}],
+            "timeline": [{
+                "pts_ns": 1_100_000_000,
+                "state": {"economy": {"gold": 12, "level": 4}, "stage": "2-1", "shop": ["DA_Elise19"]},
+            }],
+        }
+        code, report = self._check_runs(a, b)
+        self.assertEqual(code, 0)
+        self.assertEqual(report["verdict"], "PROMOTE_CANONICAL")
+        self.assertEqual(report["agreement_rate"], 1.0)
+        self.assertEqual(report["conflicts"], [])
+
+    def test_consistency_reports_gold_and_event_conflicts(self) -> None:
+        a = {
+            "events": [{"pts_ns": 100, "kind": "buy"}],
+            "timeline": [{"pts_ns": 100, "hud": {"gold": 12, "level": 4}}],
+        }
+        b = {
+            "events": [{"pts_ns": 100, "kind": "sell"}],
+            "timeline": [{"pts_ns": 100, "economy": {"gold": 10, "level": 4}}],
+        }
+        code, report = self._check_runs(a, b)
+        self.assertEqual(code, 1)
+        self.assertEqual(report["verdict"], "NEEDS_RECHECK")
+        self.assertEqual(report["agreement_rate"], 0.25)
+        self.assertCountEqual(report["conflicts"], [
+            {"pts_ns": 100, "field": "event_kind", "run_a_val": "buy", "run_b_val": None},
+            {"pts_ns": 100, "field": "event_kind", "run_a_val": None, "run_b_val": "sell"},
+            {"pts_ns": 100, "field": "gold", "run_a_val": 12, "run_b_val": 10},
+        ])
+
+    def test_consistency_checks_every_pair_and_matches_events_once(self) -> None:
+        def run(*timestamps: int) -> dict:
+            return {"events": [{"pts_ns": pts, "kind": "buy"} for pts in timestamps]}
+
+        code, report = self._check_runs(run(100_000_000), run(0), run(200_000_000))
+        self.assertEqual(code, 1)
+        self.assertEqual([pair["conflict_count"] for pair in report["pairs"]], [0, 0, 2])
+        self.assertEqual(report["agreement_rate"], 0.5)
+
+        code, report = self._check_runs(run(100, 200), run(150))
+        self.assertEqual(code, 1)
+        self.assertEqual(len(report["conflicts"]), 1)
+        self.assertEqual(report["agreement_rate"], 0.5)
+
+    def test_consistency_stops_on_invalid_canonicalization(self) -> None:
+        code, report = self._check_runs({"events": []}, {"events": [{"kind": "bad"}]})
+        self.assertEqual(code, 1)
+        self.assertEqual(report["verdict"], "NEEDS_RECHECK")
+        self.assertIsNone(report["agreement_rate"])
+        self.assertEqual(report["conflicts"], [])
+        self.assertFalse(report["errors"][0]["canonicalization"]["valid"])
+
     def test_pack_skill_bundle_deterministic_zip(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             out_zip = pathlib.Path(tmp) / "bundle.zip"
@@ -53,6 +172,7 @@ class SkillV030Tests(unittest.TestCase):
             self.assertIn("SKILL.md", members)
             self.assertIn("references/set19-lexicon.json", members)
             self.assertIn("scripts/canonicalize_vod_output.py", members)
+            self.assertIn("scripts/check_consistency.py", members)
             with zipfile.ZipFile(out_zip, "r") as zf:
                 names = set(zf.namelist())
                 self.assertIn("SKILL.md", names)

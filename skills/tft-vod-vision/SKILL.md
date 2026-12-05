@@ -3,9 +3,9 @@ name: tft-vod-vision
 description: Analyze Teamfight Tactics (TFT) gameplay recordings, Twitch or YouTube VOD clips, screenshots, and full-match footage using native-resolution Vision plus deterministic frame processing. Use for per-frame/per-second timelines, each reroll and shop slot, economy, buy/sell/XP, board and bench, hex positioning, stars, items, traits, augments, scouting, lobby HP, combat outcomes, skill casts, and evidence-backed training datasets. Preserve original PTS; inspect brief changes at source FPS rather than just sampling at 1/4/20 FPS. Separate directly observed, inferred, obscured, ambiguous, and untested data. Measure actual processing time and disclose limitations. Work independently of TFT Coach or other repositories unless expressly requested. Use for offline analysis, replay reconstruction, and benchmarking Vision coverage; never invent hidden game state.
 ---
 
-# TFT VOD Vision Analyst (`0.3.0`)
+# TFT VOD Vision Analyst (`0.3.1`)
 
-> **Set 19 Long-VOD Standardization (`0.3.0`):** For multi-minute / full-match Set 19 VODs, read [references/long-vod-determinism.md](references/long-vod-determinism.md), resolve champion/enum IDs strictly against [references/set19-lexicon.json](references/set19-lexicon.json), and run `scripts/canonicalize_vod_output.py` before emitting JSON.
+> For multi-minute or full-match Set 19 VODs, follow the [long-VOD determinism specification](references/long-vod-determinism.md) and resolve champion and enum IDs against the [Set 19 lexicon](references/set19-lexicon.json).
 
 ## Goal and operating contract
 
@@ -61,6 +61,14 @@ Run the included checkers after semantic output has been written:
 ```bash
 python scripts/canonicalize_vod_output.py run/raw.json --out run/canonical.json --strict
 python scripts/validate_report.py run/report.json --root run
+```
+
+Before promoting a ChatGPT Web output, run strict canonicalization with `--require-complete` on every independent run of the same VOD window. Then run the strict consistency checker and require a `PROMOTE_CANONICAL` verdict.
+
+```bash
+python scripts/canonicalize_vod_output.py run-a/raw.json --out run-a/canonical.json --require-complete --strict
+python scripts/canonicalize_vod_output.py run-b/raw.json --out run-b/canonical.json --require-complete --strict
+python scripts/check_consistency.py run-a/canonical.json run-b/canonical.json --strict
 ```
 
 The checker validates structure, references, source frame ranges, timestamps, unknowns and coverage arithmetic; it does not certify visual accuracy. If no independent annotation exists, report accuracy/precision/recall as not measured. For independent tests, use a held-out clip, double-label uncertain frames, match events one-to-one with documented tolerance, and separate visible-field coverage from all-frame coverage. Measure identity accuracy, exact slot accuracy, board/bench occupancy/identity/stars/items/hex accuracy, casts and targets separately. Avoid claiming that a manual review is an independent ground truth.

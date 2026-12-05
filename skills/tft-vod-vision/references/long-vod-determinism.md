@@ -1,4 +1,4 @@
-# Long-VOD Determinism & Standardization (`tft-vod-vision` `0.3.0`)
+# Long-VOD Determinism & Standardization (`tft-vod-vision` `0.3.1`)
 
 Use this specification whenever analyzing long TFT Set 19 VODs in ChatGPT Web (`GPT-6.2 Sol Extra High`), `tools/chat-worker/chat_worker.py`, or OmniRoute `tft-sopen-vision`:
 
@@ -19,3 +19,15 @@ Use this specification whenever analyzing long TFT Set 19 VODs in ChatGPT Web (`
    python scripts/validate_report.py run/report.json --root run
    python scripts/audit_bundle.py run
    ```
+
+4. **ChatGPT Web promotion gate**
+
+   Validate every independent output for the same VOD window. Each run must include `coverage`, `timeline`, `events`, and `boundary_candidates`. Only promote after every strict canonicalization succeeds and the consistency checker returns `PROMOTE_CANONICAL`.
+
+   ```bash
+   python scripts/canonicalize_vod_output.py run-a/raw.json --out run-a/canonical.json --require-complete --strict
+   python scripts/canonicalize_vod_output.py run-b/raw.json --out run-b/canonical.json --require-complete --strict
+   python scripts/check_consistency.py run-a/canonical.json run-b/canonical.json --pts-tolerance-ms 100 --strict
+   ```
+
+   The checker compares every pair of supplied runs. It matches events of the same kind and timeline rows one-to-one in timestamp order within the inclusive PTS tolerance. It compares `gold`, `level`, `stage`, and `shop` exactly on matched timeline rows. Agreement is the fraction of comparisons that match, counting each event, unmatched timeline row, and compared timeline field once. For `NEEDS_RECHECK`, review the reported validation errors or conflicts against the source frames before rerunning the gate.
