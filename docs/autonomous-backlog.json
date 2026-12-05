@@ -1,8 +1,11 @@
 {
   "schema": "tft.autonomous.backlog.v1",
-  "target_branch": "integration/monorepo-v2",
-  "protected_branches": ["master", "codex/ram-region-errors"],
-  "updated_at": "2026-12-05T17:46:00Z",
+  "target_branch": "master",
+  "protected_branches": [
+    "master",
+    "codex/ram-region-errors"
+  ],
+  "updated_at": "2026-12-06T00:00:00Z",
   "items": [
     {
       "id": "W4-01",
@@ -88,6 +91,148 @@
         "python3 -m unittest native-combat/tests/test_native.py -v"
       ],
       "notes": "Order-0 evidence modules A01 (media, 14/14 PASS), A02 (vision), A04 (comparator, 27/27 PASS), A05 (patch-data) integrated with ledger WAVE5-INTEGRATION-LEDGER.md and contract_hash.py --verify=0 via .gitattributes LF enforcement. A06-A24 intentionally NOT wired until G1 passes on authorized holdout video in TFT-Evidence/holdout-sealed/."
+    },
+    {
+      "id": "W6-01",
+      "wave": "Wave 6",
+      "title": "PR #82: monorepo + tft-vod-vision 0.3.1 + 8-shard 30-source VOD intake",
+      "status": "done",
+      "owner_tier": "completed",
+      "branch": "master",
+      "verification": [],
+      "notes": "Completed via PR #82."
+    },
+    {
+      "id": "W7-01",
+      "wave": "Wave 7",
+      "title": "PR #83: Real Data Factory + dual_pass_labeler + eval_gate_g1 + export_calibration_labels + archive_branches_dry_run + 16 CodeRabbit fixes",
+      "status": "done",
+      "owner_tier": "completed",
+      "branch": "master",
+      "verification": [],
+      "notes": "Completed via PR #83."
+    },
+    {
+      "id": "W8-00",
+      "wave": "Wave 8",
+      "title": "Complete six OmniRoute Wave 8-12 architecture/audit specifications",
+      "status": "done",
+      "owner_tier": "completed",
+      "branch": "master",
+      "verification": [],
+      "notes": "Completed six OmniRoute architecture/audit specifications spanning Waves 8-12."
+    },
+    {
+      "id": "W8-01",
+      "wave": "Wave 8B",
+      "title": "Execute first live calibration and holdout-sealed VOD batches from compute-queue/vod-intake/queue.json onto 5 TB Drive using scripts/evidence/vod_batch_pipeline.py and extract_hud_crops.py; keep raw media out of Git and enforce strict calibration/holdout-sealed disjointness",
+      "status": "pending",
+      "priority": 1,
+      "owner_tier": "local-gdrive-plus-ytdlp",
+      "branch": "master",
+      "verification": [
+        "Confirm calibration and holdout-sealed sample sets are disjoint.",
+        "Confirm raw media is stored only on Drive and absent from Git."
+      ],
+      "notes": "Run the first live batches from the intake queue."
+    },
+    {
+      "id": "W8-02",
+      "wave": "Wave 8C",
+      "title": "Run live dual-pass Set 19 VOD labeling via tools/chat-worker/dual_pass_labeler.py --run-chat-worker --persistent-tabs and export_calibration_labels.py into TFT-Evidence/labels/; allow PROMOTE_CANONICAL gate only",
+      "status": "pending",
+      "priority": 2,
+      "owner_tier": "chatgpt-web-extra-high",
+      "branch": "master",
+      "verification": [
+        "Confirm dual-pass labeling completed and exports are in TFT-Evidence/labels/.",
+        "Enforce PROMOTE_CANONICAL gate only."
+      ],
+      "notes": "Keep canonical promotion gated."
+    },
+    {
+      "id": "W8-03",
+      "wave": "Wave 8D",
+      "title": "Apply non-blocking OmniRoute audit follow-ups to export_calibration_labels.py: fail closed on unsupported non-empty provenance URL, strip vod_id whitespace, reject empty observations export; add CI coverage from docs/monorepo-ci-coverage-audit.md by wiring scripts/maintenance tests into monorepo-ci.yml",
+      "status": "pending",
+      "priority": 3,
+      "owner_tier": "omniroute-coder",
+      "branch": "master",
+      "verification": [
+        "Add tests for provenance URL, vod_id whitespace, and empty observations export.",
+        "Wire scripts/maintenance tests into monorepo-ci.yml."
+      ],
+      "notes": "Use the recommendations in docs/monorepo-ci-coverage-audit.md."
+    },
+    {
+      "id": "W9-01",
+      "wave": "Wave 9",
+      "title": "Run packages/hud-ocr/colab_calibrate_set19.ipynb on Colab Pro GPU using joined real ocr-crops and labels manifests with GpuBudgetGuard, auto-checkpoint, and runtime.unassign(); record calibrated threshold checkpoint on Drive",
+      "status": "pending",
+      "priority": 4,
+      "owner_tier": "colab-pro-gpu",
+      "branch": "master",
+      "verification": [
+        "Confirm real crop and label manifests are joined.",
+        "Record calibrated threshold checkpoint on Drive and confirm runtime.unassign() ran."
+      ],
+      "notes": "Use budget guard and automatic checkpointing."
+    },
+    {
+      "id": "W9-02",
+      "wave": "Wave 9",
+      "title": "Implement Set 19 HUD OCR stress perturbation suite from docs/set19-ocr-stress-plan.md and fix lexicon alias gaps flagged in docs/set19-lexicon-audit.md",
+      "status": "pending",
+      "priority": 5,
+      "owner_tier": "omniroute-then-sol",
+      "branch": "master",
+      "verification": [
+        "Implement and run the perturbation suite.",
+        "Resolve lexicon alias gaps from the audit."
+      ],
+      "notes": "Follow both referenced plans and audits."
+    },
+    {
+      "id": "W10-01",
+      "wave": "Wave 10",
+      "title": "Evaluate real holdout-sealed Gate G1 via scripts/evidence/eval_gate_g1.py --strict-pass on at least 50 real holdout samples; after recording a PASS receipt, wire native-combat Order-1 (A06-A10) per docs/native-combat-a06-a15-readiness.md",
+      "status": "pending",
+      "priority": 6,
+      "owner_tier": "omniroute-architect-plus-sol",
+      "branch": "master",
+      "verification": [
+        "Run strict-pass on at least 50 real holdout samples.",
+        "Record PASS receipt before wiring A06-A10."
+      ],
+      "notes": "Order-1 wiring is conditional on the real holdout PASS receipt."
+    },
+    {
+      "id": "W11-01",
+      "wave": "Wave 11",
+      "title": "Expand Set 19 decision trace corpus and complete Rust decision-core/economy-sim/mcp-transport cutover validation per docs/rust-cutover-readiness.md",
+      "status": "pending",
+      "priority": 7,
+      "owner_tier": "rust-parity-plus-sol",
+      "branch": "master",
+      "verification": [
+        "Complete readiness checklist for decision-core, economy-sim, and mcp-transport.",
+        "Validate expanded Set 19 decision trace corpus."
+      ],
+      "notes": "Follow docs/rust-cutover-readiness.md."
+    },
+    {
+      "id": "W12-01",
+      "wave": "Wave 12",
+      "title": "Harden Windows Live Coach per docs/windows-coach-hardening-audit.md and execute tag-only archival plan via scripts/maintenance/archive_branches_dry_run.py once operator approves remote tag push",
+      "status": "pending",
+      "priority": 8,
+      "owner_tier": "windows-plus-maintenance",
+      "branch": "master",
+      "verification": [
+        "Complete Windows Live Coach hardening audit follow-ups.",
+        "Run tag-only archive dry run; perform remote tag push only after operator approval."
+      ],
+      "notes": "Archival execution depends on operator approval for remote tag push."
     }
   ]
 }
