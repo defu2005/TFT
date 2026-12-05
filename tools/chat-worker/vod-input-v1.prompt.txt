@@ -1,0 +1,316 @@
+Phân tích MP4 trong chat này. Trả đúng MỘT đối tượng JSON UTF-8 theo hợp đồng tft.vod.input.v1, không thêm Markdown, lời giải thích hay wrapper. Nếu có JSON Schema chính thức đính kèm, ưu tiên tên field, kiểu và enum trong schema đó. JSON mẫu bên dưới là fixture tổng hợp để tham chiếu cấu trúc. Khi phân tích VOD thật, không sao chép dữ liệu, ID, hash, PTS, hoặc giá trị data_kind “synthetic” của fixture. Dùng nhãn data_kind dành cho VOD thật theo JSON Schema chính thức nếu được cung cấp, nếu không dùng “real” làm giá trị nháp chờ kiểm tra enum.
+
+- Cấp gốc gồm schema_version, data_kind, source, producer, match, evidence, snapshots và events. Mỗi JSON chứa một clip và một POV.
+- Dùng MP4 thật và manifest để lấy SHA-256, kích thước, stream, số frame, time_base, first_pts và core. Frame đếm từ 0 theo clip. Với clip cắt có manifest chứa source_pts_ticks, lấy pts = source_pts_ticks[frame] và time_base = source_time_base. Không dùng frame / FPS. Nếu không xác minh được VOD anchor, ID trận hoặc ID người chơi, dùng null. Không tự bịa metadata bắt buộc. Nếu thiếu byte MP4 hoặc không xác minh được metadata bắt buộc, báo chính xác lỗi thay vì tạo một bản ghi giả.
+- Mỗi snapshot nằm trong core nửa mở. Ghi stage và round thành hai số riêng, view, phase, timer_s, self và opponent_board. Self có gold, hp, level, xp, đúng năm phần tử shop trái sang phải, board, bench, traits, augments. Giữ owner khi scout. Đội hình đọc được một phần dùng enumeration “partial”. Chỉ dùng danh sách rỗng khi thấy đủ để xác nhận sân/hàng chờ trống.
+- Mỗi quan sát có status, value, evidence_ids, reason. observed/inferred có giá trị và evidence; obscured/ambiguous/untested/not_applicable/conflict giữ value null và giải thích. Giá trị 0 quan sát được vẫn là 0. Ô shop thấy trống ghi {"kind":"empty"}. Dùng kind riêng cho unit và special card theo schema. Tách cost_tier khỏi price. Khi thấy tên mà chưa xác minh ID theo patch, giữ display_name và đặt id null.
+- Sự kiện dùng type, timing, status, evidence_ids, reason, before_snapshot_id, after_snapshot_id và details. Mốc first_visible là lúc UI bắt đầu cho thấy thay đổi. Với bounded, from và through đều bao gồm. Chỉ xuất event thuộc core. Dùng context ngoài core làm bằng chứng nếu cần. Đừng tự nhận lượt roll hay mua chỉ từ delta vàng. Tham chiếu snapshot chưa có để null.
+- Các ID trong snapshots, events và evidence duy nhất trong từng bảng. Mỗi evidence IDs phải trỏ tới một record. Ảnh/crop dùng tên tương đối, có frame, PTS và SHA-256 từ đúng file bằng chứng thực tế. Đính kèm các PNG bằng chứng đã lập chỉ mục nếu phiên chat hỗ trợ xuất tệp. Không bịa tên file hoặc hash. Khi một trường chưa có bằng chứng đủ thì ghi trạng thái chưa biết kèm lý do.
+- Đọc các burst shop và giao tranh theo thứ tự frame gốc. Nếu không xem được đầy đủ, giữ các trường chưa đọc là untested. Đoạn chồng lấn phục vụ đối soát giữa các chat, không nhân đôi snapshot/event của core.
+
+JSON mẫu tổng hợp, chỉ dùng tham chiếu cấu trúc:
+{
+  "schema_version": "tft.vod.input.v1",
+  "data_kind": "synthetic",
+  "source": {
+    "vod_id": "fixture-vod",
+    "vod_url": null,
+    "media_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "stream_index": 0,
+    "width": 1920,
+    "height": 1080,
+    "time_base": [
+      1,
+      90000
+    ],
+    "frame_count": 120,
+    "first_pts": 0,
+    "vod_anchor": null,
+    "core": {
+      "start_frame": 0,
+      "end_frame_exclusive": 120
+    }
+  },
+  "producer": {
+    "name": "fixture",
+    "version": "1",
+    "method": "manual"
+  },
+  "match": {
+    "id": "fixture-match",
+    "pov_player_id": "self",
+    "set": {
+      "status": "untested",
+      "value": null,
+      "evidence_ids": [],
+      "reason": "Fixture"
+    },
+    "patch": {
+      "status": "untested",
+      "value": null,
+      "evidence_ids": [],
+      "reason": "Fixture"
+    }
+  },
+  "evidence": [
+    {
+      "id": "frame-60",
+      "kind": "frame",
+      "at": {
+        "frame": 60,
+        "pts": 90000
+      },
+      "sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+      "asset": "frame-60.png"
+    },
+    {
+      "id": "frame-61",
+      "kind": "frame",
+      "at": {
+        "frame": 61,
+        "pts": 91500
+      },
+      "sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+      "asset": "frame-61.png"
+    }
+  ],
+  "snapshots": [
+    {
+      "id": "snapshot-60",
+      "at": {
+        "frame": 60,
+        "pts": 90000
+      },
+      "view": {
+        "status": "observed",
+        "value": "self",
+        "evidence_ids": [
+          "frame-60"
+        ],
+        "reason": null
+      },
+      "stage": {
+        "status": "observed",
+        "value": 3,
+        "evidence_ids": [
+          "frame-60"
+        ],
+        "reason": null
+      },
+      "round": {
+        "status": "observed",
+        "value": 2,
+        "evidence_ids": [
+          "frame-60"
+        ],
+        "reason": null
+      },
+      "phase": {
+        "status": "observed",
+        "value": "planning",
+        "evidence_ids": [
+          "frame-60"
+        ],
+        "reason": null
+      },
+      "timer_s": {
+        "status": "observed",
+        "value": 14,
+        "evidence_ids": [
+          "frame-60"
+        ],
+        "reason": null
+      },
+      "self": {
+        "gold": {
+          "status": "observed",
+          "value": 32,
+          "evidence_ids": [
+            "frame-60"
+          ],
+          "reason": null
+        },
+        "hp": {
+          "status": "observed",
+          "value": 74,
+          "evidence_ids": [
+            "frame-60"
+          ],
+          "reason": null
+        },
+        "level": {
+          "status": "observed",
+          "value": 6,
+          "evidence_ids": [
+            "frame-60"
+          ],
+          "reason": null
+        },
+        "xp": {
+          "status": "observed",
+          "value": {
+            "current": 0,
+            "needed": 20
+          },
+          "evidence_ids": [
+            "frame-60"
+          ],
+          "reason": null
+        },
+        "shop": [
+          {
+            "status": "observed",
+            "value": {
+              "kind": "champion",
+              "identity": {
+                "status": "observed",
+                "value": {
+                  "id": null,
+                  "display_name": "Tướng mẫu"
+                },
+                "evidence_ids": [
+                  "frame-60"
+                ],
+                "reason": null
+              },
+              "cost_tier": {
+                "status": "untested",
+                "value": null,
+                "evidence_ids": [],
+                "reason": "Chưa đối chiếu catalog"
+              },
+              "price": {
+                "status": "observed",
+                "value": 2,
+                "evidence_ids": [
+                  "frame-60"
+                ],
+                "reason": null
+              }
+            },
+            "evidence_ids": [
+              "frame-60"
+            ],
+            "reason": null
+          },
+          {
+            "status": "observed",
+            "value": {
+              "kind": "empty"
+            },
+            "evidence_ids": [
+              "frame-60"
+            ],
+            "reason": null
+          },
+          {
+            "status": "observed",
+            "value": {
+              "kind": "empty"
+            },
+            "evidence_ids": [
+              "frame-60"
+            ],
+            "reason": null
+          },
+          {
+            "status": "observed",
+            "value": {
+              "kind": "empty"
+            },
+            "evidence_ids": [
+              "frame-60"
+            ],
+            "reason": null
+          },
+          {
+            "status": "obscured",
+            "value": null,
+            "evidence_ids": [
+              "frame-60"
+            ],
+            "reason": "Con trỏ che ô"
+          }
+        ],
+        "board": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Chưa đọc bàn cờ"
+        },
+        "bench": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Chưa đọc hàng chờ"
+        },
+        "traits": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Chưa đọc tộc hệ"
+        },
+        "augments": {
+          "status": "untested",
+          "value": null,
+          "evidence_ids": [],
+          "reason": "Chưa đọc lõi"
+        }
+      },
+      "opponent_board": {
+        "status": "untested",
+        "value": null,
+        "evidence_ids": [],
+        "reason": "Chưa đọc bàn đối thủ"
+      }
+    }
+  ],
+  "events": [
+    {
+      "id": "buy-61",
+      "type": "buy",
+      "status": "observed",
+      "timing": {
+        "kind": "first_visible",
+        "at": {
+          "frame": 61,
+          "pts": 91500
+        },
+        "settled_at": null
+      },
+      "evidence_ids": [
+        "frame-60",
+        "frame-61"
+      ],
+      "reason": null,
+      "before_snapshot_id": "snapshot-60",
+      "after_snapshot_id": null,
+      "details": {
+        "shop_slot": {
+          "status": "observed",
+          "value": 1,
+          "evidence_ids": [
+            "frame-61"
+          ],
+          "reason": null
+        },
+        "gold_before": {
+          "status": "observed",
+          "value": 32,
+          "evidence_ids": [
+            "frame-60"
+          ],
+          "reason": null
+        },
+        "gold_after": {
+          "status": "observed",
+          "value": 30,
+          "evidence_ids": [
+            "frame-61"
+          ],
+          "reason": null
+        }
+      }
+    }
+  ]
+}

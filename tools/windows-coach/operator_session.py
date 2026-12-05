@@ -211,6 +211,14 @@ class Operation:
         self.wait(self.launch(args, log), log, timeout)
 
     def components(self, log, fetch):
+        monorepo_root = Path(__file__).resolve().parents[2]
+        force_remote = self.env.get("TFT_COACH_FORCE_REMOTE_PINS", "").strip().lower() in ("1", "true", "yes")
+        if (
+            not force_remote
+            and (monorepo_root / HARNESS).is_dir()
+            and (monorepo_root / "src").is_dir()
+        ):
+            return {"runner": monorepo_root, "producer": monorepo_root, "scorer": monorepo_root}
         git = shutil.which("git", path=self.env["PATH"])
         if not git:
             raise SessionError("Cần Git để chuẩn bị và xác minh các checkout.")

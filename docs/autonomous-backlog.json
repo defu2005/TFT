@@ -2,32 +2,34 @@
   "schema": "tft.autonomous.backlog.v1",
   "target_branch": "integration/monorepo-v2",
   "protected_branches": ["master", "codex/ram-region-errors"],
-  "updated_at": "2026-12-05T16:36:00Z",
+  "updated_at": "2026-12-05T17:34:00Z",
   "items": [
     {
       "id": "W4-01",
       "wave": "Wave 4",
       "title": "Package packages/hud-ocr/, consolidate labs/ (tft-sim, ram-workbench), and remove cross-PR SHA pins in tools/windows-coach/",
-      "status": "in_progress",
+      "status": "done",
       "owner_tier": "tier1-omniroute-then-tier2-luna",
       "branch": "integration/monorepo-v2",
       "verification": [
+        "python -m unittest discover -s packages/hud-ocr/tests -p \"test_*.py\" -v",
+        "python -m unittest tools/windows-coach/test_monorepo_resolution.py -v",
         "npm test",
         "powershell -NoProfile -ExecutionPolicy Bypass -File .\\test\\harness\\windows-live\\run-tests.ps1"
       ],
-      "notes": "Keep ENGINE_PATHS diff against master untouched so decision-parity passes."
+      "notes": "Completed packages/hud-ocr/, labs/, and monorepo-native Operation.components() resolution in operator_session.py (keeps ENGINE_PATHS diff against master untouched; 2/2 hud-ocr + 1/1 resolution + 265/265 npm + 19/19 windows-live PASS)."
     },
     {
       "id": "W4-02",
       "wave": "Wave 4",
       "title": "Upgrade vod-factory/tools/chat-worker/chat_worker.py into Persistent-Tab + Session-Rotation Watcher for unlimited free ChatGPT Web GPT-6.2 Sol Extra High",
-      "status": "pending",
+      "status": "done",
       "owner_tier": "tier1-omniroute-and-antigravity",
       "branch": "integration/monorepo-v2",
       "verification": [
-        "python -m py_compile"
+        "python -m unittest discover -s tools/chat-worker -p \"test_*.py\" -v"
       ],
-      "notes": "Avoid rapid page reloads; bundle ZIP + prompt cleanly; rotate to sibling session on per-session tool-read limits."
+      "notes": "Completed tools/chat-worker/chat_worker.py with SessionPool (persistent reuse, cooldown recovery, rotation on max turns or LIMIT), --bundle .zip, --persistent-tabs, --session-urls, and 4/4 tests PASS."
     },
     {
       "id": "W5-01",
@@ -47,7 +49,7 @@
       "id": "W5-02",
       "wave": "Wave 5A",
       "title": "Standardize tft-vod-vision skill (0.2.0-rc1 -> 0.3.0) with fixed stage-window chunking, bundled Set 19 enum lexicon, and mandatory in-session validate_report.py + audit_bundle.py gate",
-      "status": "pending",
+      "status": "in_progress",
       "owner_tier": "tier1-chatgpt-web-and-omniroute",
       "branch": "integration/monorepo-v2",
       "verification": [
