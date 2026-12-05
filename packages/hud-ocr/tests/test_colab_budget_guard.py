@@ -329,6 +329,65 @@ class ExportCalibrationLabelsTests(unittest.TestCase):
         labels = json.loads(self.output.read_text(encoding="utf-8"))["entries"]
         self.assertEqual([label["crop_sha256"] for label in labels], ["a" * 64, "b" * 64])
 
+    def test_export_strips_vod_id_whitespace(self) -> None:
+        for url_fields in ({}, {"canonical_url": "https://www.twitch.tv/videos/123"}):
+            with self.subTest(url_fields=url_fields):
+                receipt = {**self.approval, "vod_id": " \ttwitch/123\r\n", **url_fields}
+                self.receipt.write_text(json.dumps(receipt), encoding="utf-8")
+                export_calibration_labels(
+                    self.canonical, self.receipt, self.crops_manifest, self.observations, self.output,
+                )
+                labels = json.loads(self.output.read_text(encoding="utf-8"))["entries"]
+                self.assertEqual([label["crop_sha256"] for label in labels], ["a" * 64, "b" * 64])
+
+        receipt = {**self.approval, "vod_id": " \t\r\n"}
+        self.receipt.write_text(json.dumps(receipt), encoding="utf-8")
+        with self.assertRaisesRegex(PolicyViolationError, "vod_id"):
+            export_calibration_labels(
+                self.canonical, self.receipt, self.crops_manifest, self.observations, self.output,
+            )
+
+    def test_export_rejects_unrecognized_provenance_urls(self) -> None:
+        unknown_url = "https://example.invalid/videos/123"
+        invalid_youtube_url = "https://www.youtube.com/watch?v=short"
+        rows = self.crops["entries"]
+        for path, field, data in (
+            (self.receipt, "canonical_url", {**self.approval, "canonical_url": unknown_url}),
+            (self.receipt, "source", {**self.approval, "source": unknown_url}),
+            (self.receipt, "canonical_url", {
+                **self.approval, "vod_id": "youtube/short", "canonical_url": invalid_youtube_url,
+            }),
+            (self.crops_manifest, "canonical_url", {
+                **self.crops, "entries": [{**rows[0], "canonical_url": unknown_url}, *rows[1:]],
+            }),
+            (self.crops_manifest, "source", {
+                **self.crops, "entries": [*rows[:-1], {**rows[-1], "source": unknown_url}],
+            }),
+            (self.crops_manifest, "source", {
+                **self.crops, "entries": [*rows[:-1], {**rows[-1], "source": invalid_youtube_url}],
+            }),
+        ):
+            with self.subTest(path=path.name, field=field, data=data):
+                original = path.read_bytes()
+                path.write_text(json.dumps(data), encoding="utf-8")
+                try:
+                    with self.assertRaisesRegex(PolicyViolationError, f"{field}.*supported VOD URL"):
+                        export_calibration_labels(
+                            self.canonical, self.receipt, self.crops_manifest, self.observations, self.output,
+                        )
+                    self.assertFalse(self.output.exists())
+                finally:
+                    path.write_bytes(original)
+
+    def test_export_rejects_empty_crop_entries(self) -> None:
+        crops = {**self.crops, "entries": []}
+        self.crops_manifest.write_text(json.dumps(crops), encoding="utf-8")
+        with self.assertRaises(ValueError):
+            export_calibration_labels(
+                self.canonical, self.receipt, self.crops_manifest, self.observations, self.output,
+            )
+        self.assertFalse(self.output.exists())
+
     def test_export_rejects_invalid_receipts_and_crop_provenance(self) -> None:
         for receipt, error in (
             ({**self.approval, "verdict": "HOLD_FOR_REVIEW"}, "PROMOTE_CANONICAL"),
@@ -387,7 +446,9 @@ class ExportCalibrationLabelsTests(unittest.TestCase):
     def test_export_rejects_invalid_canonical_telemetry_even_with_matching_receipt(self) -> None:
         for canonical in ([], {}, {"timeline": [], "events": []},
                           {**self.telemetry, "timeline": [{}]},
-                          {**self.telemetry, "timeline": [{"pts_ns": 0, "hud": {}}]}):
+                          {**self.telemetry, "timeline": [{"pts_ns": 0, "hud": {}}]},
+                          {**self.telemetry, "timeline": [{"pts_ns": 0, "gold": None}]},
+                          {**self.telemetry, "timeline": [{"pts_ns": 0, "hud": {"gold": None}}]}):
             with self.subTest(canonical=canonical):
                 canonical_bytes = json.dumps(canonical).encode("utf-8")
                 self.canonical.write_bytes(canonical_bytes)
@@ -423,6 +484,7 @@ class ExportCalibrationLabelsTests(unittest.TestCase):
             ({digest: {**approved, "confidence": 85.9}}, "does not match canonical"),
             ({digest: {**approved, "correct": False}}, "does not match canonical"),
             ({"c" * 64: approved}, "No canonical observation"),
+            ({}, "at least one"),
         ):
             with self.subTest(measurements=measurements):
                 self.observations.write_text(json.dumps(measurements), encoding="utf-8")

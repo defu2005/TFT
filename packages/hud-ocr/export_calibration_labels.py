@@ -13,8 +13,11 @@ from colab_calibrate_set19 import manifest_sha256, read_join_manifest, read_obse
 from tft_hud_ocr.colab_budget import PolicyViolationError
 
 
+VOD_URL_FIELDS = ("canonical_url", "source")
+
+
 def has_hud_telemetry(row: dict) -> bool:
-    if any(field in row for field in ("gold", "level", "stage", "shop")):
+    if any(row.get(field) is not None for field in ("gold", "level", "stage", "shop")):
         return True
     return any(
         isinstance(row.get(field), dict) and has_hud_telemetry(row[field])
@@ -55,23 +58,37 @@ def canonical_observations(document: object) -> dict[str, dict]:
     return approved
 
 
+def vod_url_identity(url: object) -> tuple[str, str] | None:
+    if not isinstance(url, str):
+        return None
+    if twitch := re.fullmatch(r"https://www\.twitch\.tv/videos/(\d+)", url):
+        return "twitch", twitch[1]
+    if youtube := re.fullmatch(r"https://www\.youtube\.com/watch\?v=([A-Za-z0-9_-]{6,})", url):
+        return "youtube", youtube[1]
+    return None
+
+
 def promoted_vod(promotion: dict) -> tuple[str, list[str]]:
-    vod_id = promotion.get("vod_id")
-    urls = [promotion[field] for field in ("canonical_url", "source") if field in promotion]
-    if "vod_id" in promotion and (not isinstance(vod_id, str) or not vod_id.strip()):
+    raw_vod_id = promotion.get("vod_id")
+    vod_id = raw_vod_id.strip() if isinstance(raw_vod_id, str) else ""
+    if "vod_id" in promotion and not vod_id:
         raise PolicyViolationError("Promotion receipt vod_id must be a non-empty string.")
-    if any(not isinstance(url, str) or not url.strip() for url in urls) or len(set(urls)) > 1:
-        raise PolicyViolationError("Promotion receipt has invalid or conflicting VOD URLs.")
-    platform, _, video_id = (vod_id or "").rpartition("/")
-    if urls:
-        twitch = re.fullmatch(r"https://www\.twitch\.tv/videos/(\d+)", urls[0])
-        youtube = re.fullmatch(r"https://www\.youtube\.com/watch\?v=([\w-]+)", urls[0])
-        match = twitch or youtube
-        if match:
-            url_platform = "twitch" if twitch else "youtube"
-            if (video_id and video_id != match[1]) or (platform and platform != url_platform):
-                raise PolicyViolationError("Promotion receipt vod_id and URL identify different VODs.")
-            video_id = match[1]
+    platform, _, video_id = vod_id.rpartition("/")
+    urls = []
+    for field in VOD_URL_FIELDS:
+        if field not in promotion:
+            continue
+        url = promotion[field]
+        identity = vod_url_identity(url)
+        if identity is None:
+            raise PolicyViolationError(f"Promotion receipt {field} must be a supported VOD URL.")
+        if urls and url != urls[0]:
+            raise PolicyViolationError("Promotion receipt has conflicting VOD URLs.")
+        url_platform, url_video_id = identity
+        if (video_id and video_id != url_video_id) or (platform and platform != url_platform):
+            raise PolicyViolationError("Promotion receipt vod_id and URL identify different VODs.")
+        video_id = url_video_id
+        urls.append(url)
     if not (video_id or urls):
         raise PolicyViolationError("Promotion receipt must identify the VOD by vod_id or URL.")
     if not urls and video_id:
@@ -86,10 +103,10 @@ def promoted_vod(promotion: dict) -> tuple[str, list[str]]:
 def verify_crop_vod(crop: dict, digest: str, video_id: str, urls: list[str]) -> None:
     if "video_id" in crop and (not video_id or crop["video_id"] != video_id):
         raise PolicyViolationError(f"Crop {digest} video_id does not match the promoted VOD.")
-    for field in ("canonical_url", "source"):
+    for field in VOD_URL_FIELDS:
         if field in crop and crop[field] not in urls:
             raise PolicyViolationError(f"Crop {digest} {field} does not match the promoted VOD.")
-    if not any(field in crop for field in ("video_id", "canonical_url", "source")):
+    if not any(field in crop for field in ("video_id", *VOD_URL_FIELDS)):
         raise PolicyViolationError(f"Crop {digest} is missing VOD provenance.")
 
 
@@ -109,7 +126,11 @@ def export_calibration_labels(
 
     crops_by_sha: dict[str, list[dict]] = {}
     for crop in read_join_manifest(crops_manifest, "ocr-crops"):
-        crops_by_sha.setdefault(crop["sha256"].lower(), []).append(crop)
+        digest = crop["sha256"].lower()
+        for field in VOD_URL_FIELDS:
+            if field in crop and vod_url_identity(crop[field]) is None:
+                raise PolicyViolationError(f"Crop {digest} {field} must be a supported VOD URL.")
+        crops_by_sha.setdefault(digest, []).append(crop)
     measurements = json.loads(observations.read_text(encoding="utf-8"))
     if not isinstance(measurements, dict):
         raise ValueError("Observations must be a JSON object mapping crop_sha256 to an observation.")
@@ -147,6 +168,8 @@ def export_calibration_labels(
             **canonical_values,
         })
 
+    if not entries:
+        raise PolicyViolationError("Label export requires at least one approved crop observation.")
     manifest = {"split": "labels", "evidence_kind": "real", "entries": entries}
     with TemporaryDirectory(dir=out.parent) as directory:
         temporary = Path(directory) / out.name

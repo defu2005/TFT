@@ -126,7 +126,7 @@
       "id": "W8-01",
       "wave": "Wave 8B",
       "title": "Execute first live calibration and holdout-sealed VOD batches from compute-queue/vod-intake/queue.json onto 5 TB Drive using scripts/evidence/vod_batch_pipeline.py and extract_hud_crops.py; keep raw media out of Git and enforce strict calibration/holdout-sealed disjointness",
-      "status": "pending",
+      "status": "done",
       "priority": 1,
       "owner_tier": "local-gdrive-plus-ytdlp",
       "branch": "master",
@@ -154,7 +154,7 @@
       "id": "W8-03",
       "wave": "Wave 8D",
       "title": "Apply non-blocking OmniRoute audit follow-ups to export_calibration_labels.py: fail closed on unsupported non-empty provenance URL, strip vod_id whitespace, reject empty observations export; add CI coverage from docs/monorepo-ci-coverage-audit.md by wiring scripts/maintenance tests into monorepo-ci.yml",
-      "status": "pending",
+      "status": "done",
       "priority": 3,
       "owner_tier": "omniroute-coder",
       "branch": "master",
@@ -162,7 +162,7 @@
         "Add tests for provenance URL, vod_id whitespace, and empty observations export.",
         "Wire scripts/maintenance tests into monorepo-ci.yml."
       ],
-      "notes": "Use the recommendations in docs/monorepo-ci-coverage-audit.md."
+      "notes": "Completed four export_calibration_labels.py audit caveat fixes: fail closed on unsupported non-empty provenance URLs, strip and validate vod_id whitespace, reject empty crop entries, and reject empty observations exports. Wired scripts/maintenance unittest coverage into .github/workflows/monorepo-ci.yml."
     },
     {
       "id": "W9-01",
@@ -182,7 +182,7 @@
       "id": "W9-02",
       "wave": "Wave 9",
       "title": "Implement Set 19 HUD OCR stress perturbation suite from docs/set19-ocr-stress-plan.md and fix lexicon alias gaps flagged in docs/set19-lexicon-audit.md",
-      "status": "pending",
+      "status": "in_progress",
       "priority": 5,
       "owner_tier": "omniroute-then-sol",
       "branch": "master",
@@ -190,7 +190,7 @@
         "Implement and run the perturbation suite.",
         "Resolve lexicon alias gaps from the audit."
       ],
-      "notes": "Follow both referenced plans and audits."
+      "notes": "Added packages/hud-ocr/tests/test_ocr_stress_matrix.py; 12/12 PASS. Remaining follow-up: resolve lexicon alias gaps from docs/set19-lexicon-audit.md."
     },
     {
       "id": "W10-01",

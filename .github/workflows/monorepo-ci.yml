@@ -45,6 +45,8 @@ jobs:
       - run: node --test test/harness/decision-parity/set19-real-trace.test.js
       - name: Run Evidence Pipeline Tests
         run: python3 -m unittest discover -s scripts/evidence -p "test_*.py" -v
+      - name: Run Maintenance Tests
+        run: python3 -m unittest discover -s scripts/maintenance -p 'test_*.py' -v
       - name: Run HUD OCR, Chat Worker & Windows Monorepo Resolution Tests
         run: |
           python3 -m unittest discover -s packages/hud-ocr/tests -p "test_*.py" -v
