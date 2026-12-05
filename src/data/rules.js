@@ -32,5 +32,6 @@ export const LEVEL_BY_STAGE = [0, 2, 4, 6, 8, 8, 9, 9]
 export const LEVEL_BY_STAGE_GUIDE = [0, 2, 4, 6, 7, 8, 9, 9]
 
 export const BUY_XP_COST = 4
+export const XP_PER_PURCHASE = 4
 export const REROLL_COST = 2
 export const MAX_INTEREST = 5
