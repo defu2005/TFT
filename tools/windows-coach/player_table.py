@@ -4,8 +4,8 @@ from tkinter import ttk
 
 from PIL import Image, ImageDraw, ImageTk
 
-from player_model import (BENCH, BOARD, CHOICE_OPTIONS, HOME, MATCH_SCENARIO, SEATS, PlayerSession,
-                          save_evidence, snapshot)
+from player_model import (BENCH, BOARD, CHOICE_OPTIONS, DEFAULT_SEED, HOME, MATCH_SCENARIOS, OPENING_SCENARIO,
+                          SEATS, PlayerSession, save_evidence, snapshot)
 
 WIDTH, HEIGHT = 544, 432
 SLOT_BOXES = {
@@ -40,7 +40,12 @@ REASONS = {
     "reroll_limit": "Đã dùng lượt đổi augment.",
     "seat_eliminated": "Ghế này đã bị loại trong kịch bản.",
     "results_required": "Chỉ kết thúc sau khi có bảng kết quả.",
+    "loading": "Bàn thử đang tải. Dùng nút Đồng hồ fixture để đi tiếp.",
+    "pve_locked": "Đang chạy PvE fixture. Chờ nhận thưởng để thao tác.",
+    "stale_offer": "Offer đã đổi. Chọn lại trong shop hiện tại.",
 }
+PHASE_NAMES = {"loading": "Đang tải", "pve": "PvE fixture", "planning": "Chuẩn bị",
+               "combat": "Combat fixture", "choice": "Lựa chọn", "results": "Kết quả", "ended": "Kết thúc"}
 OPTION_NAMES = {"coin": "3 vàng", "gear": "Lens", "tonic": "Tonic", "trade": "Đổi 1 vàng lấy Lens",
                 "skip": "Bỏ qua"}
 CATEGORY_NAMES = {"augment": "Augment", "armory": "Kho lựa chọn", "carousel": "Carousel",
@@ -74,7 +79,9 @@ def draw_frame(state):
         if unit:
             draw.polygon([(left+24, top+28), (left+34, top+38), (left+24, top+48), (left+14, top+38)], fill=accent)
             detail = state.get("camera") == "detail"
-            draw.text((left + 42, top + 30), unit, fill="#eef5fc", font_size=16 if detail else 13)
+            stars = state.get("stars", {}).get(unit, 1)
+            label = unit if stars == 1 else f"{unit} *{stars}"
+            draw.text((left + 42, top + 30), label, fill="#eef5fc", font_size=16 if detail else 13)
             if unit in state["visibleEquipped"]:
                 draw.ellipse((left+126, top+8, left+138, top+20), fill="#f7bf6a")
         if state.get("ping") == name:
@@ -107,13 +114,13 @@ def slot_at(x, y):
 
 
 class PlayerTable:
-    def __init__(self, parent, directory, finish, scenario=MATCH_SCENARIO):
+    def __init__(self, parent, directory, finish, scenario=OPENING_SCENARIO, seed=DEFAULT_SEED):
         self.directory = directory
         self.finish = finish
         self.window = tk.Toplevel(parent)
         self.window.title("TFT Coach · Bàn thử người chơi")
         self.window.protocol("WM_DELETE_WINDOW", self.stop)
-        self.session = PlayerSession(self.evidence_frame, scenario)
+        self.session = PlayerSession(self.evidence_frame, scenario, seed)
         self.intent_number = 0
         self.selected = None
         self.drag = None
@@ -135,7 +142,7 @@ class PlayerTable:
             button.grid(row=row, column=column, sticky="ew", padx=2, pady=2)
             self.scout_buttons[board] = button
         ttk.Label(content, textvariable=self.viewed).pack(anchor="w", pady=(0, 6))
-        if scenario == MATCH_SCENARIO:
+        if scenario in MATCH_SCENARIOS:
             view_controls = ttk.Frame(content)
             view_controls.pack(fill="x", pady=(0, 6))
             self.view_buttons = {}
@@ -176,9 +183,12 @@ class PlayerTable:
         self.choice_title = ttk.Label(turns)
         self.choice_title.pack(anchor="w")
         self.choice_buttons = [self.button(turns, "", lambda i=index: self.choose(i)) for index in range(2)]
-        self.wait_button = self.button(turns, "Chờ / chuyển pha", lambda: self.act("wait"))
+        if scenario == OPENING_SCENARIO:
+            self.clock_button = self.button(content, "Đồng hồ fixture", self.advance_clock)
+        else:
+            self.wait_button = self.button(turns, "Chờ / chuyển pha", lambda: self.act("wait"))
         self.finish_button = self.button(turns, "Kết thúc trận", lambda: self.act("finish"))
-        if scenario == MATCH_SCENARIO:
+        if scenario in MATCH_SCENARIOS:
             self.lock_button = self.button(shop, "Khóa shop", lambda: self.act("lock"))
             self.unequip_button = self.button(inventory, "Tháo Lens", lambda: self.act("unequip", {"slot": self.selected}))
             self.pickup_button = self.button(inventory, "Nhặt loot", lambda: self.act("pickup"))
@@ -186,7 +196,7 @@ class PlayerTable:
             self.reroll_button = self.button(turns, "Đổi augment", lambda: self.act("augment_reroll"))
         ttk.Label(content, textvariable=self.note, wraplength=720).pack(fill="x", pady=(9, 4))
         ttk.Button(content, text="Dừng và lưu bằng chứng", command=self.stop).pack(anchor="w")
-        self.render(snapshot(self.session.state))
+        self.render(snapshot(self.session.state, scenario))
         self.window.update_idletasks()
         self.window.minsize(self.window.winfo_reqwidth(), self.window.winfo_reqheight())
 
@@ -205,17 +215,28 @@ class PlayerTable:
         seat = SEATS[view]
         self.viewed.set(f"Đang xem ghế {seat.number:02} · {seat.label}")
         self.scout_buttons[HOME].configure(state="disabled" if view == HOME else "normal")
+        if self.session.scenario == OPENING_SCENARIO:
+            ticks = self.session.state["phaseTicks"]
+            label = "Đồng hồ fixture"
+            if view == HOME:
+                label += f" · {PHASE_NAMES[state['phase']]} · {ticks} tick · seed {state['seed']}"
+            self.clock_button.configure(text=label, state="normal" if ticks else "disabled")
         if view == HOME:
             if not self.sidebar.winfo_manager():
                 self.sidebar.pack(side="right", fill="y")
             for index, (button, name) in enumerate(zip(self.buy_buttons, state["offers"]), 1):
                 button.configure(text=f"Mua {index} · {name or 'Trống'}")
+                if self.session.scenario == OPENING_SCENARIO:
+                    offer_id = state["offerIds"][index - 1]
+                    revision = state["offerRevision"]
+                    button.configure(command=lambda n=index, ref=offer_id, rev=revision: self.act(
+                        "buy", {"slot": n, "offerId": ref, "offerRevision": rev}))
             active_choice = state["phase"] == "choice"
             category, options = self.choices(state)
             self.choice_title.configure(text=CATEGORY_NAMES[category] if active_choice else "Chưa đến lượt chọn")
             for button, option in zip(self.choice_buttons, options):
                 button.configure(text=OPTION_NAMES.get(option, option), state="normal" if active_choice else "disabled")
-            if self.session.scenario == MATCH_SCENARIO:
+            if self.session.scenario in MATCH_SCENARIOS:
                 self.lock_button.configure(text="Mở khóa shop" if state["shopLocked"] else "Khóa shop")
                 self.reroll_button.configure(state="normal" if active_choice and category == "augment" else "disabled")
                 self.finish_button.configure(state="normal" if state["phase"] == "results" else "disabled")
@@ -234,9 +255,16 @@ class PlayerTable:
     def choose(self, index):
         category, options = self.choices(self.session.state)
         choice = options[index]
-        if self.session.scenario != MATCH_SCENARIO and choice == "tonic":
+        if self.session.scenario not in MATCH_SCENARIOS and choice == "tonic":
             choice = "gear"
         self.act("choice", {"category": category, "choice": choice})
+
+    def advance_clock(self):
+        event = self.session.tick()
+        # Capture normally updates the UI. Rerender on a missing frame so the current phase stays usable.
+        if event["type"] == "rejected" or event["after"] is None:
+            self.render(snapshot(self.session.state, self.session.scenario))
+        self.note.set(REASONS.get(event["reason"], event["reason"]))
 
     def evidence_frame(self, state, index):
         image = self.render(state)

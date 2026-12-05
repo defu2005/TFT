@@ -12,8 +12,11 @@ SCHEMA = "tft.player.sim.v1"
 SCENARIO = "tabletop-8-seats"
 LEGACY_SCENARIO = "tabletop-1"
 MATCH_SCENARIO = "tabletop-standard-fixture-1"
+OPENING_SCENARIO = "tabletop-opening-fixture-2"
+MATCH_SCENARIOS = (MATCH_SCENARIO, OPENING_SCENARIO)
 MATCH_PATCH = "19.1"
 MATCH_MODE = "standard-8-seat-fixture"
+DEFAULT_SEED = 19
 HOME = "home"
 BOARD = tuple(f"P{i}" for i in range(1, 10))
 BENCH = tuple(f"B{i}" for i in range(1, 4))
@@ -58,16 +61,20 @@ def require(condition, reason):
         raise Rejected(reason)
 
 
-def initial_state(scenario=SCENARIO):
+def initial_state(scenario=SCENARIO, seed=DEFAULT_SEED):
     state = {"actor": "player", "view": HOME, "revision": 0, "phase": "planning", "round": 1,
             "gold": 12, "xp": 0, "level": 2, "rolls": 0, "serial": 0, "gear": 1,
             "cells": {"P1": "Jade-0", "P5": "Mica-0", "B1": "Spark-0"},
             "equipped": {}, "offers": list(OFFERS[0])}
-    if scenario == MATCH_SCENARIO:
+    if scenario in MATCH_SCENARIOS:
         state.update(shopLocked=False, shopIndex=0, items=1, loot=0, choices=[], augmentRerolls=1,
                      augmentOffer=list(CHOICE_OPTIONS["augment"]), decisions=[],
                      health=dict.fromkeys(SEATS, 8), eliminated=[], camera="overview",
                      inspect=None, ping=None, scoreboard=False)
+    if scenario == OPENING_SCENARIO:
+        state.update(seed=seed, phase="loading", phaseTicks=1, round=0, gold=0,
+                     offers=[None] * len(OFFERS[0]), offerIds=[None] * len(OFFERS[0]),
+                     offerRevision=0, stars={unit: 1 for unit in state["cells"].values()})
     return state
 
 
@@ -78,7 +85,7 @@ def snapshot(state, scenario=SCENARIO):
         # scout frames. Only the selected fixture board is projected.
         visible = {"view": view, "revision": state["revision"],
                    "visibleCells": dict(SEATS[view].units), "visibleEquipped": {}}
-        if scenario == MATCH_SCENARIO:
+        if scenario in MATCH_SCENARIOS:
             visible.update({key: deepcopy(state[key]) for key in ("camera", "inspect", "ping")})
         return visible
     result = deepcopy(state)
@@ -99,7 +106,30 @@ def free_bench(state):
 
 def refresh_shop(state):
     state["shopIndex"] += 1
-    state["offers"] = list(OFFERS[state["shopIndex"] % len(OFFERS)])
+    offset = state.get("seed", DEFAULT_SEED) - DEFAULT_SEED
+    state["offers"] = list(OFFERS[(state["shopIndex"] + offset) % len(OFFERS)])
+    if "seed" in state:
+        state["offerRevision"] += 1
+        state["offerIds"] = [f"{state['seed']}:{state['offerRevision']}:{slot}"
+                             for slot in range(1, len(state["offers"]) + 1)]
+
+
+def grant_unit(state, name, slot):
+    state["serial"] += 1
+    unit = f"{name}-{state['serial']}"
+    if "stars" in state:
+        copies = [position for position in SLOTS if (owned := state["cells"].get(position))
+                  and owned.rsplit("-", 1)[0] == name and state["stars"][owned] == 1]
+        if len(copies) >= 2:
+            survivor = state["cells"][copies[0]]
+            consumed = state["cells"].pop(copies[1])
+            state["stars"][survivor] = 2
+            del state["stars"][consumed]
+            state["gear"] += int(bool(state["equipped"].pop(consumed, None)))
+            return
+        require(slot is not None, "bench_full")
+        state["stars"][unit] = 1
+    state["cells"][slot] = unit
 
 
 def choose_offer(state, target):
@@ -112,8 +142,7 @@ def choose_offer(state, target):
     if category == "carousel":
         free = free_bench(state)
         require(free is not None, "bench_full")
-        state["serial"] += 1
-        state["cells"][free] = f"{choice}-{state['serial']}"
+        grant_unit(state, choice, free)
     elif choice == "trade":
         require(state["gold"] >= 1, "insufficient_gold")
         state["gold"] -= 1
@@ -127,8 +156,8 @@ def choose_offer(state, target):
         state["phase"] = "planning"
 
 
-def advance_match(state, target):
-    require(state["view"] == HOME and target.get("board") == HOME, "wrong_board")
+def advance_match(state, target, *, free_view=False):
+    require((state["view"] == HOME or free_view) and target.get("board") == HOME, "wrong_board")
     require(state["phase"] in ("planning", "combat"), "choice_required")
     if state["phase"] == "planning":
         state["phase"] = "combat"
@@ -151,8 +180,27 @@ def advance_match(state, target):
     state["phase"] = "choice" if state["choices"] else "planning"
 
 
+def advance_fixture_clock(state):
+    require(state["phase"] in ("loading", "pve", "planning", "combat"), "clock_paused")
+    state["phaseTicks"] -= 1
+    if state["phaseTicks"]:
+        return "tick"
+    if state["phase"] == "loading":
+        state.update(phase="pve", phaseTicks=1)
+        return "loaded"
+    if state["phase"] == "pve":
+        state.update(phase="planning", phaseTicks=2, round=1, gold=12, loot=1, shopIndex=-1)
+        refresh_shop(state)
+        return "pve_reward"
+    # The fixture advances independently of the seat the player is viewing.
+    advance_match(state, {"board": HOME}, free_view=True)
+    state["phaseTicks"] = {"planning": 2, "combat": 1}.get(state["phase"], 0)
+    return "phase_transition"
+
+
 def apply_match_action(state, kind, target):
     if kind == "wait":
+        require("phaseTicks" not in state, "use_fixture_clock")
         advance_match(state, target)
     elif kind == "finish":
         require(state["view"] == HOME and target.get("board") == HOME, "wrong_board")
@@ -212,8 +260,14 @@ def apply_match_action(state, kind, target):
 
 def apply_action(state, kind, target, scenario):
     require(state["phase"] != "ended", "match_ended")
-    full = scenario == MATCH_SCENARIO
+    full = scenario in MATCH_SCENARIOS
+    opening = scenario == OPENING_SCENARIO
+    if opening:
+        require(state["phase"] != "loading", "loading")
+        require(state["phase"] != "pve", "pve_locked")
     if full and apply_match_action(state, kind, target):
+        if opening and kind == "choice" and state["phase"] == "planning":
+            state["phaseTicks"] = 2
         state["revision"] += 1
         return
     if kind in ("scout", "return"):
@@ -243,7 +297,10 @@ def apply_action(state, kind, target, scenario):
         elif kind == "sell":
             slot = target.get("slot")
             require(slot in SLOTS and slot in cells, "empty_source")
-            state["gear"] += int(bool(state["equipped"].pop(cells.pop(slot), None)))
+            sold = cells.pop(slot)
+            state["gear"] += int(bool(state["equipped"].pop(sold, None)))
+            if opening:
+                del state["stars"][sold]
             state["gold"] += 1
         elif kind == "equip":
             slot = target.get("slot")
@@ -256,6 +313,18 @@ def apply_action(state, kind, target, scenario):
             require(type(index) is int and 1 <= index <= len(state["offers"]), "wrong_slot")
             unit = state["offers"][index - 1]
             free = free_bench(state)
+            if opening:
+                require(unit is not None, "sold_out")
+                require(type(target.get("offerRevision")) is int
+                        and target["offerRevision"] == state["offerRevision"] and target.get("offerId") is not None
+                        and target["offerId"] == state["offerIds"][index - 1], "stale_offer")
+                require(state["gold"] >= 2, "insufficient_gold")
+                grant_unit(state, unit, free)
+                state["gold"] -= 2
+                state["offers"][index - 1] = None
+                state["offerIds"][index - 1] = None
+                state["revision"] += 1
+                return
             if full:
                 require(free is not None, "bench_full")
                 require(bool(unit), "sold_out")
@@ -324,14 +393,18 @@ def observe(kind, target, before, after, expected):
 
 
 class PlayerSession:
-    def __init__(self, frame, scenario=SCENARIO):
-        self.state = initial_state(scenario)
+    def __init__(self, frame, scenario=SCENARIO, seed=DEFAULT_SEED):
+        if scenario == OPENING_SCENARIO:
+            require(type(seed) is int and 0 <= seed <= 999999, "wrong_seed")
+        self.state = initial_state(scenario, seed)
         self.scenario = scenario
         self.frame = frame
         self.rows = []
         self.seen = set()
         self.origin = time.monotonic_ns()
-        rules = {"patch": MATCH_PATCH, "mode": MATCH_MODE} if scenario == MATCH_SCENARIO else {}
+        rules = {"patch": MATCH_PATCH, "mode": MATCH_MODE} if scenario in MATCH_SCENARIOS else {}
+        if scenario == OPENING_SCENARIO:
+            rules["seed"] = seed
         self.record("session", 0, schemaVersion=SCHEMA, scenario=scenario, live="NOT_RUN", **rules)
 
     def now(self):
@@ -341,10 +414,14 @@ class PlayerSession:
         self.rows.append({"source": "synthetic", "seq": len(self.rows), "tUs": t_us, "type": event, **data})
         return self.rows[-1]
 
-    def perform(self, intent, t_us=None):
+    def timestamp(self, t_us):
         require(self.rows[-1]["type"] != "outcome", "session_closed")
         t_us = max(self.now(), self.rows[-1]["tUs"]) if t_us is None else t_us
         require(type(t_us) is int and t_us >= self.rows[-1]["tUs"], "clock_reversed")
+        return t_us
+
+    def perform(self, intent, t_us=None):
+        t_us = self.timestamp(t_us)
         self.record("intent", t_us, **intent)
         identity = {key: intent[key] for key in ("id", "actor", "kind", "target")}
         try:
@@ -356,11 +433,27 @@ class PlayerSession:
             apply_action(changed, intent["kind"], intent["target"], self.scenario)
         except Rejected as error:
             return self.record("rejected", t_us, **identity, verdict="not_dispatched", reason=str(error))
+        return self.commit(identity, changed, t_us)
+
+    def tick(self, t_us=None):
+        require(self.scenario == OPENING_SCENARIO, "clock_unavailable")
+        t_us = self.timestamp(t_us)
+        identity = {"id": f"clock-{len(self.rows)}", "actor": "fixture", "kind": "clock", "target": {"board": HOME}}
+        self.record("fixture_clock", t_us, **identity)
+        changed = deepcopy(self.state)
+        try:
+            transition = advance_fixture_clock(changed)
+        except Rejected as error:
+            return self.record("rejected", t_us, **identity, verdict="not_dispatched", reason=str(error))
+        changed["revision"] += 1
+        return self.commit(identity, changed, t_us, event="effect", transition=transition)
+
+    def commit(self, identity, changed, t_us, event="dispatch", **effect):
         before = self.capture(t_us, identity, "before")
-        self.record("dispatch", t_us, **identity, revision=changed["revision"])
+        self.record(event, t_us, **identity, revision=changed["revision"], **effect)
         self.state = changed
         after = self.capture(t_us, identity, "after")
-        verdict, reason = observe(intent["kind"], intent["target"], before and before["state"],
+        verdict, reason = observe(identity["kind"], identity["target"], before and before["state"],
                                   after and after["state"], snapshot(changed, self.scenario))
         return self.record("observed", t_us, **identity, before=before and before["seq"],
                            after=after and after["seq"], verdict=verdict, reason=reason)
@@ -380,7 +473,7 @@ class PlayerSession:
 def verify_replay(rows, *, reference_errors=None):
     session = rows[0]
     scenario = session.get("scenario")
-    require(session.get("schemaVersion") == SCHEMA and scenario in (SCENARIO, LEGACY_SCENARIO, MATCH_SCENARIO),
+    require(session.get("schemaVersion") == SCHEMA and scenario in (SCENARIO, LEGACY_SCENARIO, *MATCH_SCENARIOS),
             "wrong_schema")
     frames = {row["seq"]: row["state"] for row in rows if row["type"] == "frame"}
 
@@ -390,11 +483,13 @@ def verify_replay(rows, *, reference_errors=None):
         require(frames[index] == expected, "frame_state_mismatch")
         return expected
 
-    replay = PlayerSession(check_frame, scenario)
+    replay = PlayerSession(check_frame, scenario, session.get("seed"))
     for row in rows[1:]:
         if row["type"] == "intent":
             intent = {key: row[key] for key in ("id", "actor", "kind", "target", "revision", "deadlineUs")}
             replay.perform(intent, row["tUs"])
+        elif row["type"] == "fixture_clock":
+            replay.tick(row["tUs"])
         elif row["type"] == "outcome":
             replay.record("outcome", row["tUs"], reason=row["reason"], live="NOT_RUN")
     require(len(replay.rows) == len(rows), "timeline_mismatch")
@@ -432,8 +527,10 @@ def save_evidence(path, rows):
                 "dispatches": sum(row["type"] == "dispatch" for row in rows),
                 "timelineSha256": hashlib.sha256(timeline.read_bytes()).hexdigest(),
                 "frames": frame_hashes, "replay": "verified", "finalState": replayed}
-    if rows[0]["scenario"] == MATCH_SCENARIO:
+    if rows[0]["scenario"] in MATCH_SCENARIOS:
         manifest.update(patch=MATCH_PATCH, mode=MATCH_MODE)
+    if rows[0]["scenario"] == OPENING_SCENARIO:
+        manifest["seed"] = rows[0]["seed"]
     (path / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
@@ -473,9 +570,11 @@ def audit_evidence(path):
             "manifest_replay_mismatch")
     dispatches = sum(row["type"] == "dispatch" for row in rows)
     require(manifest["dispatches"] == dispatches, "manifest_dispatch_mismatch")
-    if rows[0]["scenario"] == MATCH_SCENARIO:
+    if rows[0]["scenario"] in MATCH_SCENARIOS:
         require(manifest.get("patch") == MATCH_PATCH and manifest.get("mode") == MATCH_MODE,
                 "manifest_rules_mismatch")
+    if rows[0]["scenario"] == OPENING_SCENARIO:
+        require(type(manifest.get("seed")) is int and manifest["seed"] == rows[0]["seed"], "manifest_seed_mismatch")
     errors = {}
     for row in rows:
         if row["type"] != "frame":

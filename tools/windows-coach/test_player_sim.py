@@ -13,9 +13,9 @@ from unittest.mock import patch
 from PIL import Image
 
 from operator_ui import Operator
-from player_model import (HOME, LEGACY_SCENARIO, MATCH_SCENARIO, SCENARIO, SEATS, PlayerSession, Rejected,
-                          audit_evidence, observe, save_evidence, snapshot, verify_replay)
-from player_table import SLOT_BOXES, draw_frame
+from player_model import (HOME, LEGACY_SCENARIO, MATCH_SCENARIO, OPENING_SCENARIO, SCENARIO, SEATS,
+                          PlayerSession, Rejected, audit_evidence, observe, save_evidence, snapshot, verify_replay)
+from player_table import SLOT_BOXES, PlayerTable, draw_frame
 
 
 EXPECTED_BOARDS = {
@@ -42,6 +42,55 @@ def replay(session):
 
 
 class ModelTests(unittest.TestCase):
+    def test_opening_rejections_leave_economy_intact_and_replay(self):
+        def run(seed):
+            session = PlayerSession(lambda frame, _: frame, OPENING_SCENARIO, seed=seed)
+
+            def rejected(action, reason, target=None, **override):
+                state = snapshot(session.state, OPENING_SCENARIO)
+                count = len(session.rows)
+                result = session.perform(intent(session, action, target, **override), 0)
+                self.assertEqual((result["verdict"], result["reason"]), ("not_dispatched", reason))
+                self.assertEqual(snapshot(session.state, OPENING_SCENARIO), state)
+                self.assertEqual([row["type"] for row in session.rows[count:]], ["intent", "rejected"])
+
+            def buy(slot):
+                return {"slot": slot, "offerId": session.state["offerIds"][slot - 1],
+                        "offerRevision": session.state["offerRevision"]}
+
+            rejected("roll", "loading")
+            session.tick(0)
+            rejected("roll", "pve_locked")
+            session.tick(0)
+            self.assertEqual((session.state["round"], session.state["gold"], session.state["loot"]), (1, 12, 1))
+            opening = tuple(session.state["offers"])
+            if seed == 19:
+                rejected("move", "board_full", {"from": "B1", "slot": "P3"})
+                rejected("buy", "stale", buy(1), deadlineUs=0)
+                stale = buy(1)
+                session.perform(intent(session, "roll"), 0)
+                rejected("buy", "stale_offer", stale)
+                rejected("buy", "wrong_board", {**buy(1), "board": "amber"})
+                first = intent(session, "buy", buy(1))
+                self.assertEqual(session.perform(first, 0)["verdict"], "matched")
+                rejected("buy", "duplicate", buy(2), id=first["id"])
+                self.assertEqual(session.perform(intent(session, "buy", buy(2)), 0)["verdict"], "matched")
+                rejected("buy", "bench_full", buy(3))
+                session.perform(intent(session, "xp"), 0)
+                rejected("xp", "insufficient_gold")
+                self.assertEqual(session.perform(intent(session, "roll"), 0)["verdict"], "matched")
+                rejected("buy", "insufficient_gold", buy(1))
+                rejected("roll", "insufficient_gold")
+                session.tick(0)
+                session.tick(0)
+                rejected("roll", "planning_required")
+            self.assertEqual(replay(session), snapshot(session.state, OPENING_SCENARIO))
+            return opening, session.rows
+
+        first = run(19)
+        self.assertEqual(first, run(19))
+        self.assertNotEqual(first[0], run(20)[0])
+
     def test_fixture_limits_reject_before_dispatch_and_replay(self):
         session = PlayerSession(lambda frame, _: frame, MATCH_SCENARIO)
         def run(action, target=None):
@@ -226,7 +275,8 @@ class TableGuiTests(unittest.TestCase):
         self.operator = Operator(self.root, Path(temp.name), opener=self.opened.append)
         self.operator.mode.set("Mô phỏng thao tác người chơi")
         self.operator.sync_mode()
-        self.operator.start_button.invoke()
+        with patch("player_table.PlayerTable", side_effect=lambda *args: PlayerTable(*args, scenario=MATCH_SCENARIO)):
+            self.operator.start_button.invoke()
         self.root.update()
 
     def tearDown(self):
@@ -244,6 +294,61 @@ class TableGuiTests(unittest.TestCase):
         self.pointer("<ButtonPress-1>", source)
         self.pointer("<B1-Motion>", destination)
         self.pointer("<ButtonRelease-1>", destination)
+
+    def test_opening_clock_shop_lock_and_upgrade_across_rounds(self):
+        self.operator.stop_button.invoke()
+        self.operator.start_button.invoke()
+        table = self.operator.table
+
+        def state():
+            return table.session.state
+
+        self.assertIn("seed 19", table.clock_button.cget("text"))
+        self.assertEqual(state()["phase"], "loading")
+        table.buy_buttons[0].invoke()
+        self.assertEqual(table.session.rows[-1]["reason"], "loading")
+        table.clock_button.invoke()
+        self.assertEqual(state()["phase"], "pve")
+        table.clock_button.invoke()
+        self.assertEqual((state()["phase"], state()["gold"], state()["loot"]), ("planning", 12, 1))
+        table.pickup_button.invoke()
+        self.assertEqual(state()["loot"], 0)
+        table.buy_buttons[0].invoke()
+        table.roll_button.invoke()
+        table.roll_button.invoke()
+        table.buy_buttons[1].invoke()
+        self.assertEqual((state()["stars"]["Jade-0"], state()["gold"]), (2, 4))
+        self.assertNotIn("B2", state()["cells"])
+        self.drag("B1", "P1")
+        self.assertEqual((state()["cells"]["B1"], state()["cells"]["P1"]), ("Jade-0", "Spark-0"))
+        table.xp_button.invoke()
+        self.assertEqual((state()["xp"], state()["gold"]), (4, 0))
+        self.pointer("<ButtonPress-1>", "P1")
+        self.pointer("<ButtonRelease-1>", "P1")
+        table.sell_button.invoke()
+        self.assertEqual((state()["gold"], "Spark-0" in state()["stars"]), (1, False))
+        table.lock_button.invoke()
+        offers = state()["offers"][:], state()["offerIds"][:], state()["offerRevision"]
+        for _ in range(3):
+            table.clock_button.invoke()
+        self.assertEqual((state()["round"], state()["gold"]), (2, 4))
+        self.assertEqual((state()["offers"], state()["offerIds"], state()["offerRevision"]), offers)
+        self.assertTrue(table.clock_button.instate(("disabled",)))
+        table.choice_buttons[0].invoke()
+        table.choice_buttons[0].invoke()
+        table.lock_button.invoke()
+        before = state()["gold"]
+        for _ in range(3):
+            table.clock_button.invoke()
+        self.assertEqual((state()["round"], state()["gold"], state()["offerRevision"]), (3, before + 3, offers[2] + 1))
+        self.assertTrue(set(filter(None, offers[1])).isdisjoint(state()["offerIds"]))
+        folder = table.directory
+        self.operator.stop_button.invoke()
+        audit = audit_evidence(folder)
+        self.assertEqual(audit["integrityErrors"], [])
+        self.assertEqual(audit["replay"], "verified")
+        self.assertTrue(all(row["actor"] == "player" for row in table.session.rows if row["type"] == "dispatch"))
+        self.assertTrue(all(row["actor"] == "fixture" for row in table.session.rows if row["type"] == "effect"))
 
     def test_scout_buttons_mouse_drop_and_evidence(self):
         table = self.operator.table
