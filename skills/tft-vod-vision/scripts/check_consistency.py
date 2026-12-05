@@ -118,7 +118,10 @@ def check_consistency(paths: list[pathlib.Path], tolerance_ns: int, lexicon: pat
             doc = json.loads(path.read_text(encoding="utf-8"))
             if not isinstance(doc, dict):
                 raise ValueError("run must be an object")
-            canonical, audit = canonicalize_document(doc, lexicon_path=lexicon)
+            canonical, audit = canonicalize_document(doc, lexicon_path=lexicon, require_complete=True)
+            if canonical.get("timeline", []) == [] and canonical.get("events", []) == []:
+                report["errors"].append({"run": str(path), "reason": "empty_run_cannot_promote"})
+                return report
             if not audit["valid"]:
                 report["errors"].append({"run": str(path), "canonicalization": audit})
                 return report
@@ -129,10 +132,10 @@ def check_consistency(paths: list[pathlib.Path], tolerance_ns: int, lexicon: pat
         runs.append((str(path), rows))
 
     agreements = 0
-    for (path_a, left), (path_b, right) in combinations(runs, 2):
+    for (i, (path_a, left)), (j, (path_b, right)) in combinations(enumerate(runs), 2):
         pair_agreements, pair_conflicts = _compare(left, right, tolerance_ns)
         report["pairs"].append({"run_a": path_a, "run_b": path_b, "conflict_count": len(pair_conflicts)})
-        report["conflicts"].extend(pair_conflicts)
+        report["conflicts"].extend({**conflict, "pair": [i, j]} for conflict in pair_conflicts)
         agreements += pair_agreements
     comparisons = agreements + len(report["conflicts"])
     report["agreement_rate"] = agreements / comparisons if comparisons else 1.0

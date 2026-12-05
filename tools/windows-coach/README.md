@@ -7,10 +7,16 @@ Chọn **Mô phỏng thao tác người chơi** để mở [bàn thử synthetic
 ## Mở và chạy mô phỏng
 
 1. Cài Python 3.10+ có Tcl/Tk và file association `.pyw`, Pillow, Git, Node.js và FFmpeg có FFV1/FFprobe bằng trình cài đặt hoặc gói phần mềm của máy. Nếu công cụ được giải nén ra thư mục riêng, chọn **Thư mục công cụ…** trong ứng dụng để thêm thư mục chứa các file thực thi.
-2. Trong File Explorer, nhấp đúp **TFT Coach.pyw** ở gốc checkout. Để **Mô phỏng** và chọn **Chuẩn bị pipeline** một lần. Nút này tải các SHA ghim từ GitHub vào bộ nhớ đệm cục bộ. Những lần sau dùng các checkout đã tải.
+2. Trong File Explorer, nhấp đúp **TFT Coach.pyw** ở gốc checkout. Để **Mô phỏng** và chọn **Chuẩn bị pipeline** một lần.
 3. Chọn **Kiểm tra**, rồi **Bắt đầu**. Giao diện hiển thị thẻ BUY synthetic và kết quả dry-run `not_dispatched`. Chọn **Mở bằng chứng** để xem clip, JSONL, manifest và log. Chọn **Dừng** hoặc đóng cửa sổ để dọn cả cây tiến trình của ca. Ca bị dừng có manifest trạng thái; file clip có thể chưa encode xong.
 
 Dữ liệu nằm trong `%LOCALAPPDATA%\TFTCoach`. Mỗi thư mục bên dưới `sessions` chứa `operator-manifest.json`. Mô phỏng lưu feed ở `checkpoint` và clip, verdict, JSONL ở `proof`. Giao diện dùng proof có sẵn của #70 và không đổi nguồn replay thành screen.
+
+## Đường dẫn pipeline trong monorepo
+
+Khi chạy trong monorepo `defu2005/TFT`, `Operation.components()` trong `operator_session.py` dùng trực tiếp đường dẫn cục bộ trong monorepo cho runner, producer và scorer mà không chạy `git fetch` để tải các SHA ghim từ xa.
+
+Nếu cần dùng lại cơ chế tải SHA ghim từ xa, đặt `TFT_COACH_FORCE_REMOTE_PINS=1` trước khi mở ứng dụng. Khi chọn **Chuẩn bị pipeline**, ứng dụng tải các SHA ghim còn thiếu vào bộ nhớ đệm cục bộ.
 
 ## Theo dõi chỉ đọc sau khi đủ điều kiện
 

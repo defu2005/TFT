@@ -52,7 +52,10 @@ class SkillV030Tests(unittest.TestCase):
         raw = {
             "status": "invented",
             "timeline": [{"hud": {"view_mode": "sideways"}}],
-            "events": [{"kind": "reroll"}, {"event_kind": None}],
+            "events": [
+                {"kind": "reroll"}, {"event_kind": None}, {"type": "invented"},
+                {"type": "buy"}, {"kind": "buy", "type": "unrelated"},
+            ],
         }
         _, report = canonicalize_vod_output.canonicalize_document(raw)
         self.assertEqual(report["invalid_enums"], [
@@ -60,6 +63,7 @@ class SkillV030Tests(unittest.TestCase):
             {"path": "timeline[0].hud.view_mode", "field": "view_mode", "value": "sideways"},
             {"path": "events[0].kind", "field": "kind", "value": "reroll"},
             {"path": "events[1].event_kind", "field": "event_kind", "value": None},
+            {"path": "events[2].type", "field": "type", "value": "invented"},
         ])
         self.assertFalse(report["valid"])
 
@@ -92,6 +96,21 @@ class SkillV030Tests(unittest.TestCase):
         self.assertEqual(complete.returncode, 1, complete.stderr)
         self.assertEqual(json.loads(complete.stdout)["missing_keys"], ["coverage", "timeline", "boundary_candidates"])
 
+    def test_canonicalize_cli_require_complete_rejects_null_coverage(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            src = pathlib.Path(tmp) / "raw.json"
+            src.write_text('{"coverage": null, "timeline": [], "events": [], "boundary_candidates": []}',
+                           encoding="utf-8")
+            result = subprocess.run([
+                sys.executable, str(SCRIPTS_DIR / "canonicalize_vod_output.py"), str(src),
+                "--out", str(src.with_name("canonical.json")), "--strict", "--require-complete",
+            ], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 1, result.stderr)
+        audit = json.loads(result.stdout)
+        self.assertEqual(audit["missing_keys"], [])
+        self.assertEqual(audit["invariant_errors"], ["coverage: expected dict"])
+        self.assertFalse(audit["valid"])
+
     def _check_runs(self, *runs: dict, tolerance_ms: int = 100) -> tuple[int, dict]:
         with tempfile.TemporaryDirectory() as tmp:
             paths = []
@@ -106,12 +125,26 @@ class SkillV030Tests(unittest.TestCase):
         self.assertTrue(result.stdout, result.stderr)
         return result.returncode, json.loads(result.stdout)
 
+    def test_consistency_rejects_empty_runs(self) -> None:
+        complete_empty = {"coverage": {}, "timeline": [], "events": [], "boundary_candidates": []}
+        for empty_run in ({}, complete_empty):
+            with self.subTest(run=empty_run):
+                code, report = self._check_runs(empty_run, empty_run)
+                self.assertEqual(code, 1)
+                self.assertEqual(report["verdict"], "NEEDS_RECHECK")
+                self.assertEqual(report["errors"][0]["reason"], "empty_run_cannot_promote")
+                self.assertIsNone(report["agreement_rate"])
+
     def test_consistency_promotes_within_pts_tolerance(self) -> None:
         a = {
+            "coverage": {},
+            "boundary_candidates": [],
             "events": [{"pts_ns": 1_000_000_000, "kind": "buy"}],
             "timeline": [{"pts_ns": 1_000_000_000, "gold": 12, "level": 4, "stage": "2-1", "shop": ["Elise"]}],
         }
         b = {
+            "coverage": {},
+            "boundary_candidates": [],
             "events": [{"pts_ns": 1_100_000_000, "event_kind": "buy"}],
             "timeline": [{
                 "pts_ns": 1_100_000_000,
@@ -126,10 +159,14 @@ class SkillV030Tests(unittest.TestCase):
 
     def test_consistency_reports_gold_and_event_conflicts(self) -> None:
         a = {
+            "coverage": {},
+            "boundary_candidates": [],
             "events": [{"pts_ns": 100, "kind": "buy"}],
             "timeline": [{"pts_ns": 100, "hud": {"gold": 12, "level": 4}}],
         }
         b = {
+            "coverage": {},
+            "boundary_candidates": [],
             "events": [{"pts_ns": 100, "kind": "sell"}],
             "timeline": [{"pts_ns": 100, "economy": {"gold": 10, "level": 4}}],
         }
@@ -138,18 +175,24 @@ class SkillV030Tests(unittest.TestCase):
         self.assertEqual(report["verdict"], "NEEDS_RECHECK")
         self.assertEqual(report["agreement_rate"], 0.25)
         self.assertCountEqual(report["conflicts"], [
-            {"pts_ns": 100, "field": "event_kind", "run_a_val": "buy", "run_b_val": None},
-            {"pts_ns": 100, "field": "event_kind", "run_a_val": None, "run_b_val": "sell"},
-            {"pts_ns": 100, "field": "gold", "run_a_val": 12, "run_b_val": 10},
+            {"pts_ns": 100, "field": "event_kind", "run_a_val": "buy", "run_b_val": None, "pair": [0, 1]},
+            {"pts_ns": 100, "field": "event_kind", "run_a_val": None, "run_b_val": "sell", "pair": [0, 1]},
+            {"pts_ns": 100, "field": "gold", "run_a_val": 12, "run_b_val": 10, "pair": [0, 1]},
         ])
 
     def test_consistency_checks_every_pair_and_matches_events_once(self) -> None:
         def run(*timestamps: int) -> dict:
-            return {"events": [{"pts_ns": pts, "kind": "buy"} for pts in timestamps]}
+            return {
+                "coverage": {},
+                "boundary_candidates": [],
+                "timeline": [],
+                "events": [{"pts_ns": pts, "kind": "buy"} for pts in timestamps],
+            }
 
         code, report = self._check_runs(run(100_000_000), run(0), run(200_000_000))
         self.assertEqual(code, 1)
         self.assertEqual([pair["conflict_count"] for pair in report["pairs"]], [0, 0, 2])
+        self.assertEqual([conflict["pair"] for conflict in report["conflicts"]], [[1, 2], [1, 2]])
         self.assertEqual(report["agreement_rate"], 0.5)
 
         code, report = self._check_runs(run(100, 200), run(150))
@@ -157,8 +200,21 @@ class SkillV030Tests(unittest.TestCase):
         self.assertEqual(len(report["conflicts"]), 1)
         self.assertEqual(report["agreement_rate"], 0.5)
 
+    def test_consistency_requires_complete_runs(self) -> None:
+        incomplete = {"events": [{"pts_ns": 100, "kind": "buy"}]}
+        code, report = self._check_runs(incomplete, incomplete)
+        self.assertEqual(code, 1)
+        self.assertEqual(report["verdict"], "NEEDS_RECHECK")
+        self.assertEqual(
+            report["errors"][0]["canonicalization"]["missing_keys"],
+            ["coverage", "timeline", "boundary_candidates"],
+        )
+
     def test_consistency_stops_on_invalid_canonicalization(self) -> None:
-        code, report = self._check_runs({"events": []}, {"events": [{"kind": "bad"}]})
+        sections = {"coverage": {}, "boundary_candidates": [], "timeline": []}
+        good = {**sections, "events": [{"pts_ns": 100, "kind": "buy"}]}
+        bad = {**sections, "events": [{"pts_ns": 100, "kind": "bad"}]}
+        code, report = self._check_runs(good, bad)
         self.assertEqual(code, 1)
         self.assertEqual(report["verdict"], "NEEDS_RECHECK")
         self.assertIsNone(report["agreement_rate"])

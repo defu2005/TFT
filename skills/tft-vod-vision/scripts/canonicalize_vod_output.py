@@ -13,7 +13,12 @@ DEFAULT_LEXICON = SKILL_ROOT / "references" / "set19-lexicon.json"
 
 UNKNOWN_NEVER_ZERO_FIELDS = ("gold", "level", "price")
 SORTABLE_ARRAYS = ("timeline", "events", "boundary_candidates", "snapshots")
-REQUIRED_KEYS = ("coverage", "timeline", "events", "boundary_candidates")
+REQUIRED_SECTION_TYPES = {
+    "coverage": dict,
+    "timeline": list,
+    "events": list,
+    "boundary_candidates": list,
+}
 ENUM_FIELDS = {
     "status": "status",
     "view_mode": "view_mode",
@@ -67,12 +72,16 @@ def _validate_values(
     invariant_errors: list[str],
     context: str,
     inherited_status: Any = UNSET_STATUS,
+    *,
+    event_row: bool = False,
 ) -> None:
     if isinstance(value, dict):
         status = value.get("status", inherited_status)
         for field, item in value.items():
             path = f"{context}.{field}" if context else field
             enum = ENUM_FIELDS.get(field)
+            if event_row and field == "type" and "kind" not in value:
+                enum = "event_kind"
             if enum is not None and item not in enums[enum]:
                 invalid_enums.append({"path": path, "field": field, "value": item})
             if field in UNKNOWN_NEVER_ZERO_FIELDS:
@@ -89,7 +98,10 @@ def _validate_values(
             _validate_values(item, enums, invalid_enums, invariant_errors, path, status)
     elif isinstance(value, list):
         for idx, item in enumerate(value):
-            _validate_values(item, enums, invalid_enums, invariant_errors, f"{context}[{idx}]", inherited_status)
+            _validate_values(
+                item, enums, invalid_enums, invariant_errors, f"{context}[{idx}]", inherited_status,
+                event_row=context == "events",
+            )
 
 
 def _normalize_row(
@@ -144,7 +156,13 @@ def canonicalize_document(
     unknown_champions: list[str] = []
     invariant_errors: list[str] = []
     invalid_enums: list[dict[str, Any]] = []
-    missing_keys = [key for key in REQUIRED_KEYS if key not in doc] if require_complete else []
+    missing_keys = []
+    if require_complete:
+        for key, expected_type in REQUIRED_SECTION_TYPES.items():
+            if key not in doc:
+                missing_keys.append(key)
+            elif not isinstance(doc[key], expected_type):
+                invariant_errors.append(f"{key}: expected {expected_type.__name__}")
     out = dict(doc)
     _validate_values(
         {key: value for key, value in doc.items() if key != "_canonicalization_audit"},
