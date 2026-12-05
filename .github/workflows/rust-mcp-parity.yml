@@ -69,7 +69,7 @@ jobs:
       - name: Stdio framing and process parity against Node
         run: cargo +1.83.0 test --locked --manifest-path rust/mcp-transport/Cargo.toml --test process_parity
 
-      - name: Test-only evaluate adapter against pinned decision trace
+      - name: Test-only evaluate adapter and stdio router against pinned oracles
         shell: bash
         run: |
           git fetch --no-tags --depth=1 origin "$MCP_DECISION_TRACE"
@@ -81,4 +81,6 @@ jobs:
           if [[ "$RUNNER_OS" == "Windows" ]]; then
             binary="$(cygpath -m "$binary.exe")"
           fi
-          TFT_EVALUATE_TRACE_BIN="$binary" node --test rust/mcp-transport/tests/evaluate_oracle/adapter.test.mjs
+          TFT_EVALUATE_TRACE_BIN="$binary" node --test \
+            rust/mcp-transport/tests/evaluate_oracle/adapter.test.mjs \
+            rust/mcp-transport/tests/evaluate_oracle/router.test.mjs
