@@ -12,7 +12,8 @@ BOOTSTRAP = """
 import subprocess, sys
 if sys.stdin.buffer.raw.read(1) != b'!':
     sys.exit(1)
-sys.exit(subprocess.call(sys.argv[1:]))
+sys.exit(subprocess.call(sys.argv[1:], stdin=sys.stdin, stdout=sys.stdout, stderr=sys.stderr,
+                         creationflags=subprocess.CREATE_NO_WINDOW))
 """
 
 
