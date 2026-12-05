@@ -7,6 +7,7 @@ import argparse
 import hashlib
 import json
 import pathlib
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -18,6 +19,7 @@ if str(EVIDENCE_DIR) not in sys.path:
 
 import drive_manifest  # noqa: E402
 import gdrive_uploader_bridge  # noqa: E402
+import verify_vod_sources  # noqa: E402
 import vod_intake_collector  # noqa: E402
 
 
@@ -290,15 +292,31 @@ class VodIntakeCollectorTests(unittest.TestCase):
         )
         self.assertEqual(queue["items"][0]["patch"], "19.2")
 
+    def test_prismatic_tour_titles_are_set19_eligible(self) -> None:
+        for title in ("TFT Prismatic Tour full game", "Prismatic Tour Rank 1 lobby"):
+            with self.subTest(title=title):
+                self.assertTrue(vod_intake_collector.is_set19_eligible({"title": title}))
+
+    def test_prismatic_tour_rejects_side_modes_and_other_sets(self) -> None:
+        for text in ("Prismatic Tour Double Up", "Set 18 vs Prismatic Tour"):
+            for field in ("title", "description"):
+                with self.subTest(field=field, text=text):
+                    self.assertFalse(vod_intake_collector.is_set19_eligible({field: text}))
+        self.assertFalse(vod_intake_collector.is_set19_eligible({
+            "title": "TFT Prismatic Tour full game",
+            "description": "Set 18 vs Prismatic Tour",
+        }))
+
     def test_shards_are_deterministic_disjoint_and_cover_all_sources(self) -> None:
         path = vod_intake_collector.REPO_ROOT / "contracts" / "vod-intake-sources.json"
         all_sources = vod_intake_collector.load_sharded_sources(path)
-        self.assertEqual(len(all_sources), 18)
+        self.assertEqual(len(all_sources), 30)
+        shard_count = 8
         shards = [
-            vod_intake_collector.load_sharded_sources(path, shard_index=index, shard_count=6)
-            for index in range(6)
+            vod_intake_collector.load_sharded_sources(path, shard_index=index, shard_count=shard_count)
+            for index in range(shard_count)
         ]
-        self.assertEqual(shards, [all_sources[index::6] for index in range(6)])
+        self.assertEqual(shards, [all_sources[index::shard_count] for index in range(shard_count)])
         source_ids = [source["id"] for shard in shards for source in shard]
         self.assertEqual(len(source_ids), len(set(source_ids)))
         self.assertCountEqual(source_ids, [source["id"] for source in all_sources])
@@ -385,6 +403,117 @@ class VodIntakeCollectorTests(unittest.TestCase):
             with mock.patch.object(vod_intake_collector.subprocess, "run", return_value=failed) as run:
                 self.assertEqual(vod_intake_collector.main(args), 1)
                 run.assert_called_once()
+
+
+class VerifyVodSourcesTests(unittest.TestCase):
+    videos_url = "https://www.youtube.com/@test-channel/videos"
+    streams_url = "https://www.youtube.com/@test-channel/streams"
+    channel = {"id": "test-channel", "url": videos_url, "kind": "channel"}
+
+    @staticmethod
+    def playlist(*video_ids: str) -> subprocess.CompletedProcess:
+        entries = [{"id": video_id} for video_id in video_ids]
+        return subprocess.CompletedProcess(
+            args=[], returncode=0, stdout=json.dumps({"entries": entries}), stderr="",
+        )
+
+    def test_alive_when_configured_tab_has_entries(self) -> None:
+        with mock.patch.object(
+            verify_vod_sources.subprocess, "run", return_value=self.playlist("video1"),
+        ) as run:
+            result = verify_vod_sources.verify_channel(self.channel)
+
+        self.assertEqual(result["status"], "ALIVE")
+        self.assertEqual(result["entry_count"], 1)
+        run.assert_called_once()
+        self.assertEqual(run.call_args.args[0][-1], self.videos_url)
+
+    def test_wrong_tab_suggests_streams_when_videos_is_empty_or_missing(self) -> None:
+        missing_tab = subprocess.CompletedProcess(
+            args=[], returncode=1, stderr="This channel does not have a videos tab",
+        )
+        for primary in (self.playlist(), missing_tab):
+            with self.subTest(primary=primary):
+                with mock.patch.object(
+                    verify_vod_sources.subprocess, "run",
+                    side_effect=[primary, self.playlist("stream1", "stream2")],
+                ) as run:
+                    result = verify_vod_sources.verify_channel(self.channel)
+
+                self.assertEqual(result["status"], "WRONG_TAB")
+                self.assertEqual(result["entry_count"], 2)
+                self.assertEqual(result["suggested_url"], self.streams_url)
+                self.assertEqual(
+                    [call.args[0][-1] for call in run.call_args_list],
+                    [self.videos_url, self.streams_url],
+                )
+
+    def test_transient_errors_remain_transient_on_either_tab(self) -> None:
+        rate_limited = subprocess.CompletedProcess(
+            args=[], returncode=1, stderr="HTTP Error 429: Too Many Requests",
+        )
+        timeout = subprocess.TimeoutExpired("yt-dlp", 45)
+        for error in (rate_limited, timeout):
+            for responses in ([error], [self.playlist(), error]):
+                with self.subTest(error=error, alternate=len(responses) == 2):
+                    with mock.patch.object(
+                        verify_vod_sources.subprocess, "run", side_effect=responses,
+                    ) as run:
+                        result = verify_vod_sources.verify_channel(self.channel)
+
+                    self.assertEqual(result["status"], "TRANSIENT_ERROR")
+                    self.assertEqual(result["entry_count"], 0)
+                    self.assertEqual(run.call_count, len(responses))
+
+    def test_dead_confirmed_on_404_or_two_empty_tabs(self) -> None:
+        not_found = subprocess.CompletedProcess(
+            args=[], returncode=1, stderr="HTTP Error 404: Not Found",
+        )
+        for responses, expected_urls in (
+            ([not_found], [self.videos_url]),
+            ([self.playlist(), self.playlist()], [self.videos_url, self.streams_url]),
+        ):
+            with self.subTest(urls=expected_urls):
+                with mock.patch.object(
+                    verify_vod_sources.subprocess, "run", side_effect=responses,
+                ) as run:
+                    result = verify_vod_sources.verify_channel(self.channel)
+
+                self.assertEqual(result["status"], "DEAD_CONFIRMED")
+                self.assertEqual(result["entry_count"], 0)
+                self.assertEqual([call.args[0][-1] for call in run.call_args_list], expected_urls)
+
+    def test_fail_on_dead_exit_codes(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            sources_file = pathlib.Path(temp) / "sources.json"
+            sources = [
+                self.channel,
+                {"id": "rate-limited", "url": "https://www.youtube.com/@rate-limited/videos", "kind": "channel"},
+            ]
+            problem_channel = {
+                "id": "problem", "url": "https://www.youtube.com/@problem/videos", "kind": "channel",
+            }
+            rate_limited = subprocess.CompletedProcess(
+                args=[], returncode=1, stderr="HTTP Error 429: Too Many Requests",
+            )
+            for status, extra_responses, expected_code in (
+                ("ALIVE + TRANSIENT_ERROR", [], 0),
+                ("WRONG_TAB", [self.playlist(), self.playlist("stream1")], 1),
+                ("DEAD_CONFIRMED", [self.playlist(), self.playlist()], 1),
+            ):
+                with self.subTest(status=status):
+                    sources_file.write_text(json.dumps({
+                        "schema": "tft.vod.intake.sources.v1",
+                        "sources": [*sources, problem_channel] if extra_responses else sources,
+                    }), encoding="utf-8")
+                    with mock.patch.object(
+                        verify_vod_sources.subprocess, "run",
+                        side_effect=[self.playlist("video1"), rate_limited, *extra_responses],
+                    ) as run, mock.patch("builtins.print"):
+                        result = verify_vod_sources.main(["--sources-file", str(sources_file), "--fail-on-dead"])
+
+                    self.assertEqual(result, expected_code)
+                    self.assertEqual(run.call_count, 2 + len(extra_responses))
 
 
 class GdriveUploaderBridgeTests(unittest.TestCase):

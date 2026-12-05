@@ -28,7 +28,11 @@ TWITCH_VIDEO_RE = re.compile(r"^/videos/(\d+)$")
 YOUTUBE_WATCH_RE = re.compile(r"^/(?:shorts|live)/([A-Za-z0-9_-]{6,})$")
 YOUTUBE_ID_RE = re.compile(r"[A-Za-z0-9_-]{6,}")
 SET19_TOKEN_RE = re.compile(r"\bset\s*19\b", re.IGNORECASE)
-SET19_CONTEXT_RE = re.compile(r"\b(?:set\s*19|(?:patch|tft)\s+19\.\d+[a-z]?)\b", re.IGNORECASE)
+PRISMATIC_TOUR_PATTERN = r"prismatic[\s-]+tour"
+SET19_CONTEXT_RE = re.compile(
+    rf"\b(?:set\s*19|(?:patch|tft)\s+19\.\d+[a-z]?|(?P<prismatic_tour>{PRISMATIC_TOUR_PATTERN}))\b",
+    re.IGNORECASE,
+)
 OTHER_SET_TITLE_RE = re.compile(r"\bset\s*1[0-8](?:\.\d+)?\b", re.IGNORECASE)
 SIDE_MODE_TITLE_RE = re.compile(r"\b(?:revival|hyper[\s-]+roll|double[\s-]+up|choncc)\b", re.IGNORECASE)
 TFT_TOKEN_RE = re.compile(r"\btft\b|\bteamfight\s+tactics\b", re.IGNORECASE)
@@ -150,7 +154,14 @@ def is_set19_eligible(raw_entry: dict[str, Any]) -> bool:
     tags = raw_entry.get("tags") or []
     tags_text = " ".join(str(tag) for tag in tags) if isinstance(tags, list) else str(tags)
     combined = f"{title}\n{tags_text}\n{description}"
-    return bool(SET19_CONTEXT_RE.search(combined) and TFT_TOKEN_RE.search(combined))
+    has_tft_context = TFT_TOKEN_RE.search(combined)
+    for match in SET19_CONTEXT_RE.finditer(combined):
+        if match.lastgroup == "prismatic_tour":
+            if not (SIDE_MODE_TITLE_RE.search(combined) or OTHER_SET_TITLE_RE.search(combined)):
+                return True
+        elif has_tft_context:
+            return True
+    return False
 
 
 def load_entries_from_json_path(path: pathlib.Path) -> list[dict[str, Any]]:
