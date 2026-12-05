@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { spawn } from "node:child_process"
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { createInterface } from "node:readline"
@@ -38,6 +38,7 @@ function start(t, options = {}) {
   const closed = new Promise(resolve => child.once("close", resolve))
   const frames = []
   const responseTimes = new Map()
+  const traceNames = () => readdirSync(dir).filter(name => /^trace-\d+\.pid$/.test(name)).map(name => name.slice(0, -4))
   let stderr = ""
   let complete = false
   child.stderr.setEncoding("utf8").on("data", text => { stderr += text })
@@ -49,7 +50,7 @@ function start(t, options = {}) {
   t.after(async () => {
     if (!complete) {
       child.kill("SIGKILL")
-      for (const name of ["node", "trace"]) {
+      for (const name of ["node", "trace", ...traceNames()]) {
         const owned = pid(dir, name)
         if (owned) try { process.kill(owned, "SIGKILL") } catch {}
       }
@@ -87,6 +88,10 @@ function start(t, options = {}) {
     },
     hasMarker(name) { return existsSync(join(dir, name)) },
     mark(name) { writeFileSync(join(dir, name), "ready") },
+    traceNames,
+    async waitForTraceCount(count) {
+      await waitFor(() => traceNames().length >= count, `at least ${count} trace children`)
+    },
     async finish(names) {
       child.stdin.end()
       await assertExited(names, 0)
@@ -110,6 +115,55 @@ function expectedNodeResult(id) {
 const evaluate = {
   name: "tft_evaluate_state", arguments: { level: 7, gold: 20, hp: 80, stage: 4 },
 }
+const interest = { name: "tft_interest", arguments: { gold: 20 } }
+const busy = id => requestError(id, "Test router is at its in-flight limit")
+
+test("a tools/call burst is bounded across both backends and drains at EOF", async t => {
+  const session = start(t, { TFT_TEST_BURST: "1", TFT_TEST_REQUEST_MS: "10000" })
+  const admitted = [1, "1", 2, "2"]
+  const rejected = [3, "3", 4, "4", 5, "5", 6, "6"]
+  for (const id of [...admitted, ...rejected, 1, "1", 3, "3"]) {
+    session.send(id, "tools/call", typeof id === "number" ? evaluate : interest)
+  }
+  await Promise.all(rejected.map(id => session.waitForResponse(id)))
+  await session.waitForTraceCount(2)
+  await session.waitForMarker("node-burst-2")
+  const traces = session.traceNames()
+  assert.equal(traces.length, 2)
+  for (const name of traces) assert.ok(process.kill(Number(name.slice("trace-".length)), 0))
+  t.diagnostic(`${traces.length} live CLI children, 2 held Node calls, ${rejected.length} rejected calls`)
+  await session.finish(["node", ...traces])
+  assert.equal(session.traceNames().length, 2)
+  assert.equal(session.hasMarker("node-burst-3"), false)
+  assert.equal(session.frames.length, admitted.length + rejected.length)
+  const responses = new Map(session.frames.map(frame => [frame.id, frame]))
+  for (const id of rejected) assert.deepEqual(responses.get(id), busy(id))
+  for (const id of admitted) assert.deepEqual(responses.get(id), requestError(id, "Router input closed before response"))
+})
+
+test("expired Node calls keep slots until late replies release them", async t => {
+  const session = start(t, { TFT_TEST_BURST: "1" })
+  const held = [10, "10", 11, "11"]
+  for (const id of held) session.send(id, "tools/call", interest)
+  await session.waitForMarker("node-burst-4")
+  await Promise.all(held.map(id => session.waitForResponse(id)))
+  session.send("still-full", "tools/call", interest)
+  await session.waitForResponse("still-full")
+  session.send(undefined, "test/release")
+  await session.waitForResponse(undefined)
+  session.send("still-full", "ping")
+  session.send("recovered", "ping")
+  await session.waitForResponse("recovered")
+  await session.finish(["node"])
+  assert.equal(session.hasMarker("node-burst-5"), false)
+  const timedOut = new Map(session.frames.slice(0, held.length).map(frame => [frame.id, frame]))
+  for (const id of held) assert.deepEqual(timedOut.get(id), requestError(id, "Node backend timed out"))
+  assert.deepEqual(session.frames.slice(held.length), [
+    busy("still-full"),
+    { jsonrpc: "2.0", method: "test/released" },
+    expectedNodeResult("recovered"),
+  ])
+})
 
 test("Node closes with pending requests and responds once per ID with an error", async t => {
   const session = start(t, { TFT_TEST_REQUEST_MS: "10000" })

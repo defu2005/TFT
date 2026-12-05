@@ -2,6 +2,7 @@
 import { spawn } from "node:child_process"
 import { createInterface } from "node:readline"
 import { fileURLToPath } from "node:url"
+import { ErrorCode } from "@modelcontextprotocol/sdk/types.js"
 import { renderReport, routeEvaluation } from "./adapter.mjs"
 
 if (process.env.TFT_SOURCE !== "replay") throw new Error("test router requires TFT_SOURCE=replay")
@@ -9,6 +10,7 @@ const nodeEntry = process.env.TFT_TEST_NODE_ENTRY
   || fileURLToPath(new URL("../../../../src/mcp/server.js", import.meta.url))
 const traceStub = process.env.TFT_TEST_TRACE_ENTRY
 const binary = traceStub ? process.execPath : process.env.TFT_EVALUATE_TRACE_BIN
+const maxInFlight = 4
 const timeouts = {
   request: Number(process.env.TFT_TEST_REQUEST_MS ?? 5000),
   drain: Number(process.env.TFT_TEST_DRAIN_MS ?? 5000),
@@ -42,6 +44,7 @@ const node = spawn(process.execPath, [nodeEntry], { stdio: ["pipe", "pipe", "inh
 const input = createInterface({ input: process.stdin, crlfDelay: Infinity })
 const output = createInterface({ input: node.stdout, crlfDelay: Infinity })
 const pending = new Map()
+const inFlight = new Map()
 const seen = new Set()
 const adapterTasks = new Set()
 let nodeAvailable = true
@@ -59,16 +62,27 @@ function emit(line) {
   if (outputOpen) process.stdout.write(`${line}\n`)
 }
 
+function errorLine(id, message) {
+  return JSON.stringify({ jsonrpc: "2.0", id, error: { code: ErrorCode.InternalError, message } })
+}
+
+function completeBackend(request) {
+  request.backend = undefined
+  if (!pending.has(request.id)) inFlight.delete(request.id)
+}
+
 function settle(request, line) {
   if (pending.get(request.id) !== request) return
   pending.delete(request.id)
+  // A timed-out request can still occupy a backend until it actually completes.
+  if (!request.backend) inFlight.delete(request.id)
   clearTimeout(request.timer)
   emit(line)
   finishIfDrained()
 }
 
 function fail(request, message) {
-  settle(request, JSON.stringify({ jsonrpc: "2.0", id: request.id, error: { code: -32603, message } }))
+  settle(request, errorLine(request.id, message))
 }
 
 function withinBudget(request) {
@@ -130,11 +144,13 @@ function forward(line, request) {
 
 async function evaluate(frame, line, request) {
   if (!withinBudget(request)) return
+  request.backend = "rust"
   try {
     // The request timer cancels the CLI through the shared controller.
     const routed = await routeEvaluation(binary, group, {
       id: frame.id, arguments: frame.params.arguments,
     }, { signal: request.controller.signal, timeout: 0, prefix: traceStub ? [traceStub] : [] })
+      .finally(() => completeBackend(request))
     if (!withinBudget(request)) return
     if (routed.route === "prototype") {
       const response = JSON.stringify(renderReport(frame.id, routed.report))
@@ -155,6 +171,9 @@ node.on("close", () => {
   nodeExited = true
   clearTimeout(shutdownTimer)
   backendUnavailable()
+  for (const request of inFlight.values()) {
+    if (request.backend === "node") completeBackend(request)
+  }
 })
 node.stdin.on("error", backendUnavailable)
 output.on("line", line => {
@@ -165,8 +184,10 @@ output.on("line", line => {
     emit(line)
     return
   }
-  const request = pending.get(frame.id)
-  if (request?.backend === "node" && withinBudget(request)) settle(request, line)
+  const request = inFlight.get(frame.id)
+  if (request?.backend !== "node") return
+  completeBackend(request)
+  if (withinBudget(request)) settle(request, line)
 })
 input.on("line", line => {
   if (stopping) return
@@ -177,6 +198,10 @@ input.on("line", line => {
   }
   if (seen.has(frame.id)) return
   seen.add(frame.id)
+  if (inFlight.size >= maxInFlight) {
+    emit(errorLine(frame.id, "Test router is at its in-flight limit"))
+    return
+  }
   const request = {
     id: frame.id,
     deadline: performance.now() + timeouts.request,
@@ -184,6 +209,7 @@ input.on("line", line => {
     controller: new AbortController(),
   }
   pending.set(frame.id, request)
+  inFlight.set(frame.id, request)
   armDeadline(request)
   if (!request.local) {
     forward(line, request)

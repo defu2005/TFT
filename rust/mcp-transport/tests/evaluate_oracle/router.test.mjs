@@ -56,14 +56,30 @@ function run(entry, frames, group, traceBinary = binary) {
   }
 }
 
+const initialize = {
+  jsonrpc: "2.0", id: 0, method: "initialize",
+  params: { protocolVersion: "2025-11-25", capabilities: {},
+    clientInfo: { name: "evaluate-router-test", version: "1" } },
+}
+
 function session(calls) {
   return [
-    { jsonrpc: "2.0", id: 0, method: "initialize",
-      params: { protocolVersion: "2025-11-25", capabilities: {},
-        clientInfo: { name: "evaluate-router-test", version: "1" } } },
+    initialize,
     { jsonrpc: "2.0", method: "notifications/initialized" },
     ...calls,
   ]
+}
+
+function runParityBatches(entry, calls, group) {
+  const responses = new Map()
+  let stderr = ""
+  // Each subprocess receives its initialize request plus up to three calls.
+  for (let offset = 0; offset < calls.length; offset += 3) {
+    const batch = run(entry, session(calls.slice(offset, offset + 3)), group)
+    for (const [id, response] of batch.responses) responses.set(id, response)
+    stderr += batch.stderr
+  }
+  return { responses, stderr }
 }
 
 test("stdio routes default buy/hold locally and relays the original Node wire for other requests", () => {
@@ -78,12 +94,12 @@ test("stdio routes default buy/hold locally and relays the original Node wire fo
       call("unknown-tool", "missing-router-tool", {}),
     ]
     const calls = group.cases.map(({ id, arguments: args }) => call(id, "tft_evaluate_state", args))
-    const frames = session([...forwarded, ...calls])
-    const direct = run(oracle, frames, group)
-    const routed = run(router, frames, group)
+    const requests = [...forwarded, ...calls]
+    const direct = runParityBatches(oracle, requests, group)
+    const routed = runParityBatches(router, requests, group)
     const recorded = expected.groups.find(record => record.id === group.id)
 
-    for (const request of frames.filter(frame => Object.hasOwn(frame, "id"))) {
+    for (const request of [initialize, ...requests]) {
       const actual = routed.responses.get(request.id)
       const node = direct.responses.get(request.id)
       const usedRust = group.id === "default" && rustIds.has(request.id)
