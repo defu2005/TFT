@@ -90,7 +90,7 @@ jobs:
             fixture_source="$(cygpath -m "$fixture_source")"
             oracle_root="$(cygpath -m "$oracle_root")"
           fi
-          npm ci --offline --no-audit --no-fund --prefix "$oracle_root"
+          npm ci --prefer-offline --no-audit --no-fund --prefix "$oracle_root"
           # The Set 19 test is opt-in locally. Supply both roots on every matrix runner.
           TFT_TEST_SET19_SOURCE="$fixture_source" TFT_TEST_NODE_ORACLE_ROOT="$oracle_root" \
             TFT_EVALUATE_TRACE_BIN="$binary" node --test \
