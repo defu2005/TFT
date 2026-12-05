@@ -13,9 +13,10 @@ from typing import Iterable
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_PLAN = Path("docs/branch-archive-plan.md")
-REF_FORMAT = "%(refname:short)%09%(objectname)"
+REF_FORMAT = "%(refname)%09%(objectname)"
 PROTECTED_SECTION = re.compile(
-    r"Protected\s*/\s*Active.*?(?=\n## |\Z)", re.IGNORECASE | re.DOTALL
+    r"Protected\s*/\s*Active.*?(?=\n\s*(?:[-*+]\s+\*\*Superseded\b|## )|\Z)",
+    re.IGNORECASE | re.DOTALL,
 )
 CODE_SPAN = re.compile(r"`([^`]+)`")
 
@@ -80,8 +81,16 @@ def read_refs(cwd: Path = ROOT) -> dict[str, dict[str, str]]:
         ref, sha = line.split("\t", 1)
         if ref == "origin/HEAD" or ref.endswith("/HEAD"):
             continue
-        remote = ref.startswith("origin/")
-        branch = ref[len("origin/") :] if remote else ref
+        remote_prefix = "refs/remotes/origin/"
+        local_prefix = "refs/heads/"
+        if ref.startswith(remote_prefix):
+            remote = True
+            branch = ref[len(remote_prefix) :]
+        elif ref.startswith(local_prefix):
+            remote = False
+            branch = ref[len(local_prefix) :]
+        else:
+            continue
         entry = refs.setdefault(branch, {})
         entry["remote_sha" if remote else "local_sha"] = sha
     return refs

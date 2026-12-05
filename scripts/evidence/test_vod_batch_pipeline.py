@@ -376,12 +376,13 @@ class VodBatchTest(unittest.TestCase):
     def test_pending_crop_upload_reuses_drive_id_after_append_failure(self):
         journal = self.manifests / ".pending-crop-uploads.json"
         digest = hashlib.sha256(b"crop bytes").hexdigest()
+        expected_pending = {digest: {"drive_id": "crop-id", "folder_id": "crops-folder"}}
 
         def write_png(_video, output):
             (output / "gold.png").write_bytes(b"crop bytes")
 
         def fail_append(*_args):
-            self.assertEqual(json.loads(journal.read_text(encoding="utf-8")), {digest: "crop-id"})
+            self.assertEqual(json.loads(journal.read_text(encoding="utf-8")), expected_pending)
             raise OSError("append failed")
 
         with (
@@ -391,7 +392,7 @@ class VodBatchTest(unittest.TestCase):
             with mock.patch.object(crops, "append_entry", side_effect=fail_append):
                 with self.assertRaisesRegex(OSError, "append failed"):
                     self.extract()
-            self.assertEqual(json.loads(journal.read_text()), {digest: "crop-id"})
+            self.assertEqual(json.loads(journal.read_text(encoding="utf-8")), expected_pending)
             self.assertEqual(list(self.crops.rglob("*.png")), [])
             self.assertEqual(self.extract()["recorded"], 1)
 
@@ -399,6 +400,28 @@ class VodBatchTest(unittest.TestCase):
         manifest = crops.read_manifest(self.manifests / "ocr-crops.manifest.json", "ocr-crops")
         self.assertEqual(manifest["entries"][0]["drive_file_id"], "crop-id")
         self.assertFalse(journal.exists() and json.loads(journal.read_text()))
+
+    def test_pending_crop_upload_reuploads_after_folder_change(self):
+        def write_png(_video, output):
+            (output / "gold.png").write_bytes(b"crop bytes")
+
+        with (
+            mock.patch.object(crops, "run_ffmpeg_crop", side_effect=write_png),
+            mock.patch.object(drive_manifest, "upload_to_drive", side_effect=["old-id", "new-id"]) as upload,
+        ):
+            with mock.patch.object(crops, "append_entry", side_effect=OSError("append failed")):
+                with self.assertRaisesRegex(OSError, "append failed"):
+                    self.extract()
+
+            config = json.loads(self.config.read_text(encoding="utf-8"))
+            config["folders"]["ocr-crops"] = "new-crops-folder"
+            self.config.write_text(json.dumps(config), encoding="utf-8")
+            self.assertEqual(self.extract()["recorded"], 1)
+
+        self.assertEqual([call.args[1] for call in upload.call_args_list],
+                         ["crops-folder", "new-crops-folder"])
+        manifest = crops.read_manifest(self.manifests / "ocr-crops.manifest.json", "ocr-crops")
+        self.assertEqual(manifest["entries"][0]["drive_file_id"], "new-id")
 
     def test_all_queue_writers_wait_for_shared_lock(self):
         def collect():

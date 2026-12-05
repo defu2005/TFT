@@ -5,6 +5,7 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+import re
 import sys
 from tempfile import TemporaryDirectory
 
@@ -12,46 +13,139 @@ from colab_calibrate_set19 import manifest_sha256, read_join_manifest, read_obse
 from tft_hud_ocr.colab_budget import PolicyViolationError
 
 
+def has_hud_telemetry(row: dict) -> bool:
+    if any(field in row for field in ("gold", "level", "stage", "shop")):
+        return True
+    return any(
+        isinstance(row.get(field), dict) and has_hud_telemetry(row[field])
+        for field in ("hud", "economy", "player", "state")
+    )
+
+
+def canonical_observations(document: object) -> dict[str, dict]:
+    """Index observations recorded on telemetry rows by their crop SHA-256."""
+    if not isinstance(document, dict):
+        raise PolicyViolationError("Canonical telemetry must be a JSON object.")
+    timeline, events = document.get("timeline"), document.get("events")
+    if not isinstance(timeline, list) or not isinstance(events, list) or not (timeline or events):
+        raise PolicyViolationError("Canonical telemetry requires timeline and events arrays with at least one entry.")
+
+    approved = {}
+    for section, rows in (("timeline", timeline), ("events", events)):
+        for row in rows:
+            if not isinstance(row, dict):
+                raise PolicyViolationError(f"Canonical {section} entries must be objects.")
+            pts = row.get("pts_ns")
+            if pts is None:
+                pts = row.get("vod_ns")
+            if type(pts) is not int:
+                raise PolicyViolationError(f"Canonical {section} entries require integer pts_ns or vod_ns.")
+            if section == "events":
+                kind = row.get("kind") or row.get("event_kind") or row.get("type")
+                if not isinstance(kind, str) or not kind.strip():
+                    raise PolicyViolationError("Canonical events require an event kind.")
+            elif not has_hud_telemetry(row):
+                raise PolicyViolationError("Canonical timeline entries require HUD telemetry.")
+            if "crop_sha256" not in row:
+                continue
+            digest = manifest_sha256(row["crop_sha256"], "canonical crop_sha256")
+            if digest in approved:
+                raise PolicyViolationError(f"Duplicate canonical observation for crop {digest}.")
+            approved[digest] = row
+    return approved
+
+
+def promoted_vod(promotion: dict) -> tuple[str, list[str]]:
+    vod_id = promotion.get("vod_id")
+    urls = [promotion[field] for field in ("canonical_url", "source") if field in promotion]
+    if "vod_id" in promotion and (not isinstance(vod_id, str) or not vod_id.strip()):
+        raise PolicyViolationError("Promotion receipt vod_id must be a non-empty string.")
+    if any(not isinstance(url, str) or not url.strip() for url in urls) or len(set(urls)) > 1:
+        raise PolicyViolationError("Promotion receipt has invalid or conflicting VOD URLs.")
+    platform, _, video_id = (vod_id or "").rpartition("/")
+    if urls:
+        twitch = re.fullmatch(r"https://www\.twitch\.tv/videos/(\d+)", urls[0])
+        youtube = re.fullmatch(r"https://www\.youtube\.com/watch\?v=([\w-]+)", urls[0])
+        match = twitch or youtube
+        if match:
+            url_platform = "twitch" if twitch else "youtube"
+            if (video_id and video_id != match[1]) or (platform and platform != url_platform):
+                raise PolicyViolationError("Promotion receipt vod_id and URL identify different VODs.")
+            video_id = match[1]
+    if not (video_id or urls):
+        raise PolicyViolationError("Promotion receipt must identify the VOD by vod_id or URL.")
+    if not urls and video_id:
+        # The dual-pass worker currently emits only vod_id. Crops use canonical URLs.
+        if platform == "twitch" or (not platform and video_id.isdecimal()):
+            urls.append(f"https://www.twitch.tv/videos/{video_id}")
+        if platform == "youtube" or (not platform and not video_id.isdecimal()):
+            urls.append(f"https://www.youtube.com/watch?v={video_id}")
+    return video_id, urls
+
+
+def verify_crop_vod(crop: dict, digest: str, video_id: str, urls: list[str]) -> None:
+    if "video_id" in crop and (not video_id or crop["video_id"] != video_id):
+        raise PolicyViolationError(f"Crop {digest} video_id does not match the promoted VOD.")
+    for field in ("canonical_url", "source"):
+        if field in crop and crop[field] not in urls:
+            raise PolicyViolationError(f"Crop {digest} {field} does not match the promoted VOD.")
+    if not any(field in crop for field in ("video_id", "canonical_url", "source")):
+        raise PolicyViolationError(f"Crop {digest} is missing VOD provenance.")
+
+
 def export_calibration_labels(
     canonical: Path, receipt: Path, crops_manifest: Path, observations: Path, out: Path,
 ) -> None:
-    """Write observations for real OCR crops after verifying the promotion receipt."""
+    """Export only real crop observations recorded in the promoted telemetry."""
     promotion = json.loads(receipt.read_text(encoding="utf-8"))
     if not isinstance(promotion, dict) or promotion.get("verdict") != "PROMOTE_CANONICAL":
         raise PolicyViolationError("Promotion receipt verdict must be PROMOTE_CANONICAL.")
     canonical_sha = manifest_sha256(promotion.get("canonical_sha256"), "canonical_sha256")
-    if canonical_sha != hashlib.sha256(canonical.read_bytes()).hexdigest():
+    canonical_bytes = canonical.read_bytes()
+    if canonical_sha != hashlib.sha256(canonical_bytes).hexdigest():
         raise PolicyViolationError("Receipt canonical_sha256 does not match the canonical file bytes.")
+    approved = canonical_observations(json.loads(canonical_bytes.decode("utf-8")))
+    video_id, urls = promoted_vod(promotion)
 
-    crops = read_join_manifest(crops_manifest, "ocr-crops")
-    crop_digests = {crop["sha256"].lower() for crop in crops}
+    crops_by_sha: dict[str, list[dict]] = {}
+    for crop in read_join_manifest(crops_manifest, "ocr-crops"):
+        crops_by_sha.setdefault(crop["sha256"].lower(), []).append(crop)
     measurements = json.loads(observations.read_text(encoding="utf-8"))
     if not isinstance(measurements, dict):
         raise ValueError("Observations must be a JSON object mapping crop_sha256 to an observation.")
 
     entries = []
-    seen = set()
+    observations_by_sha = {}
     for key, observation in measurements.items():
         digest = manifest_sha256(key, "crop_sha256")
-        if digest in seen:
+        if digest in observations_by_sha:
             raise ValueError(f"Duplicate observation for crop {digest}.")
-        if digest not in crop_digests:
+        observations_by_sha[digest] = observation
+
+    for digest, observation in observations_by_sha.items():
+        if digest not in crops_by_sha:
             raise ValueError(f"Observation has no matching crop for sha256 {digest}.")
         if not isinstance(observation, dict):
             raise ValueError(f"Observation for crop {digest} must be an object.")
-        entry = {
+        values = {field: observation.get(field) for field in ("confidence", "correct")}
+        read_observation(values)
+        for crop in crops_by_sha[digest]:
+            verify_crop_vod(crop, digest, video_id, urls)
+        if digest not in approved:
+            raise PolicyViolationError(f"No canonical observation for crop {digest}.")
+        canonical_values = {field: approved[digest].get(field) for field in values}
+        read_observation(canonical_values)
+        if values != canonical_values:
+            raise PolicyViolationError(f"Observation for crop {digest} does not match canonical confidence/correct values.")
+        entries.append({
             "crop_sha256": digest,
             "sha256": digest,
             "split": "labels",
             "evidence_kind": "real",
             "status": "PROMOTE_CANONICAL",
             "verdict": "PROMOTE_CANONICAL",
-            "confidence": observation.get("confidence"),
-            "correct": observation.get("correct"),
-        }
-        read_observation(entry)
-        entries.append(entry)
-        seen.add(digest)
+            **canonical_values,
+        })
 
     manifest = {"split": "labels", "evidence_kind": "real", "entries": entries}
     with TemporaryDirectory(dir=out.parent) as directory:

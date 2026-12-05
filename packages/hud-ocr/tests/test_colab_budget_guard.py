@@ -244,8 +244,19 @@ class ExportCalibrationLabelsTests(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.root = pathlib.Path(temporary.name)
         self.canonical = self.root / "canonical.json"
+        self.measurements = {
+            "A" * 64: {"confidence": 85.5, "correct": True},
+            "b" * 64: {"confidence": 45, "correct": False},
+        }
+        self.telemetry = {
+            "timeline": [
+                {"pts_ns": index, "gold": 8, "crop_sha256": digest.lower(), **observation}
+                for index, (digest, observation) in enumerate(self.measurements.items())
+            ],
+            "events": [],
+        }
         self.canonical.write_bytes(
-            b'{\r\n  "timeline": [{"t": 0, "gold": 8}], "events": []\r\n}\r\n'
+            json.dumps(self.telemetry, indent=2).replace("\n", "\r\n").encode("utf-8")
         )
         self.receipt = self.root / "promotion_receipt.json"
         self.crops_manifest = self.root / "ocr-crops.manifest.json"
@@ -254,17 +265,15 @@ class ExportCalibrationLabelsTests(unittest.TestCase):
         self.approval = {
             "verdict": "PROMOTE_CANONICAL",
             "canonical_sha256": hashlib.sha256(self.canonical.read_bytes()).hexdigest(),
+            "vod_id": "twitch/123",
         }
         self.crops = {
             "split": "ocr-crops", "evidence_kind": "real",
             "entries": [
-                {"split": "ocr-crops", "evidence_kind": "real", "sha256": char * 64}
+                {"split": "ocr-crops", "evidence_kind": "real", "sha256": char * 64,
+                 "video_id": "123", "canonical_url": "https://www.twitch.tv/videos/123"}
                 for char in ("a", "b", "c")
             ],
-        }
-        self.measurements = {
-            "A" * 64: {"confidence": 85.5, "correct": True},
-            "b" * 64: {"confidence": 45, "correct": False},
         }
         for path, data in (
             (self.receipt, self.approval), (self.crops_manifest, self.crops),
@@ -303,6 +312,22 @@ class ExportCalibrationLabelsTests(unittest.TestCase):
             "processed_entries": 2, "total_entries": 2, "labeled_entries": 2,
             "confidence_threshold": 85,
         })
+
+    def test_export_accepts_event_observations_with_receipt_source_url(self) -> None:
+        events = [{**row, "kind": "gold_change"} for row in self.telemetry["timeline"]]
+        canonical_bytes = json.dumps({"timeline": [], "events": events}).encode("utf-8")
+        self.canonical.write_bytes(canonical_bytes)
+        receipt = {
+            "verdict": "PROMOTE_CANONICAL",
+            "canonical_sha256": hashlib.sha256(canonical_bytes).hexdigest(),
+            "source": "https://www.twitch.tv/videos/123",
+        }
+        self.receipt.write_text(json.dumps(receipt), encoding="utf-8")
+        export_calibration_labels(
+            self.canonical, self.receipt, self.crops_manifest, self.observations, self.output,
+        )
+        labels = json.loads(self.output.read_text(encoding="utf-8"))["entries"]
+        self.assertEqual([label["crop_sha256"] for label in labels], ["a" * 64, "b" * 64])
 
     def test_export_rejects_invalid_receipts_and_crop_provenance(self) -> None:
         for receipt, error in (
@@ -358,6 +383,52 @@ class ExportCalibrationLabelsTests(unittest.TestCase):
                         self.canonical, self.receipt, self.crops_manifest, self.observations, self.output,
                     )
                 self.assertFalse(self.output.exists())
+
+    def test_export_rejects_invalid_canonical_telemetry_even_with_matching_receipt(self) -> None:
+        for canonical in ([], {}, {"timeline": [], "events": []},
+                          {**self.telemetry, "timeline": [{}]},
+                          {**self.telemetry, "timeline": [{"pts_ns": 0, "hud": {}}]}):
+            with self.subTest(canonical=canonical):
+                canonical_bytes = json.dumps(canonical).encode("utf-8")
+                self.canonical.write_bytes(canonical_bytes)
+                receipt = {**self.approval, "canonical_sha256": hashlib.sha256(canonical_bytes).hexdigest()}
+                self.receipt.write_text(json.dumps(receipt), encoding="utf-8")
+                with self.assertRaisesRegex(PolicyViolationError, "Canonical"):
+                    export_calibration_labels(
+                        self.canonical, self.receipt, self.crops_manifest, self.observations, self.output,
+                    )
+                self.assertFalse(self.output.exists())
+
+    def test_export_rejects_cross_vod_crops_even_with_approved_observations(self) -> None:
+        rows = self.crops["entries"]
+        for field, value in (("video_id", "456"),
+                             ("canonical_url", "https://www.twitch.tv/videos/456"),
+                             ("source", "https://www.youtube.com/watch?v=other123456")):
+            with self.subTest(field=field):
+                # A duplicate digest must not hide conflicting provenance.
+                crops = {**self.crops, "entries": [*rows, {**rows[0], field: value}]}
+                self.crops_manifest.write_text(json.dumps(crops), encoding="utf-8")
+                with self.assertRaisesRegex(PolicyViolationError, f"{field}.*promoted VOD"):
+                    export_calibration_labels(
+                        self.canonical, self.receipt, self.crops_manifest, self.observations, self.output,
+                    )
+                self.assertFalse(self.output.exists())
+
+    def test_export_rejects_unapproved_observations_and_preserves_existing_output(self) -> None:
+        inputs = (self.canonical, self.receipt, self.crops_manifest, self.observations, self.output)
+        export_calibration_labels(*inputs)
+        published = self.output.read_bytes()
+        digest, approved = next(iter(self.measurements.items()))
+        for measurements, error in (
+            ({digest: {**approved, "confidence": 85.9}}, "does not match canonical"),
+            ({digest: {**approved, "correct": False}}, "does not match canonical"),
+            ({"c" * 64: approved}, "No canonical observation"),
+        ):
+            with self.subTest(measurements=measurements):
+                self.observations.write_text(json.dumps(measurements), encoding="utf-8")
+                with self.assertRaisesRegex(PolicyViolationError, error):
+                    export_calibration_labels(*inputs)
+                self.assertEqual(self.output.read_bytes(), published)
 
     def test_export_preserves_existing_manifest_if_canonical_bytes_change(self) -> None:
         inputs = (self.canonical, self.receipt, self.crops_manifest, self.observations, self.output)

@@ -224,10 +224,16 @@ def extract_hud_crops(
                 seen = {entry["sha256"].lower() for entry in doc["entries"]}
                 journal_path = manifest_dir / ".pending-crop-uploads.json"
                 pending = json.loads(journal_path.read_text(encoding="utf-8")) if journal_path.exists() else {}
-                if not isinstance(pending, dict) or any(
-                    not isinstance(drive_id, str) or not drive_id.strip() for drive_id in pending.values()
-                ):
+                if not isinstance(pending, dict):
                     raise ValueError(f"Invalid pending crop upload journal: {journal_path}")
+                for pending_entry in pending.values():
+                    if isinstance(pending_entry, str) and pending_entry.strip():
+                        continue  # Legacy entry with no verified destination.
+                    if not isinstance(pending_entry, dict) or not all(
+                        isinstance(value, str) and value.strip()
+                        for value in (pending_entry.get("drive_id"), pending_entry.get("folder_id"))
+                    ):
+                        raise ValueError(f"Invalid pending crop upload journal: {journal_path}")
                 # A crash after manifest append can leave committed uploads in the journal.
                 if committed := seen.intersection(pending):
                     for digest in committed:
@@ -239,10 +245,13 @@ def extract_hud_crops(
                         continue
                     name = f"{digest}-{png.name}"
                     staged = png.replace(png.with_name(name))
-                    if digest not in pending:
-                        pending[digest] = drive_manifest.upload_to_drive(staged, folder_id)
+                    pending_entry = pending.get(digest)
+                    if isinstance(pending_entry, dict) and pending_entry.get("folder_id") == str(folder_id):
+                        drive_id = pending_entry["drive_id"]
+                    else:
+                        drive_id = drive_manifest.upload_to_drive(staged, folder_id)
+                        pending[digest] = {"drive_id": drive_id, "folder_id": str(folder_id)}
                         write_json_atomic(journal_path, pending)
-                    drive_id = pending[digest]
                     entry = evidence_entry(
                         staged, split="ocr-crops", patch=patch, source=canonical_url,
                         digest=digest, drive_id=drive_id, source_sha256=video_digest, **provenance,
