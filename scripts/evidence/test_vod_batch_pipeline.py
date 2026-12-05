@@ -1,0 +1,530 @@
+"""Batch intake and crop extraction tests with external tools mocked."""
+
+from concurrent.futures import ThreadPoolExecutor, TimeoutError
+from contextlib import redirect_stdout
+import hashlib
+import io
+import json
+import pathlib
+import tempfile
+from threading import Event
+import unittest
+from unittest import mock
+
+import drive_manifest
+import extract_hud_crops as crops
+import gdrive_uploader_bridge as bridge
+import vod_batch_pipeline as batch
+import vod_intake_collector as collector
+
+
+class VodBatchTest(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = pathlib.Path(temporary.name)
+        self.queue = self.root / "queue.json"
+        self.staging = self.root / "staging"
+        self.manifests = self.root / "manifests"
+        self.crops = self.root / "crops"
+        self.config = self.root / "folders.json"
+        self.config.write_text(json.dumps({
+            "folders": {"vods": "cal-folder", "holdout-sealed": "sealed-folder",
+                        "ocr-crops": "crops-folder"},
+            "split_to_folder": {"calibration": "vods", "holdout-sealed": "holdout-sealed"},
+        }), encoding="utf-8")
+
+    @staticmethod
+    def item(number, status="queued"):
+        return {
+            "platform": "twitch",
+            "video_id": str(number),
+            "canonical_url": f"https://www.twitch.tv/videos/{number}",
+            "patch": "19.2",
+            "status": status,
+        }
+
+    def write_queue(self, *items):
+        self.queue.write_text(json.dumps({"schema": "tft.vod.intake.queue.v1", "items": items}),
+                              encoding="utf-8")
+
+    def statuses(self):
+        return [item["status"] for item in json.loads(self.queue.read_text())["items"]]
+
+    def process(self, **kwargs):
+        return batch.process_batch(queue_path=self.queue, staging_dir=self.staging,
+                                   manifest_dir=self.manifests, config_path=self.config, **kwargs)
+
+    def record(self, split, source, content=b"fixture", **metadata):
+        path = self.manifests / f"{split}.manifest.json"
+        self.manifests.mkdir(exist_ok=True)
+        doc = {"split": split, "evidence_kind": "real", "entries": [{
+            "split": split, "source": source, "sha256": hashlib.sha256(content).hexdigest(),
+            "drive_file_id": "fixture-drive-id", "evidence_kind": "real", "patch": "19.2",
+            "file_name": "existing.bin", "size_bytes": len(content),
+            "recorded_at": "2026-01-01T00:00:00Z", **metadata,
+        }]}
+        path.write_text(json.dumps(doc), encoding="utf-8")
+        return path
+
+    @staticmethod
+    def download(url, destination):
+        destination.write_bytes(url.encode())
+
+    def test_batch_limit_defaults_to_five(self):
+        self.write_queue(*(self.item(number) for number in range(7)))
+        with mock.patch.object(batch, "download_vod", side_effect=self.download) as download, \
+             mock.patch.object(drive_manifest, "upload_to_drive", return_value="drive-id") as upload:
+            self.process()
+        self.assertEqual(self.statuses(), ["uploaded"] * 5 + ["queued"] * 2)
+        self.assertEqual(download.call_count, 5)
+        self.assertEqual(upload.call_count, 5)
+        self.assertTrue(all(call.args[1] == "cal-folder" for call in upload.call_args_list))
+        doc = json.loads((self.manifests / "calibration.manifest.json").read_text())
+        self.assertEqual(drive_manifest.validate_manifest_doc(doc), [])
+        self.assertEqual({entry["video_id"] for entry in doc["entries"]}, set("01234"))
+        self.assertTrue(all(entry["evidence_kind"] == "real" for entry in doc["entries"]))
+
+    def test_split_conflicts_use_id_and_canonical_url_in_all_manifests(self):
+        cases = (
+            ("calibration", "holdout-sealed", "https://www.twitch.tv/videos/99", {"video_id": "1"}),
+            ("holdout-sealed", "calibration", "https://twitch.tv/videos/1?t=30s", {}),
+            ("vods", "holdout-sealed", "https://www.twitch.tv/videos/1", {}),
+        )
+        for existing_split, target, source, metadata in cases:
+            with self.subTest(existing_split=existing_split):
+                self.write_queue(self.item(1))
+                manifest = self.record(existing_split, source, **metadata)
+                with mock.patch.object(batch, "download_vod") as download, \
+                     mock.patch.object(drive_manifest, "upload_to_drive") as upload:
+                    with self.assertRaisesRegex(ValueError, "split_conflict"):
+                        self.process(split=target)
+                download.assert_not_called()
+                upload.assert_not_called()
+                self.assertEqual(self.statuses(), ["queued"])
+                manifest.unlink()
+
+    def test_legacy_vod_assignment_blocks_holdout_before_download(self):
+        self.write_queue(self.item(1))
+        self.manifests.mkdir()
+        (self.manifests / "vods.manifest.json").write_text(json.dumps({
+            "split": "vods",
+            "evidence_kind": "real",
+            "entries": [],
+            "vod_assignments": [{
+                "canonical_url": "https://twitch.tv/videos/1?t=30s",
+                "crops_pending": True,
+            }],
+        }), encoding="utf-8")
+        original = self.queue.read_bytes()
+
+        with mock.patch.object(batch, "download_vod", side_effect=self.download) as download, \
+             mock.patch.object(drive_manifest, "upload_to_drive", return_value="drive-id"):
+            with self.assertRaisesRegex(ValueError, "split_conflict"):
+                self.process(split="holdout-sealed")
+
+        download.assert_not_called()
+        self.assertEqual(self.queue.read_bytes(), original)
+
+    def test_blocked_hash_leaves_queue_and_target_manifest_untouched(self):
+        item = self.item(1)
+        self.write_queue(item)
+        original = self.queue.read_bytes()
+        self.record("vods", self.item(2)["canonical_url"], item["canonical_url"].encode())
+        digest = hashlib.sha256(item["canonical_url"].encode()).hexdigest()
+
+        for reported_digest in (digest, digest.upper()):
+            with self.subTest(reported_digest=reported_digest):
+                self.write_queue(item)
+                with mock.patch.object(batch, "download_vod", side_effect=self.download), \
+                     mock.patch.object(drive_manifest, "compute_sha256", return_value=reported_digest), \
+                     mock.patch.object(drive_manifest, "upload_to_drive", return_value="drive-id") as upload:
+                    with self.assertRaisesRegex(ValueError, "split_conflict.*SHA-256"):
+                        self.process(split="holdout-sealed")
+                self.assertEqual(self.queue.read_bytes(), original)
+                self.assertFalse((self.manifests / "holdout-sealed.manifest.json").exists())
+                upload.assert_not_called()
+
+    def test_same_split_duplicate_is_skipped_without_manifest_or_crops(self):
+        item = self.item(1)
+        self.write_queue(item)
+        manifest = self.record("calibration", self.item(2)["canonical_url"],
+                               item["canonical_url"].encode())
+        original_manifest = manifest.read_bytes()
+
+        with mock.patch.object(batch, "download_vod", side_effect=self.download), \
+             mock.patch.object(drive_manifest, "upload_to_drive", return_value="drive-id") as upload, \
+             mock.patch.object(crops, "run_ffmpeg_crop") as ffmpeg:
+            result = self.process(extract_crops=True, crops_dir=self.crops)
+            retry = self.process(extract_crops=True, crops_dir=self.crops)
+
+        self.assertEqual(result["results"], [{"video_id": "1", "status": "skipped_duplicate"}])
+        self.assertEqual(retry["results"], [])
+        self.assertEqual(self.statuses(), ["skipped_duplicate"])
+        self.assertEqual(manifest.read_bytes(), original_manifest)
+        self.assertFalse((self.manifests / "ocr-crops.manifest.json").exists())
+        upload.assert_not_called()
+        ffmpeg.assert_not_called()
+
+    def test_unknown_queue_status_is_rejected_beyond_batch_limit(self):
+        self.write_queue(self.item(1), self.item(2, "unknown"))
+        original = self.queue.read_bytes()
+
+        with self.assertRaisesRegex(ValueError, "unknown"):
+            self.process(batch_size=1, dry_run=True)
+
+        self.assertEqual(self.queue.read_bytes(), original)
+
+    def test_synthetic_evidence_manifests_are_rejected(self):
+        self.write_queue(self.item(1))
+        for name in ("holdout-sealed", "calibration", "vods", "ocr-crops"):
+            with self.subTest(name=name):
+                manifest = self.record(name, "unrelated source")
+                doc = json.loads(manifest.read_text(encoding="utf-8"))
+                doc["evidence_kind"] = "synthetic"
+                manifest.write_text(json.dumps(doc), encoding="utf-8")
+                try:
+                    with self.assertRaisesRegex(ValueError, "synthetic manifest"):
+                        self.process(split="holdout-sealed", dry_run=True)
+                finally:
+                    manifest.unlink()
+
+    def test_queue_progress_survives_upload_failure_and_preserves_later_statuses(self):
+        self.write_queue(self.item(1), self.item(2, "labeled"), self.item(3, "verified"))
+
+        def fail_upload(*_args):
+            self.assertEqual(self.statuses(), ["downloaded", "labeled", "verified"])
+            manifest = crops.read_manifest(self.manifests / "holdout-sealed.manifest.json", "holdout-sealed")
+            self.assertEqual(manifest["vod_assignments"][0]["sha256"],
+                             hashlib.sha256(self.item(1)["canonical_url"].encode()).hexdigest())
+            raise RuntimeError("upload failed")
+
+        with mock.patch.object(batch, "download_vod", side_effect=self.download), \
+             mock.patch.object(drive_manifest, "upload_to_drive", side_effect=fail_upload):
+            with self.assertRaisesRegex(RuntimeError, "upload failed"):
+                self.process(batch_size=1, split="holdout-sealed")
+
+        with mock.patch.object(batch, "download_vod") as download, \
+             mock.patch.object(drive_manifest, "upload_to_drive", return_value="drive-id") as upload:
+            with self.assertRaisesRegex(ValueError, "split_conflict"):
+                self.process(batch_size=1)
+            self.process(batch_size=1, split="holdout-sealed")
+        download.assert_not_called()
+        self.assertEqual(upload.call_args.args[1], "sealed-folder")
+        self.assertEqual(self.statuses(), ["uploaded", "labeled", "verified"])
+
+    def test_dry_run_selects_at_most_batch_size_without_writes_or_external_tools(self):
+        self.write_queue(self.item(1), self.item(2))
+        original = self.queue.read_bytes()
+        with mock.patch.object(batch, "download_vod") as download, \
+             mock.patch.object(drive_manifest, "upload_to_drive") as upload, \
+             mock.patch.object(crops, "run_ffmpeg_crop") as ffmpeg:
+            result = self.process(batch_size=1, dry_run=True, extract_crops=True, crops_dir=self.crops)
+        self.assertEqual([item["video_id"] for item in result["results"]], ["1"])
+        self.assertEqual(self.queue.read_bytes(), original)
+        self.assertFalse(self.staging.exists())
+        self.assertFalse(self.manifests.exists())
+        self.assertFalse(self.crops.exists())
+        download.assert_not_called()
+        upload.assert_not_called()
+        ffmpeg.assert_not_called()
+
+    def test_split_assignment_survives_queue_refresh_after_upload_failure(self):
+        self.write_queue(self.item(1))
+        with mock.patch.object(batch, "download_vod", side_effect=self.download), \
+             mock.patch.object(drive_manifest, "upload_to_drive", side_effect=RuntimeError("offline")):
+            with self.assertRaisesRegex(RuntimeError, "offline"):
+                self.process()
+        self.write_queue(self.item(1, "downloaded"))
+        with self.assertRaisesRegex(ValueError, "split_conflict"):
+            self.process(split="holdout-sealed", dry_run=True)
+
+    def test_calibration_crop_failure_can_resume_without_reuploading_video(self):
+        self.write_queue(self.item(1))
+
+        def write_png(_video, output):
+            (output / "gold.png").write_bytes(b"crop bytes")
+
+        with mock.patch.object(batch, "download_vod", side_effect=self.download) as download, \
+             mock.patch.object(drive_manifest, "upload_to_drive", return_value="drive-id") as upload:
+            with mock.patch.object(crops, "run_ffmpeg_crop", side_effect=RuntimeError("crop failed")):
+                result = self.process(extract_crops=True, crops_dir=self.crops)
+                self.assertEqual(result["crop_errors"], [{
+                    "video_id": "1", "canonical_url": self.item(1)["canonical_url"],
+                    "error": "crop failed",
+                }])
+            self.assertEqual(self.statuses(), ["uploaded"])
+            with mock.patch.object(crops, "run_ffmpeg_crop", side_effect=write_png):
+                self.process(extract_crops=True, crops_dir=self.crops)
+        self.assertEqual(self.statuses(), ["uploaded"])
+        download.assert_called_once()
+        self.assertEqual([call.args[1] for call in upload.call_args_list],
+                         ["cal-folder", "crops-folder"])
+
+    def test_rejects_mismatched_queue_id_and_url_before_download(self):
+        self.write_queue({**self.item(1), "video_id": "2"})
+        with mock.patch.object(batch, "download_vod") as download:
+            with self.assertRaisesRegex(ValueError, "Invalid VOD queue item"):
+                self.process()
+        download.assert_not_called()
+
+    def test_holdout_batch_cannot_extract_crops(self):
+        self.write_queue(self.item(1))
+        with mock.patch.object(batch, "download_vod") as download:
+            with self.assertRaisesRegex(ValueError, "holdout-sealed"):
+                self.process(split="holdout-sealed", extract_crops=True)
+        download.assert_not_called()
+
+    def extract(self, source=None, **kwargs):
+        video = self.root / "local.mp4"
+        video.write_bytes(b"source video")
+        return crops.extract_hud_crops(
+            video, self.crops, canonical_url=source or self.item(1)["canonical_url"],
+            manifest_dir=self.manifests, config_path=self.config, **kwargs,
+        )
+
+    def test_crop_dedup_uses_png_content_and_existing_manifest(self):
+        manifest = self.record("ocr-crops", "https://www.twitch.tv/videos/2", b"old pixels")
+
+        def write_pngs(_video, output):
+            (output / "existing.png").write_bytes(b"old pixels")
+            (output / "first.png").write_bytes(b"new pixels")
+            (output / "copy.png").write_bytes(b"new pixels")
+
+        with mock.patch.object(crops, "run_ffmpeg_crop", side_effect=write_pngs), \
+             mock.patch.object(drive_manifest, "upload_to_drive", return_value="crop-id") as upload:
+            self.extract()
+            self.extract()
+        upload.assert_called_once()
+        self.assertEqual(upload.call_args.args[1], "crops-folder")
+        self.assertEqual(len(list(self.crops.rglob("*.png"))), 1)
+        doc = json.loads(manifest.read_text())
+        self.assertEqual(drive_manifest.validate_manifest_doc(doc), [])
+        self.assertEqual({entry["sha256"] for entry in doc["entries"]},
+                         {hashlib.sha256(value).hexdigest() for value in (b"old pixels", b"new pixels")})
+
+    def test_crop_holdout_rejected_by_url_id_or_video_hash_even_in_dry_run(self):
+        sealed_url = "https://www.twitch.tv/videos/1"
+        cases = (
+            (sealed_url, "https://twitch.tv/videos/1?tracking=1", b"unrelated", {}),
+            ("unknown source", self.item(2)["canonical_url"], b"unrelated", {"video_id": "2"}),
+            (sealed_url, self.item(2)["canonical_url"], b"source video", {}),
+        )
+        for recorded, supplied, content, metadata in cases:
+            with self.subTest(recorded=recorded, supplied=supplied):
+                self.record("holdout-sealed", recorded, content, **metadata)
+                with mock.patch.object(crops, "run_ffmpeg_crop") as ffmpeg, \
+                     mock.patch.object(drive_manifest, "upload_to_drive") as upload:
+                    with self.assertRaisesRegex(ValueError, "holdout-sealed"):
+                        self.extract(supplied, dry_run=True)
+                ffmpeg.assert_not_called()
+                upload.assert_not_called()
+                self.assertFalse(self.crops.exists())
+
+    def test_crop_dry_run_needs_no_drive_or_config(self):
+        self.config.unlink()
+        with mock.patch.object(crops, "run_ffmpeg_crop") as ffmpeg, \
+             mock.patch.object(drive_manifest, "upload_to_drive") as upload:
+            self.extract(dry_run=True)
+        ffmpeg.assert_not_called()
+        upload.assert_not_called()
+        self.assertFalse(self.crops.exists())
+        self.assertFalse(self.manifests.exists())
+
+    def test_crop_hash_and_ffmpeg_use_same_private_snapshot(self):
+        video = self.root / "local.mp4"
+        original_hash = drive_manifest.compute_sha256
+
+        def hash_and_change_original(path):
+            digest = original_hash(path)
+            if path.suffix == ".mp4":
+                video.write_bytes(b"changed after hashing")
+            return digest
+
+        def write_png(staged, output):
+            self.assertNotEqual(staged, video)
+            self.assertEqual(staged.read_bytes(), b"source video")
+            self.assertEqual(video.read_bytes(), b"changed after hashing")
+            (output / "gold.png").write_bytes(b"crop bytes")
+
+        with (
+            mock.patch.object(drive_manifest, "compute_sha256", side_effect=hash_and_change_original) as compute,
+            mock.patch.object(crops, "run_ffmpeg_crop", side_effect=write_png) as ffmpeg,
+            mock.patch.object(drive_manifest, "upload_to_drive", return_value="crop-id"),
+        ):
+            self.extract()
+        self.assertEqual(compute.call_args_list[0].args[0], ffmpeg.call_args.args[0])
+        manifest = crops.read_manifest(self.manifests / "ocr-crops.manifest.json", "ocr-crops")
+        self.assertEqual(manifest["entries"][0]["source_sha256"],
+                         hashlib.sha256(b"source video").hexdigest())
+
+    def test_crop_rechecks_holdout_before_publishing(self):
+        def write_png_and_reserve_holdout(_video, output):
+            (output / "gold.png").write_bytes(b"crop bytes")
+            with crops.evidence_lock(self.manifests):
+                self.record("holdout-sealed", self.item(2)["canonical_url"], b"source video")
+
+        with (
+            mock.patch.object(crops, "run_ffmpeg_crop", side_effect=write_png_and_reserve_holdout),
+            mock.patch.object(drive_manifest, "upload_to_drive") as upload,
+        ):
+            with self.assertRaisesRegex(ValueError, "holdout-sealed"):
+                self.extract()
+        upload.assert_not_called()
+        self.assertEqual(list(self.crops.rglob("*.png")), [])
+
+    def test_pending_crop_upload_reuses_drive_id_after_append_failure(self):
+        journal = self.manifests / ".pending-crop-uploads.json"
+        digest = hashlib.sha256(b"crop bytes").hexdigest()
+        expected_pending = {digest: {"drive_id": "crop-id", "folder_id": "crops-folder"}}
+
+        def write_png(_video, output):
+            (output / "gold.png").write_bytes(b"crop bytes")
+
+        def fail_append(*_args):
+            self.assertEqual(json.loads(journal.read_text(encoding="utf-8")), expected_pending)
+            raise OSError("append failed")
+
+        with (
+            mock.patch.object(crops, "run_ffmpeg_crop", side_effect=write_png),
+            mock.patch.object(drive_manifest, "upload_to_drive", return_value="crop-id") as upload,
+        ):
+            with mock.patch.object(crops, "append_entry", side_effect=fail_append):
+                with self.assertRaisesRegex(OSError, "append failed"):
+                    self.extract()
+            self.assertEqual(json.loads(journal.read_text(encoding="utf-8")), expected_pending)
+            self.assertEqual(list(self.crops.rglob("*.png")), [])
+            self.assertEqual(self.extract()["recorded"], 1)
+
+        upload.assert_called_once()
+        manifest = crops.read_manifest(self.manifests / "ocr-crops.manifest.json", "ocr-crops")
+        self.assertEqual(manifest["entries"][0]["drive_file_id"], "crop-id")
+        self.assertFalse(journal.exists() and json.loads(journal.read_text()))
+
+    def test_pending_crop_upload_reuploads_after_folder_change(self):
+        def write_png(_video, output):
+            (output / "gold.png").write_bytes(b"crop bytes")
+
+        with (
+            mock.patch.object(crops, "run_ffmpeg_crop", side_effect=write_png),
+            mock.patch.object(drive_manifest, "upload_to_drive", side_effect=["old-id", "new-id"]) as upload,
+        ):
+            with mock.patch.object(crops, "append_entry", side_effect=OSError("append failed")):
+                with self.assertRaisesRegex(OSError, "append failed"):
+                    self.extract()
+
+            config = json.loads(self.config.read_text(encoding="utf-8"))
+            config["folders"]["ocr-crops"] = "new-crops-folder"
+            self.config.write_text(json.dumps(config), encoding="utf-8")
+            self.assertEqual(self.extract()["recorded"], 1)
+
+        self.assertEqual([call.args[1] for call in upload.call_args_list],
+                         ["crops-folder", "new-crops-folder"])
+        manifest = crops.read_manifest(self.manifests / "ocr-crops.manifest.json", "ocr-crops")
+        self.assertEqual(manifest["entries"][0]["drive_file_id"], "new-id")
+
+    def test_all_queue_writers_wait_for_shared_lock(self):
+        def collect():
+            return collector.main([
+                "--existing-queue", str(self.queue), "--output", str(self.queue),
+                "--config", str(self.config),
+            ])
+
+        writers = (
+            ("batch", lambda: batch.advance_queue(self.queue, self.item(1), "calibration", "downloaded"),
+             "verified"),
+            ("bridge", lambda: bridge.process_intake_queue(
+                queue_path=self.queue, staging_dir=self.staging, manifest_dir=self.manifests,
+                config_path=self.config,
+            ), "missing_local_file"),
+            ("collector", collect, "verified"),
+        )
+        for writer, operation, final_status in writers:
+            with self.subTest(writer=writer):
+                self.write_queue(self.item(1))
+                started = Event()
+
+                def run():
+                    started.set()
+                    return operation()
+
+                with ThreadPoolExecutor(max_workers=1) as pool, redirect_stdout(io.StringIO()):
+                    with collector.queue_lock(self.queue):
+                        future = pool.submit(run)
+                        self.assertTrue(started.wait(2))
+                        with self.assertRaises(TimeoutError):
+                            future.result(timeout=0.2)
+                        self.write_queue(self.item(1, "verified"), self.item(2))
+                    future.result(timeout=5)
+                second_status = "missing_local_file" if writer == "bridge" else "queued"
+                self.assertEqual(self.statuses(), [final_status, second_status])
+
+    def test_digest_reservation_precedes_queue_advance_and_blocks_opposite_split(self):
+        item = self.item(1)
+        self.write_queue(item)
+        digest = hashlib.sha256(item["canonical_url"].encode()).hexdigest()
+        manifest_path = self.manifests / "calibration.manifest.json"
+
+        def fail_advance(_path, _item, _split, status):
+            self.assertEqual(status, "downloaded")
+            self.assertTrue(manifest_path.exists(), "reservation must precede queue advance")
+            manifest = crops.read_manifest(manifest_path, "calibration")
+            self.assertEqual(manifest["vod_assignments"][0]["sha256"], digest)
+            raise OSError("queue write failed")
+
+        with (
+            mock.patch.object(batch, "download_vod", side_effect=self.download),
+            mock.patch.object(drive_manifest, "upload_to_drive", return_value="drive-id") as upload,
+        ):
+            with mock.patch.object(batch, "advance_queue", side_effect=fail_advance):
+                with self.assertRaisesRegex(OSError, "queue write failed"):
+                    self.process()
+            upload.assert_not_called()
+            self.assertEqual(self.statuses(), ["queued"])
+
+            self.write_queue(self.item(2))
+            (self.staging / "twitch-2.mp4").write_bytes(item["canonical_url"].encode())
+            with self.assertRaisesRegex(ValueError, "split_conflict.*SHA-256"):
+                self.process(split="holdout-sealed")
+            upload.assert_not_called()
+            self.assertEqual(self.statuses(), ["queued"])
+
+            self.write_queue(item)
+            self.process()
+            upload.assert_called_once()
+            self.assertEqual(self.statuses(), ["uploaded"])
+
+    def test_crop_failure_reports_error_and_runs_remaining_jobs(self):
+        self.write_queue(self.item(1), self.item(2))
+
+        def extract(_video, _out_dir, *, video_id, **kwargs):
+            if video_id == "1":
+                raise RuntimeError("crop failed")
+
+        output = io.StringIO()
+        with (
+            mock.patch.object(batch, "download_vod", side_effect=self.download),
+            mock.patch.object(drive_manifest, "upload_to_drive", return_value="drive-id"),
+            mock.patch.object(crops, "extract_hud_crops", side_effect=extract) as crop,
+            redirect_stdout(output),
+        ):
+            status = batch.main([
+                "--queue", str(self.queue), "--staging-dir", str(self.staging),
+                "--manifest-dir", str(self.manifests), "--config", str(self.config),
+                "--crops-dir", str(self.crops), "--extract-crops",
+            ])
+
+        self.assertEqual(status, 1)
+        self.assertEqual([call.kwargs["video_id"] for call in crop.call_args_list], ["1", "2"])
+        self.assertEqual(json.loads(output.getvalue())["crop_errors"], [{
+            "video_id": "1", "canonical_url": self.item(1)["canonical_url"], "error": "crop failed",
+        }])
+        self.assertEqual(self.statuses(), ["uploaded", "uploaded"])
+        manifest = crops.read_manifest(self.manifests / "calibration.manifest.json", "calibration")
+        first, second = manifest["vod_assignments"]
+        self.assertTrue(first["crops_pending"])
+        self.assertFalse(second.get("crops_pending"))
+
+
+if __name__ == "__main__":
+    unittest.main()

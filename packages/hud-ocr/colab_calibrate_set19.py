@@ -8,19 +8,119 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import re
 import sys
 from pathlib import Path
 
-from tft_hud_ocr.colab_budget import GpuBudgetGuard, auto_disconnect_colab
+from tft_hud_ocr.colab_budget import (
+    ALLOWED_CALIBRATION_SPLITS, GpuBudgetGuard, PolicyViolationError, auto_disconnect_colab,
+)
+
+SHA256 = re.compile(r"[0-9a-f]{64}", re.IGNORECASE)
 
 
-def load_entries(manifest):
+def read_manifest(manifest):
     with manifest.open(encoding="utf-8") as handle:
         document = json.load(handle)
     entries = document.get("entries") if isinstance(document, dict) else document
     if not isinstance(entries, list) or any(not isinstance(entry, dict) for entry in entries):
         raise ValueError("Manifest must be a list of objects or an object with an entries list.")
-    return GpuBudgetGuard.prepare_calibration_entries(entries)
+    metadata = document if isinstance(document, dict) else {}
+    return entries, metadata
+
+
+def validate_verdict(entry, *, inherited=None):
+    fields = ("status", "verdict")
+    if (
+        inherited is not None
+        and all(entry.get(field) is None for field in fields)
+        and not any(inherited.get(field) == "PROMOTE_CANONICAL" for field in fields)
+    ):
+        raise PolicyViolationError("Labels manifest entries require explicit PROMOTE_CANONICAL status/verdict")
+    for field in fields:
+        if field in entry and entry[field] != "PROMOTE_CANONICAL":
+            raise PolicyViolationError(f"Label {field} must be PROMOTE_CANONICAL, got {entry[field]!r}.")
+
+
+def validate_metadata(entry, splits):
+    if "split" in entry and entry["split"] not in splits:
+        raise PolicyViolationError(f"Invalid split {entry['split']!r}, expected one of {splits}.")
+    if "evidence_kind" in entry and entry["evidence_kind"] != "real":
+        raise PolicyViolationError(f"Expected real evidence, got evidence_kind={entry['evidence_kind']!r}.")
+
+
+def load_entries(manifest):
+    entries, metadata = read_manifest(manifest)
+    validate_metadata(metadata, ALLOWED_CALIBRATION_SPLITS)
+    labels_manifest = metadata.get("split") == "labels"
+    if labels_manifest:
+        validate_verdict(metadata)
+        for entry in entries:
+            entry.setdefault("split", "labels")
+    deduped = GpuBudgetGuard.prepare_calibration_entries(entries)
+    for entry in entries:
+        if entry["evidence_kind"].strip() != "real":
+            raise PolicyViolationError("Synthetic evidence is forbidden during calibration.")
+        split = str(entry.get("split") or "").strip().lower().replace("_", "-")
+        if labels_manifest or split == "labels":
+            validate_verdict(entry, inherited=metadata)
+            if not labels_manifest:
+                validate_verdict(metadata)
+        elif "verdict" in entry:
+            validate_verdict(entry)
+    return deduped
+
+
+def manifest_sha256(value, field):
+    if not isinstance(value, str) or SHA256.fullmatch(value) is None:
+        raise ValueError(f"{field} must be a 64-character SHA-256 digest.")
+    return value.lower()
+
+
+def read_join_manifest(path, split):
+    entries, metadata = read_manifest(path)
+    validate_metadata(metadata, (split,))
+    for entry in entries:
+        validate_metadata(entry, (split,))
+        if entry.get("split") != split or entry.get("evidence_kind") != "real":
+            raise PolicyViolationError(f"{path}: entries must declare split={split!r} and real evidence.")
+        manifest_sha256(entry.get("sha256"), "sha256")
+        if split == "labels":
+            validate_verdict(entry, inherited=metadata)
+    if split == "labels":
+        validate_verdict(metadata)
+    return entries
+
+
+def load_joined_entries(crops_manifest, labels_manifest):
+    """Join label observations to crop digests. Labels may carry their own sha256."""
+    crops = read_join_manifest(crops_manifest, "ocr-crops")
+    labels = read_join_manifest(labels_manifest, "labels")
+
+    crops_by_sha = {}
+    for crop in crops:
+        digest = crop["sha256"].lower()
+        previous = crops_by_sha.setdefault(digest, crop.copy())
+        for field in ("confidence", "correct"):
+            if field in crop:
+                value = previous.setdefault(field, crop[field])
+                if value != crop[field]:
+                    raise ValueError(f"Conflicting {field} values for crop {digest}.")
+
+    joined = []
+    observations = {}
+    for label in labels:
+        digest = manifest_sha256(label.get("crop_sha256", label["sha256"]), "crop_sha256")
+        if digest not in crops_by_sha:
+            raise ValueError(f"Label has no matching crop for sha256 {digest}.")
+        entry = {**crops_by_sha[digest], "split": "calibration"}
+        entry.update({key: label[key] for key in ("confidence", "correct") if key in label})
+        observation = read_observation(entry)
+        if observations.setdefault(digest, observation) != observation:
+            raise ValueError(f"Conflicting label observations for crop {digest}.")
+        joined.append(entry)
+
+    return GpuBudgetGuard.prepare_calibration_entries(joined)
 
 
 def read_observation(entry):
@@ -82,7 +182,9 @@ def run_calibration(observations, guard, batch_size, checkpoint_dir):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--manifest", required=True, type=Path, help="Calibration manifest JSON")
+    parser.add_argument("--manifest", type=Path, help="Calibration manifest JSON")
+    parser.add_argument("--crops-manifest", type=Path, help="Real OCR crops manifest JSON")
+    parser.add_argument("--labels-manifest", type=Path, help="Real labels manifest JSON keyed by crop_sha256")
     parser.add_argument("--max-gpu-minutes", type=float, default=25)
     parser.add_argument("--batch-size", type=int, default=32)
     parser.add_argument("--checkpoint-dir", type=Path, default=Path("checkpoints"))
@@ -96,7 +198,12 @@ def main(argv=None):
         if args.batch_size < 1:
             parser.error("--batch-size must be at least 1")
 
-        entries = load_entries(args.manifest)
+        if args.manifest and not (args.crops_manifest or args.labels_manifest):
+            entries = load_entries(args.manifest)
+        elif args.crops_manifest and args.labels_manifest and not args.manifest:
+            entries = load_joined_entries(args.crops_manifest, args.labels_manifest)
+        else:
+            parser.error("provide --manifest or both --crops-manifest and --labels-manifest")
         observations = [read_observation(entry) for entry in entries]
         if args.dry_run:
             print(f"Dry run: {len(entries)} unique calibration entries.")

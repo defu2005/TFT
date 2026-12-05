@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import hashlib
 import json
 import pathlib
 import subprocess
@@ -14,6 +15,8 @@ PKG_ROOT = pathlib.Path(__file__).resolve().parents[1]
 if str(PKG_ROOT) not in sys.path:
     sys.path.insert(0, str(PKG_ROOT))
 
+from colab_calibrate_set19 import load_entries, load_joined_entries  # noqa: E402
+from export_calibration_labels import export_calibration_labels  # noqa: E402
 from tft_hud_ocr.colab_budget import GpuBudgetGuard, PolicyViolationError, auto_disconnect_colab  # noqa: E402
 
 
@@ -108,6 +111,112 @@ class ColabBudgetGuardTests(unittest.TestCase):
             self.assertEqual(checkpoint["metrics"]["processed_entries"], 2)
             self.assertEqual(checkpoint["metrics"]["confidence_threshold"], 85)
 
+    def test_joined_calibration_cli(self) -> None:
+        crop = {"split": "ocr-crops", "evidence_kind": "real", "sha256": "a" * 64}
+        unreviewed_label = {
+            "split": "labels", "evidence_kind": "real", "sha256": "b" * 64,
+            "crop_sha256": crop["sha256"], "confidence": 85, "correct": True,
+        }
+        label = {**unreviewed_label, "verdict": "PROMOTE_CANONICAL"}
+        missing_approval = "Labels manifest entries require explicit PROMOTE_CANONICAL status/verdict"
+        cases = (
+            ([crop, crop], [label], 0, "Processed 1 of 1"),
+            ([crop], [{**label, "split": "holdout-sealed"}], 1, "holdout-sealed"),
+            ([{**crop, "split": "holdout-sealed"}], [label], 1, "holdout-sealed"),
+            ([crop], [{**label, "evidence_kind": "synthetic"}], 1, "synthetic"),
+            ([{**crop, "evidence_kind": "synthetic"}], [label], 1, "synthetic"),
+            ([crop], [label, {**label, "verdict": "HOLD_FOR_REVIEW"}], 1, "PROMOTE_CANONICAL"),
+            ([crop], [{**label, "status": "HOLD_FOR_REVIEW"}], 1, "PROMOTE_CANONICAL"),
+            ([crop], [unreviewed_label], 1, missing_approval),
+            ([crop], [{**unreviewed_label, "status": None, "verdict": None}], 1, missing_approval),
+            ([crop], [{**label, "crop_sha256": "c" * 64}], 1, "matching crop"),
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            for index, (crops, labels, status, message) in enumerate(cases):
+                with self.subTest(message=message, index=index):
+                    crops_path = root / "crops.json"
+                    labels_path = root / "labels.json"
+                    checkpoints = root / f"checkpoints-{index}"
+                    crops_path.write_text(json.dumps({"entries": crops}), encoding="utf-8")
+                    labels_path.write_text(json.dumps({"entries": labels}), encoding="utf-8")
+                    result = subprocess.run(
+                        [sys.executable, str(PKG_ROOT / "colab_calibrate_set19.py"),
+                         "--crops-manifest", str(crops_path), "--labels-manifest", str(labels_path),
+                         "--checkpoint-dir", str(checkpoints), "--no-disconnect"],
+                        capture_output=True, text=True,
+                    )
+                    self.assertEqual(result.returncode, status, result.stderr)
+                    self.assertIn(message, result.stdout + result.stderr)
+                    if status:
+                        self.assertFalse(checkpoints.exists())
+                    else:
+                        checkpoint = json.loads(
+                            (checkpoints / "ckpt-batch-1.json").read_text(encoding="utf-8")
+                        )
+                        self.assertEqual(checkpoint["metrics"]["labeled_entries"], 1)
+
+    def test_standalone_labels_require_explicit_approval(self) -> None:
+        crop = {"split": "calibration", "evidence_kind": "real", "sha256": "a" * 64}
+        label = {**crop, "split": "labels"}
+        inherited_split = {key: value for key, value in label.items() if key != "split"}
+        approved = "PROMOTE_CANONICAL"
+        cases = (
+            ("row split", {}, [label], "require explicit"),
+            ("manifest split", {"split": "labels"}, [crop], "require explicit"),
+            ("inherited split without approval", {"split": "labels"}, [inherited_split], "require explicit"),
+            ("explicit nulls", {}, [{**label, "status": None, "verdict": None}], "require explicit"),
+            ("row status", {}, [{**label, "status": approved}], None),
+            ("row verdict", {"split": "labels"}, [{**crop, "verdict": approved}], None),
+            ("inherited status", {"split": "labels", "status": approved}, [crop], None),
+            ("inherited verdict", {"verdict": approved}, [label], None),
+            ("inherited rejection", {"status": approved, "verdict": "HOLD_FOR_REVIEW"},
+             [label], "Label verdict must be"),
+            ("conflicting row", {"split": "labels", "status": approved},
+             [{**label, "verdict": "HOLD_FOR_REVIEW"}], "Label verdict must be"),
+            ("conflicting manifest", {"split": "labels", "verdict": "HOLD_FOR_REVIEW"},
+             [{**label, "status": approved}], "Label verdict must be"),
+            ("unapproved duplicate", {}, [{**label, "status": approved}, label], "require explicit"),
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            manifest = pathlib.Path(tmp) / "standalone.json"
+            for name, metadata, entries, error in cases:
+                with self.subTest(name=name):
+                    manifest.write_text(json.dumps({**metadata, "entries": entries}), encoding="utf-8")
+                    if error:
+                        with self.assertRaisesRegex(PolicyViolationError, error):
+                            load_entries(manifest)
+                    else:
+                        self.assertEqual(load_entries(manifest), entries)
+            manifest.write_text(json.dumps({
+                "split": "labels", "verdict": approved, "entries": [inherited_split],
+            }), encoding="utf-8")
+            self.assertEqual(load_entries(manifest), [label])
+
+    def test_duplicate_crops_compare_and_merge_present_observation_fields(self) -> None:
+        crop = {"split": "ocr-crops", "evidence_kind": "real", "sha256": "a" * 64}
+        label = {"split": "labels", "evidence_kind": "real", "sha256": crop["sha256"],
+                 "verdict": "PROMOTE_CANONICAL"}
+        with tempfile.TemporaryDirectory() as tmp:
+            crops = pathlib.Path(tmp) / "crops.json"
+            labels = pathlib.Path(tmp) / "labels.json"
+            labels.write_text(json.dumps([label]), encoding="utf-8")
+            for field, left, right in (("confidence", 85, 90), ("correct", True, False)):
+                with self.subTest(field=field):
+                    crops.write_text(json.dumps([
+                        crop, {**crop, field: left},
+                        {**crop, "sha256": crop["sha256"].upper(), field: right},
+                    ]), encoding="utf-8")
+                    with self.assertRaisesRegex(ValueError, f"Conflicting {field}"):
+                        load_joined_entries(crops, labels)
+
+            crops.write_text(json.dumps([
+                crop, {**crop, "correct": False}, {**crop, "confidence": 85, "correct": False},
+            ]), encoding="utf-8")
+            self.assertEqual(load_joined_entries(crops, labels), [
+                {**crop, "split": "calibration", "confidence": 85, "correct": False},
+            ])
+
     def test_calibration_notebook_format_and_runtime_cleanup(self) -> None:
         notebook = json.loads((PKG_ROOT / "colab_calibrate_set19.ipynb").read_text(encoding="utf-8"))
         self.assertGreaterEqual(notebook["nbformat"], 4)
@@ -127,6 +236,208 @@ class ColabBudgetGuardTests(unittest.TestCase):
             )
             for node in ast.walk(tree)
         ))
+
+
+class ExportCalibrationLabelsTests(unittest.TestCase):
+    def setUp(self) -> None:
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = pathlib.Path(temporary.name)
+        self.canonical = self.root / "canonical.json"
+        self.measurements = {
+            "A" * 64: {"confidence": 85.5, "correct": True},
+            "b" * 64: {"confidence": 45, "correct": False},
+        }
+        self.telemetry = {
+            "timeline": [
+                {"pts_ns": index, "gold": 8, "crop_sha256": digest.lower(), **observation}
+                for index, (digest, observation) in enumerate(self.measurements.items())
+            ],
+            "events": [],
+        }
+        self.canonical.write_bytes(
+            json.dumps(self.telemetry, indent=2).replace("\n", "\r\n").encode("utf-8")
+        )
+        self.receipt = self.root / "promotion_receipt.json"
+        self.crops_manifest = self.root / "ocr-crops.manifest.json"
+        self.observations = self.root / "observations.json"
+        self.output = self.root / "labels.manifest.json"
+        self.approval = {
+            "verdict": "PROMOTE_CANONICAL",
+            "canonical_sha256": hashlib.sha256(self.canonical.read_bytes()).hexdigest(),
+            "vod_id": "twitch/123",
+        }
+        self.crops = {
+            "split": "ocr-crops", "evidence_kind": "real",
+            "entries": [
+                {"split": "ocr-crops", "evidence_kind": "real", "sha256": char * 64,
+                 "video_id": "123", "canonical_url": "https://www.twitch.tv/videos/123"}
+                for char in ("a", "b", "c")
+            ],
+        }
+        for path, data in (
+            (self.receipt, self.approval), (self.crops_manifest, self.crops),
+            (self.observations, self.measurements),
+        ):
+            path.write_text(json.dumps(data), encoding="utf-8")
+
+    def test_export_cli_feeds_joined_calibration_cli(self) -> None:
+        exported = subprocess.run(
+            [sys.executable, str(PKG_ROOT / "export_calibration_labels.py"),
+             "--canonical", str(self.canonical), "--receipt", str(self.receipt),
+             "--crops-manifest", str(self.crops_manifest), "--observations", str(self.observations),
+             "--out", str(self.output)],
+            capture_output=True, text=True,
+        )
+        self.assertEqual(exported.returncode, 0, exported.stderr)
+        manifest = json.loads(self.output.read_text(encoding="utf-8"))
+        self.assertEqual(manifest["entries"], [
+            {
+                "crop_sha256": digest.lower(), "sha256": digest.lower(),
+                "split": "labels", "evidence_kind": "real",
+                "status": "PROMOTE_CANONICAL", "verdict": "PROMOTE_CANONICAL", **observation,
+            }
+            for digest, observation in self.measurements.items()
+        ])
+        checkpoints = self.root / "checkpoints"
+        calibrated = subprocess.run(
+            [sys.executable, str(PKG_ROOT / "colab_calibrate_set19.py"),
+             "--crops-manifest", str(self.crops_manifest), "--labels-manifest", str(self.output),
+             "--checkpoint-dir", str(checkpoints), "--no-disconnect"],
+            capture_output=True, text=True,
+        )
+        self.assertEqual(calibrated.returncode, 0, calibrated.stderr)
+        checkpoint = json.loads((checkpoints / "ckpt-batch-1.json").read_text(encoding="utf-8"))
+        self.assertEqual(checkpoint["metrics"], {
+            "processed_entries": 2, "total_entries": 2, "labeled_entries": 2,
+            "confidence_threshold": 85,
+        })
+
+    def test_export_accepts_event_observations_with_receipt_source_url(self) -> None:
+        events = [{**row, "kind": "gold_change"} for row in self.telemetry["timeline"]]
+        canonical_bytes = json.dumps({"timeline": [], "events": events}).encode("utf-8")
+        self.canonical.write_bytes(canonical_bytes)
+        receipt = {
+            "verdict": "PROMOTE_CANONICAL",
+            "canonical_sha256": hashlib.sha256(canonical_bytes).hexdigest(),
+            "source": "https://www.twitch.tv/videos/123",
+        }
+        self.receipt.write_text(json.dumps(receipt), encoding="utf-8")
+        export_calibration_labels(
+            self.canonical, self.receipt, self.crops_manifest, self.observations, self.output,
+        )
+        labels = json.loads(self.output.read_text(encoding="utf-8"))["entries"]
+        self.assertEqual([label["crop_sha256"] for label in labels], ["a" * 64, "b" * 64])
+
+    def test_export_rejects_invalid_receipts_and_crop_provenance(self) -> None:
+        for receipt, error in (
+            ({**self.approval, "verdict": "HOLD_FOR_REVIEW"}, "PROMOTE_CANONICAL"),
+            ({"canonical_sha256": self.approval["canonical_sha256"]}, "PROMOTE_CANONICAL"),
+            ({"verdict": "PROMOTE_CANONICAL"}, "canonical_sha256"),
+            ({**self.approval, "canonical_sha256": "0" * 64}, "canonical_sha256.*match"),
+        ):
+            with self.subTest(receipt=receipt):
+                self.receipt.write_text(json.dumps(receipt), encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, error):
+                    export_calibration_labels(
+                        self.canonical, self.receipt, self.crops_manifest, self.observations, self.output,
+                    )
+                self.assertFalse(self.output.exists())
+
+        self.receipt.write_text(json.dumps(self.approval), encoding="utf-8")
+        for field, value in (("split", "holdout-sealed"), ("evidence_kind", "synthetic")):
+            for location in ("manifest", "row"):
+                with self.subTest(field=field, location=location):
+                    if location == "manifest":
+                        crops = {**self.crops, field: value}
+                    else:
+                        # Reject forbidden crops even when they have no observation.
+                        rows = self.crops["entries"]
+                        crops = {**self.crops, "entries": [*rows[:-1], {**rows[-1], field: value}]}
+                    self.crops_manifest.write_text(json.dumps(crops), encoding="utf-8")
+                    with self.assertRaisesRegex(PolicyViolationError, value):
+                        export_calibration_labels(
+                            self.canonical, self.receipt, self.crops_manifest, self.observations, self.output,
+                        )
+                    self.assertFalse(self.output.exists())
+
+    def test_export_rejects_invalid_observations(self) -> None:
+        observation = {"confidence": 85, "correct": True}
+        cases = (
+            ([], "mapping"),
+            ({"not-a-hash": observation}, "crop_sha256"),
+            ({"d" * 64: observation}, "matching crop"),
+            ({"a" * 64: "invalid"}, "object"),
+            ({"a" * 64: {}}, "confidence"),
+            ({"a" * 64: {"confidence": 101, "correct": True}}, "confidence"),
+            ({"a" * 64: {"confidence": True, "correct": True}}, "confidence"),
+            ({"a" * 64: {"confidence": 85}}, "correct"),
+            ({"a" * 64: {"confidence": 85, "correct": 1}}, "correct"),
+            ({"a" * 64: observation, "A" * 64: observation}, "Duplicate observation"),
+        )
+        for measurements, error in cases:
+            with self.subTest(measurements=measurements):
+                self.observations.write_text(json.dumps(measurements), encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, error):
+                    export_calibration_labels(
+                        self.canonical, self.receipt, self.crops_manifest, self.observations, self.output,
+                    )
+                self.assertFalse(self.output.exists())
+
+    def test_export_rejects_invalid_canonical_telemetry_even_with_matching_receipt(self) -> None:
+        for canonical in ([], {}, {"timeline": [], "events": []},
+                          {**self.telemetry, "timeline": [{}]},
+                          {**self.telemetry, "timeline": [{"pts_ns": 0, "hud": {}}]}):
+            with self.subTest(canonical=canonical):
+                canonical_bytes = json.dumps(canonical).encode("utf-8")
+                self.canonical.write_bytes(canonical_bytes)
+                receipt = {**self.approval, "canonical_sha256": hashlib.sha256(canonical_bytes).hexdigest()}
+                self.receipt.write_text(json.dumps(receipt), encoding="utf-8")
+                with self.assertRaisesRegex(PolicyViolationError, "Canonical"):
+                    export_calibration_labels(
+                        self.canonical, self.receipt, self.crops_manifest, self.observations, self.output,
+                    )
+                self.assertFalse(self.output.exists())
+
+    def test_export_rejects_cross_vod_crops_even_with_approved_observations(self) -> None:
+        rows = self.crops["entries"]
+        for field, value in (("video_id", "456"),
+                             ("canonical_url", "https://www.twitch.tv/videos/456"),
+                             ("source", "https://www.youtube.com/watch?v=other123456")):
+            with self.subTest(field=field):
+                # A duplicate digest must not hide conflicting provenance.
+                crops = {**self.crops, "entries": [*rows, {**rows[0], field: value}]}
+                self.crops_manifest.write_text(json.dumps(crops), encoding="utf-8")
+                with self.assertRaisesRegex(PolicyViolationError, f"{field}.*promoted VOD"):
+                    export_calibration_labels(
+                        self.canonical, self.receipt, self.crops_manifest, self.observations, self.output,
+                    )
+                self.assertFalse(self.output.exists())
+
+    def test_export_rejects_unapproved_observations_and_preserves_existing_output(self) -> None:
+        inputs = (self.canonical, self.receipt, self.crops_manifest, self.observations, self.output)
+        export_calibration_labels(*inputs)
+        published = self.output.read_bytes()
+        digest, approved = next(iter(self.measurements.items()))
+        for measurements, error in (
+            ({digest: {**approved, "confidence": 85.9}}, "does not match canonical"),
+            ({digest: {**approved, "correct": False}}, "does not match canonical"),
+            ({"c" * 64: approved}, "No canonical observation"),
+        ):
+            with self.subTest(measurements=measurements):
+                self.observations.write_text(json.dumps(measurements), encoding="utf-8")
+                with self.assertRaisesRegex(PolicyViolationError, error):
+                    export_calibration_labels(*inputs)
+                self.assertEqual(self.output.read_bytes(), published)
+
+    def test_export_preserves_existing_manifest_if_canonical_bytes_change(self) -> None:
+        inputs = (self.canonical, self.receipt, self.crops_manifest, self.observations, self.output)
+        export_calibration_labels(*inputs)
+        published = self.output.read_bytes()
+        self.canonical.write_bytes(self.canonical.read_bytes().replace(b"\r\n", b"\n"))
+        with self.assertRaisesRegex(PolicyViolationError, "canonical_sha256.*match"):
+            export_calibration_labels(*inputs)
+        self.assertEqual(self.output.read_bytes(), published)
 
 
 if __name__ == "__main__":
