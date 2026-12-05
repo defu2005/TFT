@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "TFT VOD Vision report manifest",
+  "type": "object",
+  "required": ["schema_version", "source", "scan", "scan_status", "timeline", "events", "evidence", "scope", "coverage", "benchmark", "limitations"],
+  "properties": {
+    "schema_version": {"const": "tft.vod.vision.v1"},
+    "source": {"type": "string"}, "scan": {"type": "string"}, "scan_status": {"type": "string"}, "timeline": {"type": "string"}, "events": {"type": "string"}, "evidence": {"type": "string"},
+    "scope": {"type": "object", "required": ["timeline_mode", "review_method", "semantic_review_scope", "requested_fields", "source_frame_count", "decoded_frames"], "properties": {"timeline_mode": {"enum": ["per_frame", "sampled", "events_only"]}, "review_method": {"type": "string", "minLength": 1}, "semantic_review_scope": {"type": "string", "minLength": 1}, "requested_fields": {"type": "array", "items": {"type": "string", "minLength": 1}, "uniqueItems": true}, "source_frame_count": {"type": "integer", "minimum": 1}, "decoded_frames": {"type": "integer", "minimum": 0}}},
+    "coverage": {"type": "array", "items": {"type": "object", "required": ["field", "population", "total", "observed", "inferred", "occluded", "ambiguous", "unreviewed", "not_applicable", "conflict"], "properties": {"field": {"type": "string"}, "population": {"type": "string"}, "total": {"type": "integer", "minimum": 0}, "observed": {"type": "integer", "minimum": 0}, "inferred": {"type": "integer", "minimum": 0}, "occluded": {"type": "integer", "minimum": 0}, "ambiguous": {"type": "integer", "minimum": 0}, "unreviewed": {"type": "integer", "minimum": 0}, "not_applicable": {"type": "integer", "minimum": 0}, "conflict": {"type": "integer", "minimum": 0}}}},
+    "benchmark": {"type": "object"}, "limitations": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}}, "references_used": {"type": "array"}, "field_accuracy": {"type": ["object", "null"]}, "event_accuracy": {"type": ["object", "null"]}
+  }
+}

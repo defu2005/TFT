@@ -1,0 +1,37 @@
+"""Tests verifying monorepo-native component resolution without remote SHA pin fetches."""
+
+from __future__ import annotations
+
+import os
+import pathlib
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+TOOLS_DIR = pathlib.Path(__file__).resolve().parent
+if str(TOOLS_DIR) not in sys.path:
+    sys.path.insert(0, str(TOOLS_DIR))
+
+from operator_session import Operation  # noqa: E402
+
+
+class MonorepoResolutionTests(unittest.TestCase):
+    def test_components_resolves_local_monorepo_without_git_fetch(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            op = Operation(pathlib.Path(tmp), lambda *_: None)
+            with mock.patch.dict(os.environ, {}, clear=False):
+                os.environ.pop("TFT_COACH_FORCE_REMOTE_PINS", None)
+                with mock.patch.object(op, "run") as mocked_run:
+                    parts = op.components(pathlib.Path(tmp) / "op.log", fetch=True)
+                    mocked_run.assert_not_called()
+            expected_root = TOOLS_DIR.parents[1]
+            self.assertEqual(parts, {
+                "runner": expected_root,
+                "producer": expected_root,
+                "scorer": expected_root,
+            })
+
+
+if __name__ == "__main__":
+    unittest.main()

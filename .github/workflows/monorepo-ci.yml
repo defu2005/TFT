@@ -1,0 +1,85 @@
+name: monorepo-ci
+
+on:
+  push:
+    branches:
+      - "integration/**"
+  pull_request:
+    branches:
+      - master
+      - "integration/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: monorepo-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  node-tests:
+    name: Node.js Coach & Replay Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "npm"
+      - run: npm ci
+      - run: npm test
+      - name: Run Evidence Pipeline Tests
+        run: python3 -m unittest discover -s scripts/evidence -p "test_*.py" -v
+      - name: Run HUD OCR, Chat Worker & Windows Monorepo Resolution Tests
+        run: |
+          python3 -m unittest discover -s packages/hud-ocr/tests -p "test_*.py" -v
+          python3 -m unittest discover -s tools/chat-worker -p "test_*.py" -v
+          python3 -m unittest tools/windows-coach/test_monorepo_resolution.py -v
+          python3 -m unittest discover -s skills/tft-vod-vision/tests -p "test_*.py" -v
+          python3 -m unittest discover -s skills/tft-vod-vision/scripts -p "test_*.py" -v
+
+  rust-workspace:
+    name: Rust Cargo Workspace
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo check --manifest-path rust/Cargo.toml --workspace
+      - run: cargo test --manifest-path rust/Cargo.toml -p economy-sim -p tft-decision-core
+      - run: cargo test --manifest-path rust/Cargo.toml -p tft-decision-core --all-targets
+
+  native-combat:
+    name: Native Combat C++20
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - name: Configure & Build C++20
+        run: |
+          cmake -S native-combat -B native-combat/build -DCMAKE_BUILD_TYPE=Release
+          cmake --build native-combat/build --parallel
+      - name: Run C++ contract tests & Python suite
+        run: |
+          command -v ffmpeg >/dev/null 2>&1 || (sudo apt-get update && sudo apt-get install -y ffmpeg)
+          python3 native-combat/integration/contract_hash.py --verify
+          python3 -m unittest native-combat/tests/test_native.py -v
+          python3 -m unittest discover -s native-combat/modules/comparator/tests -p "test_*.py" -v
+          python3 -m unittest discover -s native-combat/modules/media/tests -p "test_*.py" -v
+
+  windows-preflight:
+    name: Windows Live Preflight & Harness (Fixture)
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - name: Run Windows live preflight fixture
+        shell: pwsh
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\windows-live-preflight.ps1 -Mode Fixture
+      - name: Run Windows live harness tests
+        shell: pwsh
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File .\test\harness\windows-live\run-tests.ps1

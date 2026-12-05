@@ -1,0 +1,10 @@
+{
+  "skill": "tft-vod-vision",
+  "version": "0.3.1",
+  "upgraded_from": "0.3.0",
+  "released": false,
+  "distribution": "Packaged in defu2005/TFT monorepo under skills/tft-vod-vision/ with pack_skill_bundle.py",
+  "source_path": "skills/tft-vod-vision/",
+  "lexicon": "references/set19-lexicon.json",
+  "determinism_spec": "references/long-vod-determinism.md"
+}

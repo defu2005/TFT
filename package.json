@@ -5,7 +5,7 @@
   "scripts": {
     "start": "node src/main.js",
     "bench": "node src/bench.js",
-    "test": "node --test",
+    "test": "node --test \"src/**/*.test.js\"",
     "mcp": "node src/mcp/server.js",
     "capture": "node src/ingest/capture.js",
     "extract": "node scripts/extract-live.js",

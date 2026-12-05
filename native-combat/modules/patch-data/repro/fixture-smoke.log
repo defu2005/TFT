@@ -1,0 +1,19 @@
+{
+  "sha256": "4e35827fc1144dcb440f3945307ca0abb34b673af3d711c050f2b68600d743cf"
+}
+{
+  "identity": {
+    "build": "TEST-BUILD-1",
+    "mode": "TEST",
+    "patch": "R2-TEST-1",
+    "region": "TEST",
+    "set": "SYNTHETIC-R2"
+  },
+  "kind": "synthetic",
+  "sha256": "4e35827fc1144dcb440f3945307ca0abb34b673af3d711c050f2b68600d743cf",
+  "valid": true
+}
+{
+  "sha256": "0f6a75a7fbffba284706a534a6e9328499080bc00fe4af6eae07ef6e400df80f"
+}
+synthetic_exit=0 validate_exit=0 source_check_exit=0

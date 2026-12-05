@@ -1,0 +1,49 @@
+{
+  "schema": "tft.economy-kernel.ci-workload.v1",
+  "referenceCommit": "c80d2fd18f2c2e29b865b39162267b3a9d4bca6c",
+  "upstreamContentSha256": "df2ee814986f44a916817171ed395c73f6f4fab83be8b370f3b59ad0d032ca24",
+  "upstreamBodySha256": "e1de65412de077bf499d80252d4b04ebb704f9e5bfa8eced0fa6868c619854c0",
+  "profileBlob": "1e1e0acdce1f96f6f2a772ebbaaa508c1aaee8df",
+  "oddsBlob": "b0694a4879655182bf4564727e635a9bbec0224c",
+  "fixtureBlob": "350236c313987643bd7c4a6a65e94ceb9e252a4a",
+  "fixtureContentSha256": "774319c496001045db28fb013b82ecb8554b068ba5e3be19df955d4a55d0d4ef",
+  "pinned": {
+    "name": "default-cli",
+    "args": ["--seed", "20261201", "--from", "0", "--to", "1000", "--trials", "16", "--threads", "1", "--reserve", "30"],
+    "rowsSha256": "cf9e872e7740073ae25b98e544000d3a816ebd6df538f3cd11895b787f981018",
+    "documentSha256": "17788d17720ee4be68fb9dde5d332ffda0815dccdff22ddc3e246e149be94f56",
+    "armSims": 48000
+  },
+  "boundaries": [
+    {
+      "name": "seed-zero",
+      "args": ["--seed", "0", "--from", "0", "--to", "1", "--trials", "1", "--threads", "1"],
+      "rowsSha256": "ad13f934b380afde876e32aeae5091cedb7ecf670b472f593d779a346d57a469",
+      "documentSha256": "460ee3e445cd98ca28a848a5b0b06d8d5c2b59cbce0acbf4bb83c454ab0cb02f"
+    },
+    {
+      "name": "seed-max",
+      "args": ["--seed", "4294967295", "--scenarios", "1", "--trials", "1"],
+      "rowsSha256": "98b890339a6961e43d7c725e0c64b31d84604651d2b8f3ae8f7632e56d102316",
+      "documentSha256": "d93cd6c79bac767c036952f55049a18bc08900aaae64fad361fbf373357e7dad"
+    },
+    {
+      "name": "id-max",
+      "args": ["--seed", "0", "--from", "9999999", "--to", "10000000", "--trials", "1"],
+      "rowsSha256": "3d474ee33c049b28988a23864ab24afc61ee236742e75d0d6b754b0960bf6c97",
+      "documentSha256": "1cf90bd71cca9deeabd0233e496319406d99a0676c5eb78e092ff8d2e74e4f36"
+    },
+    {
+      "name": "reserve-zero",
+      "args": ["--seed", "1", "--scenarios", "1", "--trials", "1", "--reserve", "0", "--scenario-reserve", "0"],
+      "rowsSha256": "55f86394009aa15c448934d985c7f24e5a3324b1710a18775160d96d26df8fed",
+      "documentSha256": "f5cd2387e373adbfeab3d27080f17be84ec4b023391df117663d7d34a316d769"
+    },
+    {
+      "name": "reserve-max",
+      "args": ["--seed", "1", "--scenarios", "1", "--trials", "1", "--reserve", "60", "--scenario-reserve", "60"],
+      "rowsSha256": "ed993dceac038d328ca9ffb3eec8f3f588e2965389e64cda88841c5925248291",
+      "documentSha256": "b4dfc41a3d62fbd33b671726410fd04bedf62e091d80e29082bee91448d7a566"
+    }
+  ]
+}

@@ -1,0 +1,45 @@
+language: "en-US"
+reviews:
+  profile: "assertive"
+  request_changes_workflow: false
+  high_level_summary: true
+  poem: false
+  review_status: true
+  collapse_walkthrough: false
+  auto_review:
+    enabled: true
+    drafts: false
+    base_branches:
+      - master
+      - "integration/.*"
+  path_filters:
+    - "!node_modules/**"
+    - "!rust/target/**"
+    - "!native-combat/build/**"
+    - "!captures/**"
+    - "!logs/**"
+    - "!**/*.tftsnap"
+  path_instructions:
+    - path: "contracts/**"
+      instructions: |
+        Enforce strict schema versioning, backward compatibility notes, and non-negotiable invariants:
+        unknown != 0 (missing/occluded fields never coerced to 0), synthetic vs. real evidence separation,
+        and read-only player-observable state boundaries.
+    - path: "rust/**"
+      instructions: |
+        Verify parity with the Node.js oracle (src/engine/, src/mcp/), ensure unknown/null gold/level/price
+        abstention invariants are preserved, avoid cross-PR external SHA pinning, and check workspace Cargo.toml consistency.
+    - path: "native-combat/**"
+      instructions: |
+        Check determinism, milli-unit overflow/rounding safety, equal-timestamp event ordering,
+        strict separation of synthetic benchmarks from real-video validation, and alignment with contracts/combat-v1/.
+    - path: "src/**"
+      instructions: |
+        Check unknown != 0 (hudGoldUnknown, hudLevelUnknown, shopUnknownSlots, price === null),
+        evidence labeling (synthetic vs. real), and avoid breaking MCP tool schemas or JSONL schema 2 logging.
+    - path: "tools/windows-coach/**"
+      instructions: |
+        Enforce strict read-only boundary: NO automated mouse/keyboard input to live TFT game windows,
+        no process memory/anti-cheat bypasses, and clear separation between synthetic simulation fixtures and live preflight.
+chat:
+  auto_reply: true

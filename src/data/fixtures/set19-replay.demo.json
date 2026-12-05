@@ -1,0 +1,255 @@
+{
+  "input": {
+    "schema_version": "tft.vod.input.v1",
+    "data_kind": "synthetic",
+    "source": {
+      "vod_id": "synthetic-set19-replay",
+      "vod_url": null,
+      "media_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "stream_index": 0,
+      "width": 1920,
+      "height": 1080,
+      "time_base": [1, 90000],
+      "frame_count": 180,
+      "first_pts": 0,
+      "vod_anchor": null,
+      "core": {"start_frame": 0, "end_frame_exclusive": 180}
+    },
+    "producer": {"name": "fixture", "version": "1", "method": "manual"},
+    "match": {
+      "id": "synthetic-set19-replay",
+      "pov_player_id": "self",
+      "set": {"status": "observed", "value": "19", "evidence_ids": ["frame-60"], "reason": null},
+      "patch": {"status": "observed", "value": "19.1", "evidence_ids": ["frame-60"], "reason": null}
+    },
+    "evidence": [
+      {
+        "id": "frame-60",
+        "kind": "frame",
+        "at": {"frame": 60, "pts": 90000},
+        "sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+        "asset": "frame-60.png"
+      },
+      {
+        "id": "frame-61",
+        "kind": "frame",
+        "at": {"frame": 61, "pts": 91500},
+        "sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+        "asset": "frame-61.png"
+      },
+      {
+        "id": "frame-90",
+        "kind": "frame",
+        "at": {"frame": 90, "pts": 135000},
+        "sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+        "asset": "frame-90.png"
+      },
+      {
+        "id": "frame-120",
+        "kind": "frame",
+        "at": {"frame": 120, "pts": 180000},
+        "sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+        "asset": "frame-120.png"
+      }
+    ],
+    "snapshots": [
+      {
+        "id": "snapshot-60",
+        "at": {"frame": 60, "pts": 90000},
+        "view": {"status": "observed", "value": "self", "evidence_ids": ["frame-60"], "reason": null},
+        "stage": {"status": "observed", "value": 3, "evidence_ids": ["frame-60"], "reason": null},
+        "round": {"status": "observed", "value": 2, "evidence_ids": ["frame-60"], "reason": null},
+        "phase": {"status": "observed", "value": "planning", "evidence_ids": ["frame-60"], "reason": null},
+        "timer_s": {"status": "observed", "value": 14, "evidence_ids": ["frame-60"], "reason": null},
+        "self": {
+          "gold": {"status": "observed", "value": 32, "evidence_ids": ["frame-60"], "reason": null},
+          "hp": {"status": "observed", "value": 74, "evidence_ids": ["frame-60"], "reason": null},
+          "level": {"status": "observed", "value": 6, "evidence_ids": ["frame-60"], "reason": null},
+          "xp": {"status": "observed", "value": {"current": 0, "needed": 20}, "evidence_ids": ["frame-60"], "reason": null},
+          "shop": [
+            {
+              "status": "observed",
+              "value": {
+                "kind": "champion",
+                "identity": {
+                  "status": "observed",
+                  "value": {"id": "fixture-carry", "display_name": "Tướng mẫu"},
+                  "evidence_ids": ["frame-60"],
+                  "reason": null
+                },
+                "cost_tier": {"status": "observed", "value": 1, "evidence_ids": ["frame-60"], "reason": null},
+                "price": {"status": "observed", "value": 2, "evidence_ids": ["frame-60"], "reason": null}
+              },
+              "evidence_ids": ["frame-60"],
+              "reason": null
+            },
+            {"status": "observed", "value": {"kind": "empty"}, "evidence_ids": ["frame-60"], "reason": null},
+            {"status": "observed", "value": {"kind": "empty"}, "evidence_ids": ["frame-60"], "reason": null},
+            {"status": "observed", "value": {"kind": "empty"}, "evidence_ids": ["frame-60"], "reason": null},
+            {"status": "obscured", "value": null, "evidence_ids": ["frame-60"], "reason": "Con trỏ che ô"}
+          ],
+          "board": {
+            "status": "observed",
+            "value": {
+              "enumeration": "complete",
+              "units": [],
+              "owner_id": {"status": "observed", "value": "self", "evidence_ids": ["frame-60"], "reason": null}
+            },
+            "evidence_ids": ["frame-60"],
+            "reason": null
+          },
+          "bench": {
+            "status": "observed",
+            "value": {
+              "enumeration": "complete",
+              "units": [],
+              "owner_id": {"status": "observed", "value": "self", "evidence_ids": ["frame-60"], "reason": null}
+            },
+            "evidence_ids": ["frame-60"],
+            "reason": null
+          },
+          "traits": {"status": "untested", "value": null, "evidence_ids": [], "reason": "Chưa đọc tộc hệ"},
+          "augments": {"status": "untested", "value": null, "evidence_ids": [], "reason": "Chưa đọc lõi"}
+        },
+        "opponent_board": {"status": "untested", "value": null, "evidence_ids": [], "reason": "Chưa đọc bàn đối thủ"}
+      },
+      {
+        "id": "snapshot-roll",
+        "at": {"frame": 90, "pts": 135000},
+        "view": {"status": "observed", "value": "self", "evidence_ids": ["frame-90"], "reason": null},
+        "stage": {"status": "observed", "value": 3, "evidence_ids": ["frame-90"], "reason": null},
+        "round": {"status": "observed", "value": 2, "evidence_ids": ["frame-90"], "reason": null},
+        "phase": {"status": "observed", "value": "planning", "evidence_ids": ["frame-90"], "reason": null},
+        "timer_s": {"status": "observed", "value": 14, "evidence_ids": ["frame-90"], "reason": null},
+        "self": {
+          "gold": {"status": "observed", "value": 32, "evidence_ids": ["frame-90"], "reason": null},
+          "hp": {"status": "observed", "value": 74, "evidence_ids": ["frame-90"], "reason": null},
+          "level": {"status": "observed", "value": 6, "evidence_ids": ["frame-90"], "reason": null},
+          "xp": {"status": "observed", "value": {"current": 0, "needed": 20}, "evidence_ids": ["frame-90"], "reason": null},
+          "shop": [
+            {"status": "observed", "value": {"kind": "empty"}, "evidence_ids": ["frame-90"], "reason": null},
+            {"status": "observed", "value": {"kind": "empty"}, "evidence_ids": ["frame-90"], "reason": null},
+            {"status": "observed", "value": {"kind": "empty"}, "evidence_ids": ["frame-90"], "reason": null},
+            {"status": "observed", "value": {"kind": "empty"}, "evidence_ids": ["frame-90"], "reason": null},
+            {"status": "observed", "value": {"kind": "empty"}, "evidence_ids": ["frame-90"], "reason": null}
+          ],
+          "board": {
+            "status": "observed",
+            "value": {
+              "enumeration": "complete",
+              "units": [],
+              "owner_id": {"status": "observed", "value": "self", "evidence_ids": ["frame-90"], "reason": null}
+            },
+            "evidence_ids": ["frame-90"],
+            "reason": null
+          },
+          "bench": {
+            "status": "observed",
+            "value": {
+              "enumeration": "complete",
+              "units": [],
+              "owner_id": {"status": "observed", "value": "self", "evidence_ids": ["frame-90"], "reason": null}
+            },
+            "evidence_ids": ["frame-90"],
+            "reason": null
+          },
+          "traits": {"status": "untested", "value": null, "evidence_ids": [], "reason": "Chưa đọc tộc hệ"},
+          "augments": {"status": "untested", "value": null, "evidence_ids": [], "reason": "Chưa đọc lõi"}
+        },
+        "opponent_board": {"status": "untested", "value": null, "evidence_ids": [], "reason": "Chưa đọc bàn đối thủ"}
+      },
+      {
+        "id": "snapshot-xp",
+        "at": {"frame": 120, "pts": 180000},
+        "view": {"status": "observed", "value": "self", "evidence_ids": ["frame-120"], "reason": null},
+        "stage": {"status": "observed", "value": 4, "evidence_ids": ["frame-120"], "reason": null},
+        "round": {"status": "observed", "value": 2, "evidence_ids": ["frame-120"], "reason": null},
+        "phase": {"status": "observed", "value": "planning", "evidence_ids": ["frame-120"], "reason": null},
+        "timer_s": {"status": "observed", "value": 14, "evidence_ids": ["frame-120"], "reason": null},
+        "self": {
+          "gold": {"status": "observed", "value": 54, "evidence_ids": ["frame-120"], "reason": null},
+          "hp": {"status": "observed", "value": 74, "evidence_ids": ["frame-120"], "reason": null},
+          "level": {"status": "observed", "value": 7, "evidence_ids": ["frame-120"], "reason": null},
+          "xp": {"status": "observed", "value": {"current": 52, "needed": 60}, "evidence_ids": ["frame-120"], "reason": null},
+          "shop": [
+            {"status": "observed", "value": {"kind": "empty"}, "evidence_ids": ["frame-120"], "reason": null},
+            {"status": "observed", "value": {"kind": "empty"}, "evidence_ids": ["frame-120"], "reason": null},
+            {"status": "observed", "value": {"kind": "empty"}, "evidence_ids": ["frame-120"], "reason": null},
+            {"status": "observed", "value": {"kind": "empty"}, "evidence_ids": ["frame-120"], "reason": null},
+            {"status": "observed", "value": {"kind": "empty"}, "evidence_ids": ["frame-120"], "reason": null}
+          ],
+          "board": {
+            "status": "observed",
+            "value": {
+              "enumeration": "complete",
+              "units": [],
+              "owner_id": {"status": "observed", "value": "self", "evidence_ids": ["frame-120"], "reason": null}
+            },
+            "evidence_ids": ["frame-120"],
+            "reason": null
+          },
+          "bench": {
+            "status": "observed",
+            "value": {
+              "enumeration": "complete",
+              "units": [],
+              "owner_id": {"status": "observed", "value": "self", "evidence_ids": ["frame-120"], "reason": null}
+            },
+            "evidence_ids": ["frame-120"],
+            "reason": null
+          },
+          "traits": {"status": "untested", "value": null, "evidence_ids": [], "reason": "Chưa đọc tộc hệ"},
+          "augments": {"status": "untested", "value": null, "evidence_ids": [], "reason": "Chưa đọc lõi"}
+        },
+        "opponent_board": {"status": "untested", "value": null, "evidence_ids": [], "reason": "Chưa đọc bàn đối thủ"}
+      }
+    ],
+    "events": [
+      {
+        "id": "buy-61",
+        "type": "buy",
+        "status": "observed",
+        "timing": {"kind": "first_visible", "at": {"frame": 61, "pts": 91500}, "settled_at": null},
+        "evidence_ids": ["frame-60", "frame-61"],
+        "reason": null,
+        "before_snapshot_id": "snapshot-60",
+        "after_snapshot_id": null,
+        "details": {
+          "shop_slot": {"status": "observed", "value": 1, "evidence_ids": ["frame-61"], "reason": null},
+          "gold_before": {"status": "observed", "value": 32, "evidence_ids": ["frame-60"], "reason": null},
+          "gold_after": {"status": "observed", "value": 30, "evidence_ids": ["frame-61"], "reason": null}
+        }
+      }
+    ]
+  },
+  "config": {
+    "set": "19",
+    "patch": "19.1",
+    "dataKind": "synthetic",
+    "priorities": {"fixture-carry": 5},
+    "profile": {
+      "set": "19",
+      "base": {
+        "maxCost": 5,
+        "poolCopies": [0, 30, 25, 18, 10, 9],
+        "champsPerCost": [0, 13, 13, 13, 12, 8],
+        "shopOdds": [
+          null,
+          [0.2, 0.4, 0.2, 0.15, 0.05],
+          [0.2, 0.4, 0.2, 0.15, 0.05],
+          [0.2, 0.4, 0.2, 0.15, 0.05],
+          [0.2, 0.4, 0.2, 0.15, 0.05],
+          [0.2, 0.4, 0.2, 0.15, 0.05],
+          [0.2, 0.4, 0.2, 0.15, 0.05],
+          [0.2, 0.4, 0.2, 0.15, 0.05],
+          [0.2, 0.4, 0.2, 0.15, 0.05],
+          [0.2, 0.4, 0.2, 0.15, 0.05],
+          [0.2, 0.4, 0.2, 0.15, 0.05],
+          [0.2, 0.4, 0.2, 0.15, 0.05]
+        ]
+      },
+      "patches": [{"version": "19.1"}]
+    },
+    "rollContext": {"snapshot-roll": {"id": "fixture-carry", "cost": 1, "copiesLeft": 28, "champsAtCost": 2, "mode": "ordinary"}}
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "source": "replay",
+  "streamId": "synthetic-buy-proof",
+  "frame": 7,
+  "pts": 2100,
+  "timeBase": [1, 1000],
+  "geometry": {
+    "window": {"hwnd": 17, "pid": 25, "title": "TFT isolated proof"},
+    "size": [320, 180],
+    "origin": [0, 0]
+  },
+  "context": {"frame": 7, "pts": 2100, "phase": "planning", "view": "self", "eligible": true, "reason": "fixture"},
+  "hud": {
+    "set": 19, "patch": "19.1", "hudDetected": true, "gold": 2, "hp": 82, "level": 3,
+    "stage": 1, "round": 4, "benchFreeSlot": 4,
+    "shopSlots": [{"id": "ekko", "cost": 3, "price": 1}, {"kind": "empty"}, {"kind": "empty"}, {"kind": "empty"}, {"kind": "empty"}]
+  }
+}

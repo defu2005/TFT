@@ -1,0 +1,25 @@
+{
+  "schema": "tft.patch-data.r2-local-spec.v1",
+  "payload": "tft.patch-data.v1",
+  "envelope": "tft.patch-data.sealed.v1",
+  "identity": ["set", "patch", "build", "mode", "region"],
+  "field_keys": ["value", "status", "confidence_bp", "source", "locator", "reason"],
+  "source_keys": ["kind", "identity", "version", "url", "captured", "rights", "sha256"],
+  "states": ["unknown", "candidate", "known", "verified"],
+  "integer_bound": 1000000000,
+  "basis_point_bound": 10000,
+  "groups": {
+    "roster": {"name":"text","cost":"uint","shop_eligible":"bool","trait_ids":"refs:traits","ability_ids":"refs:abilities"},
+    "stars": {"champion_id":"ref:roster","star":"positive","hp_m":"positive","ad_m":"uint","armor":"int","mr":"int","range_hex":"positive","attack_speed_m":"positive","mana_start_m":"uint","mana_cap_m":"uint","crit_bp":"bp","crit_mult_bp":"uint","ap_m":"int"},
+    "pool": {"champion_id":"ref:roster","copies":"uint"},
+    "levels": {"level":"positive","xp_to_next":"uint","board_cap":"uint"},
+    "shop_odds": {"level_id":"ref:levels","costs":"positive_list","odds_bp":"bp_list"},
+    "abilities": {"name":"text","champion_id":"ref:roster","description":"text"},
+    "items": {"name":"text","category":"text","recipe_ids":"refs:items","description":"text"},
+    "traits": {"name":"text","thresholds":"positive_list","description":"text"},
+    "augments": {"name":"text","tier":"text","description":"text"}
+  },
+  "parameter_groups": ["abilities", "items", "traits", "augments"],
+  "unknown": {"value":null,"confidence_bp":0,"reason":"Nonempty explanation required"},
+  "scope": "Synthetic R2 test contract, not shared A00 JSON Schema or a real patch pack. Cross-field checks are executable tests."
+}

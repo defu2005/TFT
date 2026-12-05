@@ -1,0 +1,93 @@
+{
+  "schema": "tft.autonomous.backlog.v1",
+  "target_branch": "integration/monorepo-v2",
+  "protected_branches": ["master", "codex/ram-region-errors"],
+  "updated_at": "2026-12-05T17:46:00Z",
+  "items": [
+    {
+      "id": "W4-01",
+      "wave": "Wave 4",
+      "title": "Package packages/hud-ocr/, consolidate labs/ (tft-sim, ram-workbench), and remove cross-PR SHA pins in tools/windows-coach/",
+      "status": "done",
+      "owner_tier": "tier1-omniroute-then-tier2-luna",
+      "branch": "integration/monorepo-v2",
+      "verification": [
+        "python -m unittest discover -s packages/hud-ocr/tests -p \"test_*.py\" -v",
+        "python -m unittest tools/windows-coach/test_monorepo_resolution.py -v",
+        "npm test",
+        "powershell -NoProfile -ExecutionPolicy Bypass -File .\\test\\harness\\windows-live\\run-tests.ps1"
+      ],
+      "notes": "Completed packages/hud-ocr/, labs/, and monorepo-native Operation.components() resolution in operator_session.py (keeps ENGINE_PATHS diff against master untouched; 2/2 hud-ocr + 1/1 resolution + 265/265 npm + 19/19 windows-live PASS)."
+    },
+    {
+      "id": "W4-02",
+      "wave": "Wave 4",
+      "title": "Upgrade vod-factory/tools/chat-worker/chat_worker.py into Persistent-Tab + Session-Rotation Watcher for unlimited free ChatGPT Web GPT-6.2 Sol Extra High",
+      "status": "done",
+      "owner_tier": "tier1-omniroute-and-antigravity",
+      "branch": "integration/monorepo-v2",
+      "verification": [
+        "python -m unittest discover -s tools/chat-worker -p \"test_*.py\" -v"
+      ],
+      "notes": "Completed tools/chat-worker/chat_worker.py with SessionPool (persistent reuse, cooldown recovery, rotation on max turns or LIMIT), --bundle .zip, --persistent-tabs, --session-urls, and 4/4 tests PASS."
+    },
+    {
+      "id": "W5-01",
+      "wave": "Wave 5A",
+      "title": "Review & integrate Codex Cloud Luna task (6b1420ce-9300-83ec-afa0-fda30a196095) scripts/evidence/vod_intake_collector.py + build local Stage-2 gdrive uploader bridge",
+      "status": "done",
+      "owner_tier": "tier2-luna-plus-local-gdrive",
+      "branch": "integration/monorepo-v2",
+      "verification": [
+        "python -m unittest discover -s scripts/evidence -p \"test_*.py\" -v",
+        "python scripts/evidence/drive_manifest.py --help",
+        "npm test"
+      ],
+      "notes": "Completed Stage-1 vod_intake_collector.py + Stage-2 gdrive_uploader_bridge.py + 6 unit tests (6/6 pass) + monorepo-ci.yml wiring + OmniRoute tft-sopen-coder audit (PASS_WITH_CAVEATS). Target Drive root TFT-Evidence (1FH94bDx0D9dPvcdd627iQt8I8IMb7VG8); zero raw media or OAuth secrets in Git."
+    },
+    {
+      "id": "W5-02",
+      "wave": "Wave 5A",
+      "title": "Standardize tft-vod-vision skill (0.2.0-rc1 -> 0.3.0) with fixed stage-window chunking, bundled Set 19 enum lexicon, and mandatory in-session validate_report.py + audit_bundle.py gate",
+      "status": "done",
+      "owner_tier": "tier1-chatgpt-web-and-omniroute",
+      "branch": "integration/monorepo-v2",
+      "verification": [
+        "python -m unittest discover -s skills/tft-vod-vision/tests -p \"test_*.py\" -v",
+        "python -m unittest discover -s skills/tft-vod-vision/scripts -p \"test_*.py\" -v"
+      ],
+      "notes": "Upgraded skills/tft-vod-vision/ to 0.3.0 with set19-lexicon.json (94 champions + canonical enums), long-vod-determinism.md, canonicalize_vod_output.py (unknown != 0 incl 0.0, deterministic sorting), pack_skill_bundle.py, 3/3 new tests + 11/11 test_audit_bundle tests PASS."
+    },
+    {
+      "id": "W5-03",
+      "wave": "Wave 5B",
+      "title": "Calibrate Set 19 HUD OCR (Colab Pro GPU budgeted) & verify Node.js <-> Rust decision parity",
+      "status": "done",
+      "owner_tier": "tier1-colab-gpu-and-tier2-luna",
+      "branch": "integration/monorepo-v2",
+      "verification": [
+        "python -m unittest discover -s packages/hud-ocr/tests -p \"test_*.py\" -v",
+        "npm test",
+        "cargo test --manifest-path rust/Cargo.toml -p economy-sim -p tft-decision-core"
+      ],
+      "notes": "Added GpuBudgetGuard + CPU sha256 deduplication + atomic checkpointing + auto_disconnect_colab() in packages/hud-ocr/tft_hud_ocr/colab_budget.py (4/4 hud-ocr tests + 265/265 npm test PASS; Rust workspace + tft-decision-core --all-targets wired in monorepo-ci.yml)."
+    },
+    {
+      "id": "W5-04",
+      "wave": "Wave 5C",
+      "title": "Independent audit & progressive integration of native-combat/ C++20 modules A01-A05 (G1 evidence layer) -> A06-A10 -> A16-A24",
+      "status": "done",
+      "owner_tier": "tier1-sopen-audit-then-tier2-luna-sol",
+      "branch": "integration/monorepo-v2",
+      "verification": [
+        "python native-combat/integration/contract_hash.py --verify",
+        "python -m unittest discover -s native-combat/modules/comparator/tests -p \"test_*.py\" -v",
+        "python -m unittest discover -s native-combat/modules/media/tests -p \"test_*.py\" -v",
+        "cmake -S native-combat -B native-combat/build -DCMAKE_BUILD_TYPE=Release",
+        "cmake --build native-combat/build --parallel",
+        "python3 -m unittest native-combat/tests/test_native.py -v"
+      ],
+      "notes": "Order-0 evidence modules A01 (media, 14/14 PASS), A02 (vision), A04 (comparator, 27/27 PASS), A05 (patch-data) integrated with ledger WAVE5-INTEGRATION-LEDGER.md and contract_hash.py --verify=0 via .gitattributes LF enforcement. A06-A24 intentionally NOT wired until G1 passes on authorized holdout video in TFT-Evidence/holdout-sealed/."
+    }
+  ]
+}

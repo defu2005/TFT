@@ -1,0 +1,187 @@
+# Smoke harness cho capture cửa sổ HUD. Không cài client, không secret,
+# không đọc bộ nhớ game, không sửa workflow baseline.
+name: windows-live-preflight
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-live-preflight-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  powershell:
+    if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[windows-buy-bundle]')
+    name: powershell fixture
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Windows PowerShell 5.1
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\test\harness\windows-live\run-tests.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: PowerShell 7 khi co san
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $cmd = Get-Command pwsh -ErrorAction SilentlyContinue
+          if (-not $cmd) {
+            Write-Output 'pwsh: skip'
+            exit 0
+          }
+          & $cmd.Source -NoProfile -ExecutionPolicy Bypass -File .\test\harness\windows-live\run-tests.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Live tren runner khong duoc thanh pass
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $summary = Join-Path $env:TEMP 'tft-windows-live-summary.json'
+          if (Test-Path -LiteralPath $summary) { Remove-Item -LiteralPath $summary -Force }
+          & powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\windows-live-preflight.ps1 -Mode Live -TimeoutSec 15 -Samples 1 -SummaryPath $summary
+          $code = $LASTEXITCODE
+          if (-not (Test-Path -LiteralPath $summary)) { throw 'missing summary' }
+          $json = Get-Content -LiteralPath $summary -Raw -Encoding UTF8 | ConvertFrom-Json
+          Write-Output ("status={0} exit={1} liveClient={2} client={3} ffmpeg={4} tesseract={5} pywin32={6}" -f $json.status, $code, $json.liveClient, $json.checks.client.status, $json.checks.ffmpeg.status, $json.checks.tesseract.status, $json.checks.pywin32.status)
+          if ($json.liveClient -ne 'NOT_RUN') { throw 'runner reported a client sample' }
+          if ($json.status -eq 'pass') { throw 'runner live status pass' }
+          if ($code -ne 2) { throw "expected blocked exit 2, got $code" }
+          if ($json.status -ne 'blocked') { throw "expected blocked status, got $($json.status)" }
+          if ([int]$json.exitCode -ne $code) { throw 'exit mismatch' }
+          $ffmpeg = [string]$json.checks.ffmpeg.status
+          if ($ffmpeg -ne 'skip' -and $ffmpeg -ne 'pass') { throw "ffmpeg $ffmpeg" }
+          $ffprobe = [string]$json.checks.ffprobe.status
+          if ($ffprobe -ne 'skip' -and $ffprobe -ne 'pass') { throw "ffprobe $ffprobe" }
+          Remove-Item -LiteralPath $summary -Force
+          # powershell -command ". '{0}'" appends `exit $LASTEXITCODE`.
+          # The child exit 2 is the expected blocked result. After the asserts
+          # and cleanup above, clear it so the appended exit does not fail the
+          # step. `exit 0` also leaves before that append. A throw above still
+          # fails the step and keeps the child code for the wrapper.
+          $global:LASTEXITCODE = 0
+          exit 0
+
+  buy-bundle:
+    # Explicit opt-in for the branch-only workflow, which is not on master yet.
+    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[windows-buy-bundle]')
+    name: Windows synthetic BUY bundle
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: buy-runner
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 744ed1d9c5319c2aae17abceb0d847205eb1a72c
+          path: operator-runner
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: add2b7e9f309be255c6e2ee3725e038f0c889aa4
+          path: scorer
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: f70c4f61995e94f7b97f17e605ddc12696d522c2
+          path: producer
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Prepare pinned media tools
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python -m pip install --only-binary=:all: Pillow==13.0.0
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $archive = Join-Path $env:RUNNER_TEMP 'ffmpeg-9.1-essentials_build.7z'
+          Invoke-WebRequest 'https://github.com/GyanD/codexffmpeg/releases/download/9.1/ffmpeg-9.1-essentials_build.7z' -OutFile $archive
+          $digest = (Get-FileHash -Algorithm SHA256 -LiteralPath $archive).Hash.ToLowerInvariant()
+          if ($digest -ne '835b9a733445ba7a56a37a26cf7bde84e2f3ce7da2a8ec984276bb2abb1b922c') {
+            throw 'FFmpeg archive SHA-256 mismatch'
+          }
+          & 7z x $archive "-o$env:RUNNER_TEMP" -y
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Join-Path $env:RUNNER_TEMP 'ffmpeg-9.1-essentials_build\bin' |
+            Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+
+      - name: Verify synthetic clip and scorer contract
+        shell: pwsh
+        working-directory: buy-runner
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $runner = git rev-parse HEAD
+          $scorerRoot = Join-Path $env:GITHUB_WORKSPACE 'scorer'
+          $scorer = git -C $scorerRoot rev-parse HEAD
+          if ($runner -ne $env:GITHUB_SHA) { throw 'runner pin mismatch' }
+          if ($scorer -ne 'add2b7e9f309be255c6e2ee3725e038f0c889aa4') { throw 'scorer pin mismatch' }
+          Write-Output "runner=$runner scorer=$scorer"
+          python --version
+          node --version
+          ffmpeg -version | Select-Object -First 1
+          ffprobe -version | Select-Object -First 1
+          python -B -m unittest discover -s test/harness/windows-buy-loop -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $proof = Join-Path $env:RUNNER_TEMP "tft-buy-bundle-$env:GITHUB_RUN_ATTEMPT"
+          python -B test/harness/windows-buy-loop/prove_scorer.py --scorer-root $scorerRoot --out $proof
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          foreach ($case in @('dry-run', 'controlled')) {
+            $clip = Join-Path $proof "$case/game.mkv"
+            $probe = ffprobe -v error -select_streams v:0 -show_entries stream=time_base:frame=best_effort_timestamp -of json $clip
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            $media = $probe | ConvertFrom-Json
+            $timeline = Get-Content (Join-Path $proof "$case/timeline.jsonl") | ForEach-Object { $_ | ConvertFrom-Json }
+            if ($timeline[-1].live -ne 'NOT_RUN') { throw 'synthetic run reported live evidence' }
+            $sha = (Get-FileHash -Algorithm SHA256 -LiteralPath $clip).Hash.ToLowerInvariant()
+            Write-Output "$case frames=$($media.frames.Count) timeBase=$($media.streams[0].time_base) firstPts=$($media.frames[0].best_effort_timestamp) lastPts=$($media.frames[-1].best_effort_timestamp) sha256=$sha live=NOT_RUN"
+          }
+
+      - name: Verify producer acknowledgement through isolated BUY model
+        shell: pwsh
+        working-directory: buy-runner
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $producer = Join-Path $env:GITHUB_WORKSPACE 'producer'
+          $scorer = Join-Path $env:GITHUB_WORKSPACE 'scorer'
+          $checkpoint = Join-Path $env:RUNNER_TEMP "tft-buy-checkpoint-$env:GITHUB_RUN_ATTEMPT"
+          $proof = Join-Path $env:RUNNER_TEMP "tft-buy-external-$env:GITHUB_RUN_ATTEMPT"
+          node test/harness/windows-buy-loop/produce_external_fixture.mjs $producer $checkpoint
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -B test/harness/windows-buy-loop/prove_external_buy.py --checkpoint $checkpoint --scorer-root $scorer --out $proof
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-Content (Join-Path $proof 'manifest.json')
+
+      - name: Verify operator GUI on fixture windows
+        shell: pwsh
+        working-directory: buy-runner
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:TFT_UI_TEST_RUNNER = Join-Path $env:GITHUB_WORKSPACE 'operator-runner'
+          $env:TFT_UI_TEST_PRODUCER = Join-Path $env:GITHUB_WORKSPACE 'producer'
+          $env:TFT_UI_TEST_SCORER = Join-Path $env:GITHUB_WORKSPACE 'scorer'
+          python -B -c "import tkinter; root = tkinter.Tk(); root.destroy()"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -B -m unittest discover -s tools/windows-coach -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Probe existing PYW shell association
+        shell: pwsh
+        working-directory: buy-runner
+        run: .\tools\windows-coach\test_file_association.ps1
