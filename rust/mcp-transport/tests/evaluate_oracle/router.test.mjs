@@ -24,7 +24,7 @@ function call(id, name, args) {
   return { jsonrpc: "2.0", id, method: "tools/call", params: { name, arguments: args } }
 }
 
-function run(entry, frames, group, traceBinary = binary) {
+function run(entry, frames, group, { traceBinary = binary, expectedIds } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "tft-evaluate-router-"))
   try {
     const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^TFT_/i.test(key)))
@@ -47,7 +47,7 @@ function run(entry, frames, group, traceBinary = binary) {
       const frame = JSON.parse(line)
       return [frame.id, { frame, line }]
     }))
-    const ids = frames.filter(frame => Object.hasOwn(frame, "id")).map(frame => frame.id)
+    const ids = expectedIds ?? frames.filter(frame => Object.hasOwn(frame, "id")).map(frame => frame.id)
     assert.equal(lines.length, ids.length, result.stdout)
     assert.deepEqual(new Set(responses.keys()), new Set(ids))
     return { responses, stderr: result.stderr }
@@ -62,9 +62,9 @@ const initialize = {
     clientInfo: { name: "evaluate-router-test", version: "1" } },
 }
 
-function session(calls) {
+function session(calls, initialization = initialize) {
   return [
-    initialize,
+    initialization,
     { jsonrpc: "2.0", method: "notifications/initialized" },
     ...calls,
   ]
@@ -129,11 +129,21 @@ test("an adapter launch failure returns only the real Node response for that ID"
     const [{ arguments: args }] = group.cases
     const frames = session([call(id, "tft_evaluate_state", args)])
     const direct = run(oracle, frames, group)
-    const failed = run(router, frames, group, join(dir, "missing-trace-binary"))
+    const failed = run(router, frames, group, { traceBinary: join(dir, "missing-trace-binary") })
     assert.match(failed.stderr, /test router: adapter failed, using Node 42/)
     assert.doesNotMatch(failed.stderr, /test router: rust /)
     assert.equal(failed.responses.get(id).line, direct.responses.get(id).line)
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
+})
+
+test("the pinned Node oracle suppresses a cancelled reply and ignores falsy IDs", () => {
+  const group = cases.groups.find(group => group.id === "default")
+  const calls = [7, "7", 0, ""].map(id => call(id, "tft_evaluate_state", { level: 7, gold: 20, hp: 80, stage: 4 }))
+  const cancellations = [7, 0, "", "unknown"].map(requestId => ({
+    jsonrpc: "2.0", method: "notifications/cancelled", params: { requestId },
+  }))
+  const frames = session([...calls, ...cancellations], { ...initialize, id: "init" })
+  run(oracle, frames, group, { expectedIds: ["init", "7", 0, ""] })
 })

@@ -30,7 +30,9 @@ if (trace) {
   }) + "\n")
   for await (const line of input) {
     const frame = JSON.parse(line)
-    if (frame.method === "test/hold" || (burst && frame.params?.name === "tft_interest")) {
+    if (frame.method === "notifications/cancelled") {
+      writeFileSync(join(dir, "node-received-cancellation"), "unexpected")
+    } else if (frame.method === "test/hold" || (burst && frame.params?.name === "tft_interest")) {
       held.push(frame.id)
       writeFileSync(join(dir, "node-holding"), "ready")
       if (burst) writeFileSync(join(dir, `node-burst-${++received}`), "ready")

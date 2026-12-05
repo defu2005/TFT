@@ -2,7 +2,7 @@
 import { spawn } from "node:child_process"
 import { createInterface } from "node:readline"
 import { fileURLToPath } from "node:url"
-import { ErrorCode } from "@modelcontextprotocol/sdk/types.js"
+import { CancelledNotificationSchema, ErrorCode, isJSONRPCNotification } from "@modelcontextprotocol/sdk/types.js"
 import { renderReport, routeEvaluation } from "./adapter.mjs"
 
 if (process.env.TFT_SOURCE !== "replay") throw new Error("test router requires TFT_SOURCE=replay")
@@ -74,15 +74,28 @@ function completeBackend(request) {
 function settle(request, line) {
   if (pending.get(request.id) !== request) return
   pending.delete(request.id)
-  // A timed-out request can still occupy a backend until it actually completes.
+  // A timed-out or cancelled request can still occupy its backend.
   if (!request.backend) inFlight.delete(request.id)
   clearTimeout(request.timer)
-  emit(line)
+  if (line !== undefined) emit(line)
   finishIfDrained()
 }
 
 function fail(request, message) {
   settle(request, errorLine(request.id, message))
+}
+
+function cancel(frame) {
+  if (!isJSONRPCNotification(frame)) return
+  const notification = CancelledNotificationSchema.safeParse(frame)
+  if (!notification.success) return
+  const { requestId, reason } = notification.data.params
+  const request = pending.get(requestId)
+  if (!request || request.method === "initialize") return
+  // Keep the shared Node process running. Its SDK can suppress the reply
+  // without confirming the tool handler stopped, so let that call drain.
+  settle(request)
+  if (request.backend === "rust") request.controller.abort(reason)
 }
 
 function withinBudget(request) {
@@ -192,6 +205,10 @@ output.on("line", line => {
 input.on("line", line => {
   if (stopping) return
   const frame = parseFrame(line)
+  if (frame?.method === "notifications/cancelled" && !Object.hasOwn(frame, "id")) {
+    cancel(frame)
+    return
+  }
   if (!hasId(frame) || typeof frame.method !== "string") {
     forward(line)
     return
@@ -204,6 +221,7 @@ input.on("line", line => {
   }
   const request = {
     id: frame.id,
+    method: frame.method,
     deadline: performance.now() + timeouts.request,
     local: isLocalCandidate(frame),
     controller: new AbortController(),

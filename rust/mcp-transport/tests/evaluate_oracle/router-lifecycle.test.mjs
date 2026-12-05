@@ -16,6 +16,15 @@ function pid(dir, name) {
   return existsSync(path) ? Number(readFileSync(path, "utf8")) : null
 }
 
+function isAlive(pid) {
+  try {
+    return process.kill(pid, 0)
+  } catch (error) {
+    if (error.code === "ESRCH") return false
+    throw error
+  }
+}
+
 async function waitFor(predicate, description) {
   const deadline = performance.now() + 8000
   while (!predicate()) {
@@ -92,6 +101,11 @@ function start(t, options = {}) {
     async waitForTraceCount(count) {
       await waitFor(() => traceNames().length >= count, `at least ${count} trace children`)
     },
+    async waitForChildExit(name) {
+      const owned = pid(dir, name)
+      assert.ok(owned, `missing PID for ${name}`)
+      await waitFor(() => !isAlive(owned), `${name} child exit`)
+    },
     async finish(names) {
       child.stdin.end()
       await assertExited(names, 0)
@@ -117,6 +131,65 @@ const evaluate = {
 }
 const interest = { name: "tft_interest", arguments: { gold: 20 } }
 const busy = id => requestError(id, "Test router is at its in-flight limit")
+
+function cancel(session, requestId) {
+  session.send(undefined, "notifications/cancelled", { requestId, reason: "test cancellation" })
+}
+
+test("cancellation reaps the Rust CLI without fallback or a response", async t => {
+  const session = start(t, { TFT_TEST_REQUEST_MS: "10000", TFT_TEST_HOLD_EVALUATE: "1" })
+  session.send(0, "tools/call", evaluate)
+  session.send("0", "test/hold")
+  await session.waitForMarker("trace.pid")
+  await session.waitForMarker("node-holding")
+  cancel(session, 0)
+  cancel(session, 0)
+  session.send("release", "test/release")
+  await session.waitForResponse("release")
+  assert.equal(session.hasMarker("node-received-cancellation"), false)
+  await session.waitForChildExit("trace")
+  await session.finish(["trace", "node"])
+  assert.equal(session.hasMarker("node-held-evaluate"), false)
+  assert.doesNotMatch(session.stderr, /using Node/)
+  assert.deepEqual(session.frames, [expectedNodeResult("0"), expectedNodeResult("release")])
+})
+
+test("cancellation of a Node fallback holds its slot until the late reply", async t => {
+  const session = start(t, {
+    TFT_TEST_BURST: "1", TFT_TEST_TRACE_MODE: "close", TFT_TEST_HOLD_EVALUATE: "1", TFT_TEST_REQUEST_MS: "10000",
+  })
+  session.send("7", "tools/call", evaluate)
+  for (const id of [7, "a", "b"]) session.send(id, "test/hold")
+  await session.waitForMarker("node-held-evaluate")
+  await session.waitForMarker("node-burst-3")
+  session.send(undefined, "notifications/cancelled", { requestId: "a", reason: 123 })
+  cancel(session, "7")
+  session.send("overflow", "ping")
+  await session.waitForResponse("overflow")
+  session.send(undefined, "test/release")
+  await session.waitForResponse(undefined)
+  cancel(session, 7)
+  cancel(session, "future")
+  session.send("7", "ping")
+  session.send("future", "ping")
+  await session.waitForResponse("future")
+  await session.finish(["node", ...session.traceNames()])
+  assert.equal(session.hasMarker("node-received-cancellation"), false)
+  assert.deepEqual(session.frames, [
+    busy("overflow"), ...[7, "a", "b"].map(expectedNodeResult),
+    { jsonrpc: "2.0", method: "test/released" }, expectedNodeResult("future"),
+  ])
+})
+
+test("EOF closes Node with a cancelled call still held", async t => {
+  const session = start(t, { TFT_TEST_REQUEST_MS: "10000" })
+  session.send("", "test/hold")
+  await session.waitForMarker("node-holding")
+  cancel(session, "")
+  await session.finish(["node"])
+  assert.equal(session.hasMarker("node-received-cancellation"), false)
+  assert.deepEqual(session.frames, [])
+})
 
 test("a tools/call burst is bounded across both backends and drains at EOF", async t => {
   const session = start(t, { TFT_TEST_BURST: "1", TFT_TEST_REQUEST_MS: "10000" })
