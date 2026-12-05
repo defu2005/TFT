@@ -10,6 +10,9 @@ from uuid import uuid4
 SCHEMA = "tft.player.sim.v1"
 SCENARIO = "tabletop-8-seats"
 LEGACY_SCENARIO = "tabletop-1"
+MATCH_SCENARIO = "tabletop-standard-fixture-1"
+MATCH_PATCH = "19.1"
+MATCH_MODE = "standard-8-seat-fixture"
 HOME = "home"
 BOARD = tuple(f"P{i}" for i in range(1, 10))
 BENCH = tuple(f"B{i}" for i in range(1, 4))
@@ -37,6 +40,12 @@ SEATS = {
 LEGACY_OPPONENTS = ("amber", "violet")
 OFFERS = (("Jade", "Flint", "Topaz"), ("Aster", "Quartz", "Spark"), ("Mica", "Jade", "Aster"))
 CHOICES = {"coin": ("Take 3 coins", 3), "gear": ("Take one gear", 0)}
+ROUND_CHOICES = {2: ("augment", "armory"), 3: ("carousel", "patch_event"), 4: ("reward",)}
+CHOICE_OPTIONS = {
+    "augment": ("coin", "gear"), "armory": ("gear", "tonic"), "carousel": ("Quartz", "Flint"),
+    "patch_event": ("trade", "skip"), "reward": ("coin", "tonic"),
+}
+SEAT_LOSS = dict(zip(SEATS, (1, 4, 2, 3, 1, 5, 2, 4)))
 
 
 class Rejected(ValueError):
@@ -48,11 +57,17 @@ def require(condition, reason):
         raise Rejected(reason)
 
 
-def initial_state():
-    return {"actor": "player", "view": HOME, "revision": 0, "phase": "planning", "round": 1,
+def initial_state(scenario=SCENARIO):
+    state = {"actor": "player", "view": HOME, "revision": 0, "phase": "planning", "round": 1,
             "gold": 12, "xp": 0, "level": 2, "rolls": 0, "serial": 0, "gear": 1,
             "cells": {"P1": "Jade-0", "P5": "Mica-0", "B1": "Spark-0"},
             "equipped": {}, "offers": list(OFFERS[0])}
+    if scenario == MATCH_SCENARIO:
+        state.update(shopLocked=False, shopIndex=0, items=1, loot=0, choices=[], augmentRerolls=1,
+                     augmentOffer=list(CHOICE_OPTIONS["augment"]), decisions=[],
+                     health=dict.fromkeys(SEATS, 8), eliminated=[], camera="overview",
+                     inspect=None, ping=None, scoreboard=False)
+    return state
 
 
 def snapshot(state, scenario=SCENARIO):
@@ -60,8 +75,11 @@ def snapshot(state, scenario=SCENARIO):
     if view != HOME and scenario != LEGACY_SCENARIO:
         # Keep private player state out of both the renderer and recorded
         # scout frames. Only the selected fixture board is projected.
-        return {"view": view, "revision": state["revision"],
-                "visibleCells": dict(SEATS[view].units), "visibleEquipped": {}}
+        visible = {"view": view, "revision": state["revision"],
+                   "visibleCells": dict(SEATS[view].units), "visibleEquipped": {}}
+        if scenario == MATCH_SCENARIO:
+            visible.update({key: deepcopy(state[key]) for key in ("camera", "inspect", "ping")})
+        return visible
     result = deepcopy(state)
     result["visibleCells"] = deepcopy(state["cells"]) if view == HOME else dict(SEATS[view].units)
     result["visibleEquipped"] = deepcopy(state["equipped"]) if view == HOME else {}
@@ -74,14 +92,138 @@ def require_home(state, target):
     require(state["phase"] == "planning", "planning_required")
 
 
+def free_bench(state):
+    return next((slot for slot in BENCH if slot not in state["cells"]), None)
+
+
+def refresh_shop(state):
+    state["shopIndex"] += 1
+    state["offers"] = list(OFFERS[state["shopIndex"] % len(OFFERS)])
+
+
+def choose_offer(state, target):
+    require(state["view"] == HOME and target.get("board") == HOME, "wrong_board")
+    require(state["phase"] == "choice" and state["choices"], "choice_unavailable")
+    category = state["choices"][0]
+    options = state["augmentOffer"] if category == "augment" else CHOICE_OPTIONS[category]
+    choice = target.get("choice")
+    require(target.get("category") == category and choice in options, "unknown_choice")
+    if category == "carousel":
+        free = free_bench(state)
+        require(free is not None, "bench_full")
+        state["serial"] += 1
+        state["cells"][free] = f"{choice}-{state['serial']}"
+    elif choice == "trade":
+        require(state["gold"] >= 1, "insufficient_gold")
+        state["gold"] -= 1
+        state["gear"] += 1
+    elif choice != "skip":
+        key, amount = {"coin": ("gold", 3), "gear": ("gear", 1), "tonic": ("items", 1)}[choice]
+        state[key] += amount
+    state["decisions"].append({"round": state["round"], "category": category, "choice": choice})
+    state["choices"].pop(0)
+    if not state["choices"]:
+        state["phase"] = "planning"
+
+
+def advance_match(state, target):
+    require(state["view"] == HOME and target.get("board") == HOME, "wrong_board")
+    require(state["phase"] in ("planning", "combat"), "choice_required")
+    if state["phase"] == "planning":
+        state["phase"] = "combat"
+        return
+    for seat, loss in SEAT_LOSS.items():
+        if state["health"][seat]:
+            state["health"][seat] = max(0, state["health"][seat] - loss)
+            if not state["health"][seat]:
+                state["eliminated"].append(seat)
+    if state["round"] == 5 or not state["health"][HOME]:
+        state["phase"] = "results"
+        state["scoreboard"] = True
+        return
+    state["round"] += 1
+    state["gold"] += 3
+    state["loot"] += 1
+    if not state["shopLocked"]:
+        refresh_shop(state)
+    state["choices"] = list(ROUND_CHOICES.get(state["round"], ()))
+    state["phase"] = "choice" if state["choices"] else "planning"
+
+
+def apply_match_action(state, kind, target):
+    if kind == "wait":
+        advance_match(state, target)
+    elif kind == "finish":
+        require(state["view"] == HOME and target.get("board") == HOME, "wrong_board")
+        require(state["phase"] == "results", "results_required")
+        state["phase"] = "ended"
+    elif kind == "choice":
+        choose_offer(state, target)
+    elif kind == "augment_reroll":
+        require(state["view"] == HOME and target.get("board") == HOME, "wrong_board")
+        require(state["phase"] == "choice" and state["choices"][0] == "augment", "choice_unavailable")
+        require(state["augmentRerolls"] > 0, "reroll_limit")
+        state["augmentRerolls"] -= 1
+        state["augmentOffer"] = ["coin", "tonic"]
+    elif kind == "scoreboard":
+        require(state["view"] == HOME and target.get("board") == HOME, "wrong_board")
+        state["scoreboard"] = not state["scoreboard"]
+    elif kind in ("camera", "inspect", "ping"):
+        require(target.get("board") == state["view"], "wrong_board")
+        if kind == "camera":
+            camera = target.get("mode")
+            require(camera in ("overview", "detail"), "invalid_camera")
+            state["camera"] = camera
+        else:
+            slot = target.get("slot")
+            cells = state["cells"] if state["view"] == HOME else dict(SEATS[state["view"]].units)
+            require(slot in (SLOTS if state["view"] == HOME else BOARD), "wrong_slot")
+            require(kind == "ping" or slot in cells, "empty_source")
+            state[kind] = slot
+    elif kind in ("lock", "pickup", "use_item", "unequip", "cancel_drag", "roll"):
+        require_home(state, target)
+        if kind == "lock":
+            state["shopLocked"] = not state["shopLocked"]
+        elif kind == "pickup":
+            require(state["loot"] > 0, "no_loot")
+            state["loot"] -= 1
+            state["items"] += 1
+        elif kind == "use_item":
+            require(state["items"] > 0, "no_item")
+            state["items"] -= 1
+            state["gold"] += 2
+        elif kind == "unequip":
+            unit = state["cells"].get(target.get("slot"))
+            require(unit in state["equipped"], "gear_unavailable")
+            del state["equipped"][unit]
+            state["gear"] += 1
+        elif kind == "cancel_drag":
+            require(target.get("from") in state["cells"], "empty_source")
+        elif kind == "roll":
+            require(state["gold"] >= 2, "insufficient_gold")
+            state["gold"] -= 2
+            state["rolls"] += 1
+            refresh_shop(state)
+    else:
+        return False
+    return True
+
+
 def apply_action(state, kind, target, scenario):
     require(state["phase"] != "ended", "match_ended")
+    full = scenario == MATCH_SCENARIO
+    if full and apply_match_action(state, kind, target):
+        state["revision"] += 1
+        return
     if kind in ("scout", "return"):
         board = target.get("board")
         seats = LEGACY_OPPONENTS if scenario == LEGACY_SCENARIO else SEATS
         require(isinstance(board, str) and (board != HOME and board in seats if kind == "scout" else board == HOME),
                 "wrong_board")
         require(state["view"] != board, "already_viewing")
+        if full:
+            require(board not in state["eliminated"], "seat_eliminated")
+            state.update(inspect=None, ping=None, scoreboard=False)
         state["view"] = board
     elif kind in ("move", "sell", "equip", "buy", "roll", "xp"):
         require_home(state, target)
@@ -90,6 +232,8 @@ def apply_action(state, kind, target, scenario):
             source, destination = target.get("from"), target.get("slot")
             require(source in SLOTS and destination in SLOTS and source != destination, "wrong_slot")
             require(source in cells, "empty_source")
+            if full and source in BENCH and destination in BOARD and destination not in cells:
+                require(sum(slot in cells for slot in BOARD) < state["level"], "board_full")
             unit = cells.pop(source)
             displaced = cells.get(destination)
             cells[destination] = unit
@@ -110,7 +254,11 @@ def apply_action(state, kind, target, scenario):
             index = target.get("slot")
             require(type(index) is int and 1 <= index <= len(state["offers"]), "wrong_slot")
             unit = state["offers"][index - 1]
-            free = next((slot for slot in BENCH if slot not in cells), None)
+            free = free_bench(state)
+            if full:
+                require(free is not None, "bench_full")
+                require(bool(unit), "sold_out")
+                require(state["gold"] >= 2, "insufficient_gold")
             require(unit and free and state["gold"] >= 2, "purchase_unavailable")
             state["gold"] -= 2
             state["serial"] += 1
@@ -122,6 +270,8 @@ def apply_action(state, kind, target, scenario):
             state["rolls"] += 1
             state["offers"] = list(OFFERS[state["rolls"] % len(OFFERS)])
         else:
+            if full:
+                require(state["level"] < 4, "level_cap")
             require(state["gold"] >= 4, "insufficient_gold")
             state["gold"] -= 4
             state["xp"] += 4
@@ -174,13 +324,14 @@ def observe(kind, target, before, after, expected):
 
 class PlayerSession:
     def __init__(self, frame, scenario=SCENARIO):
-        self.state = initial_state()
+        self.state = initial_state(scenario)
         self.scenario = scenario
         self.frame = frame
         self.rows = []
         self.seen = set()
         self.origin = time.monotonic_ns()
-        self.record("session", 0, schemaVersion=SCHEMA, scenario=scenario, live="NOT_RUN")
+        rules = {"patch": MATCH_PATCH, "mode": MATCH_MODE} if scenario == MATCH_SCENARIO else {}
+        self.record("session", 0, schemaVersion=SCHEMA, scenario=scenario, live="NOT_RUN", **rules)
 
     def now(self):
         return (time.monotonic_ns() - self.origin) // 1000
@@ -228,7 +379,8 @@ class PlayerSession:
 def verify_replay(rows):
     session = rows[0]
     scenario = session.get("scenario")
-    require(session.get("schemaVersion") == SCHEMA and scenario in (SCENARIO, LEGACY_SCENARIO), "wrong_schema")
+    require(session.get("schemaVersion") == SCHEMA and scenario in (SCENARIO, LEGACY_SCENARIO, MATCH_SCENARIO),
+            "wrong_schema")
     frames = {row["seq"]: row["state"] for row in rows if row["type"] == "frame"}
 
     def check_frame(expected, index):
@@ -263,9 +415,53 @@ def save_evidence(path, rows):
     for row in rows:
         if row["type"] == "frame":
             image = f"frames/{row['seq']:04d}.png"
-            frame_hashes[image] = hashlib.sha256((path / image).read_bytes()).hexdigest()
+            try:
+                frame_hashes[image] = hashlib.sha256((path / image).read_bytes()).hexdigest()
+            except FileNotFoundError:
+                continue
     manifest = {"schemaVersion": SCHEMA, "scenario": rows[0]["scenario"], "source": "synthetic", "live": "NOT_RUN",
                 "dispatches": sum(row["type"] == "dispatch" for row in rows),
                 "timelineSha256": hashlib.sha256(timeline.read_bytes()).hexdigest(),
                 "frames": frame_hashes, "replay": "verified", "finalState": replayed}
+    if rows[0]["scenario"] == MATCH_SCENARIO:
+        manifest.update(patch=MATCH_PATCH, mode=MATCH_MODE)
     (path / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+def audit_evidence(path):
+    manifest = json.loads((path / "manifest.json").read_text(encoding="utf-8"))
+    data = (path / "timeline.jsonl").read_bytes()
+    require(manifest["schemaVersion"] == SCHEMA and manifest["source"] == "synthetic"
+            and manifest["timelineSha256"] == hashlib.sha256(data).hexdigest(), "timeline_hash_mismatch")
+    rows = [json.loads(line) for line in data.splitlines()]
+    require(manifest["scenario"] == rows[0]["scenario"]
+            and manifest["finalState"] == verify_replay(rows), "manifest_replay_mismatch")
+    if rows[0]["scenario"] == MATCH_SCENARIO:
+        require(manifest.get("patch") == MATCH_PATCH and manifest.get("mode") == MATCH_MODE,
+                "manifest_rules_mismatch")
+    errors = {}
+    for row in rows:
+        if row["type"] != "frame":
+            continue
+        index = row["seq"]
+        image = f"frames/{index:04d}.png"
+        try:
+            digest = hashlib.sha256((path / image).read_bytes()).hexdigest()
+        except OSError:
+            errors[index] = "missing_frame"
+            continue
+        if manifest["frames"].get(image) != digest:
+            errors[index] = "frame_hash_mismatch"
+    results = []
+    for row in rows:
+        if row["type"] not in ("observed", "rejected"):
+            continue
+        verdict, reason = row["verdict"], row["reason"]
+        if row["type"] == "observed":
+            invalid = [errors.get(row[key], "missing_frame" if row[key] is None else None)
+                       for key in ("before", "after")]
+            if any(invalid):
+                verdict, reason = "unknown", next(error for error in invalid if error)
+        results.append({**{key: row[key] for key in ("seq", "id", "actor", "kind", "target")},
+                        "verdict": verdict, "reason": reason})
+    return {"source": "synthetic", "live": "NOT_RUN", "replay": "verified", "results": results}

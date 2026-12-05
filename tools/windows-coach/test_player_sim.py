@@ -3,15 +3,18 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 import tkinter as tk
 import unittest
+from unittest.mock import patch
 
 from PIL import Image
 
 from operator_ui import Operator
-from player_model import HOME, LEGACY_SCENARIO, SCENARIO, SEATS, PlayerSession, Rejected, observe, snapshot, verify_replay
+from player_model import (HOME, LEGACY_SCENARIO, MATCH_SCENARIO, SEATS, PlayerSession, Rejected,
+                          audit_evidence, observe, snapshot, verify_replay)
 from player_table import SLOT_BOXES
 
 
@@ -39,6 +42,32 @@ def replay(session):
 
 
 class ModelTests(unittest.TestCase):
+    def test_fixture_limits_reject_before_dispatch_and_replay(self):
+        session = PlayerSession(lambda frame, _: frame, MATCH_SCENARIO)
+        def run(action, target=None):
+            return session.perform(intent(session, action, target), 0)
+        self.assertEqual(run("move", {"from": "B1", "slot": "P3"})["reason"], "board_full")
+        self.assertEqual(run("finish")["reason"], "results_required")
+        self.assertEqual(run("pickup")["reason"], "no_loot")
+        for slot in (1, 2):
+            self.assertEqual(run("buy", {"slot": slot})["verdict"], "matched")
+        self.assertEqual(run("buy", {"slot": 3})["reason"], "bench_full")
+        for _ in range(2):
+            self.assertEqual(run("xp")["verdict"], "matched")
+        self.assertEqual(session.state["level"], 3)
+        self.assertEqual(run("xp")["reason"], "insufficient_gold")
+        self.assertEqual(run("move", {"from": "B1", "slot": "P3"})["verdict"], "matched")
+        self.assertEqual(run("buy", {"slot": 1})["reason"], "sold_out")
+        self.assertEqual(run("unequip", {"slot": "P3"})["reason"], "gear_unavailable")
+        self.assertEqual(run("use_item")["verdict"], "matched")
+        self.assertEqual(run("use_item")["reason"], "no_item")
+        run("wait")
+        run("wait")
+        self.assertEqual(run("choice", {"category": "armory", "choice": "gear"})["reason"], "unknown_choice")
+        self.assertEqual(run("augment_reroll")["verdict"], "matched")
+        self.assertEqual(run("augment_reroll")["reason"], "reroll_limit")
+        self.assertEqual(replay(session), snapshot(session.state, MATCH_SCENARIO))
+
     def test_all_seats_project_only_the_active_snapshot_and_leave_fixtures_intact(self):
         session = PlayerSession(lambda frame, _: frame)
         home = snapshot(session.state)
@@ -214,7 +243,7 @@ class TableGuiTests(unittest.TestCase):
                              ("player", {"board": board}, "matched"))
             frame = table.session.rows[observation["after"]]
             self.assertEqual(frame["state"]["visibleCells"], EXPECTED_BOARDS[board])
-            self.assertEqual(set(frame["state"]), SCOUT_FIELDS)
+            self.assertEqual(set(frame["state"]), SCOUT_FIELDS | {"camera", "inspect", "ping"})
             image_path = table.directory / "frames" / f"{frame['seq']:04d}.png"
             with Image.open(image_path) as image:
                 occupied = {
@@ -239,7 +268,7 @@ class TableGuiTests(unittest.TestCase):
         manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
         self.assertEqual((manifest["source"], manifest["live"], manifest["replay"], manifest["dispatches"]),
                          ("synthetic", "NOT_RUN", "verified", len(route) + 2))
-        self.assertEqual(manifest["scenario"], SCENARIO)
+        self.assertEqual(manifest["scenario"], MATCH_SCENARIO)
         self.assertEqual(manifest["finalState"]["visibleCells"]["P3"], "Jade-0")
         def pixels(frame_index):
             with Image.open(folder / "frames" / f"{frame_index:04d}.png") as frame:
@@ -251,26 +280,91 @@ class TableGuiTests(unittest.TestCase):
         self.assertEqual(after, before[::-1])
         for path, digest in manifest["frames"].items():
             self.assertEqual(hashlib.sha256((folder / path).read_bytes()).hexdigest(), digest)
+        intact = audit_evidence(folder)
+        self.assertEqual(intact["results"][-1]["verdict"], "matched")
+        for bad in ("missing_frame", "frame_hash_mismatch"):
+            copied = folder.parent / bad
+            shutil.copytree(folder, copied)
+            image = copied / "frames" / f"{observation['after']:04d}.png"
+            if bad == "missing_frame":
+                image.unlink()
+            else:
+                image.write_bytes(image.read_bytes() + b"changed")
+            audit = audit_evidence(copied)
+            self.assertEqual(audit["replay"], "verified")
+            self.assertEqual((audit["results"][-1]["verdict"], audit["results"][-1]["reason"]),
+                             ("unknown", bad))
+            self.assertEqual((copied / "timeline.jsonl").read_bytes(), (folder / "timeline.jsonl").read_bytes())
+            with patch("operator_ui.filedialog.askdirectory", return_value=str(copied)):
+                self.operator.audit_button.invoke()
+            self.assertIn("1 thao tác unknown", self.operator.status.get())
+            self.assertEqual(json.loads((copied / "audit.json").read_text(encoding="utf-8")), audit)
 
     def test_buttons_update_economy_bench_and_phase(self):
         table = self.operator.table
         table.buy_buttons[0].invoke()
         self.assertEqual(table.session.state["cells"]["B2"], "Jade-1")
         self.drag("B2", "P5")
+        self.pointer("<ButtonPress-1>", "P5")
+        table.cancel_drag()
+        self.assertEqual(table.session.rows[-1]["kind"], "cancel_drag")
+        self.assertEqual(table.session.state["cells"]["P5"], "Jade-1")
         table.equip_button.invoke()
         self.assertIn("Jade-1", table.session.state["equipped"])
+        table.unequip_button.invoke()
+        self.assertNotIn("Jade-1", table.session.state["equipped"])
         table.roll_button.invoke()
         table.xp_button.invoke()
         self.pointer("<ButtonPress-1>", "B2")
         self.pointer("<ButtonRelease-1>", "B2")
         table.sell_button.invoke()
         self.assertNotIn("B2", table.session.state["cells"])
+        table.lock_button.invoke()
+        offers = list(table.session.state["offers"])
+        table.view_buttons["Camera chi tiết"].invoke()
+        self.pointer("<ButtonPress-1>", "P5")
+        self.pointer("<ButtonRelease-1>", "P5")
+        table.view_buttons["Đọc ô"].invoke()
+        table.view_buttons["Ping ô"].invoke()
+        state = table.session.state
+        self.assertEqual((state["camera"], state["inspect"], state["ping"]), ("detail", "P5", "P5"))
+        table.view_buttons["Bảng điểm"].invoke()
+        self.assertTrue(table.session.state["scoreboard"])
+        table.view_buttons["Bảng điểm"].invoke()
+        table.wait_button.invoke()
+        table.wait_button.invoke()
+        self.assertEqual(table.session.state["offers"], offers)
+        table.reroll_button.invoke()
+        table.choice_buttons[1].invoke()
+        table.choice_buttons[0].invoke()
+        self.assertEqual(table.session.state["phase"], "planning")
+        table.pickup_button.invoke()
+        gold = table.session.state["gold"]
+        table.item_button.invoke()
+        self.assertEqual(table.session.state["gold"], gold + 2)
+        table.lock_button.invoke()
+        table.wait_button.invoke()
+        table.wait_button.invoke()
+        self.assertNotEqual(table.session.state["offers"], offers)
+        table.choice_buttons[0].invoke()
+        table.choice_buttons[0].invoke()
+        self.assertEqual(table.session.state["phase"], "planning")
+        self.assertIn("amber", table.session.state["eliminated"])
+        table.scout_buttons["amber"].invoke()
+        self.assertEqual(table.session.rows[-1]["reason"], "seat_eliminated")
         table.wait_button.invoke()
         table.wait_button.invoke()
         table.choice_buttons[0].invoke()
-        self.assertEqual(table.session.state["phase"], "planning")
+        for _ in range(4):
+            table.wait_button.invoke()
+        self.assertEqual(table.session.state["phase"], "results")
         folder = self.operator.last_evidence
         table.finish_button.invoke()
         self.assertIsNone(self.operator.table)
-        self.assertEqual(json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
-                         ["finalState"]["phase"], "ended")
+        manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
+        self.assertEqual((manifest["patch"], manifest["mode"], manifest["finalState"]["phase"]),
+                         ("19.1", "standard-8-seat-fixture", "ended"))
+        self.assertEqual([choice["category"] for choice in manifest["finalState"]["decisions"]],
+                         ["augment", "armory", "carousel", "patch_event", "reward"])
+        self.assertTrue(all(row["verdict"] == "matched" for row in audit_evidence(folder)["results"]
+                            if row["reason"] != "seat_eliminated"))

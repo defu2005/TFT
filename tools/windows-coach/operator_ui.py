@@ -119,6 +119,8 @@ class Operator:
             row=9, column=0, columnspan=3, sticky="w", pady=(10, 0))
         self.tools_button = ttk.Button(main, text="Thư mục công cụ…", command=self.choose_tools)
         self.tools_button.grid(row=9, column=1, columnspan=2, sticky="e", pady=(10, 0))
+        self.audit_button = ttk.Button(main, text="Kiểm ảnh bằng chứng…", command=self.audit_tabletop)
+        self.audit_button.grid(row=9, column=1, sticky="w", pady=(10, 0))
         root.protocol("WM_DELETE_WINDOW", self.close)
         self.sync_mode()
         self.timer = root.after(40, self.poll)
@@ -136,6 +138,7 @@ class Operator:
         self.start_button.configure(state="disabled" if busy else "normal")
         self.mode_box.configure(state="disabled" if busy else "readonly")
         self.tools_button.configure(state="disabled" if busy else "normal")
+        self.audit_button.configure(state="disabled" if busy else "normal")
         self.stop_button.configure(state="normal" if busy else "disabled")
         self.open_button.configure(state="normal" if self.last_evidence else "disabled")
         if live and not self.window_rows:
@@ -284,6 +287,24 @@ class Operator:
                 self.opener(self.last_evidence)
             except OSError as error:
                 self.status.set(f"Không mở được thư mục bằng chứng · {error}")
+
+    def audit_tabletop(self):
+        from player_model import audit_evidence
+
+        selected = filedialog.askdirectory(parent=self.root, title="Chọn thư mục bằng chứng bàn thử",
+                                           initialdir=str(self.last_evidence or self.store))
+        if not selected:
+            return
+        path = Path(selected)
+        try:
+            result = audit_evidence(path)
+            write_json(path / "audit.json", result)
+            self.last_evidence = path
+            self.open_button.configure(state="normal")
+            unknown = sum(row["verdict"] == "unknown" for row in result["results"])
+            self.status.set(f"Replay xác định · {unknown} thao tác unknown · xem audit.json")
+        except (OSError, ValueError, KeyError, TypeError, IndexError) as error:
+            self.status.set(f"Không xác minh được bundle · {error}")
 
 
 def main():

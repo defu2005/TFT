@@ -4,7 +4,8 @@ from tkinter import ttk
 
 from PIL import Image, ImageDraw, ImageTk
 
-from player_model import BENCH, BOARD, HOME, SEATS, PlayerSession, save_evidence, snapshot
+from player_model import (BENCH, BOARD, CHOICE_OPTIONS, HOME, MATCH_SCENARIO, SEATS, PlayerSession,
+                          save_evidence, snapshot)
 
 WIDTH, HEIGHT = 544, 432
 SLOT_BOXES = {
@@ -30,7 +31,20 @@ REASONS = {
     "choice_required": "Chọn phần thưởng trước khi đi tiếp.",
     "match_ended": "Kịch bản đã kết thúc.",
     "missing_frame": "Thiếu khung bằng chứng.",
+    "bench_full": "Dãy dự bị đã đầy.",
+    "board_full": "Bàn đã đủ quân theo cấp hiện tại.",
+    "level_cap": "Đã đạt cấp tối đa của kịch bản.",
+    "sold_out": "Ô cửa hàng đã trống.",
+    "no_loot": "Không có loot chưa nhặt.",
+    "no_item": "Kho không còn vật phẩm dùng.",
+    "reroll_limit": "Đã dùng lượt đổi augment.",
+    "seat_eliminated": "Ghế này đã bị loại trong kịch bản.",
+    "results_required": "Chỉ kết thúc sau khi có bảng kết quả.",
 }
+OPTION_NAMES = {"coin": "3 vàng", "gear": "Lens", "tonic": "Tonic", "trade": "Đổi 1 vàng lấy Lens",
+                "skip": "Bỏ qua"}
+CATEGORY_NAMES = {"augment": "Augment", "armory": "Kho lựa chọn", "carousel": "Carousel",
+                  "patch_event": "Sự kiện fixture", "reward": "Phần thưởng"}
 
 
 def draw_frame(state):
@@ -44,6 +58,8 @@ def draw_frame(state):
     draw.text((39, 39), f"SEAT {seat.number:02} / {title}", fill=accent, font_size=17)
     if view == HOME:
         own = f"{state['gold']} COINS  /  LEVEL {state['level']}  /  XP {state['xp']}  /  GEAR {state['gear']}"
+        if "items" in state:
+            own += f"  /  ITEMS {state['items']}  /  LOOT {state['loot']}"
     else:
         own = "SCOUT VIEW  /  READ ONLY"
     draw.text((39, 67), own, fill="#c0ccdc", font_size=12)
@@ -57,13 +73,31 @@ def draw_frame(state):
         draw.text((left + 9, top + 7), name, fill="#c0ccdc", font_size=11)
         if unit:
             draw.polygon([(left+24, top+28), (left+34, top+38), (left+24, top+48), (left+14, top+38)], fill=accent)
-            draw.text((left + 42, top + 30), unit, fill="#eef5fc", font_size=13)
+            detail = state.get("camera") == "detail"
+            draw.text((left + 42, top + 30), unit, fill="#eef5fc", font_size=16 if detail else 13)
             if unit in state["visibleEquipped"]:
                 draw.ellipse((left+126, top+8, left+138, top+20), fill="#f7bf6a")
+        if state.get("ping") == name:
+            draw.rectangle((left + 2, top + 2, box[2] - 2, box[3] - 2), outline="#f7bf6a", width=2)
+    detail_slot = state.get("inspect")
+    if detail_slot:
+        unit = state["visibleCells"].get(detail_slot) or "EMPTY"
+        draw.text((39, 293), f"INSPECT {detail_slot} / {unit} / {state['visibleEquipped'].get(unit, '-')}",
+                  fill=accent, font_size=12)
     if view == HOME:
         draw.text((39, 310), "RESERVE", fill="#dce5f1", font_size=13)
         draw.text((39, 410), f"ROUND {state['round']}  /  {state['phase'].upper()}  /  REV {state['revision']}",
                   fill=accent, font_size=12)
+    if state.get("scoreboard"):
+        draw.rounded_rectangle((79, 88, 465, 388), radius=12, fill="#182433", outline=accent)
+        draw.text((102, 105), "RESULTS" if state["phase"] in ("results", "ended") else "FIXTURE SCOREBOARD",
+                  fill=accent, font_size=18)
+        eliminated = {key: index for index, key in enumerate(state["eliminated"])}
+        order = sorted(SEATS, key=lambda key: (-state["health"][key], -eliminated.get(key, -1), SEATS[key].number))
+        for index, key in enumerate(order):
+            hp = state["health"][key]
+            draw.text((102, 141 + index * 27), f"{index + 1}.  SEAT {SEATS[key].number:02}   {key.upper():<8}   "
+                      f"{hp} HP" + ("  OUT" if not hp else ""), fill="#eef5fc", font_size=13)
     return image
 
 
@@ -73,13 +107,13 @@ def slot_at(x, y):
 
 
 class PlayerTable:
-    def __init__(self, parent, directory, finish):
+    def __init__(self, parent, directory, finish, scenario=MATCH_SCENARIO):
         self.directory = directory
         self.finish = finish
         self.window = tk.Toplevel(parent)
         self.window.title("TFT Coach · Bàn thử người chơi")
         self.window.protocol("WM_DELETE_WINDOW", self.stop)
-        self.session = PlayerSession(self.evidence_frame)
+        self.session = PlayerSession(self.evidence_frame, scenario)
         self.intent_number = 0
         self.selected = None
         self.drag = None
@@ -101,6 +135,20 @@ class PlayerTable:
             button.grid(row=row, column=column, sticky="ew", padx=2, pady=2)
             self.scout_buttons[board] = button
         ttk.Label(content, textvariable=self.viewed).pack(anchor="w", pady=(0, 6))
+        if scenario == MATCH_SCENARIO:
+            view_controls = ttk.Frame(content)
+            view_controls.pack(fill="x", pady=(0, 6))
+            self.view_buttons = {}
+            for label, kind, fields in (
+                ("Camera tổng quan", "camera", lambda: {"mode": "overview"}),
+                ("Camera chi tiết", "camera", lambda: {"mode": "detail"}),
+                ("Đọc ô", "inspect", lambda: {"slot": self.selected}),
+                ("Ping ô", "ping", lambda: {"slot": self.selected}),
+                ("Bảng điểm", "scoreboard", lambda: {}),
+            ):
+                button = ttk.Button(view_controls, text=label, command=lambda k=kind, f=fields: self.act(k, f()))
+                button.pack(side="left")
+                self.view_buttons[label] = button
 
         body = ttk.Frame(content)
         body.pack(fill="both")
@@ -109,22 +157,33 @@ class PlayerTable:
         self.board.bind("<ButtonPress-1>", self.press)
         self.board.bind("<B1-Motion>", self.motion)
         self.board.bind("<ButtonRelease-1>", self.release)
+        self.window.bind("<Escape>", self.cancel_drag)
 
         sidebar = self.sidebar = ttk.Frame(body, padding=(13, 0, 0, 0))
         sidebar.pack(side="right", fill="y")
-        ttk.Label(sidebar, text="Giao dịch").pack(anchor="w")
-        self.buy_buttons = [self.button(sidebar, "", lambda n=i: self.act("buy", {"slot": n}))
+        tabs = ttk.Notebook(sidebar)
+        tabs.pack(fill="both", expand=True)
+        shop, inventory, turns = (ttk.Frame(tabs, padding=6) for _ in range(3))
+        for tab, label in ((shop, "Shop"), (inventory, "Kho"), (turns, "Lượt")):
+            tabs.add(tab, text=label)
+        self.buy_buttons = [self.button(shop, "", lambda n=i: self.act("buy", {"slot": n}))
                             for i in range(1, 4)]
-        self.roll_button = self.button(sidebar, "Đổi cửa hàng · 2 vàng", lambda: self.act("roll"))
-        self.xp_button = self.button(sidebar, "Mua XP · 4 vàng", lambda: self.act("xp"))
-        ttk.Label(sidebar, textvariable=self.selection, wraplength=175).pack(anchor="w", pady=(10, 0))
-        self.sell_button = self.button(sidebar, "Bán quân đã chọn", lambda: self.act("sell", {"slot": self.selected}))
-        self.equip_button = self.button(sidebar, "Gắn Lens cho quân", lambda: self.act("equip", {"slot": self.selected}))
-        ttk.Label(sidebar, text="Lượt chơi").pack(anchor="w", pady=(10, 0))
-        self.choice_buttons = [self.button(sidebar, label, lambda c=key: self.act("choice", {"choice": c}))
-                               for key, label in (("coin", "Chọn 3 vàng"), ("gear", "Chọn trang bị"))]
-        self.wait_button = self.button(sidebar, "Chờ / chuyển pha", lambda: self.act("wait"))
-        self.finish_button = self.button(sidebar, "Kết thúc trận", lambda: self.act("finish"))
+        self.roll_button = self.button(shop, "Đổi cửa hàng · 2 vàng", lambda: self.act("roll"))
+        self.xp_button = self.button(shop, "Mua XP · 4 vàng", lambda: self.act("xp"))
+        ttk.Label(inventory, textvariable=self.selection, wraplength=175).pack(anchor="w", pady=(10, 0))
+        self.sell_button = self.button(inventory, "Bán quân đã chọn", lambda: self.act("sell", {"slot": self.selected}))
+        self.equip_button = self.button(inventory, "Gắn Lens cho quân", lambda: self.act("equip", {"slot": self.selected}))
+        self.choice_title = ttk.Label(turns)
+        self.choice_title.pack(anchor="w")
+        self.choice_buttons = [self.button(turns, "", lambda i=index: self.choose(i)) for index in range(2)]
+        self.wait_button = self.button(turns, "Chờ / chuyển pha", lambda: self.act("wait"))
+        self.finish_button = self.button(turns, "Kết thúc trận", lambda: self.act("finish"))
+        if scenario == MATCH_SCENARIO:
+            self.lock_button = self.button(shop, "Khóa shop", lambda: self.act("lock"))
+            self.unequip_button = self.button(inventory, "Tháo Lens", lambda: self.act("unequip", {"slot": self.selected}))
+            self.pickup_button = self.button(inventory, "Nhặt loot", lambda: self.act("pickup"))
+            self.item_button = self.button(inventory, "Dùng Tonic · +2 vàng", lambda: self.act("use_item"))
+            self.reroll_button = self.button(turns, "Đổi augment", lambda: self.act("augment_reroll"))
         ttk.Label(content, textvariable=self.note, wraplength=720).pack(fill="x", pady=(9, 4))
         ttk.Button(content, text="Dừng và lưu bằng chứng", command=self.stop).pack(anchor="w")
         self.render(snapshot(self.session.state))
@@ -151,13 +210,33 @@ class PlayerTable:
                 self.sidebar.pack(side="right", fill="y")
             for index, (button, name) in enumerate(zip(self.buy_buttons, state["offers"]), 1):
                 button.configure(text=f"Mua {index} · {name or 'Trống'}")
-            for button in self.choice_buttons:
-                button.configure(state="normal" if state["phase"] == "choice" else "disabled")
+            active_choice = state["phase"] == "choice"
+            category, options = self.choices(state)
+            self.choice_title.configure(text=CATEGORY_NAMES[category] if active_choice else "Chưa đến lượt chọn")
+            for button, option in zip(self.choice_buttons, options):
+                button.configure(text=OPTION_NAMES.get(option, option), state="normal" if active_choice else "disabled")
+            if self.session.scenario == MATCH_SCENARIO:
+                self.lock_button.configure(text="Mở khóa shop" if state["shopLocked"] else "Khóa shop")
+                self.reroll_button.configure(state="normal" if active_choice and category == "augment" else "disabled")
+                self.finish_button.configure(state="normal" if state["phase"] == "results" else "disabled")
         else:
             for button in self.buy_buttons:
                 button.configure(text="")
             self.sidebar.pack_forget()
         return image
+
+    @staticmethod
+    def choices(state):
+        pending = state.get("choices") or ()
+        category = pending[0] if pending else "reward"
+        return category, state["augmentOffer"] if category == "augment" else CHOICE_OPTIONS[category]
+
+    def choose(self, index):
+        category, options = self.choices(self.session.state)
+        choice = options[index]
+        if self.session.scenario != MATCH_SCENARIO and choice == "tonic":
+            choice = "gear"
+        self.act("choice", {"category": category, "choice": choice})
 
     def evidence_frame(self, state, index):
         image = self.render(state)
@@ -187,6 +266,8 @@ class PlayerTable:
             self.stop("match_ended")
 
     def press(self, event):
+        if self.session.state.get("scoreboard"):
+            return
         slot = slot_at(event.x, event.y)
         state = self.session.state
         self.selected = slot
@@ -207,6 +288,13 @@ class PlayerTable:
         self.drag = None
         if abs(start[0] - event.x) + abs(start[1] - event.y) > 8:
             self.act("move", {"board": board, "from": source, "slot": slot_at(event.x, event.y)}, revision, deadline)
+
+    def cancel_drag(self, _event=None):
+        if self.drag:
+            _, source, board, revision, deadline = self.drag
+            self.drag = None
+            self.board.delete("drag")
+            self.act("cancel_drag", {"board": board, "from": source}, revision, deadline)
 
     def stop(self, reason="operator_stop"):
         if self.closed:
