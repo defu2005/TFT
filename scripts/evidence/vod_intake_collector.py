@@ -21,6 +21,7 @@ from typing import Any
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
 DEFAULT_FOLDERS_CONFIG = REPO_ROOT / "contracts" / "evidence-drive-folders.json"
 DEFAULT_OUTPUT_PATH = REPO_ROOT / "compute-queue" / "vod-intake" / "queue.json"
+DEFAULT_REGISTERED_SOURCES_PATH = REPO_ROOT / "vod-factory" / "sources"
 
 TWITCH_VIDEO_RE = re.compile(r"^/videos/(\d+)$")
 YOUTUBE_WATCH_RE = re.compile(r"^/(?:shorts|live)/([A-Za-z0-9_-]{6,})$")
@@ -210,6 +211,7 @@ def collect_intake_queue(
     existing_sources: set[str] | None = None,
     min_duration_sec: int = 600,
     default_patch: str = "19.x",
+    trust_registered_sources: bool = False,
 ) -> dict[str, Any]:
     known_urls = set(existing_sources or set())
     seen_keys: set[tuple[str, str]] = set()
@@ -229,7 +231,11 @@ def collect_intake_queue(
             continue
         platform, video_id, canonical_url = canon
 
-        if not is_set19_eligible(entry):
+        source_status = str(entry.get("status") or "").strip().lower()
+        if source_status == "blocked" or not (
+            (trust_registered_sources and source_status == "registered")
+            or is_set19_eligible(entry)
+        ):
             stats["rejected_non_set19"] += 1
             continue
 
@@ -290,6 +296,11 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--min-duration-sec", type=int, default=600)
     parser.add_argument("--patch", default="19.x")
     parser.add_argument("--config", default=str(DEFAULT_FOLDERS_CONFIG))
+    parser.add_argument(
+        "--trust-registered-sources",
+        action="store_true",
+        help="Treat registered entries in vod-factory/sources as Set 19 eligible",
+    )
     return parser
 
 
@@ -306,6 +317,8 @@ def main(argv: list[str] | None = None) -> int:
             raw_entries.extend(load_entries_from_json_path(pathlib.Path(path_str)))
         for url in args.channel_url:
             raw_entries.extend(fetch_channel_entries(url))
+        if args.trust_registered_sources and DEFAULT_REGISTERED_SOURCES_PATH.is_dir():
+            raw_entries.extend(load_entries_from_json_path(DEFAULT_REGISTERED_SOURCES_PATH))
 
         known = load_existing_sources(args.existing_manifest)
         queue_doc = collect_intake_queue(
@@ -314,6 +327,7 @@ def main(argv: list[str] | None = None) -> int:
             existing_sources=known,
             min_duration_sec=args.min_duration_sec,
             default_patch=args.patch,
+            trust_registered_sources=args.trust_registered_sources,
         )
 
         out_path = pathlib.Path(args.output)

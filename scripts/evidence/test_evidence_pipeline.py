@@ -126,6 +126,35 @@ class DriveManifestTests(unittest.TestCase):
 
 
 class VodIntakeCollectorTests(unittest.TestCase):
+    def test_trusted_registered_source_accepted_and_blocked_source_rejected(self) -> None:
+        sources = [
+            {
+                "url": "https://www.twitch.tv/videos/19190001",
+                "status": "registered",
+                "title": "Registered source without inline set metadata",
+            },
+            {
+                "url": "https://www.twitch.tv/videos/19190002",
+                "status": "blocked",
+                "set": 19,
+                "title": "Blocked source with otherwise eligible metadata",
+            },
+        ]
+
+        strict_queue = vod_intake_collector.collect_intake_queue(
+            sources,
+            target_drive_folder_id="1BHFN3MkupcMjVL0eozyrxn2ylX6c7hOF",
+        )
+        trusted_queue = vod_intake_collector.collect_intake_queue(
+            sources,
+            target_drive_folder_id="1BHFN3MkupcMjVL0eozyrxn2ylX6c7hOF",
+            trust_registered_sources=True,
+        )
+
+        self.assertEqual(strict_queue["items"], [])
+        self.assertEqual([item["video_id"] for item in trusted_queue["items"]], ["19190001"])
+        self.assertEqual(trusted_queue["stats"]["rejected_non_set19"], 1)
+
     def test_canonicalization_filtering_unknown_duration_and_allowlist(self) -> None:
         raw_entries = [
             {

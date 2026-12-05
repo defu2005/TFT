@@ -1,0 +1,111 @@
+{
+  "schema": "tft.vod.intake.queue.v1",
+  "target_drive_folder_id": "1BHFN3MkupcMjVL0eozyrxn2ylX6c7hOF",
+  "items": [
+    {
+      "platform": "twitch",
+      "video_id": "2936454956",
+      "canonical_url": "https://www.twitch.tv/videos/2936454956",
+      "title": null,
+      "channel": null,
+      "patch": "19.x",
+      "duration_sec": null,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "twitch",
+      "video_id": "2940354550",
+      "canonical_url": "https://www.twitch.tv/videos/2940354550",
+      "title": null,
+      "channel": null,
+      "patch": "19.x",
+      "duration_sec": null,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "twitch",
+      "video_id": "2942091425",
+      "canonical_url": "https://www.twitch.tv/videos/2942091425",
+      "title": null,
+      "channel": null,
+      "patch": "19.x",
+      "duration_sec": null,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "twitch",
+      "video_id": "2944355053",
+      "canonical_url": "https://www.twitch.tv/videos/2944355053",
+      "title": null,
+      "channel": null,
+      "patch": "19.x",
+      "duration_sec": null,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "twitch",
+      "video_id": "2944355827",
+      "canonical_url": "https://www.twitch.tv/videos/2944355827",
+      "title": null,
+      "channel": null,
+      "patch": "19.x",
+      "duration_sec": null,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "twitch",
+      "video_id": "2945289666",
+      "canonical_url": "https://www.twitch.tv/videos/2945289666",
+      "title": null,
+      "channel": null,
+      "patch": "19.x",
+      "duration_sec": null,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
+      "video_id": "5SgAu_5Opeo",
+      "canonical_url": "https://www.youtube.com/watch?v=5SgAu_5Opeo",
+      "title": null,
+      "channel": null,
+      "patch": "19.x",
+      "duration_sec": null,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
+      "video_id": "LZA3oabsmvw",
+      "canonical_url": "https://www.youtube.com/watch?v=LZA3oabsmvw",
+      "title": null,
+      "channel": null,
+      "patch": "19.x",
+      "duration_sec": null,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
+      "video_id": "imrbCN9i8u4",
+      "canonical_url": "https://www.youtube.com/watch?v=imrbCN9i8u4",
+      "title": null,
+      "channel": null,
+      "patch": "19.x",
+      "duration_sec": null,
+      "published_at": null,
+      "status": "queued"
+    }
+  ],
+  "stats": {
+    "accepted": 9,
+    "rejected_non_set19": 2,
+    "rejected_duplicate": 0,
+    "rejected_invalid": 0
+  }
+}
