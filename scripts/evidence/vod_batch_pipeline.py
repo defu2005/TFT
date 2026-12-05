@@ -14,6 +14,7 @@ import tempfile
 import drive_manifest
 import extract_hud_crops as crops
 import gdrive_uploader_bridge as bridge
+from vod_intake_collector import queue_lock
 
 
 SPLIT_FOLDERS = {"calibration": "vods", "holdout-sealed": "holdout-sealed"}
@@ -53,25 +54,26 @@ def read_queue(path: Path) -> list[dict]:
 
 
 def advance_queue(path: Path, selected: dict, split: str, status: str) -> None:
-    # Re-read to preserve metadata and any progress published since selection.
-    doc = json.loads(path.read_text(encoding="utf-8"))
-    aliases = crops.vod_aliases(selected)
-    rows = [row for row in doc["items"] if aliases & crops.vod_aliases(row)]
-    if not rows:
-        raise ValueError(f"Selected VOD is no longer in the queue: {selected['video_id']}")
-    changed = False
-    for row in rows:
-        if row.get("split") not in (None, "", split):
-            raise ValueError(f"split_conflict for video {selected['video_id']}")
-        row_status = queue_status(row)
-        if row.get("split") != split:
-            row["split"] = split
-            changed = True
-        if STATUS_ORDER[status] > STATUS_ORDER[row_status]:
-            row["status"] = status
-            changed = True
-    if changed:
-        crops.write_json_atomic(path, doc)
+    with queue_lock(path):
+        # Re-read to preserve metadata and any progress published since selection.
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        aliases = crops.vod_aliases(selected)
+        rows = [row for row in doc["items"] if aliases & crops.vod_aliases(row)]
+        if not rows:
+            raise ValueError(f"Selected VOD is no longer in the queue: {selected['video_id']}")
+        changed = False
+        for row in rows:
+            if row.get("split") not in (None, "", split):
+                raise ValueError(f"split_conflict for video {selected['video_id']}")
+            row_status = queue_status(row)
+            if row.get("split") != split:
+                row["split"] = split
+                changed = True
+            if STATUS_ORDER[status] > STATUS_ORDER[row_status]:
+                row["status"] = status
+                changed = True
+        if changed:
+            crops.write_json_atomic(path, doc)
 
 
 def find_folder(config_path: Path, split: str) -> str:
@@ -108,8 +110,10 @@ def process_batch(
 
     results = []
     crop_jobs = []
+    crop_errors = []
     with nullcontext() if dry_run else crops.evidence_lock(manifest_dir):
-        items = read_queue(queue_path)
+        with nullcontext() if dry_run else queue_lock(queue_path):
+            items = read_queue(queue_path)
         manifests = {
             name: crops.read_manifest(manifest_dir / f"{name}.manifest.json", name)
             for name in (*SPLIT_FOLDERS, "vods", "ocr-crops")
@@ -129,7 +133,10 @@ def process_batch(
         blocked_aliases = set().union(
             *(crops.vod_aliases(entry) for entry in blocked_entries + opposite_assignments)
         )
-        blocked_hashes = {entry["sha256"].lower() for entry in blocked_entries}
+        blocked_hashes = {
+            digest.lower() for entry in blocked_entries + opposite_assignments
+            if isinstance(digest := entry.get("sha256"), str) and digest
+        }
         for item in items:
             if item.get("split") == opposite:
                 blocked_aliases.update(crops.vod_aliases(item))
@@ -182,7 +189,7 @@ def process_batch(
                             for item, _, _ in selected],
             }
         if not selected:
-            return {"split": split, "dry_run": False, "results": []}
+            return {"split": split, "dry_run": False, "results": [], "crop_errors": []}
 
         manifest_path = manifest_dir / f"{split}.manifest.json"
         folder_id = find_folder(config_path, split)
@@ -211,15 +218,17 @@ def process_batch(
                 results.append({"video_id": video_id, "status": "skipped_duplicate"})
                 continue
 
-            advance_queue(queue_path, item, split, "downloaded")
-            assignment = assignments.get(canonical_url)
-            if assignment is None or (extract_crops and not assignment.get("crops_pending")):
-                assignment = {"canonical_url": canonical_url, "video_id": video_id}
-                if extract_crops:
-                    assignment["crops_pending"] = True
+            previous = assignments.get(canonical_url, {})
+            assignment = {
+                **previous, "canonical_url": canonical_url, "video_id": video_id, "sha256": digest,
+            }
+            if extract_crops:
+                assignment["crops_pending"] = True
+            if assignment != previous:
                 assignments[canonical_url] = assignment
                 doc["vod_assignments"] = list(assignments.values())
                 crops.write_json_atomic(manifest_path, doc)
+            advance_queue(queue_path, item, split, "downloaded")
 
             if already_recorded and not extract_crops:
                 advance_queue(queue_path, item, split, "uploaded")
@@ -242,10 +251,14 @@ def process_batch(
 
     # The extractor takes the same writer lock and checks sealed provenance again.
     for video, canonical_url, video_id, patch in crop_jobs:
-        crops.extract_hud_crops(
-            video, crops_dir, canonical_url=canonical_url, video_id=video_id, patch=patch,
-            manifest_dir=manifest_dir, config_path=config_path,
-        )
+        try:
+            crops.extract_hud_crops(
+                video, crops_dir, canonical_url=canonical_url, video_id=video_id, patch=patch,
+                manifest_dir=manifest_dir, config_path=config_path,
+            )
+        except Exception as exc:
+            crop_errors.append({"video_id": video_id, "canonical_url": canonical_url, "error": str(exc)})
+            continue
         with crops.evidence_lock(manifest_dir):
             doc = crops.read_manifest(manifest_path, split)
             for assignment in doc.get("vod_assignments", []):
@@ -253,7 +266,7 @@ def process_batch(
                     assignment.pop("crops_pending", None)
                     crops.write_json_atomic(manifest_path, doc)
                     break
-    return {"split": split, "dry_run": False, "results": results}
+    return {"split": split, "dry_run": False, "results": results, "crop_errors": crop_errors}
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -278,7 +291,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Error: {exc}", file=sys.stderr)
         return 1
     print(json.dumps(result, indent=2))
-    return 0
+    return 1 if result.get("crop_errors") else 0
 
 
 if __name__ == "__main__":

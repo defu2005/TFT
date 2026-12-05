@@ -10,12 +10,16 @@ an allowlisted queue for the local Stage-2 gdrive uploader bridge.
 from __future__ import annotations
 
 import argparse
+from contextlib import contextmanager
+import errno
 import json
+import os
 import pathlib
 import re
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.parse
 from typing import Any
 
@@ -58,6 +62,71 @@ ALLOWLISTED_ITEM_KEYS = (
     "published_at",
     "status",
 )
+
+
+@contextmanager
+def file_lock(lock_path: pathlib.Path):
+    """Acquire a sidecar file lock with a bounded wait."""
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    with lock_path.open("a+b") as lock:
+        windows = os.name == "nt"
+        retry_errnos = {errno.EACCES, errno.EAGAIN}
+        if windows:
+            import msvcrt
+
+            retry_errnos.add(errno.EDEADLK)
+        else:
+            import fcntl
+
+        deadline = time.monotonic() + 30
+        while True:
+            try:
+                if windows:
+                    lock.seek(0)
+                    msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+                else:
+                    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except OSError as exc:
+                if exc.errno not in retry_errnos:
+                    raise
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise TimeoutError(f"Timed out acquiring lock: {lock_path}") from exc
+                time.sleep(min(0.05, remaining))
+
+        try:
+            yield
+        finally:
+            if windows:
+                lock.seek(0)
+                msvcrt.locking(lock.fileno(), msvcrt.LK_UNLCK, 1)
+            else:
+                fcntl.flock(lock, fcntl.LOCK_UN)
+
+
+def queue_lock(queue_path: pathlib.Path):
+    """Serialize updates to one intake queue across all writers."""
+    path = queue_path.resolve()
+    return file_lock(path.with_name(f".{path.name}.lock"))
+
+
+def write_json_atomic(path: pathlib.Path, doc: dict) -> None:
+    """Replace a JSON file using a fully written temporary sibling."""
+    temp_path = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w", encoding="utf-8", newline="\n", dir=path.parent, delete=False
+        ) as handle:
+            temp_path = pathlib.Path(handle.name)
+            json.dump(doc, handle, indent=2, ensure_ascii=False)
+            handle.write("\n")
+            handle.flush()
+            os.fsync(handle.fileno())
+        temp_path.replace(path)
+    finally:
+        if temp_path is not None:
+            temp_path.unlink(missing_ok=True)
 
 
 def load_target_vods_folder_id(config_path: pathlib.Path) -> str:
@@ -522,25 +591,22 @@ def main(argv: list[str] | None = None) -> int:
             default_patch=args.patch,
             trust_registered_sources=args.trust_registered_sources,
         )
-        if args.merge_shards or args.existing_queue:
-            existing = _read_queue(args.existing_queue) if args.existing_queue and args.existing_queue.exists() else None
-            shards = _load_shard_queues(args.merge_shards)
-            if raw_entries:
-                shards.append(queue_doc)
-            queue_doc = merge_intake_queues(existing, shards, target_drive_folder_id=target_folder_id, existing_sources=known)
-        if args.continue_on_channel_error:
-            queue_doc["channel_errors"] = channel_errors
-
         out_path = pathlib.Path(args.output)
-        out_path.parent.mkdir(parents=True, exist_ok=True)
-        handle = tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=out_path.parent, delete=False)
-        temp_path = pathlib.Path(handle.name)
-        try:
-            with handle:
-                handle.write(json.dumps(queue_doc, indent=2, ensure_ascii=False) + "\n")
-            temp_path.replace(out_path)
-        finally:
-            temp_path.unlink(missing_ok=True)
+        with queue_lock(out_path):
+            if args.merge_shards or args.existing_queue:
+                existing = (
+                    _read_queue(args.existing_queue)
+                    if args.existing_queue and args.existing_queue.exists() else None
+                )
+                shards = _load_shard_queues(args.merge_shards)
+                if raw_entries:
+                    shards.append(queue_doc)
+                queue_doc = merge_intake_queues(
+                    existing, shards, target_drive_folder_id=target_folder_id, existing_sources=known
+                )
+            if args.continue_on_channel_error:
+                queue_doc["channel_errors"] = channel_errors
+            write_json_atomic(out_path, queue_doc)
         print(json.dumps({"output": str(out_path), "stats": queue_doc["stats"]}, indent=2))
         return 0
     except Exception as exc:

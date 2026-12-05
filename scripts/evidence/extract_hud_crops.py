@@ -4,20 +4,18 @@
 from __future__ import annotations
 
 import argparse
-from contextlib import contextmanager, nullcontext
+from contextlib import nullcontext
 from datetime import datetime, timezone
-import errno
 import json
-import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
-import time
 
 import drive_manifest
-from vod_intake_collector import canonicalize_vod_url
+from vod_intake_collector import canonicalize_vod_url, file_lock, write_json_atomic
 
 
 # Normalized (left, top, right, bottom) boxes for the default 16:9 desktop HUD.
@@ -35,63 +33,9 @@ SET19_ROIS = {
 DEFAULT_CROPS_DIR = drive_manifest.REPO_ROOT / "compute-queue" / "vod-intake" / "ocr-crops"
 
 
-@contextmanager
 def evidence_lock(manifest_dir: Path):
-    """Serialize the batch and crop writers sharing a manifest directory."""
-    manifest_dir.mkdir(parents=True, exist_ok=True)
-    with (manifest_dir / ".vod-evidence.lock").open("a+b") as lock:
-        windows = os.name == "nt"
-        retry_errnos = {errno.EACCES, errno.EAGAIN}
-        if windows:
-            import msvcrt
-
-            retry_errnos.add(errno.EDEADLK)
-        else:
-            import fcntl
-
-        deadline = time.monotonic() + 30
-        while True:
-            try:
-                if windows:
-                    lock.seek(0)
-                    msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
-                else:
-                    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                break
-            except OSError as exc:
-                if exc.errno not in retry_errnos:
-                    raise
-                remaining = deadline - time.monotonic()
-                if remaining <= 0:
-                    raise TimeoutError(f"Timed out acquiring evidence lock in {manifest_dir}") from exc
-                time.sleep(min(0.05, remaining))
-
-        try:
-            yield
-        finally:
-            if windows:
-                lock.seek(0)
-                msvcrt.locking(lock.fileno(), msvcrt.LK_UNLCK, 1)
-            else:
-                fcntl.flock(lock, fcntl.LOCK_UN)
-
-
-def write_json_atomic(path: Path, doc: dict) -> None:
-    """Replace a JSON file using a fully written temporary sibling."""
-    temp_path = None
-    try:
-        with tempfile.NamedTemporaryFile(
-            mode="w", encoding="utf-8", newline="\n", dir=path.parent, delete=False
-        ) as handle:
-            temp_path = Path(handle.name)
-            json.dump(doc, handle, indent=2, ensure_ascii=False)
-            handle.write("\n")
-            handle.flush()
-            os.fsync(handle.fileno())
-        temp_path.replace(path)
-    finally:
-        if temp_path is not None:
-            temp_path.unlink(missing_ok=True)
+    """Serialize writers sharing an evidence manifest directory."""
+    return file_lock(manifest_dir / ".vod-evidence.lock")
 
 
 def read_manifest(path: Path, split: str) -> dict:
@@ -239,7 +183,6 @@ def extract_hud_crops(
         raise ValueError("A supported VOD URL is required to check holdout-sealed provenance")
     canonical_url = canonical[2]
     provenance = {"canonical_url": canonical_url, "video_id": video_id or canonical[1]}
-    video_digest = drive_manifest.compute_sha256(video_path)
     result = {"dry_run": dry_run, "recorded": 0, "duplicates": 0}
 
     def check_holdout():
@@ -249,51 +192,71 @@ def extract_hud_crops(
             if video_digest == str(entry.get("sha256", "")).lower() or aliases & vod_aliases(entry):
                 raise ValueError(f"holdout-sealed VOD cannot produce OCR crops: {canonical_url}")
 
-    manifest_path = manifest_dir / "ocr-crops.manifest.json"
-    with nullcontext() if dry_run else evidence_lock(manifest_dir):
-        check_holdout()
-        require_real_manifest(read_manifest(manifest_path, "ocr-crops"))
-
-    try:
-        folder_id = _crop_folder_id(config_path)
-    except FileNotFoundError:
-        # Dry runs also support offline environments with no Drive registry.
-        if not dry_run:
-            raise
-    if dry_run:
-        return result
-
-    out_dir.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix=".extract-", dir=out_dir) as work:
-        extracted = Path(work)
-        run_ffmpeg_crop(video_path, extracted)
-        candidates = [
-            (png, drive_manifest.compute_sha256(png)) for png in sorted(extracted.rglob("*.png"))
-        ]
-        with evidence_lock(manifest_dir):
+    with tempfile.TemporaryDirectory(prefix=".crop-video-") as snapshot_dir:
+        staged_video = Path(snapshot_dir) / video_path.name
+        shutil.copyfile(video_path, staged_video)
+        video_digest = drive_manifest.compute_sha256(staged_video)
+        manifest_path = manifest_dir / "ocr-crops.manifest.json"
+        with nullcontext() if dry_run else evidence_lock(manifest_dir):
             check_holdout()
-            doc = read_manifest(manifest_path, "ocr-crops")
-            require_real_manifest(doc)
-            seen = {entry["sha256"].lower() for entry in doc["entries"]}
-            for png, digest in candidates:
-                if digest in seen:
-                    result["duplicates"] += 1
-                    continue
-                name = f"{digest}-{png.name}"
-                staged = png.replace(png.with_name(name))
-                drive_id = drive_manifest.upload_to_drive(staged, folder_id)
-                entry = evidence_entry(
-                    staged, split="ocr-crops", patch=patch, source=canonical_url,
-                    digest=digest, drive_id=drive_id, source_sha256=video_digest, **provenance,
-                )
-                destination = staged.replace(out_dir / name)
-                try:
-                    append_entry(manifest_path, doc, entry)
-                except BaseException:
-                    destination.unlink(missing_ok=True)
-                    raise
-                seen.add(digest)
-                result["recorded"] += 1
+            require_real_manifest(read_manifest(manifest_path, "ocr-crops"))
+
+        try:
+            folder_id = _crop_folder_id(config_path)
+        except FileNotFoundError:
+            # Dry runs also support offline environments with no Drive registry.
+            if not dry_run:
+                raise
+        if dry_run:
+            return result
+
+        out_dir.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix=".extract-", dir=out_dir) as work:
+            extracted = Path(work)
+            run_ffmpeg_crop(staged_video, extracted)
+            candidates = [
+                (png, drive_manifest.compute_sha256(png)) for png in sorted(extracted.rglob("*.png"))
+            ]
+            with evidence_lock(manifest_dir):
+                check_holdout()
+                doc = read_manifest(manifest_path, "ocr-crops")
+                require_real_manifest(doc)
+                seen = {entry["sha256"].lower() for entry in doc["entries"]}
+                journal_path = manifest_dir / ".pending-crop-uploads.json"
+                pending = json.loads(journal_path.read_text(encoding="utf-8")) if journal_path.exists() else {}
+                if not isinstance(pending, dict) or any(
+                    not isinstance(drive_id, str) or not drive_id.strip() for drive_id in pending.values()
+                ):
+                    raise ValueError(f"Invalid pending crop upload journal: {journal_path}")
+                # A crash after manifest append can leave committed uploads in the journal.
+                if committed := seen.intersection(pending):
+                    for digest in committed:
+                        del pending[digest]
+                    write_json_atomic(journal_path, pending)
+                for png, digest in candidates:
+                    if digest in seen:
+                        result["duplicates"] += 1
+                        continue
+                    name = f"{digest}-{png.name}"
+                    staged = png.replace(png.with_name(name))
+                    if digest not in pending:
+                        pending[digest] = drive_manifest.upload_to_drive(staged, folder_id)
+                        write_json_atomic(journal_path, pending)
+                    drive_id = pending[digest]
+                    entry = evidence_entry(
+                        staged, split="ocr-crops", patch=patch, source=canonical_url,
+                        digest=digest, drive_id=drive_id, source_sha256=video_digest, **provenance,
+                    )
+                    destination = staged.replace(out_dir / name)
+                    try:
+                        append_entry(manifest_path, doc, entry)
+                    except BaseException:
+                        destination.unlink(missing_ok=True)
+                        raise
+                    del pending[digest]
+                    write_json_atomic(journal_path, pending)
+                    seen.add(digest)
+                    result["recorded"] += 1
     return result
 
 

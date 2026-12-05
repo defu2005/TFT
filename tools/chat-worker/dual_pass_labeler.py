@@ -10,6 +10,7 @@ from contextlib import redirect_stdout
 from dataclasses import dataclass
 import hashlib
 import json
+import os
 from pathlib import Path, PurePosixPath
 import re
 import shutil
@@ -45,11 +46,10 @@ def _file_hash(data: bytes) -> str:
 
 
 def _inspect_draft(
-    path: Path, lexicon_path: Path,
+    path: Path, raw: bytes, lexicon_path: Path,
 ) -> tuple[dict[str, Any], tuple[bytes, bytes] | None]:
     details: dict[str, Any] = {"path": str(path)}
     try:
-        raw = path.read_bytes()
         details["sha256"] = _file_hash(raw)
         document = json.loads(raw.decode("utf-8"))
         if not isinstance(document, dict):
@@ -114,14 +114,24 @@ def promote_dual_pass(
         raise ValueError("PTS tolerance must be nonnegative")
 
     paths = [pass1_path, pass2_path]
-    runs = []
+    runs = [{"name": name, "path": str(path)} for name, path in zip(PASS_NAMES, paths)]
+    report: dict[str, Any] = {"vod_id": vod_id, "pts_tolerance_ms": tolerance_ms, "runs": runs}
+    try:
+        with pass1_path.open("rb") as first, pass2_path.open("rb") as second:
+            stat1 = os.fstat(first.fileno())
+            stat2 = os.fstat(second.fileno())
+            if os.path.samestat(stat1, stat2):
+                return {**report, "verdict": "REJECT_INCOMPLETE", "error": "two distinct draft files are required"}
+            raw_drafts = [first.read(), second.read()]
+    except OSError as error:
+        return {**report, "verdict": "REJECT_INCOMPLETE", "error": str(error)}
+
     snapshots = []
-    for name, path in zip(PASS_NAMES, paths):
-        details, snapshot = _inspect_draft(path, lexicon_path)
-        runs.append({"name": name, **details})
+    for run, path, raw in zip(runs, paths, raw_drafts):
+        details, snapshot = _inspect_draft(path, raw, lexicon_path)
+        run.update(details)
         if snapshot is not None:
             snapshots.append(snapshot)
-    report: dict[str, Any] = {"vod_id": vod_id, "pts_tolerance_ms": tolerance_ms, "runs": runs}
 
     if any(run.get("empty") for run in runs):
         return {**report, "verdict": "REJECT_EMPTY"}
@@ -129,8 +139,6 @@ def promote_dual_pass(
         return {**report, "verdict": "REJECT_INCOMPLETE"}
 
     try:
-        if pass1_path.samefile(pass2_path):
-            return {**report, "verdict": "REJECT_INCOMPLETE", "error": "two distinct draft files are required"}
         with tempfile.TemporaryDirectory(prefix="dual-pass-check-") as temporary:
             snapshot_paths = [Path(temporary) / f"{name}.json" for name in PASS_NAMES]
             for snapshot_path, (raw, _) in zip(snapshot_paths, snapshots):
@@ -272,9 +280,19 @@ async def label_with_chat_worker(
             clip = job.with_suffix(".mp4")
         if clip is None or clip.suffix.lower() != ".mp4" or not clip.is_file():
             raise ValueError("provide an MP4 via --clip or a --job manifest beside its MP4")
+        staging = tempfile.TemporaryDirectory(prefix="dual-pass-worker-")
+        root = Path(staging.name)
+        staged_clip = root / "vod.mp4"
+        shutil.copyfile(clip, staged_clip)
+        staged_job = None
         if job is not None:
-            manifest = chat_worker.read(job)
-            if not isinstance(manifest, dict) or manifest.get("media_sha256") != chat_worker.digest(clip):
+            staged_job = root / "job.json"
+            shutil.copyfile(job, staged_job)
+
+        media_sha256 = chat_worker.digest(staged_clip)
+        if staged_job is not None:
+            manifest = chat_worker.read(staged_job)
+            if not isinstance(manifest, dict) or manifest.get("media_sha256") != media_sha256:
                 raise ValueError("job manifest media_sha256 does not match the MP4")
             if manifest.get("source_id", vod_id) != vod_id:
                 raise ValueError("job manifest source_id does not match --vod-id")
@@ -292,8 +310,6 @@ async def label_with_chat_worker(
         pool = chat_worker.SessionPool(urls, max_turns_per_session=1)
 
         out_dir.mkdir(parents=True, exist_ok=True)
-        staging = tempfile.TemporaryDirectory(prefix="dual-pass-worker-")
-        root = Path(staging.name)
         if bundle is None:
             bundle = DEFAULT_BUNDLE
             if not bundle.is_file():
@@ -307,7 +323,7 @@ async def label_with_chat_worker(
                 raise ValueError("skill bundle already contains input/ entries")
 
         requests = [
-            ChatPass(name, slot, vod_id, bundle, clip, job, root / f"{name}.json")
+            ChatPass(name, slot, vod_id, bundle, staged_clip, staged_job, root / f"{name}.json")
             for name, slot in zip(PASS_NAMES, pool.slots)
         ]
         if run_chat_pass is None:

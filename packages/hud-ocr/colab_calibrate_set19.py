@@ -52,14 +52,21 @@ def validate_metadata(entry, splits):
 def load_entries(manifest):
     entries, metadata = read_manifest(manifest)
     validate_metadata(metadata, ALLOWED_CALIBRATION_SPLITS)
-    if metadata.get("split") == "labels":
+    labels_manifest = metadata.get("split") == "labels"
+    if labels_manifest:
         validate_verdict(metadata)
+        for entry in entries:
+            entry.setdefault("split", "labels")
     deduped = GpuBudgetGuard.prepare_calibration_entries(entries)
     for entry in entries:
         if entry["evidence_kind"].strip() != "real":
             raise PolicyViolationError("Synthetic evidence is forbidden during calibration.")
         split = str(entry.get("split") or "").strip().lower().replace("_", "-")
-        if split == "labels" or "verdict" in entry:
+        if labels_manifest or split == "labels":
+            validate_verdict(entry, inherited=metadata)
+            if not labels_manifest:
+                validate_verdict(metadata)
+        elif "verdict" in entry:
             validate_verdict(entry)
     return deduped
 
@@ -93,9 +100,12 @@ def load_joined_entries(crops_manifest, labels_manifest):
     crops_by_sha = {}
     for crop in crops:
         digest = crop["sha256"].lower()
-        previous = crops_by_sha.setdefault(digest, crop)
-        if previous.get("confidence") != crop.get("confidence"):
-            raise ValueError(f"Conflicting confidence values for crop {digest}.")
+        previous = crops_by_sha.setdefault(digest, crop.copy())
+        for field in ("confidence", "correct"):
+            if field in crop:
+                value = previous.setdefault(field, crop[field])
+                if value != crop[field]:
+                    raise ValueError(f"Conflicting {field} values for crop {digest}.")
 
     joined = []
     observations = {}

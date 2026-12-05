@@ -101,6 +101,27 @@ class DualPassLabelerTests(unittest.TestCase):
         self.assertNotIn("consistency", report)
         self.assert_no_promotion()
 
+    def test_rejects_two_handles_to_the_same_draft_after_path_swap(self):
+        import dual_pass_labeler
+
+        first = self.write("one.json", draft())
+        second = self.write("two.json", draft())
+        self.assertFalse(first.samefile(second))
+        open_path = Path.open
+
+        def open_during_swap(path, *args, **kwargs):
+            # Simulate the second path resolving to the first file only at open time.
+            return open_path(first if path == second else path, *args, **kwargs)
+
+        with patch.object(Path, "open", new=open_during_swap):
+            report = dual_pass_labeler.promote_dual_pass(
+                first, second, vod_id="test", out_dir=self.out,
+            )
+
+        self.assertEqual(report["verdict"], "REJECT_INCOMPLETE")
+        self.assertEqual(report["error"], "two distinct draft files are required")
+        self.assert_no_promotion()
+
     def test_consistency_checks_inspected_bytes_during_draft_swap(self):
         import dual_pass_labeler
 
@@ -192,7 +213,8 @@ class DualPassLabelerTests(unittest.TestCase):
         self.assertEqual(report["verdict"], "PROMOTE_CANONICAL")
         self.assertEqual([request.name for request in calls], ["pass_1", "pass_2"])
         self.assertEqual(len({request.slot.slot_id for request in calls}), 2)
-        self.assertTrue(all(request.bundle == bundle and request.clip == clip for request in calls))
+        self.assertTrue(all(request.bundle == bundle for request in calls))
+        self.assertTrue(all(request.clip.is_relative_to(request.draft_path.parent) for request in calls))
         self.assertEqual([Path(run["path"]).name for run in report["runs"]],
                          ["pass_1.json", "pass_2.json"])
         self.assertTrue(all(not request.draft_path.parent.exists() for request in calls))
@@ -215,7 +237,8 @@ class DualPassLabelerTests(unittest.TestCase):
                     staging.append(root)
                     self.assertNotIn(out_dir, root.parents)
                     packet_path = root / "packet.zip"
-                    dual_pass_labeler._packet(bundle, clip, None, packet_path)
+                    request = requests[0]
+                    dual_pass_labeler._packet(request.bundle, request.clip, request.job, packet_path)
                     worker_dir = root / "worker"
                     worker_dir.mkdir()
                     with zipfile.ZipFile(packet_path) as packet:
@@ -240,6 +263,59 @@ class DualPassLabelerTests(unittest.TestCase):
                     sorted(path.relative_to(out_dir).as_posix() for path in out_dir.rglob("*")),
                     [] if fail else ["labels", "labels/canonical.json", "labels/promotion_receipt.json"],
                 )
+
+    def test_web_packet_contains_validated_staged_inputs_after_source_changes(self):
+        import dual_pass_labeler
+        from pack_skill_bundle import pack_skill_bundle
+
+        bundle, _ = pack_skill_bundle(out_zip=self.root / "tft-vod-vision-0.3.1.zip")
+        clip = self.root / "vod.mp4"
+        clip_bytes = b"original VOD"
+        clip.write_bytes(clip_bytes)
+        job = self.write("vod.json", {
+            "source_id": "test", "media_sha256": hashlib.sha256(clip_bytes).hexdigest(),
+        })
+        job_bytes = job.read_bytes()
+        digest = dual_pass_labeler.chat_worker.digest
+        digested_paths = []
+        staged_paths = []
+
+        def digest_during_source_change(path):
+            digested_paths.append(path)
+            result = digest(path)
+            clip.write_bytes(b"replacement VOD")
+            job.write_text("{}", encoding="utf-8")
+            return result
+
+        async def run_web_passes(pool, requests):
+            request = requests[0]
+            staged_paths.extend([request.clip, request.job])
+            packet_path = request.draft_path.parent / "packet.zip"
+            dual_pass_labeler._packet(request.bundle, request.clip, request.job, packet_path)
+            with zipfile.ZipFile(packet_path) as packet:
+                packet_clip = packet.read("input/vod.mp4")
+                packet_job = packet.read("input/job.json")
+            self.assertEqual(packet_clip, clip_bytes)
+            self.assertEqual(packet_job, job_bytes)
+            self.assertEqual(hashlib.sha256(packet_clip).hexdigest(), json.loads(packet_job)["media_sha256"])
+            self.assertEqual(digested_paths, [request.clip])
+            self.assertEqual([request.clip, request.job], [requests[1].clip, requests[1].job])
+            for path in staged_paths:
+                self.assertTrue(path.is_relative_to(request.draft_path.parent))
+            for request in requests:
+                request.draft_path.write_text(json.dumps(draft()), encoding="utf-8")
+
+        with (patch.object(dual_pass_labeler, "_run_web_passes", new=run_web_passes),
+              patch.object(dual_pass_labeler.chat_worker, "digest", side_effect=digest_during_source_change)):
+            report = asyncio.run(dual_pass_labeler.label_with_chat_worker(
+                vod_id="test", bundle=bundle, job=job, out_dir=self.out,
+            ))
+
+        self.assertEqual(report["verdict"], "PROMOTE_CANONICAL")
+        self.assertEqual(len(staged_paths), 2)
+        self.assertTrue(all(not path.exists() for path in staged_paths))
+        self.assertEqual(clip.read_bytes(), b"replacement VOD")
+        self.assertEqual(job.read_text(encoding="utf-8"), "{}")
 
     def test_bundle_with_dot_prefixed_input_is_rejected_before_web_worker(self):
         import dual_pass_labeler
