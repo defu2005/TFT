@@ -341,7 +341,9 @@ class TableGuiTests(unittest.TestCase):
     def test_opening_clock_shop_lock_and_upgrade_across_rounds(self):
         self.operator.stop_button.invoke()
         self.operator.start_button.invoke()
+        self.root.update()
         table = self.operator.table
+        self.assertTrue(table.board.winfo_viewable())
 
         def state():
             return table.session.state
