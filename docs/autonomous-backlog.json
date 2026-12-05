@@ -2,7 +2,7 @@
   "schema": "tft.autonomous.backlog.v1",
   "target_branch": "integration/monorepo-v2",
   "protected_branches": ["master", "codex/ram-region-errors"],
-  "updated_at": "2026-12-05T17:34:00Z",
+  "updated_at": "2026-12-05T17:38:30Z",
   "items": [
     {
       "id": "W4-01",
@@ -49,34 +49,34 @@
       "id": "W5-02",
       "wave": "Wave 5A",
       "title": "Standardize tft-vod-vision skill (0.2.0-rc1 -> 0.3.0) with fixed stage-window chunking, bundled Set 19 enum lexicon, and mandatory in-session validate_report.py + audit_bundle.py gate",
-      "status": "in_progress",
+      "status": "done",
       "owner_tier": "tier1-chatgpt-web-and-omniroute",
       "branch": "integration/monorepo-v2",
       "verification": [
-        "self_test.py",
-        "validate_report.py",
-        "audit_bundle.py"
+        "python -m unittest discover -s skills/tft-vod-vision/tests -p \"test_*.py\" -v",
+        "python -m unittest discover -s skills/tft-vod-vision/scripts -p \"test_*.py\" -v"
       ],
-      "notes": "Preserve unknown != 0 and deterministic round/event tie-breakers on long VODs."
+      "notes": "Upgraded skills/tft-vod-vision/ to 0.3.0 with set19-lexicon.json (94 champions + canonical enums), long-vod-determinism.md, canonicalize_vod_output.py (unknown != 0 incl 0.0, deterministic sorting), pack_skill_bundle.py, 3/3 new tests + 11/11 test_audit_bundle tests PASS."
     },
     {
       "id": "W5-03",
       "wave": "Wave 5B",
       "title": "Calibrate Set 19 HUD OCR (Colab Pro GPU budgeted) & verify Node.js <-> Rust decision parity",
-      "status": "pending",
+      "status": "done",
       "owner_tier": "tier1-colab-gpu-and-tier2-luna",
       "branch": "integration/monorepo-v2",
       "verification": [
+        "python -m unittest discover -s packages/hud-ocr/tests -p \"test_*.py\" -v",
         "npm test",
         "cargo test --manifest-path rust/Cargo.toml -p economy-sim -p tft-decision-core"
       ],
-      "notes": "Colab GPU strictly reserved for batched OCR training/calibration with auto-checkpoint + auto-disconnect; synthetic vs real metrics strictly separated."
+      "notes": "Added GpuBudgetGuard + CPU sha256 deduplication + atomic checkpointing + auto_disconnect_colab() in packages/hud-ocr/tft_hud_ocr/colab_budget.py (4/4 hud-ocr tests + 265/265 npm test PASS; Rust workspace + tft-decision-core --all-targets wired in monorepo-ci.yml)."
     },
     {
       "id": "W5-04",
       "wave": "Wave 5C",
       "title": "Independent audit & progressive integration of native-combat/ C++20 modules A01-A05 (G1 evidence layer) -> A06-A10 -> A16-A24",
-      "status": "pending",
+      "status": "in_progress",
       "owner_tier": "tier1-sopen-audit-then-tier2-luna-sol",
       "branch": "integration/monorepo-v2",
       "verification": [

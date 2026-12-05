@@ -1,0 +1,4 @@
+interface:
+  display_name: "TFT VOD Vision Analyst"
+  short_description: "Reconstruct TFT match states and actions from native-FPS video with visual evidence."
+  default_prompt: "Analyze my TFT VOD independently at its native FPS. Reconstruct economy, shop, board, bench, scouting, combat, and limitations with timestamped evidence."

@@ -1,0 +1,44 @@
+{
+  "$schema":"https://json-schema.org/draft/2020-12/schema",
+  "$id":"https://github.com/defu2005/TFT/schema/tft-factory-vision-v1",
+  "title":"TFT Factory Vision v1 – one analysis.jsonl row",
+  "type":"object",
+  "required":["kind","id"],
+  "properties":{"id":{"type":"string","pattern":"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,199}$"},"kind":{"type":"string"}},
+  "$defs":{
+    "frame":{"type":"integer","minimum":0},
+    "pts":{"type":"integer"},
+    "evidence_ids":{"type":"array","uniqueItems":true,"items":{"type":"string"}},
+    "observation":{
+      "type":"object","required":["status","value","evidence_ids"],
+      "properties":{"status":{"enum":["observed","inferred","obscured","ambiguous","not_applicable","untested"]},
+        "value":true,"evidence_ids":{"$ref":"#/$defs/evidence_ids"},"reason":{"type":"string"},
+        "methods_tried":{"type":"array","uniqueItems":true,"items":{"type":"string"}},
+        "track_id":{"type":"string"}}
+    },
+    "field":{"enum":["stage","view_mode","hp","gold","level","xp","shop","board","bench","champion_identity","star_level","items","hex","augment","scouting","combat"]}
+  },
+  "oneOf":[
+    {"required":["frame_start","frame_end","first_vod_ns","last_vod_ns"],
+      "properties":{"kind":{"const":"scan_range"},"frame_start":{"$ref":"#/$defs/frame"},"frame_end":{"$ref":"#/$defs/frame"},"first_vod_ns":{"$ref":"#/$defs/pts"},"last_vod_ns":{"$ref":"#/$defs/pts"}}},
+    {"required":["frame","vod_ns","fields_checked","evidence_ids"],
+      "properties":{"kind":{"const":"semantic_frame"},"frame":{"$ref":"#/$defs/frame"},"vod_ns":{"$ref":"#/$defs/pts"},"fields_checked":{"type":"array","minItems":1,"uniqueItems":true,"items":{"$ref":"#/$defs/field"}},"evidence_ids":{"$ref":"#/$defs/evidence_ids"}}},
+    {"required":["frame","vod_ns","fields"],
+      "properties":{"kind":{"const":"state"},"frame":{"$ref":"#/$defs/frame"},"vod_ns":{"$ref":"#/$defs/pts"},"fields":{"type":"object",
+        "propertyNames":{"$ref":"#/$defs/field"},
+        "required":["stage","view_mode","hp","gold","level","xp","shop","board","bench","champion_identity","star_level","items","hex","augment","scouting","combat"],
+        "additionalProperties":{"$ref":"#/$defs/observation"}}}},
+    {"required":["frame_start","frame_end","domain","proposal_cue","status","reviewed_frames","evidence_ids"],
+      "properties":{"kind":{"const":"cluster"},"frame_start":{"$ref":"#/$defs/frame"},"frame_end":{"$ref":"#/$defs/frame"},"domain":{"$ref":"#/$defs/field"},
+        "proposal_cue":{"type":"string"},"status":{"enum":["confirmed","rejected","unresolved","unreviewed"]},
+        "reviewed_frames":{"type":"array","uniqueItems":true,"items":{"$ref":"#/$defs/frame"}},"evidence_ids":{"$ref":"#/$defs/evidence_ids"}}},
+    {"required":["frame","vod_ns","cluster_id","status","event_type","data","evidence_ids"],
+      "properties":{"kind":{"const":"event"},"frame":{"$ref":"#/$defs/frame"},"vod_ns":{"$ref":"#/$defs/pts"},"cluster_id":{"type":"string"},"status":{"enum":["observed","inferred","ambiguous"]},"event_type":{"type":"string"},"data":{"type":"object"},"evidence_ids":{"$ref":"#/$defs/evidence_ids"}}},
+    {"required":["field","passes"],"properties":{"kind":{"const":"deep_check"},
+      "field":{"enum":["board","bench","champion_identity","star_level","items","hex","scouting","combat"]},
+      "passes":{"type":"object","required":["context","inventory","reference","deep_crop","temporal","constraint","final_review"],
+        "propertyNames":{"enum":["context","inventory","reference","deep_crop","temporal","constraint","final_review"]},
+        "additionalProperties":{"type":"object","required":["status","reason","evidence_ids"],
+          "properties":{"status":{"enum":["checked","not_applicable","untested"]},"reason":{"type":"string"},"evidence_ids":{"$ref":"#/$defs/evidence_ids"}}}}}}
+  ]
+}
