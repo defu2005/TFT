@@ -1,0 +1,3 @@
+# Optional wire-schema test dependencies; not needed to build or run native_core.
+jsonschema>=4.18,<5
+referencing>=0.28,<1

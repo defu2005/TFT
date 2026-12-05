@@ -1,0 +1,7 @@
+/build/
+/scratch/
+__pycache__/
+*.mp4
+*.webm
+*.mkv
+*.png

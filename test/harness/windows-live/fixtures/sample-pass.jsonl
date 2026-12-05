@@ -1,0 +1,2 @@
+{"captureLatencyMs":10,"recognitionLatencyMs":20,"endToEndLatencyMs":40,"blackFrame":false,"hudDetected":true,"resolution":[1280,720],"error":null,"privateNote":"DoNotLogSecretName"}
+{"captureLatencyMs":30,"recognitionLatencyMs":50,"endToEndLatencyMs":90,"blackFrame":true,"hudDetected":false,"resolution":[1280,720],"error":null,"privateNote":"DoNotLogSecretName"}
