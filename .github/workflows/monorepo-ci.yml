@@ -24,12 +24,25 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
           cache: "npm"
       - run: npm ci
       - run: npm test
+      - name: Run the decision parity harness at the legacy oracle's source pin
+        run: |
+          base=$(node --input-type=module -e 'import { BASE } from "./test/harness/decision-parity/run.mjs"; console.log(BASE)')
+          oracle_tree="$RUNNER_TEMP/decision-parity-oracle"
+          git worktree add --detach "$oracle_tree" "$base"
+          mkdir -p "$oracle_tree/test/harness"
+          cp -R test/harness/decision-parity "$oracle_tree/test/harness/"
+          cd "$oracle_tree"
+          npm ci
+          node --test test/harness/decision-parity/*.test.js
+      - run: node --test test/harness/decision-parity/set19-real-trace.test.js
       - name: Run Evidence Pipeline Tests
         run: python3 -m unittest discover -s scripts/evidence -p "test_*.py" -v
       - name: Run HUD OCR, Chat Worker & Windows Monorepo Resolution Tests
@@ -50,6 +63,15 @@ jobs:
       - run: cargo check --manifest-path rust/Cargo.toml --workspace
       - run: cargo test --manifest-path rust/Cargo.toml -p economy-sim -p tft-decision-core
       - run: cargo test --manifest-path rust/Cargo.toml -p tft-decision-core --all-targets
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "npm"
+      - run: npm ci
+      - name: Verify Set 19 decisions against the Rust CLI
+        env:
+          RUST_DECISION_PARITY: "1"
+        run: node --test test/harness/decision-parity/set19-real-trace.test.js
 
   native-combat:
     name: Native Combat C++20
