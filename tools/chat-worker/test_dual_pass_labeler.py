@@ -1,0 +1,266 @@
+"""Exercise the VOD promotion gate without uploading video or launching Chrome."""
+
+import asyncio
+import hashlib
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+import zipfile
+
+
+SCRIPT = Path(__file__).with_name("dual_pass_labeler.py")
+
+
+def draft(*, pts=1_000_000_000, gold=12, shop="Elise"):
+    return {
+        "coverage": {"reviewed_frames": 1},
+        "timeline": [
+            {"pts_ns": pts, "frame": 0, "status": "observed",
+             "gold": gold, "level": 4, "stage": "2-1", "shop": [shop]}
+        ],
+        "events": [{"pts_ns": pts, "frame": 0, "kind": "buy", "champion": shop}],
+        "boundary_candidates": [],
+    }
+
+
+class DualPassLabelerTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.out = self.root / "out"
+
+    def write(self, name, document):
+        path = self.root / name
+        path.write_text(json.dumps(document), encoding="utf-8")
+        return path
+
+    def invoke(self, first, second, *flags):
+        result = subprocess.run(
+            [sys.executable, str(SCRIPT), "--vod-id", "twitch/123",
+             "--pass1", str(self.write("one.json", first)),
+             "--pass2", str(self.write("two.json", second)),
+             "--out-dir", str(self.out), *flags],
+            capture_output=True, text=True, cwd=self.root,
+        )
+        self.assertTrue(result.stdout, result.stderr)
+        return result.returncode, json.loads(result.stdout)
+
+    def assert_no_promotion(self):
+        self.assertFalse((self.out / "labels").exists())
+
+    def test_complete_consistent_passes_publish_label_and_receipt(self):
+        code, report = self.invoke(draft(), draft(pts=1_025_000_000, shop="DA_Elise19"),
+                                   "--strict", "--pts-tolerance-ms", "25")
+        self.assertEqual(code, 0)
+        self.assertEqual(report["verdict"], "PROMOTE_CANONICAL")
+        label = Path(report["canonical_path"])
+        receipt = Path(report["receipt_path"])
+        self.assertEqual(label.parent, self.out / "labels")
+        self.assertEqual(receipt.parent, label.parent)
+        canonical = json.loads(label.read_text(encoding="utf-8"))
+        self.assertEqual(canonical["timeline"][0]["shop"], ["elise"])
+        self.assertEqual(canonical["timeline"][0]["pts_ns"], 1_000_000_000)
+        saved = json.loads(receipt.read_text(encoding="utf-8"))
+        self.assertEqual(saved["vod_id"], "twitch/123")
+        self.assertEqual(saved["verdict"], "PROMOTE_CANONICAL")
+        self.assertEqual(saved["canonical_sha256"], hashlib.sha256(label.read_bytes()).hexdigest())
+        self.assertEqual({run["name"] for run in saved["runs"]}, {"pass_1", "pass_2"})
+        self.assertTrue(all(run["audit"]["valid"] for run in saved["runs"]))
+
+    def test_invalid_or_incomplete_pass_is_rejected_even_without_strict_flag(self):
+        bad_enum = draft()
+        bad_enum["events"][0]["kind"] = "reroll"
+        missing_coverage = draft()
+        del missing_coverage["coverage"]
+        missing_state = draft()
+        missing_state["timeline"] = [{"pts_ns": 1_000_000_000}]
+        bad_timestamp = draft()
+        bad_timestamp["events"][0]["pts_ns"] = "unknown"
+        for bad in (bad_enum, missing_coverage, missing_state, bad_timestamp):
+            with self.subTest(bad=bad):
+                code, report = self.invoke(draft(), bad)
+                self.assertEqual(code, 0)
+                self.assertEqual(report["verdict"], "REJECT_INCOMPLETE")
+                self.assert_no_promotion()
+
+    def test_non_object_timeline_row_is_rejected_by_draft_inspection(self):
+        bad = draft()
+        bad["timeline"].append("invalid row")
+        code, report = self.invoke(draft(), bad, "--strict")
+
+        self.assertEqual(code, 1)
+        self.assertEqual(report["verdict"], "REJECT_INCOMPLETE")
+        audit = report["runs"][1]["audit"]
+        self.assertFalse(audit["valid"])
+        self.assertIn("timeline[1]: expected object", audit["invariant_errors"])
+        self.assertNotIn("consistency", report)
+        self.assert_no_promotion()
+
+    def test_consistency_checks_inspected_bytes_during_draft_swap(self):
+        import dual_pass_labeler
+
+        first = self.write("one.json", draft())
+        second = self.write("two.json", draft(gold=10))
+        original = second.read_bytes()
+        check_consistency = dual_pass_labeler.check_consistency.check_consistency
+        snapshots = []
+
+        def check_during_swap(paths, tolerance_ns, lexicon_path):
+            snapshots.extend(paths)
+            second.write_bytes(first.read_bytes())
+            try:
+                return check_consistency(paths, tolerance_ns, lexicon_path)
+            finally:
+                second.write_bytes(original)
+
+        with patch.object(dual_pass_labeler.check_consistency, "check_consistency",
+                          side_effect=check_during_swap):
+            report = dual_pass_labeler.promote_dual_pass(
+                first, second, vod_id="test", out_dir=self.out,
+            )
+
+        self.assertEqual(report["verdict"], "HOLD_FOR_REVIEW")
+        self.assertEqual(report["consistency"]["conflicts"][0]["field"], "gold")
+        self.assertEqual(report["consistency"]["pairs"][0]["run_b"], str(second))
+        self.assertTrue(all(not path.exists() for path in snapshots))
+        self.assert_no_promotion()
+
+    def test_conflicting_gold_and_shop_are_reported_without_promotion(self):
+        code, report = self.invoke(draft(), draft(gold=10, shop="Gnar"), "--strict")
+        self.assertNotEqual(code, 0)
+        self.assertEqual(report["verdict"], "HOLD_FOR_REVIEW")
+        conflicts = {row["field"]: (row["run_a_val"], row["run_b_val"])
+                     for row in report["consistency"]["conflicts"]}
+        self.assertEqual(conflicts, {"gold": (12, 10), "shop": (["elise"], ["gnar"])})
+        self.assert_no_promotion()
+
+    def test_empty_runs_are_rejected_in_strict_mode(self):
+        empty = {"coverage": {}, "timeline": [], "events": [], "boundary_candidates": []}
+        for first, second in ((empty, empty), (draft(), empty)):
+            with self.subTest(first=first, second=second):
+                code, report = self.invoke(first, second, "--strict")
+                self.assertNotEqual(code, 0)
+                self.assertEqual(report["verdict"], "REJECT_EMPTY")
+                self.assert_no_promotion()
+
+    def test_nonfinite_draft_emits_a_strict_rejection(self):
+        bad = draft()
+        bad["timeline"][0]["status"] = float("nan")
+        code, report = self.invoke(draft(), bad, "--strict")
+        self.assertEqual(code, 1)
+        self.assertEqual(report["verdict"], "REJECT_INCOMPLETE")
+        self.assert_no_promotion()
+
+    def test_rejected_retry_preserves_the_prior_publication(self):
+        _, promoted = self.invoke(draft(), draft(), "--strict")
+        label = Path(promoted["canonical_path"])
+        receipt = Path(promoted["receipt_path"])
+        original = (label.read_bytes(), receipt.read_bytes())
+        code, rejected = self.invoke(draft(), draft(gold=10), "--strict")
+        self.assertEqual(code, 1)
+        self.assertEqual(rejected["verdict"], "HOLD_FOR_REVIEW")
+        self.assertNotIn("canonical_path", rejected)
+        self.assertEqual((label.read_bytes(), receipt.read_bytes()), original)
+
+    def test_zero_tolerance_holds_runs_with_different_timestamps(self):
+        _, report = self.invoke(draft(), draft(pts=1_000_000_001), "--pts-tolerance-ms", "0")
+        self.assertEqual(report["verdict"], "HOLD_FOR_REVIEW")
+        self.assert_no_promotion()
+
+    def test_chat_callback_produces_two_drafts_in_distinct_sessions(self):
+        from dual_pass_labeler import label_with_chat_worker
+        from pack_skill_bundle import pack_skill_bundle
+
+        bundle, _ = pack_skill_bundle(out_zip=self.root / "tft-vod-vision-0.3.1.zip")
+        clip = self.root / "vod.mp4"
+        clip.write_bytes(b"mock VOD")
+        calls = []
+
+        async def run_chat_pass(request):
+            calls.append(request)
+            return draft(shop="Elise" if request.name == "pass_1" else "DA_Elise19")
+
+        report = asyncio.run(label_with_chat_worker(
+            vod_id="test", bundle=bundle, clip=clip, out_dir=self.out,
+            run_chat_pass=run_chat_pass,
+        ))
+        self.assertEqual(report["verdict"], "PROMOTE_CANONICAL")
+        self.assertEqual([request.name for request in calls], ["pass_1", "pass_2"])
+        self.assertEqual(len({request.slot.slot_id for request in calls}), 2)
+        self.assertTrue(all(request.bundle == bundle and request.clip == clip for request in calls))
+        self.assertEqual([Path(run["path"]).name for run in report["runs"]],
+                         ["pass_1.json", "pass_2.json"])
+        self.assertTrue(all(not request.draft_path.parent.exists() for request in calls))
+
+    def test_web_staging_is_cleaned_after_success_and_failure(self):
+        import dual_pass_labeler
+        from pack_skill_bundle import pack_skill_bundle
+
+        bundle, _ = pack_skill_bundle(out_zip=self.root / "tft-vod-vision-0.3.1.zip")
+        clip = self.root / "vod.mp4"
+        clip.write_bytes(b"mock VOD")
+
+        for fail in (False, True):
+            with self.subTest(fail=fail):
+                out_dir = self.out / str(fail)
+                staging = []
+
+                async def run_web_passes(pool, requests):
+                    root = requests[0].draft_path.parent
+                    staging.append(root)
+                    self.assertNotIn(out_dir, root.parents)
+                    packet_path = root / "packet.zip"
+                    dual_pass_labeler._packet(bundle, clip, None, packet_path)
+                    worker_dir = root / "worker"
+                    worker_dir.mkdir()
+                    with zipfile.ZipFile(packet_path) as packet:
+                        packet.extract("input/vod.mp4", worker_dir)
+                    (worker_dir / "state.json").write_text(
+                        json.dumps({"url": "https://chatgpt.com/c/mock-session"}), encoding="utf-8",
+                    )
+                    if fail:
+                        raise RuntimeError("simulated worker failure")
+                    for request in requests:
+                        request.draft_path.write_text(json.dumps(draft()), encoding="utf-8")
+
+                with patch.object(dual_pass_labeler, "_run_web_passes", new=run_web_passes):
+                    report = asyncio.run(dual_pass_labeler.label_with_chat_worker(
+                        vod_id="test", bundle=bundle, clip=clip, out_dir=out_dir,
+                    ))
+
+                self.assertEqual(report["verdict"], "HOLD_FOR_REVIEW" if fail else "PROMOTE_CANONICAL")
+                self.assertEqual(len(staging), 1)
+                self.assertFalse(staging[0].exists())
+                self.assertEqual(
+                    sorted(path.relative_to(out_dir).as_posix() for path in out_dir.rglob("*")),
+                    [] if fail else ["labels", "labels/canonical.json", "labels/promotion_receipt.json"],
+                )
+
+    def test_bundle_with_dot_prefixed_input_is_rejected_before_web_worker(self):
+        import dual_pass_labeler
+        from pack_skill_bundle import pack_skill_bundle
+
+        bundle, _ = pack_skill_bundle(out_zip=self.root / "tft-vod-vision-0.3.1.zip")
+        with zipfile.ZipFile(bundle, "a") as packed:
+            packed.writestr("./input/vod.mp4", b"preexisting VOD")
+        clip = self.root / "vod.mp4"
+        clip.write_bytes(b"mock VOD")
+
+        with patch.object(dual_pass_labeler, "_run_web_passes") as run_web_passes:
+            report = asyncio.run(dual_pass_labeler.label_with_chat_worker(
+                vod_id="test", bundle=bundle, clip=clip, out_dir=self.out,
+            ))
+
+        run_web_passes.assert_not_called()
+        self.assertEqual(report["verdict"], "HOLD_FOR_REVIEW")
+        self.assertEqual(report["error"], "skill bundle already contains input/ entries")
+        self.assert_no_promotion()
+
+
+if __name__ == "__main__":
+    unittest.main()

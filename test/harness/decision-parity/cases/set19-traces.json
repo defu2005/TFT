@@ -1,0 +1,226 @@
+{
+  "schema": "tft.set19.decision-traces.v1",
+  "trace_kind": "canonical-replay-shape",
+  "derived_from_real_snapshots": true,
+  "counterfactual_edits": true,
+  "set": 19,
+  "provenance": {
+    "vod_id": "twitch/2946880569",
+    "snapshot_root": "src/data/fixtures",
+    "note": "Derived from checked-in VOD snapshots. Each case records edits to the observed state for regression coverage. Stage labels describe the test scenario. Priorities and targets describe evaluator inputs independent of player intent."
+  },
+  "cases": [
+    {
+      "id": "opener-2-1",
+      "round": "2-1",
+      "source": {
+        "path": "set19-live-varus/input.json",
+        "snapshot": "varus-500",
+        "round": "1-4",
+        "adaptations": "Use the opener shop, gold and level at the stage 2 leveling target. Prioritize Varus."
+      },
+      "input": {
+        "stage": 2,
+        "hp": 100,
+        "level": 3,
+        "gold": 2,
+        "shop": [
+          { "id": "varus", "cost": 1, "price": 1, "priority": 2 },
+          { "id": "gnar", "cost": 1, "price": 1 },
+          { "id": "lucian", "cost": 2, "price": 2 },
+          { "id": "lux", "cost": 2, "price": 2 },
+          { "id": "kayn", "cost": 1, "price": 1 }
+        ]
+      },
+      "expected": {
+        "action": "buy",
+        "slot": 0,
+        "xpWanted": 4,
+        "xpScore": 0
+      }
+    },
+    {
+      "id": "transition-3-2-unknown-level",
+      "round": "3-2",
+      "source": {
+        "path": "set19-live-roll/input.json",
+        "snapshot": "roll-300",
+        "round": "4-5",
+        "adaptations": "Move the snapshot to a stage 3 transition and blank the level read. Prioritize Annie and set a separate roll target."
+      },
+      "input": {
+        "stage": 3,
+        "hp": 82,
+        "level": null,
+        "hudLevelUnknown": true,
+        "gold": 49,
+        "shop": [
+          { "id": "malzahar", "cost": 3, "price": 3 },
+          { "id": "draven", "cost": 3, "price": 3 },
+          { "id": "annie", "cost": 2, "price": 2, "priority": 2 },
+          { "id": "syndra", "cost": 3, "price": 3 },
+          { "id": "locke", "cost": 4, "price": 4 }
+        ],
+        "target": { "id": "briar", "cost": 3, "copiesLeft": 18, "champsAtCost": 3, "priority": 2 }
+      },
+      "expected": {
+        "action": "buy",
+        "slot": 2,
+        "xpWanted": 6,
+        "xpScore": 0,
+        "rollScore": 0
+      }
+    },
+    {
+      "id": "missing-gold-declines",
+      "round": "2-1",
+      "source": {
+        "path": "set19-live-varus/input.json",
+        "snapshot": "varus-500",
+        "round": "1-4",
+        "adaptations": "Blank gold at the stage 2 leveling target. Use a free offer and a free reroll to distinguish missing gold from confirmed zero."
+      },
+      "input": {
+        "stage": 2,
+        "hp": 100,
+        "level": 3,
+        "gold": null,
+        "hudGoldUnknown": true,
+        "freeRolls": 1,
+        "shop": [
+          { "id": "varus", "cost": 1, "price": 0, "priority": 2 },
+          { "id": "gnar", "cost": 1, "price": 1 },
+          { "id": "lucian", "cost": 2, "price": 2 },
+          { "id": "lux", "cost": 2, "price": 2 },
+          { "id": "kayn", "cost": 1, "price": 1 }
+        ],
+        "target": { "id": "ekko", "cost": 3, "copiesLeft": 18, "champsAtCost": 3, "priority": 2 }
+      },
+      "expected": {
+        "action": "hold",
+        "xpWanted": 4,
+        "xpScore": 0,
+        "rollScore": 0,
+        "declinedBuySlot": 0
+      }
+    },
+    {
+      "id": "tie-keeps-earlier-slot",
+      "round": "4-5",
+      "source": {
+        "path": "set19-live-roll/input.json",
+        "snapshot": "roll-300",
+        "round": "4-5",
+        "adaptations": "Assign equal priorities to the first two same-cost units."
+      },
+      "input": {
+        "stage": 4,
+        "hp": 82,
+        "level": 8,
+        "gold": 49,
+        "shop": [
+          { "id": "malzahar", "cost": 3, "price": 3, "priority": 2 },
+          { "id": "draven", "cost": 3, "price": 3, "priority": 2 },
+          { "id": "annie", "cost": 2, "price": 2 },
+          { "id": "syndra", "cost": 3, "price": 3 },
+          { "id": "locke", "cost": 4, "price": 4 }
+        ]
+      },
+      "expected": {
+        "action": "buy",
+        "slot": 0,
+        "tiedSlots": [
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "id": "partial-shop-4-2",
+      "round": "4-2",
+      "source": {
+        "path": "set19-live-game2/input.json",
+        "snapshot": "game2-665",
+        "round": "4-1",
+        "adaptations": "Use the shop at 4-2 and mask slots 0 and 4. Prioritize the readable Karthus slot."
+      },
+      "input": {
+        "stage": 4,
+        "hp": 33,
+        "level": 8,
+        "gold": 30,
+        "shop": [
+          null,
+          { "id": "karthus", "cost": 2, "price": 2, "priority": 2 },
+          null,
+          { "id": "bard", "cost": 3, "price": 3 },
+          null
+        ],
+        "shopUnknownSlots": [
+          0,
+          4
+        ]
+      },
+      "expected": {
+        "action": "buy",
+        "slot": 1,
+        "unknownSlots": [
+          0,
+          4
+        ]
+      }
+    },
+    {
+      "id": "low-hp-5-1",
+      "round": "5-1",
+      "source": {
+        "path": "set19-live-game2/input.json",
+        "snapshot": "game2-665",
+        "round": "4-1",
+        "adaptations": "Use the existing shop and budget at 5-1, lower HP across the urgency threshold, and target Briar from the next recorded shop."
+      },
+      "input": {
+        "stage": 5,
+        "hp": 29,
+        "level": 8,
+        "gold": 30,
+        "shop": [
+          { "id": "ekko", "cost": 3, "price": 3 },
+          { "id": "karthus", "cost": 2, "price": 2 },
+          null,
+          { "id": "bard", "cost": 3, "price": 3 },
+          null
+        ],
+        "target": { "id": "briar", "cost": 3, "copiesLeft": 18, "champsAtCost": 3, "priority": 2 }
+      },
+      "expected": {
+        "action": "roll",
+        "hpUrgent": true,
+        "rollNeeds": 2,
+        "calmHp": 33
+      }
+    },
+    {
+      "id": "observed-xp-budget",
+      "round": "4-1",
+      "source": {
+        "path": "set19-live-xp/input.json",
+        "snapshot": "xp-330",
+        "round": "4-1",
+        "adaptations": "Project the observed economy to MCP, leaving the untested shop unread."
+      },
+      "input": {
+        "stage": 4,
+        "hp": 82,
+        "level": 7,
+        "gold": 67,
+        "shop": null
+      },
+      "expected": {
+        "action": "xp",
+        "xpWanted": 8,
+        "xpScore": 1.1
+      }
+    }
+  ]
+}

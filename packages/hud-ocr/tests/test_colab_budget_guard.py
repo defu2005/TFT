@@ -108,6 +108,51 @@ class ColabBudgetGuardTests(unittest.TestCase):
             self.assertEqual(checkpoint["metrics"]["processed_entries"], 2)
             self.assertEqual(checkpoint["metrics"]["confidence_threshold"], 85)
 
+    def test_joined_calibration_cli(self) -> None:
+        crop = {"split": "ocr-crops", "evidence_kind": "real", "sha256": "a" * 64}
+        unreviewed_label = {
+            "split": "labels", "evidence_kind": "real", "sha256": "b" * 64,
+            "crop_sha256": crop["sha256"], "confidence": 85, "correct": True,
+        }
+        label = {**unreviewed_label, "verdict": "PROMOTE_CANONICAL"}
+        missing_approval = "Labels manifest entries require explicit PROMOTE_CANONICAL status/verdict"
+        cases = (
+            ([crop, crop], [label], 0, "Processed 1 of 1"),
+            ([crop], [{**label, "split": "holdout-sealed"}], 1, "holdout-sealed"),
+            ([{**crop, "split": "holdout-sealed"}], [label], 1, "holdout-sealed"),
+            ([crop], [{**label, "evidence_kind": "synthetic"}], 1, "synthetic"),
+            ([{**crop, "evidence_kind": "synthetic"}], [label], 1, "synthetic"),
+            ([crop], [label, {**label, "verdict": "HOLD_FOR_REVIEW"}], 1, "PROMOTE_CANONICAL"),
+            ([crop], [{**label, "status": "HOLD_FOR_REVIEW"}], 1, "PROMOTE_CANONICAL"),
+            ([crop], [unreviewed_label], 1, missing_approval),
+            ([crop], [{**unreviewed_label, "status": None, "verdict": None}], 1, missing_approval),
+            ([crop], [{**label, "crop_sha256": "c" * 64}], 1, "matching crop"),
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            for index, (crops, labels, status, message) in enumerate(cases):
+                with self.subTest(message=message, index=index):
+                    crops_path = root / "crops.json"
+                    labels_path = root / "labels.json"
+                    checkpoints = root / f"checkpoints-{index}"
+                    crops_path.write_text(json.dumps({"entries": crops}), encoding="utf-8")
+                    labels_path.write_text(json.dumps({"entries": labels}), encoding="utf-8")
+                    result = subprocess.run(
+                        [sys.executable, str(PKG_ROOT / "colab_calibrate_set19.py"),
+                         "--crops-manifest", str(crops_path), "--labels-manifest", str(labels_path),
+                         "--checkpoint-dir", str(checkpoints), "--no-disconnect"],
+                        capture_output=True, text=True,
+                    )
+                    self.assertEqual(result.returncode, status, result.stderr)
+                    self.assertIn(message, result.stdout + result.stderr)
+                    if status:
+                        self.assertFalse(checkpoints.exists())
+                    else:
+                        checkpoint = json.loads(
+                            (checkpoints / "ckpt-batch-1.json").read_text(encoding="utf-8")
+                        )
+                        self.assertEqual(checkpoint["metrics"]["labeled_entries"], 1)
+
     def test_calibration_notebook_format_and_runtime_cleanup(self) -> None:
         notebook = json.loads((PKG_ROOT / "colab_calibrate_set19.ipynb").read_text(encoding="utf-8"))
         self.assertGreaterEqual(notebook["nbformat"], 4)
