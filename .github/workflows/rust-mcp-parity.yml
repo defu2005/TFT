@@ -83,4 +83,5 @@ jobs:
           fi
           TFT_EVALUATE_TRACE_BIN="$binary" node --test \
             rust/mcp-transport/tests/evaluate_oracle/adapter.test.mjs \
-            rust/mcp-transport/tests/evaluate_oracle/router.test.mjs
+            rust/mcp-transport/tests/evaluate_oracle/router.test.mjs \
+            rust/mcp-transport/tests/evaluate_oracle/router-lifecycle.test.mjs

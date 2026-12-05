@@ -1,73 +1,183 @@
-// Test-only stdio router for replay. Every request outside the narrow default
-// evaluate slice goes to the original Node server in the same session.
+// Test-only stdio router for replay. Production MCP does not use this entry point.
 import { spawn } from "node:child_process"
-import { once } from "node:events"
 import { createInterface } from "node:readline"
 import { fileURLToPath } from "node:url"
 import { renderReport, routeEvaluation } from "./adapter.mjs"
 
 if (process.env.TFT_SOURCE !== "replay") throw new Error("test router requires TFT_SOURCE=replay")
-const nodeEntry = fileURLToPath(new URL("../../../../src/mcp/server.js", import.meta.url))
-const binary = process.env.TFT_EVALUATE_TRACE_BIN
+const nodeEntry = process.env.TFT_TEST_NODE_ENTRY
+  || fileURLToPath(new URL("../../../../src/mcp/server.js", import.meta.url))
+const traceStub = process.env.TFT_TEST_TRACE_ENTRY
+const binary = traceStub ? process.execPath : process.env.TFT_EVALUATE_TRACE_BIN
+const timeouts = {
+  request: Number(process.env.TFT_TEST_REQUEST_MS ?? 5000),
+  drain: Number(process.env.TFT_TEST_DRAIN_MS ?? 5000),
+}
 const group = {
   rules: process.env.TFT_RULES,
   profile: process.env.TFT_PROFILE_FILE,
   patch: process.env.TFT_PATCH,
 }
 
-function defaultEvaluateRequest(line) {
-  let frame
+function parseFrame(line) {
   try {
-    frame = JSON.parse(line)
+    return JSON.parse(line)
   } catch {
     return null
   }
-
-  const id = frame?.id
-  if (frame?.jsonrpc !== "2.0" || frame.method !== "tools/call"
-      || frame.params?.name !== "tft_evaluate_state"
-      || (typeof id !== "string" && !Number.isSafeInteger(id))
-      || !Object.keys(frame).every(key => ["jsonrpc", "id", "method", "params"].includes(key))
-      || !Object.keys(frame.params).every(key => ["name", "arguments"].includes(key))) return null
-  return frame
 }
 
-function localFrame(line) {
-  const frame = defaultEvaluateRequest(line)
-  if (!frame) return null
-  try {
-    const routed = routeEvaluation(binary, group, { id: frame.id, arguments: frame.params.arguments })
-    if (routed.route === "prototype") {
-      const response = renderReport(frame.id, routed.report)
-      process.stderr.write(`test router: rust ${JSON.stringify(frame.id)}\n`)
-      return response
-    }
-  } catch {
-    // No result is emitted for a failed local evaluation. The original request
-    // is evaluated once by Node, and its response is relayed by the same path.
-    process.stderr.write(`test router: adapter failed, using Node ${JSON.stringify(frame.id)}\n`)
-  }
-  return null
+function hasId(frame) {
+  return typeof frame?.id === "string" || Number.isSafeInteger(frame?.id)
+}
+
+function isLocalCandidate(frame) {
+  return frame.jsonrpc === "2.0" && frame.method === "tools/call"
+    && frame.params?.name === "tft_evaluate_state"
+    && Object.keys(frame).every(key => ["jsonrpc", "id", "method", "params"].includes(key))
+    && Object.keys(frame.params).every(key => ["name", "arguments"].includes(key))
 }
 
 const node = spawn(process.execPath, [nodeEntry], { stdio: ["pipe", "pipe", "inherit"] })
-const closed = once(node, "close")
 const input = createInterface({ input: process.stdin, crlfDelay: Infinity })
 const output = createInterface({ input: node.stdout, crlfDelay: Infinity })
-output.on("line", line => process.stdout.write(`${line}\n`))
-try {
-  for await (const line of input) {
-    const response = localFrame(line)
-    if (response) {
-      process.stdout.write(`${JSON.stringify(response)}\n`)
-    } else if (!node.stdin.write(`${line}\n`)) {
-      await once(node.stdin, "drain")
-    }
-  }
-  node.stdin.end()
-  const [code] = await closed
-  process.exitCode = code ?? 1
-} catch (error) {
-  node.kill()
-  throw error
+const pending = new Map()
+const seen = new Set()
+const adapterTasks = new Set()
+let nodeAvailable = true
+let nodeExited = false
+let inputEnded = false
+let outputOpen = true
+let stopping = false
+let drainTimer
+let shutdownTimer
+const nodeClosed = new Promise(resolve => node.once("close", resolve))
+const { promise: finished, resolve: finish } = Promise.withResolvers()
+
+function emit(line) {
+  if (outputOpen) process.stdout.write(`${line}\n`)
 }
+
+function settle(request, line) {
+  if (pending.get(request.id) !== request) return
+  pending.delete(request.id)
+  clearTimeout(request.timer)
+  emit(line)
+  finishIfDrained()
+}
+
+function fail(request, message) {
+  settle(request, JSON.stringify({ jsonrpc: "2.0", id: request.id, error: { code: -32603, message } }))
+}
+
+function finishIfDrained() {
+  if (!inputEnded || stopping || pending.size > 0) return
+  stopping = true
+  clearTimeout(drainTimer)
+  node.stdin.end()
+  if (!nodeExited) shutdownTimer = setTimeout(() => node.kill("SIGKILL"), timeouts.drain)
+  finish()
+}
+
+function abortSession(message) {
+  if (stopping) return
+  stopping = true
+  input.close()
+  process.stdin.pause()
+  clearTimeout(drainTimer)
+  for (const request of pending.values()) {
+    request.controller.abort()
+    fail(request, message)
+  }
+  node.kill("SIGKILL")
+  finish()
+}
+
+function backendUnavailable() {
+  nodeAvailable = false
+  for (const request of pending.values()) {
+    if (request.backend === "node") fail(request, "Node backend closed")
+  }
+}
+
+function forward(line, request) {
+  if (!nodeAvailable) {
+    if (request) fail(request, "Node backend closed")
+    return
+  }
+  if (request) {
+    request.backend = "node"
+    request.timer = setTimeout(() => fail(request, "Node backend timed out"), timeouts.request)
+  }
+  node.stdin.write(`${line}\n`)
+}
+
+async function evaluate(frame, line, request) {
+  try {
+    const routed = await routeEvaluation(binary, group, {
+      id: frame.id, arguments: frame.params.arguments,
+    }, { signal: request.controller.signal, timeout: timeouts.request, prefix: traceStub ? [traceStub] : [] })
+    if (pending.get(request.id) !== request) return
+    if (routed.route === "prototype") {
+      const response = renderReport(frame.id, routed.report)
+      process.stderr.write(`test router: rust ${JSON.stringify(frame.id)}\n`)
+      settle(request, JSON.stringify(response))
+      return
+    }
+  } catch {
+    if (pending.get(request.id) !== request) return
+    process.stderr.write(`test router: adapter failed, using Node ${JSON.stringify(frame.id)}\n`)
+  }
+  forward(line, request)
+}
+
+node.on("error", backendUnavailable)
+node.on("close", () => {
+  nodeExited = true
+  clearTimeout(shutdownTimer)
+  backendUnavailable()
+})
+node.stdin.on("error", backendUnavailable)
+output.on("line", line => {
+  const frame = parseFrame(line)
+  if (frame?.jsonrpc !== "2.0") return
+  if (!hasId(frame)) {
+    emit(line)
+    return
+  }
+  const request = pending.get(frame.id)
+  if (request?.backend === "node") settle(request, line)
+})
+input.on("line", line => {
+  const frame = parseFrame(line)
+  if (!hasId(frame) || typeof frame.method !== "string") {
+    forward(line)
+    return
+  }
+  if (seen.has(frame.id)) return
+  seen.add(frame.id)
+  const request = { id: frame.id, controller: new AbortController() }
+  pending.set(frame.id, request)
+  if (!isLocalCandidate(frame)) {
+    forward(line, request)
+    return
+  }
+  const task = evaluate(frame, line, request)
+  adapterTasks.add(task)
+  task.then(() => adapterTasks.delete(task))
+})
+input.on("close", () => {
+  inputEnded = true
+  if (!stopping && pending.size > 0) {
+    drainTimer = setTimeout(() => abortSession("Router input closed before response"), timeouts.drain)
+  }
+  finishIfDrained()
+})
+process.stdout.on("error", () => {
+  outputOpen = false
+  abortSession("Router output closed")
+})
+
+await finished
+await nodeClosed
+await Promise.all(adapterTasks)

@@ -25,25 +25,25 @@ const nodeRoutes = {
   "profile-cost-bound": "custom-config",
 }
 
-test("default buy/hold fixture matches the full Node MCP wire from real Rust trace", () => {
+test("default buy/hold fixture matches the full Node MCP wire from real Rust trace", async () => {
   const group = cases.groups.find(group => group.id === "default")
   const recorded = expected.groups.find(group => group.id === "default")
   const results = group.cases.filter(request => !Object.hasOwn(nodeRoutes, request.id))
   assert.equal(results.length, 6)
   for (const request of results) {
-    const routed = routeEvaluation(binary, group, request)
+    const routed = await routeEvaluation(binary, group, request)
     assert.equal(routed.route, "prototype", request.id)
     const frame = renderReport(request.id, routed.report)
     assert.deepEqual(frame, recorded.responses.find(response => response.id === request.id), request.id)
   }
 })
 
-test("route decisions delegate schema errors, competing winners and custom config to Node", () => {
+test("route decisions delegate schema errors, competing winners and custom config to Node", async () => {
   let verified = 0
   for (const group of cases.groups) {
     for (const request of group.cases) {
       if (!Object.hasOwn(nodeRoutes, request.id)) continue
-      assert.deepEqual(routeEvaluation(binary, group, request), {
+      assert.deepEqual(await routeEvaluation(binary, group, request), {
         route: "node", reason: nodeRoutes[request.id],
       }, request.id)
       verified++
@@ -79,7 +79,7 @@ function resultBody(frame) {
   return JSON.parse(frame.result.content[0].text)
 }
 
-test("raw scores preserve full Node MCP wire for rounding and roll threshold", () => {
+test("raw scores preserve full Node MCP wire for rounding and roll threshold", async () => {
   const requests = [
     {
       id: "double-rounding",
@@ -95,13 +95,14 @@ test("raw scores preserve full Node MCP wire for rounding and roll threshold", (
     },
   ]
   const node = oracleFrames(requests)
-  const bodies = requests.map(request => {
-    const routed = routeEvaluation(binary, {}, request)
+  const bodies = []
+  for (const request of requests) {
+    const routed = await routeEvaluation(binary, {}, request)
     assert.equal(routed.route, "prototype", request.id)
     const actual = renderReport(request.id, routed.report)
     assert.deepEqual(actual, node.get(request.id), request.id)
-    return resultBody(actual)
-  })
+    bodies.push(resultBody(actual))
+  }
   assert.match(bodies[0].text, /điểm 0\.00/)
   assert.equal(bodies[0].candidates.find(c => c.action === "buy" && c.slot === 0).score, 0.005)
   assert.match(bodies[1].text, /Mua trước rồi mới roll/)
