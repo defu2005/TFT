@@ -1,9 +1,11 @@
 // Test-only adapter. The expected wire fixtures are read by the tests, never here.
 import assert from "node:assert/strict"
-import { spawnSync } from "node:child_process"
+import { execFile } from "node:child_process"
+import { promisify } from "node:util"
 import { z } from "zod"
 import { registerTools } from "../../../../src/mcp/tools.js"
 
+const runTrace = promisify(execFile)
 const tool = "tft_evaluate_state"
 let inputSchema
 registerTools({
@@ -12,7 +14,7 @@ registerTools({
   },
 }, { coach: null })
 
-export function routeEvaluation(binary, group, request) {
+export async function routeEvaluation(binary, group, request, { signal, timeout = 5000, prefix = [] } = {}) {
   if (group.profile || group.patch || group.rules) {
     return { route: "node", reason: "custom-config" }
   }
@@ -20,12 +22,20 @@ export function routeEvaluation(binary, group, request) {
   if (!state.success) return { route: "node", reason: "schema" }
 
   // Zod strips unknowns and applies defaults. The core handles nullable HUD state.
-  const result = spawnSync(binary, ["--explain-data"], {
-    input: JSON.stringify(state.data), encoding: "utf8", timeout: 5000,
+  const execution = runTrace(binary, [...prefix, "--explain-data"], {
+    encoding: "utf8", timeout, signal, killSignal: "SIGKILL",
   })
-  assert.ifError(result.error)
-  assert.equal(result.status, 0, result.stderr)
-  const report = JSON.parse(result.stdout)
+  const closed = new Promise(resolve => execution.child.once("close", resolve))
+  // A child can exit before it reads the request. execFile reports its exit.
+  execution.child.stdin?.on("error", () => {})
+  execution.child.stdin?.end(JSON.stringify(state.data))
+  let report
+  try {
+    const { stdout } = await execution
+    report = JSON.parse(stdout)
+  } finally {
+    await closed
+  }
   if (report.decision.action === "unsupported") {
     return { route: "node", reason: report.decision.reason }
   }
