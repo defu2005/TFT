@@ -71,6 +71,21 @@ function fail(request, message) {
   settle(request, JSON.stringify({ jsonrpc: "2.0", id: request.id, error: { code: -32603, message } }))
 }
 
+function withinBudget(request) {
+  if (pending.get(request.id) !== request) return false
+  if (performance.now() < request.deadline) return true
+  request.controller.abort()
+  fail(request, request.local ? "Request deadline exceeded" : "Node backend timed out")
+  return false
+}
+
+function armDeadline(request) {
+  const remaining = Math.max(1, Math.ceil(request.deadline - performance.now()))
+  request.timer = setTimeout(() => {
+    if (withinBudget(request)) armDeadline(request)
+  }, remaining)
+}
+
 function finishIfDrained() {
   if (!inputEnded || stopping || pending.size > 0) return
   stopping = true
@@ -99,37 +114,37 @@ function abortSession(message) {
 function backendUnavailable() {
   nodeAvailable = false
   for (const request of pending.values()) {
-    if (request.backend === "node") fail(request, "Node backend closed")
+    if (request.backend === "node" && withinBudget(request)) fail(request, "Node backend closed")
   }
 }
 
 function forward(line, request) {
-  if (stopping) return
+  if (stopping || (request && !withinBudget(request))) return
   if (!nodeAvailable) {
     if (request) fail(request, "Node backend closed")
     return
   }
-  if (request) {
-    request.backend = "node"
-    request.timer = setTimeout(() => fail(request, "Node backend timed out"), timeouts.request)
-  }
+  if (request) request.backend = "node"
   node.stdin.write(`${line}\n`)
 }
 
 async function evaluate(frame, line, request) {
+  if (!withinBudget(request)) return
   try {
+    // The request timer cancels the CLI through the shared controller.
     const routed = await routeEvaluation(binary, group, {
       id: frame.id, arguments: frame.params.arguments,
-    }, { signal: request.controller.signal, timeout: timeouts.request, prefix: traceStub ? [traceStub] : [] })
-    if (pending.get(request.id) !== request) return
+    }, { signal: request.controller.signal, timeout: 0, prefix: traceStub ? [traceStub] : [] })
+    if (!withinBudget(request)) return
     if (routed.route === "prototype") {
-      const response = renderReport(frame.id, routed.report)
+      const response = JSON.stringify(renderReport(frame.id, routed.report))
+      if (!withinBudget(request)) return
       process.stderr.write(`test router: rust ${JSON.stringify(frame.id)}\n`)
-      settle(request, JSON.stringify(response))
+      settle(request, response)
       return
     }
   } catch {
-    if (pending.get(request.id) !== request) return
+    if (!withinBudget(request)) return
     process.stderr.write(`test router: adapter failed, using Node ${JSON.stringify(frame.id)}\n`)
   }
   forward(line, request)
@@ -151,7 +166,7 @@ output.on("line", line => {
     return
   }
   const request = pending.get(frame.id)
-  if (request?.backend === "node") settle(request, line)
+  if (request?.backend === "node" && withinBudget(request)) settle(request, line)
 })
 input.on("line", line => {
   if (stopping) return
@@ -162,9 +177,15 @@ input.on("line", line => {
   }
   if (seen.has(frame.id)) return
   seen.add(frame.id)
-  const request = { id: frame.id, controller: new AbortController() }
+  const request = {
+    id: frame.id,
+    deadline: performance.now() + timeouts.request,
+    local: isLocalCandidate(frame),
+    controller: new AbortController(),
+  }
   pending.set(frame.id, request)
-  if (!isLocalCandidate(frame)) {
+  armDeadline(request)
+  if (!request.local) {
     forward(line, request)
     return
   }

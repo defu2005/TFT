@@ -10,15 +10,17 @@
 | Tình huống | Kết quả |
 |---|---|
 | Node đóng khi request đang chờ | Trả JSON-RPC `-32603` với `Node backend closed` một lần cho từng ID do Node xử lý, kể cả request mới cần Node sau khi backend đóng. Bỏ frame bị cắt giữa dòng. |
-| Node không trả lời trước deadline | Trả một lỗi `Node backend timed out` và bỏ phản hồi đến muộn theo ID. Tuyến Node không được gọi lại cho request đó. |
-| CLI thoát lỗi hoặc treo | Đợi child kết thúc rồi chuyển nguyên request một lần sang Node nếu phiên vẫn mở. Mặc định deadline xử lý CLI là 5 giây. CLI treo bị dừng bằng `SIGKILL`. |
+| Request có ID | Bắt đầu một deadline monotonic, mặc định 5 giây. Khi chuyển từ Rust sang Node, Node chỉ dùng thời gian còn lại. Nếu hết hạn trên tuyến qua Rust, trả một lỗi `Request deadline exceeded`. Với tuyến đi thẳng tới Node, trả `Node backend timed out`. Phản hồi đến muộn bị bỏ theo ID. |
+| CLI thoát lỗi hoặc treo | Nếu CLI đóng khi còn ngân sách và phiên còn mở, chuyển nguyên request một lần sang Node. Khi hết hạn, hủy CLI bằng `SIGKILL` và không mở fallback. Router đợi child đóng khi kết thúc phiên. |
 | Client đóng stdin khi còn request | Giữ stdout mở và cho request một cửa sổ drain tối đa 5 giây mặc định. Hết hạn trả `Router input closed before response` cho các ID còn chờ, hủy CLI, dừng Node và đợi đóng cả hai child. |
 | Kênh stdout báo lỗi | Ngừng gửi frame, hủy công việc còn chờ và dọn child. |
 | Router nhận SIGTERM hoặc SIGINT | Ngừng nhận request ngay. Hủy CLI, dừng Node và đợi cả hai child đóng. Stdout còn mở thì trả một lỗi `-32603` cho mỗi ID còn chờ. Mã thoát lần lượt là 143 và 130. |
 
 Fixture stub chạy trong child thật trên hai OS. Test đợi tín hiệu stub đã nhận request và ghi PID trước khi ngắt phiên. Sau khi router thoát, test kiểm tra PID của các child liên quan đã biến mất. Ca timeout Node gửi lại phản hồi muộn để khóa việc bỏ frame trùng. Các test adapter, router happy path và Node oracle thật của #77 tiếp tục chạy.
 
-Regression Linux đợi marker `node-holding` và `trace.pid` trước khi gửi tín hiệu chỉ tới PID router. Trên head trước bản sửa, SIGTERM làm router thoát trong khi PID CLI còn sống. Sau sửa, cả SIGTERM và SIGINT trả đúng một frame lỗi mỗi ID, không mở fallback mới và dọn đủ hai PID trước khi thoát. Windows chạy năm ca lifecycle chung, gồm EOF và dọn child. Hai ca POSIX được skip có lý do vì gửi tín hiệu tới PID trên Windows không đi qua handler POSIX như Linux.
+Probe deadline đợi `trace-waiting`, thả CLI bằng `trace-release` và đợi `node-held-evaluate` trước khi đo phần ngân sách còn lại. Trên `b20d1021fb0b81aaddee051c13f1f87572d7587f`, request có ngân sách 2.400 ms mất 3.924 ms, trong đó Node đợi 2.392 ms. Sau sửa, một lượt Linux đo 2.408 ms, trong đó Node đợi 891 ms. Probe thả phản hồi Node sau timeout và kiểm mỗi ID chỉ có một frame. Ca CLI treo với ngân sách 1.500 ms kiểm thời gian kết thúc, PID CLI và sự vắng mặt của marker Node nhận fallback.
+
+Regression Linux đợi marker `node-holding` và `trace.pid` trước khi gửi tín hiệu chỉ tới PID router. Trên head trước bản sửa tín hiệu, SIGTERM làm router thoát trong khi PID CLI còn sống. Sau sửa, cả SIGTERM và SIGINT trả đúng một frame lỗi mỗi ID, không mở fallback mới và dọn đủ hai PID trước khi thoát. Windows chạy sáu ca lifecycle chung, gồm deadline, EOF và dọn child. Hai ca POSIX được skip có lý do vì gửi tín hiệu tới PID trên Windows không đi qua handler POSIX như Linux.
 
 Phạm vi là lifecycle của harness, dispatcher và production giữ nguyên. Để đưa vào production cần chốt giao diện tạo và hủy backend, ngân sách deadline/EOF, giới hạn request đồng thời, MCP cancellation từ client và mã lỗi phân biệt backend timeout, disconnect và shutdown.
 
@@ -27,6 +29,7 @@ Phạm vi là lifecycle của harness, dispatcher và production giữ nguyên. 
 Dựng CLI ghim theo [handoff #76](codex-rust-mcp-evaluate-adapter-harness.md). Chạy từ gốc repo đã cài `npm ci`. Suite lifecycle dùng stub Node nên có thể chạy riêng trước khi dựng CLI.
 
 ```sh
+node --test --test-name-pattern='(fallback gets only|hung Rust CLI)' rust/mcp-transport/tests/evaluate_oracle/router-lifecycle.test.mjs
 node --test rust/mcp-transport/tests/evaluate_oracle/router-lifecycle.test.mjs
 TFT_EVALUATE_TRACE_BIN="$binary" node --test rust/mcp-transport/tests/evaluate_oracle/adapter.test.mjs rust/mcp-transport/tests/evaluate_oracle/router.test.mjs rust/mcp-transport/tests/evaluate_oracle/router-lifecycle.test.mjs
 cargo +1.83.0 test --locked --manifest-path rust/mcp-transport/Cargo.toml --lib --bins

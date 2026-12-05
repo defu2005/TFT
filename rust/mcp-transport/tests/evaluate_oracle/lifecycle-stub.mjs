@@ -1,7 +1,8 @@
 // Deterministic subprocesses for the router lifecycle tests only.
-import { renameSync, writeFileSync } from "node:fs"
+import { existsSync, renameSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { createInterface } from "node:readline"
+import { setTimeout as delay } from "node:timers/promises"
 
 const trace = process.argv.includes("--explain-data")
 const dir = process.env.TFT_TEST_PID_DIR
@@ -12,6 +13,11 @@ renameSync(`${pidFile}.tmp`, pidFile)
 if (trace) {
   process.stdin.resume()
   await new Promise(resolve => process.stdin.once("end", resolve))
+  if (process.env.TFT_TEST_TRACE_MODE === "gated-close") {
+    writeFileSync(join(dir, "trace-waiting"), "ready")
+    while (!existsSync(join(dir, "trace-release"))) await delay(15)
+    process.exit(23)
+  }
   if (process.env.TFT_TEST_TRACE_MODE === "close") process.exit(23)
   setInterval(() => {}, 1000)
 } else {
@@ -25,6 +31,9 @@ if (trace) {
     if (frame.method === "test/hold") {
       held.push(frame.id)
       writeFileSync(join(dir, "node-holding"), "ready")
+    } else if (process.env.TFT_TEST_HOLD_EVALUATE && frame.params?.name === "tft_evaluate_state") {
+      held.push(frame.id)
+      writeFileSync(join(dir, "node-held-evaluate"), "ready")
     } else if (frame.method === "test/close") {
       // Simulate a reply interrupted before a full JSON-RPC frame is written.
       await new Promise(resolve => process.stdout.write('{"jsonrpc":"2.0","id":"close","res', resolve))

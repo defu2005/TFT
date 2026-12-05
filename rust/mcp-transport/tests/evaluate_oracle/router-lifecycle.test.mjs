@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { spawn } from "node:child_process"
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs"
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { createInterface } from "node:readline"
@@ -17,9 +17,9 @@ function pid(dir, name) {
 }
 
 async function waitFor(predicate, description) {
-  const deadline = Date.now() + 8000
+  const deadline = performance.now() + 8000
   while (!predicate()) {
-    assert.ok(Date.now() < deadline, `timed out waiting for ${description}`)
+    assert.ok(performance.now() < deadline, `timed out waiting for ${description}`)
     await delay(15)
   }
 }
@@ -37,10 +37,15 @@ function start(t, options = {}) {
   child.stdin.on("error", () => {})
   const closed = new Promise(resolve => child.once("close", resolve))
   const frames = []
+  const responseTimes = new Map()
   let stderr = ""
   let complete = false
   child.stderr.setEncoding("utf8").on("data", text => { stderr += text })
-  createInterface({ input: child.stdout }).on("line", line => frames.push(JSON.parse(line)))
+  createInterface({ input: child.stdout }).on("line", line => {
+    const frame = JSON.parse(line)
+    frames.push(frame)
+    if (!responseTimes.has(frame.id)) responseTimes.set(frame.id, performance.now())
+  })
   t.after(async () => {
     if (!complete) {
       child.kill("SIGKILL")
@@ -67,15 +72,21 @@ function start(t, options = {}) {
 
   return {
     send(id, method, params) {
+      const sent = performance.now()
       child.stdin.write(JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n")
+      return sent
     },
     frames,
     async waitForResponse(id) {
-      await waitFor(() => frames.some(frame => frame.id === id), `response ${id}`)
+      await waitFor(() => responseTimes.has(id), `response ${id}`)
+      return responseTimes.get(id)
     },
     async waitForMarker(name) {
       await waitFor(() => existsSync(join(dir, name)), name)
+      return performance.now()
     },
+    hasMarker(name) { return existsSync(join(dir, name)) },
+    mark(name) { writeFileSync(join(dir, name), "ready") },
     async finish(names) {
       child.stdin.end()
       await assertExited(names, 0)
@@ -123,16 +134,54 @@ test("Node timeout returns once and discards a late backend response", async t =
   assert.deepEqual(session.frames, [requestError(12, "Node backend timed out"), expectedNodeResult(13)])
 })
 
-for (const mode of ["close", "hang"]) {
-  test(`a Rust CLI that will ${mode} is reaped and uses Node fallback once`, async t => {
-    const session = start(t, { TFT_TEST_TRACE_MODE: mode })
-    session.send("evaluate", "tools/call", evaluate)
-    await session.waitForResponse("evaluate")
-    await session.finish(["node", "trace"])
-    assert.match(session.stderr, /adapter failed, using Node "evaluate"/)
-    assert.deepEqual(session.frames, [expectedNodeResult("evaluate")])
+test("a Rust CLI that exits early is reaped and uses Node fallback once", async t => {
+  const session = start(t, { TFT_TEST_TRACE_MODE: "close" })
+  session.send("evaluate", "tools/call", evaluate)
+  await session.waitForResponse("evaluate")
+  await session.finish(["node", "trace"])
+  assert.match(session.stderr, /adapter failed, using Node "evaluate"/)
+  assert.deepEqual(session.frames, [expectedNodeResult("evaluate")])
+})
+
+test("the fallback gets only the remaining request deadline and drops a late reply", async t => {
+  const budget = 2400
+  const rustBudget = 1500
+  const session = start(t, {
+    TFT_TEST_REQUEST_MS: String(budget), TFT_TEST_TRACE_MODE: "gated-close", TFT_TEST_HOLD_EVALUATE: "1",
   })
-}
+  await session.waitForMarker("node.pid")
+  const sent = session.send("evaluate", "tools/call", evaluate)
+  await session.waitForMarker("trace-waiting")
+  await delay(Math.max(0, sent + rustBudget - performance.now()))
+  session.mark("trace-release")
+  const nodeStarted = await session.waitForMarker("node-held-evaluate")
+  const answered = await session.waitForResponse("evaluate")
+  const elapsed = Math.round(answered - sent)
+  const nodeWait = Math.round(answered - nodeStarted)
+  t.diagnostic(`budget=${budget}ms rust-to-fallback=${Math.round(nodeStarted - sent)}ms node-wait=${nodeWait}ms total=${elapsed}ms`)
+  assert.ok(elapsed >= budget - 200 && elapsed < budget + 800, `total ${elapsed}ms, budget ${budget}ms`)
+  assert.ok(nodeWait >= 0 && nodeWait < budget - 500, `Node waited ${nodeWait}ms against budget ${budget}ms`)
+  session.send("release", "test/release")
+  await session.waitForResponse("release")
+  await session.finish(["node", "trace"])
+  assert.deepEqual(session.frames, [requestError("evaluate", "Request deadline exceeded"), expectedNodeResult("release")])
+})
+
+test("a hung Rust CLI is reaped without opening Node fallback when the deadline expires", async t => {
+  const budget = 1500
+  const session = start(t, { TFT_TEST_REQUEST_MS: String(budget), TFT_TEST_HOLD_EVALUATE: "1" })
+  await session.waitForMarker("node.pid")
+  const sent = session.send("evaluate", "tools/call", evaluate)
+  await session.waitForMarker("trace.pid")
+  const answered = await session.waitForResponse("evaluate")
+  const elapsed = Math.round(answered - sent)
+  t.diagnostic(`budget=${budget}ms total=${elapsed}ms`)
+  assert.ok(elapsed >= budget - 200 && elapsed < budget + 800, `total ${elapsed}ms, budget ${budget}ms`)
+  await session.finish(["node", "trace"])
+  assert.equal(session.hasMarker("node-held-evaluate"), false)
+  assert.doesNotMatch(session.stderr, /adapter failed, using Node/)
+  assert.deepEqual(session.frames, [requestError("evaluate", "Request deadline exceeded")])
+})
 
 test("client EOF cancels both pending backends after the drain deadline", async t => {
   const session = start(t, { TFT_TEST_REQUEST_MS: "10000" })
@@ -144,7 +193,6 @@ test("client EOF cancels both pending backends after the drain deadline", async 
   assert.deepEqual(session.frames, ["held", "evaluate"].map(id => requestError(id, "Router input closed before response")))
   assert.doesNotMatch(session.stderr, /using Node/)
 })
-
 
 for (const [signal, code] of [["SIGTERM", 143], ["SIGINT", 130]]) {
   test(`${signal} sent to the router PID cancels requests and reaps both children`, {
