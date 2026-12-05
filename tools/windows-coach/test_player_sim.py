@@ -11,8 +11,20 @@ import unittest
 from PIL import Image
 
 from operator_ui import Operator
-from player_model import HOME, PlayerSession, Rejected, observe, snapshot, verify_replay
+from player_model import HOME, LEGACY_SCENARIO, SCENARIO, SEATS, PlayerSession, Rejected, observe, snapshot, verify_replay
 from player_table import SLOT_BOXES
+
+
+EXPECTED_BOARDS = {
+    "amber": {"P2": "A-Quartz", "P6": "A-Spark"},
+    "violet": {"P3": "V-Aster", "P7": "V-Flint"},
+    "coral": {"P1": "C-Reef", "P9": "C-Pearl"},
+    "jade": {"P1": "J-Fern", "P5": "J-Pine"},
+    "indigo": {"P4": "I-Cloud", "P8": "I-Rain"},
+    "rose": {"P5": "R-Bloom", "P9": "R-Thorn"},
+    "slate": {"P2": "S-Pebble", "P7": "S-Spire"},
+}
+SCOUT_FIELDS = {"view", "revision", "visibleCells", "visibleEquipped"}
 
 
 def intent(session, kind, target=None, **override):
@@ -27,6 +39,32 @@ def replay(session):
 
 
 class ModelTests(unittest.TestCase):
+    def test_all_seats_project_only_the_active_snapshot_and_leave_fixtures_intact(self):
+        session = PlayerSession(lambda frame, _: frame)
+        home = snapshot(session.state)
+        self.assertEqual(tuple(SEATS), (HOME, *EXPECTED_BOARDS))
+        self.assertEqual([seat.number for seat in SEATS.values()], list(range(1, 9)))
+        for board in (*EXPECTED_BOARDS, "amber", "slate"):
+            with self.subTest(board=board):
+                attempt = session.perform(intent(session, "scout", {"board": board}), 0)
+                self.assertEqual(attempt["verdict"], "matched")
+                frame = session.rows[attempt["after"]]["state"]
+                self.assertEqual(set(frame), SCOUT_FIELDS)
+                self.assertEqual(frame["visibleCells"], EXPECTED_BOARDS[board])
+                self.assertEqual(frame["visibleEquipped"], {})
+                frame_copy = snapshot(session.state)
+                frame_copy["visibleCells"].clear()
+                self.assertEqual(dict(SEATS[board].units), EXPECTED_BOARDS[board])
+                self.assertEqual({key: session.state[key] for key in ("cells", "gold", "offers", "equipped")},
+                                 {key: home[key] for key in ("cells", "gold", "offers", "equipped")})
+        self.assertEqual(replay(session), snapshot(session.state))
+
+    def test_legacy_two_seat_timeline_remains_replayable(self):
+        session = PlayerSession(lambda frame, _: frame, LEGACY_SCENARIO)
+        session.perform(intent(session, "scout", {"board": "amber"}), 0)
+        self.assertEqual(replay(session), snapshot(session.state, LEGACY_SCENARIO))
+        self.assertEqual(session.perform(intent(session, "scout", {"board": "coral"}), 0)["reason"], "wrong_board")
+
     def test_move_evidence_and_reproducible_replay(self):
         session = PlayerSession(lambda frame, _: frame)
         for i, board in enumerate(("amber", "violet", HOME), 1):
@@ -47,6 +85,8 @@ class ModelTests(unittest.TestCase):
     def test_wrong_board_scout_drag_stale_duplicate_and_wrong_cell(self):
         session = PlayerSession(lambda frame, _: frame)
         fresh = intent(session, "move", {"from": "P1", "slot": "P2"})
+        for board in ("seat-09", HOME, None, []):
+            self.assertEqual(session.perform(intent(session, "scout", {"board": board}), 0)["reason"], "wrong_board")
         self.assertEqual(session.perform(intent(session, "move", {"board": "amber", "from": "P1", "slot": "P2"}), 0)
                          ["reason"], "wrong_board")
         session.perform(intent(session, "scout", {"board": "amber"}), 0)
@@ -160,12 +200,34 @@ class TableGuiTests(unittest.TestCase):
 
     def test_scout_buttons_mouse_drop_and_evidence(self):
         table = self.operator.table
-        for board in ("amber", "violet"):
+        own = snapshot(table.session.state)
+        self.assertEqual(set(table.scout_buttons), {HOME, *EXPECTED_BOARDS})
+        route = (*EXPECTED_BOARDS, "violet", "amber", "violet")
+        for board in route:
             table.scout_buttons[board].invoke()
             self.assertEqual(table.session.state["view"], board)
+            self.assertEqual(table.viewed.get(), f"Đang xem ghế {SEATS[board].number:02} · {SEATS[board].label}")
+            self.assertEqual(table.sidebar.winfo_manager(), "")
+            self.assertTrue(all(button.cget("text") == "" for button in table.buy_buttons))
+            observation = table.session.rows[-1]
+            self.assertEqual((observation["actor"], observation["target"], observation["verdict"]),
+                             ("player", {"board": board}, "matched"))
+            frame = table.session.rows[observation["after"]]
+            self.assertEqual(frame["state"]["visibleCells"], EXPECTED_BOARDS[board])
+            self.assertEqual(set(frame["state"]), SCOUT_FIELDS)
+            image_path = table.directory / "frames" / f"{frame['seq']:04d}.png"
+            with Image.open(image_path) as image:
+                occupied = {
+                    slot for slot, (left, top, _, _) in SLOT_BOXES.items()
+                    if slot.startswith("P") and image.getpixel((left + 80, top + 52)) == (36, 59, 70)
+                }
+            self.assertEqual(occupied, set(EXPECTED_BOARDS[board]))
         self.drag("P3", "P4")
         self.assertEqual(table.session.rows[-1]["reason"], "scouting_read_only")
+        self.assertEqual(table.session.state["cells"], own["cells"])
         table.scout_buttons[HOME].invoke()
+        self.assertIn("ghế 01", table.viewed.get())
+        self.assertEqual(table.sidebar.winfo_manager(), "pack")
         self.drag("P1", "P3")
         observation = table.session.rows[-1]
         self.assertEqual(observation["verdict"], "matched")
@@ -176,7 +238,8 @@ class TableGuiTests(unittest.TestCase):
         self.assertEqual(self.opened, [folder])
         manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
         self.assertEqual((manifest["source"], manifest["live"], manifest["replay"], manifest["dispatches"]),
-                         ("synthetic", "NOT_RUN", "verified", 4))
+                         ("synthetic", "NOT_RUN", "verified", len(route) + 2))
+        self.assertEqual(manifest["scenario"], SCENARIO)
         self.assertEqual(manifest["finalState"]["visibleCells"]["P3"], "Jade-0")
         def pixels(frame_index):
             with Image.open(folder / "frames" / f"{frame_index:04d}.png") as frame:

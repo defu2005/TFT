@@ -1,5 +1,6 @@
 """Deterministic player-controlled tabletop. No operating-system input adapter."""
 from copy import deepcopy
+from dataclasses import dataclass
 import hashlib
 import json
 from pathlib import Path
@@ -7,12 +8,33 @@ import time
 from uuid import uuid4
 
 SCHEMA = "tft.player.sim.v1"
+SCENARIO = "tabletop-8-seats"
+LEGACY_SCENARIO = "tabletop-1"
 HOME = "home"
 BOARD = tuple(f"P{i}" for i in range(1, 10))
 BENCH = tuple(f"B{i}" for i in range(1, 4))
 SLOTS = BOARD + BENCH
-OPPONENTS = {"amber": {"P2": "A-Quartz", "P6": "A-Spark"},
-             "violet": {"P3": "V-Aster", "P7": "V-Flint"}}
+
+
+@dataclass(frozen=True)
+class Seat:
+    number: int
+    label: str
+    color: str
+    units: tuple[tuple[str, str], ...] = ()
+
+
+SEATS = {
+    HOME: Seat(1, "Bàn mình", "#78e3d1"),
+    "amber": Seat(2, "Hổ phách", "#f7bf6a", (("P2", "A-Quartz"), ("P6", "A-Spark"))),
+    "violet": Seat(3, "Tím", "#bba1f1", (("P3", "V-Aster"), ("P7", "V-Flint"))),
+    "coral": Seat(4, "San hô", "#f1978f", (("P1", "C-Reef"), ("P9", "C-Pearl"))),
+    "jade": Seat(5, "Ngọc", "#9be394", (("P1", "J-Fern"), ("P5", "J-Pine"))),
+    "indigo": Seat(6, "Chàm", "#98b2fb", (("P4", "I-Cloud"), ("P8", "I-Rain"))),
+    "rose": Seat(7, "Hồng", "#f5a8c9", (("P5", "R-Bloom"), ("P9", "R-Thorn"))),
+    "slate": Seat(8, "Đá xám", "#c9d6e5", (("P2", "S-Pebble"), ("P7", "S-Spire"))),
+}
+LEGACY_OPPONENTS = ("amber", "violet")
 OFFERS = (("Jade", "Flint", "Topaz"), ("Aster", "Quartz", "Spark"), ("Mica", "Jade", "Aster"))
 CHOICES = {"coin": ("Take 3 coins", 3), "gear": ("Take one gear", 0)}
 
@@ -33,13 +55,16 @@ def initial_state():
             "equipped": {}, "offers": list(OFFERS[0])}
 
 
-def snapshot(state):
+def snapshot(state, scenario=SCENARIO):
+    view = state["view"]
+    if view != HOME and scenario != LEGACY_SCENARIO:
+        # Keep private player state out of both the renderer and recorded
+        # scout frames. Only the selected fixture board is projected.
+        return {"view": view, "revision": state["revision"],
+                "visibleCells": dict(SEATS[view].units), "visibleEquipped": {}}
     result = deepcopy(state)
-    result["visibleCells"] = deepcopy(state["cells"] if state["view"] == HOME else OPPONENTS[state["view"]])
-    if state["view"] != HOME:
-        result["visibleEquipped"] = {}
-    else:
-        result["visibleEquipped"] = deepcopy(state["equipped"])
+    result["visibleCells"] = deepcopy(state["cells"]) if view == HOME else dict(SEATS[view].units)
+    result["visibleEquipped"] = deepcopy(state["equipped"]) if view == HOME else {}
     return result
 
 
@@ -49,11 +74,13 @@ def require_home(state, target):
     require(state["phase"] == "planning", "planning_required")
 
 
-def apply_action(state, kind, target):
+def apply_action(state, kind, target, scenario):
     require(state["phase"] != "ended", "match_ended")
     if kind in ("scout", "return"):
         board = target.get("board")
-        require((board in OPPONENTS if kind == "scout" else board == HOME), "wrong_board")
+        seats = LEGACY_OPPONENTS if scenario == LEGACY_SCENARIO else SEATS
+        require(isinstance(board, str) and (board != HOME and board in seats if kind == "scout" else board == HOME),
+                "wrong_board")
         require(state["view"] != board, "already_viewing")
         state["view"] = board
     elif kind in ("move", "sell", "equip", "buy", "roll", "xp"):
@@ -131,6 +158,8 @@ def apply_action(state, kind, target):
 def observe(kind, target, before, after, expected):
     if before is None or after is None:
         return "unknown", "missing_frame"
+    if kind in ("scout", "return") and after["view"] != target["board"]:
+        return "different_action", "wrong_board"
     if kind == "move":
         if before["view"] != HOME or after["view"] != target["board"]:
             return "different_action", "wrong_board"
@@ -144,13 +173,14 @@ def observe(kind, target, before, after, expected):
 
 
 class PlayerSession:
-    def __init__(self, frame):
+    def __init__(self, frame, scenario=SCENARIO):
         self.state = initial_state()
+        self.scenario = scenario
         self.frame = frame
         self.rows = []
         self.seen = set()
         self.origin = time.monotonic_ns()
-        self.record("session", 0, schemaVersion=SCHEMA, scenario="tabletop-1", live="NOT_RUN")
+        self.record("session", 0, schemaVersion=SCHEMA, scenario=scenario, live="NOT_RUN")
 
     def now(self):
         return (time.monotonic_ns() - self.origin) // 1000
@@ -171,7 +201,7 @@ class PlayerSession:
             self.seen.add(intent["id"])
             require(intent["revision"] == self.state["revision"] and t_us < intent["deadlineUs"], "stale")
             changed = deepcopy(self.state)
-            apply_action(changed, intent["kind"], intent["target"])
+            apply_action(changed, intent["kind"], intent["target"], self.scenario)
         except Rejected as error:
             return self.record("rejected", t_us, **identity, verdict="not_dispatched", reason=str(error))
         before = self.capture(t_us, identity, "before")
@@ -179,13 +209,13 @@ class PlayerSession:
         self.state = changed
         after = self.capture(t_us, identity, "after")
         verdict, reason = observe(intent["kind"], intent["target"], before and before["state"],
-                                  after and after["state"], snapshot(changed))
+                                  after and after["state"], snapshot(changed, self.scenario))
         return self.record("observed", t_us, **identity, before=before and before["seq"],
                            after=after and after["seq"], verdict=verdict, reason=reason)
 
     def capture(self, t_us, identity, relation):
         index = len(self.rows)
-        data = self.frame(snapshot(self.state), index)
+        data = self.frame(snapshot(self.state, self.scenario), index)
         if data is None:
             return None
         return self.record("frame", t_us, **identity, relation=relation, state=data)
@@ -197,7 +227,8 @@ class PlayerSession:
 
 def verify_replay(rows):
     session = rows[0]
-    require(session.get("schemaVersion") == SCHEMA and session.get("scenario") == "tabletop-1", "wrong_schema")
+    scenario = session.get("scenario")
+    require(session.get("schemaVersion") == SCHEMA and scenario in (SCENARIO, LEGACY_SCENARIO), "wrong_schema")
     frames = {row["seq"]: row["state"] for row in rows if row["type"] == "frame"}
 
     def check_frame(expected, index):
@@ -206,7 +237,7 @@ def verify_replay(rows):
         require(frames[index] == expected, "frame_state_mismatch")
         return expected
 
-    replay = PlayerSession(check_frame)
+    replay = PlayerSession(check_frame, scenario)
     for row in rows[1:]:
         if row["type"] == "intent":
             intent = {key: row[key] for key in ("id", "actor", "kind", "target", "revision", "deadlineUs")}
@@ -214,7 +245,7 @@ def verify_replay(rows):
         elif row["type"] == "outcome":
             replay.record("outcome", row["tUs"], reason=row["reason"], live="NOT_RUN")
     require(replay.rows == rows, "timeline_mismatch")
-    return snapshot(replay.state)
+    return snapshot(replay.state, scenario)
 
 
 def create_evidence(store):
@@ -233,7 +264,7 @@ def save_evidence(path, rows):
         if row["type"] == "frame":
             image = f"frames/{row['seq']:04d}.png"
             frame_hashes[image] = hashlib.sha256((path / image).read_bytes()).hexdigest()
-    manifest = {"schemaVersion": SCHEMA, "scenario": "tabletop-1", "source": "synthetic", "live": "NOT_RUN",
+    manifest = {"schemaVersion": SCHEMA, "scenario": rows[0]["scenario"], "source": "synthetic", "live": "NOT_RUN",
                 "dispatches": sum(row["type"] == "dispatch" for row in rows),
                 "timelineSha256": hashlib.sha256(timeline.read_bytes()).hexdigest(),
                 "frames": frame_hashes, "replay": "verified", "finalState": replayed}

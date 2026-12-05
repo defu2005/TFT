@@ -4,7 +4,7 @@ from tkinter import ttk
 
 from PIL import Image, ImageDraw, ImageTk
 
-from player_model import BENCH, BOARD, HOME, PlayerSession, save_evidence, snapshot
+from player_model import BENCH, BOARD, HOME, SEATS, PlayerSession, save_evidence, snapshot
 
 WIDTH, HEIGHT = 544, 432
 SLOT_BOXES = {
@@ -13,9 +13,6 @@ SLOT_BOXES = {
     for names_row, y in zip((names[i:i + 3] for i in range(0, len(names), 3)), ys)
     for name, x in zip(names_row, (39, 197, 355))
 }
-NAMES = {HOME: "OWN TABLE", "amber": "AMBER TABLE", "violet": "VIOLET TABLE"}
-PIGMENTS = {HOME: "#78e3d1", "amber": "#f7bf6a", "violet": "#bba1f1"}
-
 REASONS = {
     "state_confirmed": "Đã xác nhận từ khung trạng thái sau thao tác.",
     "wrong_board": "Thao tác sai bàn.",
@@ -40,9 +37,11 @@ def draw_frame(state):
     image = Image.new("RGB", (WIDTH, HEIGHT), "#111821")
     draw = ImageDraw.Draw(image)
     view = state["view"]
-    accent = PIGMENTS[view]
+    seat = SEATS[view]
+    accent = seat.color
     draw.line((39, 28, 505, 28), fill=accent, width=3)
-    draw.text((39, 39), NAMES[view], fill=accent, font_size=17)
+    title = "OWN TABLE" if view == HOME else view.upper()
+    draw.text((39, 39), f"SEAT {seat.number:02} / {title}", fill=accent, font_size=17)
     if view == HOME:
         own = f"{state['gold']} COINS  /  LEVEL {state['level']}  /  XP {state['xp']}  /  GEAR {state['gear']}"
     else:
@@ -63,8 +62,8 @@ def draw_frame(state):
                 draw.ellipse((left+126, top+8, left+138, top+20), fill="#f7bf6a")
     if view == HOME:
         draw.text((39, 310), "RESERVE", fill="#dce5f1", font_size=13)
-    draw.text((39, 410), f"ROUND {state['round']}  /  {state['phase'].upper()}  /  REV {state['revision']}",
-              fill=accent, font_size=12)
+        draw.text((39, 410), f"ROUND {state['round']}  /  {state['phase'].upper()}  /  REV {state['revision']}",
+                  fill=accent, font_size=12)
     return image
 
 
@@ -85,7 +84,8 @@ class PlayerTable:
         self.selected = None
         self.drag = None
         self.closed = False
-        self.note = tk.StringVar(master=self.window, value="Chọn hai đối thủ để scout, về bàn mình rồi kéo một quân.")
+        self.note = tk.StringVar(master=self.window, value="Chọn ghế 02–08 để scout, hoặc về ghế 01 để thao tác.")
+        self.viewed = tk.StringVar(master=self.window)
         self.selection = tk.StringVar(master=self.window, value="Chọn một quân bằng chuột.")
         content = ttk.Frame(self.window, padding=15)
         content.pack(fill="both", expand=True)
@@ -93,11 +93,14 @@ class PlayerTable:
         view_toolbar = ttk.Frame(content)
         view_toolbar.pack(fill="x", pady=(8, 7))
         self.scout_buttons = {}
-        for board, label in ((HOME, "Bàn mình"), ("amber", "Scout Hổ phách"), ("violet", "Scout Tím")):
-            button = ttk.Button(view_toolbar, text=label,
+        for index, (board, seat) in enumerate(SEATS.items()):
+            row, column = divmod(index, 4)
+            view_toolbar.columnconfigure(column, weight=1, uniform="seat")
+            button = ttk.Button(view_toolbar, text=f"{seat.number:02} · {seat.label}",
                                 command=lambda b=board: self.act("return" if b == HOME else "scout", {"board": b}))
-            button.pack(side="left", padx=(0, 5))
+            button.grid(row=row, column=column, sticky="ew", padx=2, pady=2)
             self.scout_buttons[board] = button
+        ttk.Label(content, textvariable=self.viewed).pack(anchor="w", pady=(0, 6))
 
         body = ttk.Frame(content)
         body.pack(fill="both")
@@ -107,7 +110,7 @@ class PlayerTable:
         self.board.bind("<B1-Motion>", self.motion)
         self.board.bind("<ButtonRelease-1>", self.release)
 
-        sidebar = ttk.Frame(body, padding=(13, 0, 0, 0))
+        sidebar = self.sidebar = ttk.Frame(body, padding=(13, 0, 0, 0))
         sidebar.pack(side="right", fill="y")
         ttk.Label(sidebar, text="Giao dịch").pack(anchor="w")
         self.buy_buttons = [self.button(sidebar, "", lambda n=i: self.act("buy", {"slot": n}))
@@ -125,6 +128,8 @@ class PlayerTable:
         ttk.Label(content, textvariable=self.note, wraplength=720).pack(fill="x", pady=(9, 4))
         ttk.Button(content, text="Dừng và lưu bằng chứng", command=self.stop).pack(anchor="w")
         self.render(snapshot(self.session.state))
+        self.window.update_idletasks()
+        self.window.minsize(self.window.winfo_reqwidth(), self.window.winfo_reqheight())
 
     @staticmethod
     def button(parent, text, command):
@@ -137,10 +142,21 @@ class PlayerTable:
         self.image = ImageTk.PhotoImage(image, master=self.window)
         self.board.delete("all")
         self.board.create_image(0, 0, anchor="nw", image=self.image)
-        for index, (button, name) in enumerate(zip(self.buy_buttons, state["offers"]), 1):
-            button.configure(text=f"Mua {index} · {name or 'Trống'}")
-        for button in self.choice_buttons:
-            button.configure(state="normal" if state["phase"] == "choice" else "disabled")
+        view = state["view"]
+        seat = SEATS[view]
+        self.viewed.set(f"Đang xem ghế {seat.number:02} · {seat.label}")
+        self.scout_buttons[HOME].configure(state="disabled" if view == HOME else "normal")
+        if view == HOME:
+            if not self.sidebar.winfo_manager():
+                self.sidebar.pack(side="right", fill="y")
+            for index, (button, name) in enumerate(zip(self.buy_buttons, state["offers"]), 1):
+                button.configure(text=f"Mua {index} · {name or 'Trống'}")
+            for button in self.choice_buttons:
+                button.configure(state="normal" if state["phase"] == "choice" else "disabled")
+        else:
+            for button in self.buy_buttons:
+                button.configure(text="")
+            self.sidebar.pack_forget()
         return image
 
     def evidence_frame(self, state, index):
@@ -160,7 +176,7 @@ class PlayerTable:
             "revision": state["revision"] if revision is None else revision,
             "deadlineUs": self.session.now() + 5_000_000 if deadline is None else deadline,
         })
-        if event["verdict"] == "matched":
+        if event["type"] == "observed":
             if kind == "move":
                 self.selected = event["target"]["slot"]
             elif kind in ("scout", "return", "sell"):
