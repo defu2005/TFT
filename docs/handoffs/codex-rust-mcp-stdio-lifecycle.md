@@ -42,6 +42,30 @@ SDK không tự đóng transport chỉ vì Node con của router mất. Ca này 
 
 ## Tái lập
 
+### Probe `tft_hit_chance` Set 19/19.1
+
+Ca này dùng Git và Node 24.22.3 trên Linux hoặc Windows. Dùng hai checkout có dependency từ lockfile. Checkout ứng viên chạy test. Checkout oracle ở `013450a6d57ad766401660e6999fa92f99cceb42` chạy Node. Repo chứa fixture có thể là một trong hai checkout hoặc repo riêng. Lấy object qua `git fetch --no-tags origin refs/pull/62/head` nếu cần và xác minh ref là `0653c8c5f146bc27dc33bb01f7c95acaa72ba8a7`. Khi chạy, test đọc Git object cục bộ, dùng `TFT_SOURCE=replay` và ghi tệp vào thư mục tạm của OS.
+
+Test xác minh blob `496b07eaba43a127962cf14d513c97129b604084` và trích nguyên byte `[11402, 12085)` của `.config.profile`. SHA-256 là `ac36f6a8b423cae5e84658390752eceb25ae19299e16c23232da5847de617a72`. Fixture expected khóa bốn frame theo ID, gồm descriptor Set 19/19.1, `hitChance: 0.038` cho level 8 cost 4 và lỗi cost 6. Router custom chạy oracle đã ghim. Test mặc định và profile #75 vẫn chạy riêng trong cùng nhóm lệnh. Nhóm hai ca này không cần dựng CLI decision-core. Nếu `TFT_TEST_SET19_SOURCE` chưa đặt, ca Set 19 báo skip với lý do.
+
+Linux, từ gốc checkout ứng viên:
+
+```sh
+export TFT_TEST_SET19_SOURCE=/path/to/repo-with-pr-62
+export TFT_TEST_NODE_ORACLE_ROOT=/path/to/pinned-node-checkout
+node --test --test-name-pattern='hit chance keeps Node|Set 19 hit chance' rust/mcp-transport/tests/evaluate_oracle/router.test.mjs
+```
+
+PowerShell, từ gốc checkout ứng viên:
+
+```powershell
+$env:TFT_TEST_SET19_SOURCE = (Resolve-Path 'C:\path\to\repo-with-pr-62').Path
+$env:TFT_TEST_NODE_ORACLE_ROOT = (Resolve-Path 'C:\path\to\pinned-node-checkout').Path
+node --test --test-name-pattern 'hit chance keeps Node|Set 19 hit chance' rust/mcp-transport/tests/evaluate_oracle/router.test.mjs
+```
+
+### Lifecycle và parity
+
 Dựng CLI ghim theo [handoff #76](codex-rust-mcp-evaluate-adapter-harness.md). Chạy từ gốc repo đã cài `npm ci`. Suite lifecycle dùng stub Node nên có thể chạy riêng trước khi dựng CLI.
 
 ```sh

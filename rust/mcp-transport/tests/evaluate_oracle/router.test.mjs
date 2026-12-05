@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
-import { spawnSync } from "node:child_process"
-import { mkdtempSync, readFileSync, rmSync } from "node:fs"
+import { execFileSync, spawnSync } from "node:child_process"
+import { createHash } from "node:crypto"
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { test } from "node:test"
@@ -13,7 +14,7 @@ const profile = fileURLToPath(new URL("./profile.json", import.meta.url))
 const cases = JSON.parse(readFileSync(new URL("./cases.json", import.meta.url), "utf8"))
 const expected = JSON.parse(readFileSync(new URL("./expected.json", import.meta.url), "utf8"))
 const binary = process.env.TFT_EVALUATE_TRACE_BIN
-assert.ok(binary, "TFT_EVALUATE_TRACE_BIN must point to the pinned #54 CLI")
+const set19Source = process.env.TFT_TEST_SET19_SOURCE
 
 const rustIds = new Set([
   "sufficient", "tie-slot-order", "optional-unknown", "missing-gold-declines",
@@ -24,21 +25,22 @@ function call(id, name, args) {
   return { jsonrpc: "2.0", id, method: "tools/call", params: { name, arguments: args } }
 }
 
-function run(entry, frames, group, { traceBinary = binary, expectedIds } = {}) {
+function run(entry, frames, group, { traceBinary = binary, expectedIds, cwd = root, nodeEntry } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "tft-evaluate-router-"))
   try {
     const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^TFT_/i.test(key)))
     Object.assign(env, {
       TFT_SOURCE: "replay", TFT_INTERVAL_MS: "60000", TFT_LOG: join(dir, "decisions.jsonl"),
-      TFT_EVALUATE_TRACE_BIN: traceBinary,
     })
+    if (traceBinary) env.TFT_EVALUATE_TRACE_BIN = traceBinary
+    if (nodeEntry) env.TFT_TEST_NODE_ENTRY = nodeEntry
     if (group.rules) env.TFT_RULES = group.rules
-    if (group.profile) env.TFT_PROFILE_FILE = profile
+    if (group.profileFile || group.profile) env.TFT_PROFILE_FILE = group.profileFile ?? profile
     if (group.patch) env.TFT_PATCH = group.patch
 
     const input = frames.map(frame => JSON.stringify(frame)).join("\n") + "\n"
     const result = spawnSync(process.execPath, [entry], {
-      cwd: root, input, env, encoding: "utf8", timeout: 15000,
+      cwd, input, env, encoding: "utf8", timeout: 15000,
     })
     assert.ifError(result.error)
     assert.equal(result.status, 0, result.stderr)
@@ -83,6 +85,7 @@ function runParityBatches(entry, calls, group) {
 }
 
 test("stdio routes default buy/hold locally and relays the original Node wire for other requests", () => {
+  assert.ok(binary, "TFT_EVALUATE_TRACE_BIN must point to the pinned #54 CLI")
   let rustCount = 0
   let nodeCount = 0
   for (const group of cases.groups) {
@@ -146,6 +149,52 @@ test("hit chance keeps Node descriptor, validation and odds for the default and 
       groupId === "profile" ? /expected number to be <=1 at cost/ : /expected number to be <=11 at level/)
     assert.equal(result(accepted).isError, undefined, `${groupId}: ${accepted}`)
     assert.equal(JSON.parse(result("level-8").content[0].text).hitChance, hitChance, groupId)
+  }
+})
+
+test("Set 19 hit chance relays the four pinned Node MCP frames", {
+  skip: !set19Source && "Set TFT_TEST_SET19_SOURCE to a repository containing PR #62 head",
+}, () => {
+  const oracleRoot = process.env.TFT_TEST_NODE_ORACLE_ROOT
+  assert.ok(oracleRoot, "Set TFT_TEST_NODE_ORACLE_ROOT to the pinned Node checkout")
+  const git = (cwd, ...args) => execFileSync("git", args, { cwd })
+  assert.equal(git(oracleRoot, "rev-parse", "HEAD").toString().trim(), "013450a6d57ad766401660e6999fa92f99cceb42")
+  git(oracleRoot, "diff", "--exit-code", "HEAD", "--", "src", "package.json", "package-lock.json")
+
+  const source = "0653c8c5f146bc27dc33bb01f7c95acaa72ba8a7:src/data/fixtures/set19-replay.demo.json"
+  assert.equal(git(set19Source, "rev-parse", source).toString().trim(), "496b07eaba43a127962cf14d513c97129b604084")
+  const fixture = git(set19Source, "show", source)
+  // Byte offsets in the pinned blob preserve spelling, whitespace, and field order.
+  const bytes = fixture.subarray(11402, 12085)
+  assert.equal(createHash("sha256").update(bytes).digest("hex"), "ac36f6a8b423cae5e84658390752eceb25ae19299e16c23232da5847de617a72")
+  const { config } = JSON.parse(fixture)
+  assert.equal(config.patch, "19.1")
+  assert.deepEqual(JSON.parse(bytes), config.profile)
+
+  const dir = mkdtempSync(join(tmpdir(), "tft-set19-profile-"))
+  try {
+    const profileFile = join(dir, "profile.json")
+    writeFileSync(profileFile, bytes)
+    const group = { profileFile, patch: config.patch }
+    const frames = session([
+      { jsonrpc: "2.0", id: "descriptor", method: "tools/list" },
+      call("valid", "tft_hit_chance", { level: 8, cost: 4, copiesLeft: 6 }),
+      call("outside-cost", "tft_hit_chance", { level: 8, cost: 6, copiesLeft: 6 }),
+    ], { ...initialize, params: { ...initialize.params, clientInfo: { name: "set19-profile-probe", version: "1" } } })
+    const nodeEntry = join(oracleRoot, "src", "mcp", "server.js")
+    const direct = run(nodeEntry, frames, group, { cwd: oracleRoot })
+    const routed = run(router, frames, group, { nodeEntry, traceBinary: join(dir, "unexpected-rust-cli") })
+    const frozen = readFileSync(new URL("./set19-hit-chance.expected.jsonl", import.meta.url), "utf8").trimEnd().split(/\r?\n/)
+    assert.equal(frozen.length, 4)
+    for (const line of frozen) {
+      const { id } = JSON.parse(line)
+      assert.equal(direct.responses.get(id)?.line, line, `Node oracle: ${id}`)
+      assert.equal(routed.responses.get(id)?.line, line, `custom router: ${id}`)
+    }
+    assert.equal(new Set(frozen.map(line => JSON.parse(line).id)).size, 4)
+    assert.doesNotMatch(routed.stderr, /test router: rust |adapter failed/)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
   }
 })
 
