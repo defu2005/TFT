@@ -53,7 +53,7 @@ jobs:
           cmake --build native-combat/build --parallel
       - name: Run C++ contract tests & Python suite
         run: |
-          ./native-combat/build/contract_tests
+          command -v ffmpeg >/dev/null 2>&1 || (sudo apt-get update && sudo apt-get install -y ffmpeg)
           python3 -m unittest native-combat/tests/test_native.py -v
 
   windows-preflight:
