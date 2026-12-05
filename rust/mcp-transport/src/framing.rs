@@ -115,4 +115,17 @@ mod tests {
         let frames = buf.push(b"\xff\n").unwrap();
         assert_eq!(frames, vec![Frame::InvalidUtf8]);
     }
+
+    #[test]
+    fn multi_byte_utf8_split_across_chunks_reconstructs_line() {
+        let mut buf = FrameBuffer::new();
+        let msg = "{\"method\":\"ping\",\"note\":\"Vàng 50 • 🎯\"}\n".as_bytes();
+        let split_at = msg.iter().position(|b| *b >= 0x80).unwrap() + 1;
+        assert!(buf.push(&msg[..split_at]).unwrap().is_empty());
+        let frames = buf.push(&msg[split_at..]).unwrap();
+        assert_eq!(
+            frames,
+            vec![Frame::Line("{\"method\":\"ping\",\"note\":\"Vàng 50 • 🎯\"}".to_string())]
+        );
+    }
 }

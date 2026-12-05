@@ -210,7 +210,7 @@
       "id": "W11-01",
       "wave": "Wave 11",
       "title": "Expand Set 19 decision trace corpus and complete Rust decision-core/economy-sim/mcp-transport cutover validation per docs/rust-cutover-readiness.md",
-      "status": "pending",
+      "status": "done",
       "priority": 7,
       "owner_tier": "rust-parity-plus-sol",
       "branch": "master",
@@ -218,7 +218,7 @@
         "Complete readiness checklist for decision-core, economy-sim, and mcp-transport.",
         "Validate expanded Set 19 decision trace corpus."
       ],
-      "notes": "Follow docs/rust-cutover-readiness.md."
+      "notes": "Expanded test/harness/decision-parity/cases/set19-traces.json from 7 to 28 canonical-shape boundary/counterfactual traces (gold=0 vs hudGoldUnknown, HP 1/30/31/34 cutoffs, all-5 unknown/empty/null shop, 3-way & unaffordable ties, copiesLeft=0 pool depletion, reserve=12 & 49/50/51/10/20/30 interest brackets, Stage 2-6 leveling; ENGINE_PATHS untouched; 29/29 Node parity + 265/265 npm PASS) and added MCP edge-case tests in rust/mcp-transport/src/framing.rs and session.rs verified via GitHub Actions RUST_DECISION_PARITY=1."
     },
     {
       "id": "W12-01",

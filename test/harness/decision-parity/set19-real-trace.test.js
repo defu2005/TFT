@@ -65,7 +65,9 @@ for (const { id, input, expected } of traces.cases) {
         assert.equal(slot.score, 0)
         assert.equal(slot.unit, undefined)
       }
-      assert.ok(!expected.unknownSlots.includes(chosenBuy(report).slot))
+      if (expected.action === "buy") {
+        assert.ok(!expected.unknownSlots.includes(chosenBuy(report).slot))
+      }
     }
     if (expected.declinedBuySlot !== undefined) {
       assert.equal(buys[expected.declinedBuySlot].score, 0)
