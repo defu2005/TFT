@@ -85,6 +85,11 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
+          ref: 744ed1d9c5319c2aae17abceb0d847205eb1a72c
+          path: operator-runner
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
           ref: add2b7e9f309be255c6e2ee3725e038f0c889aa4
           path: scorer
           persist-credentials: false
@@ -162,3 +167,21 @@ jobs:
           python -B test/harness/windows-buy-loop/prove_external_buy.py --checkpoint $checkpoint --scorer-root $scorer --out $proof
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Get-Content (Join-Path $proof 'manifest.json')
+
+      - name: Verify operator GUI on fixture windows
+        shell: pwsh
+        working-directory: buy-runner
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:TFT_UI_TEST_RUNNER = Join-Path $env:GITHUB_WORKSPACE 'operator-runner'
+          $env:TFT_UI_TEST_PRODUCER = Join-Path $env:GITHUB_WORKSPACE 'producer'
+          $env:TFT_UI_TEST_SCORER = Join-Path $env:GITHUB_WORKSPACE 'scorer'
+          python -B -c "import tkinter; root = tkinter.Tk(); root.destroy()"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -B -m unittest discover -s tools/windows-coach -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Probe existing PYW shell association
+        shell: pwsh
+        working-directory: buy-runner
+        run: .\tools\windows-coach\test_file_association.ps1
