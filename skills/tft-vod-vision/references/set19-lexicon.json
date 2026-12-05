@@ -206,7 +206,11 @@
       "name": "Renata Glasc",
       "riotId": "DA_RenataGlasc19",
       "cost": 2,
-      "basePrice": 2
+      "basePrice": 2,
+      "aliases": [
+        "renata",
+        "renata glasc"
+      ]
     },
     {
       "id": "renekton",
@@ -297,14 +301,24 @@
       "name": "K'Sante",
       "riotId": "DA_KSante19",
       "cost": 3,
-      "basePrice": 3
+      "basePrice": 3,
+      "aliases": [
+        "ksante",
+        "k-sante",
+        "k sante"
+      ]
     },
     {
       "id": "kai'sa",
       "name": "Kai'Sa",
       "riotId": "DA_Kaisa19",
       "cost": 3,
-      "basePrice": 3
+      "basePrice": 3,
+      "aliases": [
+        "kaisa",
+        "kai-sa",
+        "kai sa"
+      ]
     },
     {
       "id": "malzahar",
@@ -504,17 +518,26 @@
     },
     {
       "id": "akali-kda",
-      "name": "Akali",
+      "name": "Akali (K/DA)",
       "riotId": "DA_AkaliKDA19",
       "cost": 5,
-      "basePrice": 5
+      "basePrice": 5,
+      "aliases": [
+        "akali kda",
+        "kda akali"
+      ]
     },
     {
       "id": "akali-true-damage",
-      "name": "Akali",
+      "name": "Akali (True Damage)",
       "riotId": "DA_Akali_TrueDamage19",
       "cost": 5,
-      "basePrice": 5
+      "basePrice": 5,
+      "aliases": [
+        "akali td",
+        "true damage akali",
+        "td akali"
+      ]
     },
     {
       "id": "aphelios",
@@ -528,14 +551,22 @@
       "name": "Baron Nashor",
       "riotId": "DA_BaronNashor19",
       "cost": 5,
-      "basePrice": 7
+      "basePrice": 7,
+      "aliases": [
+        "baron",
+        "baron nashor"
+      ]
     },
     {
       "id": "dr-mundo",
       "name": "Dr. Mundo",
       "riotId": "DA_DrMundo19",
       "cost": 5,
-      "basePrice": 5
+      "basePrice": 5,
+      "aliases": [
+        "mundo",
+        "dr mundo"
+      ]
     },
     {
       "id": "gwen",
@@ -556,14 +587,22 @@
       "name": "Lee Sin",
       "riotId": "DA_LeeSin19",
       "cost": 5,
-      "basePrice": 5
+      "basePrice": 5,
+      "aliases": [
+        "lee",
+        "lee sin"
+      ]
     },
     {
       "id": "miss-fortune",
       "name": "Miss Fortune",
       "riotId": "DA_MissFortune19",
       "cost": 5,
-      "basePrice": 5
+      "basePrice": 5,
+      "aliases": [
+        "mf",
+        "miss fortune"
+      ]
     },
     {
       "id": "mordekaiser",
@@ -584,7 +623,11 @@
       "name": "Nunu & Willump",
       "riotId": "DA_Nunu19",
       "cost": 5,
-      "basePrice": 5
+      "basePrice": 5,
+      "aliases": [
+        "nunu",
+        "nunu & willump"
+      ]
     },
     {
       "id": "pyke",
@@ -640,7 +683,11 @@
       "name": "Twisted Fate",
       "riotId": "DA_TwistedFate19",
       "cost": 5,
-      "basePrice": 5
+      "basePrice": 5,
+      "aliases": [
+        "tf",
+        "twisted fate"
+      ]
     },
     {
       "id": "vi",
@@ -698,6 +745,42 @@
       "round_transition",
       "combat_outcome",
       "spell_cast"
+    ],
+    "shop_slot_state": [
+      "available",
+      "purchased",
+      "empty",
+      "locked",
+      "highlighted",
+      "unknown"
+    ],
+    "streak_kind": [
+      "win",
+      "loss",
+      "none",
+      "unknown"
+    ]
+  },
+  "ambiguous_aliases": {
+    "akali": [
+      "akali-kda",
+      "akali-true-damage"
+    ]
+  },
+  "economy_rules": {
+    "base_reroll_cost": 2,
+    "buy_xp_cost": 4,
+    "buy_xp_amount": 4,
+    "base_interest_cap": 5,
+    "interest_per_gold": 10,
+    "shop_slots": 5,
+    "tier_prices": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      7
     ]
   }
 }

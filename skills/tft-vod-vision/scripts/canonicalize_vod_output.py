@@ -35,30 +35,74 @@ def load_champion_aliases(lexicon_path: pathlib.Path = DEFAULT_LEXICON) -> dict[
     return _champion_aliases(doc)
 
 
-def _champion_aliases(doc: dict[str, Any]) -> dict[str, str]:
-    aliases: dict[str, str] = {}
-    for champ in doc.get("champions", []):
+def _ambiguous_keys(doc: dict[str, Any]) -> set[str]:
+    ambiguous: set[str] = set()
+    for raw in (doc.get("ambiguous_aliases") or {}):
+        key = str(raw).strip().casefold()
+        if key:
+            ambiguous.add(key)
+            compact = "".join(ch for ch in key if ch.isalnum())
+            if compact:
+                ambiguous.add(compact)
+
+    seen: dict[str, str] = {}
+    for champ in (doc.get("champions") or []):
         cid = str(champ["id"]).strip()
-        for raw in (cid, champ.get("name"), champ.get("riotId")):
+        candidates = [cid, champ.get("name"), champ.get("riotId"), *(champ.get("aliases") or [])]
+        for raw in candidates:
+            if not raw:
+                continue
+            key = str(raw).strip().casefold()
+            compact = "".join(ch for ch in key if ch.isalnum())
+            for form in (key, compact):
+                if not form:
+                    continue
+                if form in seen and seen[form] != cid:
+                    ambiguous.add(form)
+                else:
+                    seen[form] = cid
+    return ambiguous
+
+
+def _champion_aliases(doc: dict[str, Any]) -> dict[str, str]:
+    ambiguous = _ambiguous_keys(doc)
+    aliases: dict[str, str] = {}
+    for champ in (doc.get("champions") or []):
+        cid = str(champ["id"]).strip()
+        candidates = [cid, champ.get("name"), champ.get("riotId"), *(champ.get("aliases") or [])]
+        for raw in candidates:
             if raw:
                 key = str(raw).strip().casefold()
-                aliases[key] = cid
+                if key not in ambiguous:
+                    aliases[key] = cid
                 # Also index compact alphanumeric lowercase alias (e.g. "miss fortune" -> "missfortune")
                 compact = "".join(ch for ch in key if ch.isalnum())
-                aliases.setdefault(compact, cid)
+                if compact and compact not in ambiguous:
+                    aliases.setdefault(compact, cid)
     return aliases
 
 
-def _resolve_champion(val: str, aliases: dict[str, str], unknown_champions: list[str]) -> str:
+def _resolve_champion(
+    val: str,
+    aliases: dict[str, str],
+    unknown_champions: list[str],
+    ambiguous_aliases: set[str] | None = None,
+    ambiguous_champions: list[str] | None = None,
+) -> str:
     stripped = val.strip()
     if not stripped:
         return val
     low = stripped.casefold()
     if low in ("unknown", "empty", "null", "none"):
         return stripped
+    compact = "".join(ch for ch in low if ch.isalnum())
+    if ambiguous_aliases and (low in ambiguous_aliases or (compact and compact in ambiguous_aliases)):
+        unknown_champions.append(stripped)
+        if ambiguous_champions is not None:
+            ambiguous_champions.append(stripped)
+        return stripped
     if low in aliases:
         return aliases[low]
-    compact = "".join(ch for ch in low if ch.isalnum())
     if compact in aliases:
         return aliases[compact]
     unknown_champions.append(stripped)
@@ -108,37 +152,47 @@ def _normalize_row(
     row: dict[str, Any],
     aliases: dict[str, str],
     unknown_champions: list[str],
+    ambiguous_aliases: set[str] | None = None,
+    ambiguous_champions: list[str] | None = None,
 ) -> dict[str, Any]:
     out = {}
     for key, value in row.items():
         if isinstance(value, str) and key in CHAMPION_STRING_KEYS:
-            value = _resolve_champion(value, aliases, unknown_champions)
+            value = _resolve_champion(
+                value, aliases, unknown_champions, ambiguous_aliases, ambiguous_champions
+            )
         elif isinstance(value, dict):
-            value = _normalize_row(value, aliases, unknown_champions)
+            value = _normalize_row(
+                value, aliases, unknown_champions, ambiguous_aliases, ambiguous_champions
+            )
         elif isinstance(value, list):
             normalized = []
             for item in value:
                 if isinstance(item, dict):
-                    item = _normalize_row(item, aliases, unknown_champions)
+                    item = _normalize_row(
+                        item, aliases, unknown_champions, ambiguous_aliases, ambiguous_champions
+                    )
                 elif isinstance(item, str) and key in CHAMPION_CONTAINER_KEYS:
-                    item = _resolve_champion(item, aliases, unknown_champions)
+                    item = _resolve_champion(
+                        item, aliases, unknown_champions, ambiguous_aliases, ambiguous_champions
+                    )
                 normalized.append(item)
             value = normalized
         out[key] = value
     return out
 
 
-def _sort_key(row: Any) -> tuple[int, int, str]:
+def _sort_key(row: Any) -> tuple[int, int, int, int, str]:
     if not isinstance(row, dict):
-        return (10**18, 10**18, "")
+        return (1, 0, 1, 0, "")
     pts = row.get("pts_ns")
     if pts is None:
         pts = row.get("vod_ns")
     frame = row.get("frame")
     kind = str(row.get("kind") or row.get("event_kind") or row.get("type") or "")
-    pts_key = int(pts) if isinstance(pts, int) and not isinstance(pts, bool) else 10**18
-    frame_key = int(frame) if isinstance(frame, int) and not isinstance(frame, bool) else 10**18
-    return (pts_key, frame_key, kind)
+    has_pts = isinstance(pts, int) and not isinstance(pts, bool)
+    has_frame = isinstance(frame, int) and not isinstance(frame, bool)
+    return (0 if has_pts else 1, int(pts) if has_pts else 0, 0 if has_frame else 1, int(frame) if has_frame else 0, kind)
 
 
 def canonicalize_document(
@@ -149,11 +203,13 @@ def canonicalize_document(
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     lexicon = json.loads(lexicon_path.read_text(encoding="utf-8"))
     aliases = _champion_aliases(lexicon)
+    ambiguous_aliases = _ambiguous_keys(lexicon)
     enums = lexicon.get("enums", {})
     if not set(ENUM_FIELDS.values()).issubset(enums):
         defaults = json.loads(DEFAULT_LEXICON.read_text(encoding="utf-8"))["enums"]
         enums = {**defaults, **enums}
     unknown_champions: list[str] = []
+    ambiguous_champions: list[str] = []
     invariant_errors: list[str] = []
     invalid_enums: list[dict[str, Any]] = []
     missing_keys = []
@@ -177,7 +233,9 @@ def canonicalize_document(
         if not isinstance(seq, list):
             continue
         normalized = [
-            _normalize_row(row, aliases, unknown_champions) if isinstance(row, dict) else row
+            _normalize_row(row, aliases, unknown_champions, ambiguous_aliases, ambiguous_champions)
+            if isinstance(row, dict)
+            else row
             for row in seq
         ]
         normalized.sort(key=_sort_key)
@@ -185,10 +243,13 @@ def canonicalize_document(
 
     report = {
         "unknown_champions": sorted(set(unknown_champions)),
+        "ambiguous_champions": sorted(set(ambiguous_champions)),
         "invariant_errors": invariant_errors,
         "invalid_enums": invalid_enums,
         "missing_keys": missing_keys,
-        "valid": not (unknown_champions or invariant_errors or invalid_enums or missing_keys),
+        "valid": not (
+            unknown_champions or ambiguous_champions or invariant_errors or invalid_enums or missing_keys
+        ),
     }
     return out, report
 

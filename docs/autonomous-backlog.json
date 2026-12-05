@@ -134,7 +134,7 @@
         "Confirm calibration and holdout-sealed sample sets are disjoint.",
         "Confirm raw media is stored only on Drive and absent from Git."
       ],
-      "notes": "Run the first live batches from the intake queue."
+      "notes": "Uploaded bounded live Set 19 batches to 5 TB Google Drive with 100% disjoint calibration vs holdout-sealed evidence: manifests/evidence/calibration.manifest.json (1 VOD: youtube-0CseJ-zAMdw, drive_file_id=16lVp42ZA8xvPiTtn_AvcGPKkWd3_tu7T), manifests/evidence/ocr-crops.manifest.json (16 balanced HUD crops across 2 frames), manifests/evidence/holdout-sealed.manifest.json (1 disjoint VOD: youtube-3vTEH03Y2Jk, drive_file_id=1kkh2Y61q3mQ9s4HK_ZVm_fr9gCN09oVa); 0 raw media or lock files in Git."
     },
     {
       "id": "W8-02",
@@ -182,7 +182,7 @@
       "id": "W9-02",
       "wave": "Wave 9",
       "title": "Implement Set 19 HUD OCR stress perturbation suite from docs/set19-ocr-stress-plan.md and fix lexicon alias gaps flagged in docs/set19-lexicon-audit.md",
-      "status": "in_progress",
+      "status": "done",
       "priority": 5,
       "owner_tier": "omniroute-then-sol",
       "branch": "master",
@@ -190,7 +190,7 @@
         "Implement and run the perturbation suite.",
         "Resolve lexicon alias gaps from the audit."
       ],
-      "notes": "Added packages/hud-ocr/tests/test_ocr_stress_matrix.py; 12/12 PASS. Remaining follow-up: resolve lexicon alias gaps from docs/set19-lexicon-audit.md."
+      "notes": "Added packages/hud-ocr/tests/test_ocr_stress_matrix.py (12/12 PASS) and resolved docs/set19-lexicon-audit.md gaps in skills/tft-vod-vision/references/set19-lexicon.json and canonicalize_vod_output.py (Akali K/DA vs True Damage disambiguation, fail-closed ambiguous_aliases, shorthand aliases across 94 Set 19 champions with 0 collisions, economy_rules, shop_slot_state/streak_kind enums; 16/16 skill tests + 11/11 audit_bundle tests PASS)."
     },
     {
       "id": "W10-01",

@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 from contextlib import nullcontext
 import json
+import math
 from pathlib import Path
 import subprocess
 import sys
@@ -99,6 +100,10 @@ def process_batch(
     dry_run: bool = False,
     extract_crops: bool = False,
     crops_dir: Path = crops.DEFAULT_CROPS_DIR,
+    platform: str | None = None,
+    max_duration_sec: int | None = None,
+    crop_interval_sec: float = 10,
+    max_crops_per_vod: int | None = None,
 ) -> dict:
     """Process eligible queue items in queue order and persist progress after each step."""
     if split not in SPLIT_FOLDERS:
@@ -107,6 +112,14 @@ def process_batch(
         raise ValueError("holdout-sealed VODs cannot produce OCR crops")
     if batch_size < 1:
         raise ValueError("batch_size must be positive")
+    if platform is not None and platform not in ("youtube", "twitch"):
+        raise ValueError(f"Unsupported platform filter: {platform!r}")
+    if max_duration_sec is not None and (isinstance(max_duration_sec, bool) or not isinstance(max_duration_sec, int) or max_duration_sec < 1):
+        raise ValueError("max_duration_sec must be a positive integer")
+    if isinstance(crop_interval_sec, bool) or not isinstance(crop_interval_sec, (int, float)) or not (0 < crop_interval_sec < float("inf")):
+        raise ValueError("crop_interval_sec must be finite and positive")
+    if max_crops_per_vod is not None and (isinstance(max_crops_per_vod, bool) or not isinstance(max_crops_per_vod, int) or max_crops_per_vod < 1):
+        raise ValueError("max_crops_per_vod must be a positive integer")
 
     results = []
     crop_jobs = []
@@ -164,16 +177,28 @@ def process_batch(
             uploaded = STATUS_ORDER[status] >= STATUS_ORDER["uploaded"]
             if uploaded and not (extract_crops and aliases & pending_aliases):
                 continue
+            if platform is not None and item.get("platform") != platform:
+                continue
+            if max_duration_sec is not None:
+                dur = item.get("duration_sec")
+                if (
+                    isinstance(dur, bool)
+                    or not isinstance(dur, (int, float))
+                    or not math.isfinite(dur)
+                    or dur <= 0
+                    or dur > max_duration_sec
+                ):
+                    continue
             if blocked_aliases & aliases or item.get("split") not in (None, "", split):
                 raise ValueError(f"split_conflict for video {item.get('video_id')} in {split}")
             if selected_aliases & aliases:
                 continue
-            platform = item.get("platform", "")
+            item_platform = item.get("platform", "")
             video_id = item.get("video_id", "")
             canonical_url = item.get("canonical_url", "")
             canonical = crops.canonicalize_vod_url(canonical_url)
             if (
-                canonical is None or platform != canonical[0]
+                canonical is None or item_platform != canonical[0]
                 or video_id != canonical[1]
             ):
                 raise ValueError(f"Invalid VOD queue item: {item}")
@@ -250,11 +275,16 @@ def process_batch(
                 crop_jobs.append((video, canonical_url, video_id, patch))
 
     # The extractor takes the same writer lock and checks sealed provenance again.
+    crop_kwargs: dict = {}
+    if crop_interval_sec != 10:
+        crop_kwargs["interval_seconds"] = crop_interval_sec
+    if max_crops_per_vod is not None:
+        crop_kwargs["max_crops"] = max_crops_per_vod
     for video, canonical_url, video_id, patch in crop_jobs:
         try:
             crops.extract_hud_crops(
                 video, crops_dir, canonical_url=canonical_url, video_id=video_id, patch=patch,
-                manifest_dir=manifest_dir, config_path=config_path,
+                manifest_dir=manifest_dir, config_path=config_path, **crop_kwargs,
             )
         except Exception as exc:
             crop_errors.append({"video_id": video_id, "canonical_url": canonical_url, "error": str(exc)})
@@ -280,12 +310,18 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--extract-crops", action="store_true")
     parser.add_argument("--crops-dir", type=Path, default=crops.DEFAULT_CROPS_DIR)
+    parser.add_argument("--platform", choices=("youtube", "twitch"), default=None)
+    parser.add_argument("--max-duration-sec", type=int, default=None)
+    parser.add_argument("--crop-interval-sec", type=float, default=10.0)
+    parser.add_argument("--max-crops-per-vod", type=int, default=None)
     args = parser.parse_args(argv)
     try:
         result = process_batch(
             queue_path=args.queue, batch_size=args.batch_size, split=args.split,
             staging_dir=args.staging_dir, manifest_dir=args.manifest_dir, config_path=args.config,
             dry_run=args.dry_run, extract_crops=args.extract_crops, crops_dir=args.crops_dir,
+            platform=args.platform, max_duration_sec=args.max_duration_sec,
+            crop_interval_sec=args.crop_interval_sec, max_crops_per_vod=args.max_crops_per_vod,
         )
     except (ValueError, OSError, RuntimeError, subprocess.SubprocessError) as exc:
         print(f"Error: {exc}", file=sys.stderr)

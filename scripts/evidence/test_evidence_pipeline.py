@@ -126,6 +126,79 @@ class DriveManifestTests(unittest.TestCase):
         self.assertTrue(any("invalid sha256" in e for e in errors))
         self.assertTrue(any("mixes evidence_kind" in e for e in errors))
 
+    def test_upload_to_drive_parses_json_and_ignores_long_filenames(self) -> None:
+        clip = self.root / "youtube-0CseJ-zAMdw.mp4"
+        clip.write_bytes(b"clip")
+
+        with (
+            mock.patch.object(drive_manifest.shutil, "which", return_value="gdrive"),
+            mock.patch.object(
+                drive_manifest.subprocess,
+                "run",
+                return_value=subprocess.CompletedProcess(
+                    args=[], returncode=0,
+                    stdout='{"id": "16lVp42ZA8xvPiTtn_AvcGPKkWd3_tu7T", "name": "youtube-0CseJ-zAMdw.mp4"}\n',
+                    stderr="",
+                ),
+            ) as run_mock,
+        ):
+            self.assertEqual(
+                drive_manifest.upload_to_drive(clip, "1BHFN3MkupcMjVL0eozyrxn2ylX6c7hOF"),
+                "16lVp42ZA8xvPiTtn_AvcGPKkWd3_tu7T",
+            )
+            self.assertIn("--json", run_mock.call_args.args[0])
+
+        with (
+            mock.patch.object(drive_manifest.shutil, "which", return_value="gdrive"),
+            mock.patch.object(
+                drive_manifest.subprocess,
+                "run",
+                return_value=subprocess.CompletedProcess(
+                    args=[], returncode=0,
+                    stdout="Uploaded youtube-0CseJ-zAMdw.mp4 (ID: 1kkh2Y61q3mQ9s4HK_ZVm_fr9gCN09oVa)\n",
+                    stderr="",
+                ),
+            ),
+        ):
+            self.assertEqual(
+                drive_manifest.upload_to_drive(clip, "1Oivt02HmBXE4fBcX3w4NrrCp45gvio78"),
+                "1kkh2Y61q3mQ9s4HK_ZVm_fr9gCN09oVa",
+            )
+
+    def test_upload_to_drive_wraps_windows_cmd_shim(self) -> None:
+        clip = self.root / "clip.mp4"
+        clip.write_bytes(b"clip")
+        with (
+            mock.patch.object(drive_manifest.shutil, "which", return_value=r"C:\shims\gdrive.CMD"),
+            mock.patch.object(drive_manifest.os, "name", "nt"),
+            mock.patch.dict(drive_manifest.os.environ, {"COMSPEC": r"C:\Windows\System32\cmd.exe"}),
+            mock.patch.object(
+                drive_manifest.subprocess,
+                "run",
+                return_value=subprocess.CompletedProcess(
+                    args=[], returncode=0, stdout='{"id": "1AbCdEfGhIjKlMnOpQr"}\n', stderr="",
+                ),
+            ) as run_mock,
+        ):
+            drive_id = drive_manifest.upload_to_drive(clip, "1FolderId1234567890")
+        self.assertEqual(drive_id, "1AbCdEfGhIjKlMnOpQr")
+        self.assertEqual(
+            run_mock.call_args.args[0][:4],
+            [r"C:\Windows\System32\cmd.exe", "/d", "/c", r"C:\shims\gdrive.CMD"],
+        )
+
+    def test_upload_to_drive_rejects_bad_folder_id_and_cmd_metacharacters(self) -> None:
+        clip = self.root / "bad&clip.mp4"
+        clip.write_bytes(b"clip")
+        with self.assertRaisesRegex(ValueError, "Invalid Drive folder ID"):
+            drive_manifest.upload_to_drive(clip, "--bad-flag")
+        with (
+            mock.patch.object(drive_manifest.shutil, "which", return_value=r"C:\shims\gdrive.cmd"),
+            mock.patch.object(drive_manifest.os, "name", "nt"),
+        ):
+            with self.assertRaisesRegex(ValueError, "Unsafe characters"):
+                drive_manifest.upload_to_drive(clip, "1FolderId1234567890")
+
 
 class VodIntakeCollectorTests(unittest.TestCase):
     def test_trusted_registered_source_accepted_and_blocked_source_rejected(self) -> None:

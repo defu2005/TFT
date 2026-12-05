@@ -525,6 +525,68 @@ class VodBatchTest(unittest.TestCase):
         self.assertTrue(first["crops_pending"])
         self.assertFalse(second.get("crops_pending"))
 
+    def test_platform_and_max_duration_filters_select_bounded_youtube_vod(self):
+        tw = self.item(1)
+        yt_missing_dur = {
+            "platform": "youtube", "video_id": "missingDur0",
+            "canonical_url": "https://www.youtube.com/watch?v=missingDur0",
+            "status": "queued", "patch": "19.1",
+        }
+        yt_nan_dur = {
+            "platform": "youtube", "video_id": "nanDurVid01",
+            "canonical_url": "https://www.youtube.com/watch?v=nanDurVid01",
+            "status": "queued", "patch": "19.1", "duration_sec": float("nan"),
+        }
+        yt_too_long = {
+            "platform": "youtube", "video_id": "tooLongVid1",
+            "canonical_url": "https://www.youtube.com/watch?v=tooLongVid1",
+            "status": "queued", "patch": "19.1", "duration_sec": 3600,
+        }
+        yt_fit = {
+            "platform": "youtube", "video_id": "fitShort002",
+            "canonical_url": "https://www.youtube.com/watch?v=fitShort002",
+            "status": "queued", "patch": "19.1", "duration_sec": 900,
+        }
+        self.write_queue(tw, yt_missing_dur, yt_nan_dur, yt_too_long, yt_fit)
+        result = self.process(platform="youtube", max_duration_sec=1500, dry_run=True)
+        self.assertEqual([r["video_id"] for r in result["results"]], ["fitShort002"])
+        mixed = self.process(batch_size=5, dry_run=True)
+        self.assertEqual(len(mixed["results"]), 5)
+
+    def test_crop_interval_and_max_crops_per_vod_cap_uploads(self):
+        yt_fit = {
+            "platform": "youtube", "video_id": "fitShort002",
+            "canonical_url": "https://www.youtube.com/watch?v=fitShort002",
+            "status": "queued", "patch": "19.1", "duration_sec": 900,
+        }
+        self.write_queue(yt_fit)
+        recorded_intervals = []
+
+        def write_many_pngs(_video, output, *, interval_seconds=10):
+            recorded_intervals.append(interval_seconds)
+            for frame in (1, 2):
+                for roi in ("gold", "level"):
+                    (output / f"{roi}-{frame:06d}.png").write_bytes(f"{roi}-{frame}".encode())
+            (output / "stage-000001.png").write_bytes(b"gold-1")
+
+        with mock.patch.object(batch, "download_vod", side_effect=self.download), \
+             mock.patch.object(drive_manifest, "upload_to_drive", return_value="drive-id") as upload, \
+             mock.patch.object(crops, "run_ffmpeg_crop", side_effect=write_many_pngs):
+            result = self.process(
+                extract_crops=True, crops_dir=self.crops,
+                platform="youtube", max_duration_sec=1500,
+                crop_interval_sec=120, max_crops_per_vod=2,
+            )
+
+        self.assertEqual(result["results"], [{"video_id": "fitShort002", "status": "uploaded"}])
+        self.assertEqual(recorded_intervals, [120])
+        # 1 upload for calibration VOD + 2 capped unique crop uploads.
+        self.assertEqual(upload.call_count, 3)
+        crops_manifest = crops.read_manifest(self.manifests / "ocr-crops.manifest.json", "ocr-crops")
+        self.assertEqual(len(crops_manifest["entries"]), 2)
+        self.assertEqual([e["file_name"].split("-", 1)[1] for e in crops_manifest["entries"]],
+                         ["gold-000001.png", "level-000001.png"])
+
 
 if __name__ == "__main__":
     unittest.main()

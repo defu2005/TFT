@@ -1,0 +1,27 @@
+{
+  "schema": "tft.evidence.manifest.v1",
+  "split": "holdout-sealed",
+  "evidence_kind": "real",
+  "entries": [
+    {
+      "file_name": "youtube-3vTEH03Y2Jk.mp4",
+      "sha256": "d3a89b032493c346b09d6442ec7d7bdffdc7d55e26ad47bdbd69de136164511d",
+      "size_bytes": 384774515,
+      "split": "holdout-sealed",
+      "evidence_kind": "real",
+      "patch": "19.x",
+      "source": "https://www.youtube.com/watch?v=3vTEH03Y2Jk",
+      "drive_file_id": "1kkh2Y61q3mQ9s4HK_ZVm_fr9gCN09oVa",
+      "recorded_at": "2026-12-05T23:30:11Z",
+      "video_id": "3vTEH03Y2Jk",
+      "canonical_url": "https://www.youtube.com/watch?v=3vTEH03Y2Jk"
+    }
+  ],
+  "vod_assignments": [
+    {
+      "canonical_url": "https://www.youtube.com/watch?v=3vTEH03Y2Jk",
+      "video_id": "3vTEH03Y2Jk",
+      "sha256": "d3a89b032493c346b09d6442ec7d7bdffdc7d55e26ad47bdbd69de136164511d"
+    }
+  ]
+}
