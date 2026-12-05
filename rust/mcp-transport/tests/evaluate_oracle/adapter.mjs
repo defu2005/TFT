@@ -20,7 +20,7 @@ export function routeEvaluation(binary, group, request) {
   if (!state.success) return { route: "node", reason: "schema" }
 
   // Zod strips unknowns and applies defaults. The core handles nullable HUD state.
-  const result = spawnSync(binary, ["--trace"], {
+  const result = spawnSync(binary, ["--explain-data"], {
     input: JSON.stringify(state.data), encoding: "utf8", timeout: 5000,
   })
   assert.ifError(result.error)
@@ -47,18 +47,17 @@ function orderFields(input, fields) {
   return Object.fromEntries(fields.filter(key => Object.hasOwn(input, key)).map(key => [key, input[key]]))
 }
 
-function describeBuy(decision, candidates, roll, caveats) {
+function describeBuy(decision, candidates, { buyScore, rollScore }, caveats) {
+  assert.ok(Number.isFinite(buyScore) && Number.isFinite(rollScore), "expected raw explanation scores")
   const chosen = candidates.find(c => c.action === "buy" && c.slot === decision.slot)
   assert.ok(chosen)
   const price = chosen.price !== undefined && chosen.price !== chosen.cost
     ? `, giá ${chosen.price ?? "chưa đọc"}` : ""
   const hit = chosen.hit === null ? "xác suất chưa tính (chưa đọc được cấp)"
     : `xác suất gặp ${(decision.hit * 100).toFixed(1)}%`
-  let text = `Mua ô ${decision.slot + 1} (${chosen.unit}, cost ${chosen.cost}${price}): điểm ${decision.score.toFixed(2)}, `
+  let text = `Mua ô ${decision.slot + 1} (${chosen.unit}, cost ${chosen.cost}${price}): điểm ${buyScore.toFixed(2)}, `
     + `${hit}, còn ${chosen.copiesLeft} bản (nguồn số bản: ${chosen.copiesSource}), mất ${chosen.interestLoss} lãi.`
-  // The CLI exposes report-rounded scores only. Both uses of score here
-  // are provisional until the raw scores or branch are carried across.
-  if (roll.score > 0.45 && roll.score > decision.score) {
+  if (rollScore > 0.45 && rollScore > buyScore) {
     text += " Mua trước rồi mới roll, vì roll sẽ thay shop."
   }
   if (chosen.copiesSource === estimated) {
@@ -80,14 +79,14 @@ function describeHold(candidates, xp, roll) {
   return text
 }
 
-export function renderReport(id, { decision, factors, candidates }) {
+export function renderReport(id, { decision, factors, candidates, explanation }) {
   const caveats = ["bảng tỉ lệ shop trong rules.js chưa xác minh cho Set 18"]
   const xp = candidates.find(candidate => candidate.action === "xp")
   const roll = candidates.find(candidate => candidate.action === "roll")
   assert.ok(xp && roll, "expected full Rust trace")
   assert.ok(["buy", "hold"].includes(decision.action))
   const text = decision.action === "buy"
-    ? describeBuy(decision, candidates, roll, caveats)
+    ? describeBuy(decision, candidates, explanation, caveats)
     : describeHold(candidates, xp, roll)
   const body = {
     action: decision.action,

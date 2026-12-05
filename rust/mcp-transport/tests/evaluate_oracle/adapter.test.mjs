@@ -52,7 +52,7 @@ test("route decisions delegate schema errors, competing winners and custom confi
   assert.equal(verified, Object.keys(nodeRoutes).length)
 })
 
-function oracleBodies(requests) {
+function oracleFrames(requests) {
   const dir = mkdtempSync(join(tmpdir(), "tft-evaluate-adapter-"))
   try {
     const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^TFT_/i.test(key)))
@@ -67,7 +67,7 @@ function oracleBodies(requests) {
     assert.equal(node.status, 0, node.stderr)
     return new Map(node.stdout.trim().split("\n").map(line => {
       const frame = JSON.parse(line)
-      return [frame.id, resultBody(frame)]
+      return [frame.id, frame]
     }))
   } finally {
     rmSync(dir, { recursive: true, force: true })
@@ -79,7 +79,7 @@ function resultBody(frame) {
   return JSON.parse(frame.result.content[0].text)
 }
 
-test("raw score regressions block unqualified buy/hold wire parity", () => {
+test("raw scores preserve full Node MCP wire for rounding and roll threshold", () => {
   const requests = [
     {
       id: "double-rounding",
@@ -94,20 +94,16 @@ test("raw score regressions block unqualified buy/hold wire parity", () => {
           priority: (0.4501 + 0.5) / (0.92224 * 0.8) } },
     },
   ]
-  const node = oracleBodies(requests)
-  const results = requests.map(request => {
+  const node = oracleFrames(requests)
+  const bodies = requests.map(request => {
     const routed = routeEvaluation(binary, {}, request)
     assert.equal(routed.route, "prototype", request.id)
-    const actual = resultBody(renderReport(request.id, routed.report))
-    const expected = node.get(request.id)
-    assert.equal(actual.action, "buy")
-    assert.deepEqual({ ...actual, text: expected.text }, expected, request.id)
-    // Known difference, never count these frames as parity passes.
-    assert.notEqual(actual.text, expected.text, request.id)
-    return { actual, expected }
+    const actual = renderReport(request.id, routed.report)
+    assert.deepEqual(actual, node.get(request.id), request.id)
+    return resultBody(actual)
   })
-  assert.match(results[0].actual.text, /điểm 0\.01/)
-  assert.match(results[0].expected.text, /điểm 0\.00/)
-  assert.doesNotMatch(results[1].actual.text, /Mua trước rồi mới roll/)
-  assert.match(results[1].expected.text, /Mua trước rồi mới roll/)
+  assert.match(bodies[0].text, /điểm 0\.00/)
+  assert.equal(bodies[0].candidates.find(c => c.action === "buy" && c.slot === 0).score, 0.005)
+  assert.match(bodies[1].text, /Mua trước rồi mới roll/)
+  assert.equal(bodies[1].candidates.find(c => c.action === "roll").score, 0.45)
 })
