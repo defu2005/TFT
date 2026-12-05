@@ -113,7 +113,7 @@ class GuiTests(unittest.TestCase):
         self.assertEqual(producer["window"], WINDOW.identity())
         self.assertEqual(runner["slot"], 2)
         self.assertEqual(runner["clientSize"], [320, 180])
-        self.assertEqual(producer["profileApproval"]["hud"]["path"], str(self.store / "hud.json"))
+        self.assertTrue(Path(producer["profileApproval"]["hud"]["path"]).samefile(self.store / "hud.json"))
         (self.store / "hud.json").write_text('{"changed":true}', encoding="utf-8")
         with self.assertRaisesRegex(SessionError, "SHA-256"):
             approved_profile(path, WINDOW, 2, True, lambda: self.visible)
