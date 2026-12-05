@@ -2,13 +2,13 @@
   "schema": "tft.autonomous.backlog.v1",
   "target_branch": "integration/monorepo-v2",
   "protected_branches": ["master", "codex/ram-region-errors"],
-  "updated_at": "2026-12-05T14:40:00Z",
+  "updated_at": "2026-12-05T16:36:00Z",
   "items": [
     {
       "id": "W4-01",
       "wave": "Wave 4",
       "title": "Package packages/hud-ocr/, consolidate labs/ (tft-sim, ram-workbench), and remove cross-PR SHA pins in tools/windows-coach/",
-      "status": "pending",
+      "status": "in_progress",
       "owner_tier": "tier1-omniroute-then-tier2-luna",
       "branch": "integration/monorepo-v2",
       "verification": [
@@ -33,14 +33,15 @@
       "id": "W5-01",
       "wave": "Wave 5A",
       "title": "Review & integrate Codex Cloud Luna task (6b1420ce-9300-83ec-afa0-fda30a196095) scripts/evidence/vod_intake_collector.py + build local Stage-2 gdrive uploader bridge",
-      "status": "in_progress",
+      "status": "done",
       "owner_tier": "tier2-luna-plus-local-gdrive",
       "branch": "integration/monorepo-v2",
       "verification": [
         "python -m unittest discover -s scripts/evidence -p \"test_*.py\" -v",
-        "python scripts/evidence/drive_manifest.py --help"
+        "python scripts/evidence/drive_manifest.py --help",
+        "npm test"
       ],
-      "notes": "Target Google Drive root TFT-Evidence (1FH94bDx0D9dPvcdd627iQt8I8IMb7VG8); never commit raw media or OAuth secrets."
+      "notes": "Completed Stage-1 vod_intake_collector.py + Stage-2 gdrive_uploader_bridge.py + 6 unit tests (6/6 pass) + monorepo-ci.yml wiring + OmniRoute tft-sopen-coder audit (PASS_WITH_CAVEATS). Target Drive root TFT-Evidence (1FH94bDx0D9dPvcdd627iQt8I8IMb7VG8); zero raw media or OAuth secrets in Git."
     },
     {
       "id": "W5-02",
