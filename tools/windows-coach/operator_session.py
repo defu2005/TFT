@@ -88,7 +88,19 @@ def json_file(path):
 
 
 def write_json(path, document):
-    path.write_text(json.dumps(document, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    path = Path(path)
+    payload = json.dumps(document, ensure_ascii=False, indent=2) + "\n"
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
+    tmp = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(payload)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp, path)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
 
 
 def jsonl(path):
@@ -131,10 +143,21 @@ def approved_profile(profile_path, window, slot, confirmed, inventory=windows):
         if (len(config["slotCentersPx"]) != 5 or not isinstance(center, list) or len(center) != 2
                 or any(type(n) is not int or not 0 <= n < size for n, size in zip(center, window.size))):
             raise SessionError("Tọa độ ô BUY chưa được hiệu chỉnh cho vùng client.")
+        profile_dir = profile_path.resolve().parent
         for key, label in (("hud", "HUD"), ("context", "Context")):
             try:
                 entry = approval[key]
-                source = (profile_path.parent / entry["path"]).resolve()
+                rel_path = entry["path"]
+                if (
+                    not isinstance(rel_path, str)
+                    or not rel_path.strip()
+                    or Path(rel_path).anchor
+                    or Path(rel_path).is_absolute()
+                ):
+                    raise ValueError("Đường dẫn không hợp lệ")
+                source = (profile_dir / rel_path).resolve()
+                if profile_dir not in source.parents or not source.is_file():
+                    raise ValueError("Đường dẫn nằm ngoài thư mục hồ sơ")
                 if sha256(source) != entry["sha256"]:
                     raise ValueError("SHA-256 không khớp")
                 entry["path"] = str(source)
@@ -251,13 +274,18 @@ class Operation:
 
     def prerequisites(self, log, live=False):
         names = ["node", "ffmpeg", "ffprobe"] + (["tesseract"] if live else [])
-        missing = [name for name in names if not shutil.which(name, path=self.env["PATH"])]
+        tools = {name: shutil.which(name, path=self.env["PATH"]) for name in names}
+        missing = [name for name, resolved in tools.items() if not resolved]
         if missing:
             raise SessionError("Thiếu công cụ: " + ", ".join(missing))
         imports = "import PIL, win32gui" if live else "import PIL"
         self.run([python_console(), "-B", "-c", imports], log)
-        self.run(["ffmpeg", "-hide_banner", "-v", "error", "-f", "lavfi", "-i",
-                  "color=s=16x16:d=0.04", "-frames:v", "1", "-c:v", "ffv1", "-f", "null", "-"], log)
+        with tempfile.TemporaryDirectory(prefix="tft-pre-") as tmp:
+            probe = Path(tmp) / "probe.mkv"
+            self.run([tools["ffmpeg"], "-hide_banner", "-v", "error", "-y", "-f", "lavfi", "-i",
+                      "color=s=16x16:d=0.04", "-frames:v", "1", "-c:v", "ffv1", probe], log)
+            self.run([tools["ffprobe"], "-hide_banner", "-v", "error", "-show_entries",
+                      "stream=codec_name", "-of", "default=nw=1:nk=1", probe], log)
 
     def update_card(self, directory, simulation):
         card = suggest(jsonl(directory / "events.jsonl"), time.time_ns() // 1_000_000, simulation)
@@ -319,8 +347,8 @@ class Operation:
         self.wait(rp, runner_log, 18, poll)
         self.wait(pp, directory / "producer.log", 5)
         timeline = jsonl(bundle / "timeline.jsonl")
-        if not timeline or timeline[-1].get("outcome") != "dry_run" or any(
-                row["type"] in ("input_attempt", "input_sent") for row in timeline):
+        if not timeline or not all(isinstance(row, dict) for row in timeline) or timeline[-1].get("outcome") != "dry_run" or any(
+                row.get("type") in ("input_attempt", "input_sent") for row in timeline):
             raise SessionError("Runner không tạo được bằng chứng dry-run.")
         self.run([python_console(), "-B", runner / "export_scorer.py", "--bundle", bundle,
                   "--out", directory / "scorer.jsonl"], log)
@@ -340,6 +368,10 @@ class Operation:
         verdict = None
         cfg = None
         try:
+            if task not in ("prepare", "check", "start"):
+                raise SessionError(f"Tác vụ không hợp lệ: {task}")
+            if mode not in ("simulation", "read_only"):
+                raise SessionError(f"Chế độ không hợp lệ: {mode}")
             self.store.mkdir(parents=True, exist_ok=True)
             tool_config = self.store / "tool-folders.json"
             if tool_config.is_file():
@@ -361,6 +393,8 @@ class Operation:
                 directory.mkdir(parents=True)
                 self.notify("evidence", directory)
                 log = directory / "operator.log"
+                if mode == "read_only" and cfg is None:
+                    raise SessionError("Hồ sơ hiệu chỉnh không dùng được. Chọn lại hồ sơ JSON đã duyệt.")
                 verdict = self.simulation(parts, directory, log) if cfg is None else self.read_only(parts, directory, log, cfg)
                 message = "Hoàn tất · " + verdict
             else:
