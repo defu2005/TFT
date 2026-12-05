@@ -224,12 +224,34 @@
     },
     {
       "platform": "youtube",
+      "video_id": "8wpeeI_m2hE",
+      "canonical_url": "https://www.youtube.com/watch?v=8wpeeI_m2hE",
+      "title": "USANDO COLLAB PRA RUSHAR 10  - TFT SET 19",
+      "channel": "bio1uc",
+      "patch": "19.x",
+      "duration_sec": 2041,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
       "video_id": "9Fp0ANW4xhk",
       "canonical_url": "https://www.youtube.com/watch?v=9Fp0ANW4xhk",
       "title": "Pyke 1v9!⭐⭐⭐5-Cost 3-Star | TFT Set 19",
       "channel": "Tyan TFT",
       "patch": "19.x",
       "duration_sec": 732,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
+      "video_id": "9YWZLLhcIpo",
+      "canonical_url": "https://www.youtube.com/watch?v=9YWZLLhcIpo",
+      "title": "Voila comment GAGNER avec la Ahri du SET 19 sur TFT",
+      "channel": "Opesanec | TFT Games Challenger",
+      "patch": "19.x",
+      "duration_sec": 1897,
       "published_at": null,
       "status": "queued"
     },
@@ -510,6 +532,17 @@
     },
     {
       "platform": "youtube",
+      "video_id": "LR63NUig7nQ",
+      "canonical_url": "https://www.youtube.com/watch?v=LR63NUig7nQ",
+      "title": "TFT Set 19: JAZZ JINX IS POPPING OFF! 🎷 Jinx + Smeech Gameplay",
+      "channel": "DoublechinTFT",
+      "patch": "19.x",
+      "duration_sec": 2139,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
       "video_id": "LZA3oabsmvw",
       "canonical_url": "https://www.youtube.com/watch?v=LZA3oabsmvw",
       "title": null,
@@ -609,6 +642,17 @@
     },
     {
       "platform": "youtube",
+      "video_id": "RttxdnBagx0",
+      "canonical_url": "https://www.youtube.com/watch?v=RttxdnBagx0",
+      "title": "【TFT Tutorial】 Unlocking New Season Cheat Codes! Complete Analysis of Patch 19.1b! Key Strategy G...",
+      "channel": "구루루",
+      "patch": "19.1b",
+      "duration_sec": 693,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
       "video_id": "SMIBVsNzwKo",
       "canonical_url": "https://www.youtube.com/watch?v=SMIBVsNzwKo",
       "title": "How To Beat Any Fast 10 Board With 1-Cost Reroll! TFT Set 19 PBE Gameplay",
@@ -626,6 +670,17 @@
       "channel": "dpei",
       "patch": "19.x",
       "duration_sec": 31495,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
+      "video_id": "SnVBZ5s9mKc",
+      "canonical_url": "https://www.youtube.com/watch?v=SnVBZ5s9mKc",
+      "title": "LUX⭐⭐⭐BEAT THE META, SILENTLY CLIMB RANK AT LIGHTNING SPEED, SUPER SIMPLE CARRY | TFT SET 19",
+      "channel": "CuLe TV",
+      "patch": "19.x",
+      "duration_sec": 1724,
       "published_at": null,
       "status": "queued"
     },
@@ -939,6 +994,17 @@
     },
     {
       "platform": "youtube",
+      "video_id": "ggtLWv4R9Bk",
+      "canonical_url": "https://www.youtube.com/watch?v=ggtLWv4R9Bk",
+      "title": "3 Comps to Get Started in Set 19 - TFT",
+      "channel": "PommeDeTFTerre",
+      "patch": "19.x",
+      "duration_sec": 1392,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
       "video_id": "gt0rcYj5BRE",
       "canonical_url": "https://www.youtube.com/watch?v=gt0rcYj5BRE",
       "title": "TFT Set 19!!! Help get to Challenger!!!",
@@ -1011,6 +1077,17 @@
       "channel": "GrindHard",
       "patch": "19.1b",
       "duration_sec": 2272,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
+      "video_id": "k2vIGAldDOE",
+      "canonical_url": "https://www.youtube.com/watch?v=k2vIGAldDOE",
+      "title": "My First Reactions Playing New SET - [11/18/2026] - VOD - SET 19 PBE",
+      "channel": "KeaneTFT VODs and Keane TFT",
+      "patch": "19.x",
+      "duration_sec": 21061,
       "published_at": null,
       "status": "queued"
     },
@@ -1126,6 +1203,17 @@
     },
     {
       "platform": "youtube",
+      "video_id": "t8qyVwf9AHI",
+      "canonical_url": "https://www.youtube.com/watch?v=t8qyVwf9AHI",
+      "title": "3-STAR JAX: THE BROKEN 2-COST UNIT DOMINATING IN THE HANDS OF A KOREAN PRO | TFT SET 19",
+      "channel": "CuLe TV",
+      "patch": "19.x",
+      "duration_sec": 2078,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
       "video_id": "uIDJyvNcKnA",
       "canonical_url": "https://www.youtube.com/watch?v=uIDJyvNcKnA",
       "title": "my Vayne Juggs for the first time | TFT Patch 19.1b",
@@ -1192,7 +1280,7 @@
     }
   ],
   "stats": {
-    "accepted": 108,
+    "accepted": 116,
     "rejected_non_set19": 2,
     "rejected_duplicate": 0,
     "rejected_invalid": 0
