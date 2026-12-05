@@ -1,0 +1,7 @@
+# A05-R3-OPTIN-FIX / F012 (frozen before RED)
+
+Base 1fd943ea7c6bbbc1541246959613e83037626f57. R2's 348 tests and all prior artifacts remain byte-identical. New tests exercise the existing require_field API only. No restored historical suite or real patch data.
+
+Both allow_synthetic and allow_candidate must have exact type bool at entry, before any verification or data-dependent short circuit. Reject nonboolean values with ValidationError identifying the flag and boolean requirement. Defaults remain False. True alone authorizes its own gate; False denies when that gate is required, otherwise does not prohibit valid known data. A flag never authorizes the other gate. Invalid type must be rejected even when the relevant gate is not needed or the other gate would reject. No coercion. Known synthetic cost literal 1 from the immutable R2 fixture. Non-synthetic branch uses explicitly fictional, in-memory metadata with example.invalid, not a real TFT package. No unknown-field or provenance rules changed.
+
+New suite: 4 paths x (13 invalid types + 2 boolean decisions) = 60 tests, plus 6 explicit default/cross-gate checks = 66. Each generated method counts once. Run R3 alone on original validator before edit; then run all tests (348 + 66 = 414) on the minimal fix. Do not edit tests or expectations after observing results. Preserve original RED manifests/logs and create separate revision manifest. Independent QA still required.

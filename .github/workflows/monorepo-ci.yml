@@ -64,7 +64,10 @@ jobs:
       - name: Run C++ contract tests & Python suite
         run: |
           command -v ffmpeg >/dev/null 2>&1 || (sudo apt-get update && sudo apt-get install -y ffmpeg)
+          python3 native-combat/integration/contract_hash.py --verify
           python3 -m unittest native-combat/tests/test_native.py -v
+          python3 -m unittest discover -s native-combat/modules/comparator/tests -p "test_*.py" -v
+          python3 -m unittest discover -s native-combat/modules/media/tests -p "test_*.py" -v
 
   windows-preflight:
     name: Windows Live Preflight & Harness (Fixture)

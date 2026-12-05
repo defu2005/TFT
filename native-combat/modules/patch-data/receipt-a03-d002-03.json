@@ -1,0 +1,195 @@
+{
+  "schema": "tft.a05.patch-identity-receipt.v1",
+  "task": "D002-03-RESUME",
+  "issuer": "A05",
+  "status": "BLOCKED_REAL_UNKNOWN",
+  "issued_on": "2026-12-03",
+  "identity": {
+    "set": {
+      "value": null,
+      "status": "unknown",
+      "candidate_value": "19",
+      "candidate_status": "candidate",
+      "provenance": [
+        "E2",
+        "set_overview"
+      ],
+      "reason": "Direct trait HUD plus official set overview supports Set 19, but no explicit in-client set/build pin."
+    },
+    "patch": {
+      "value": null,
+      "status": "unknown",
+      "confidence_bp": 0,
+      "provenance": [
+        "E1",
+        "E2",
+        "E3",
+        "live_patch_notes"
+      ],
+      "reason": "No running patch identifier or authorized match record linking game to an exact patch; PBE discussion is not a deployment receipt. Never infer from upload date, folder, latest data or live launch."
+    },
+    "build": {
+      "value": null,
+      "status": "unknown",
+      "confidence_bp": 0,
+      "provenance": [
+        "E1",
+        "E2",
+        "E3"
+      ],
+      "reason": "No explicit running build ID."
+    },
+    "mode": {
+      "value": null,
+      "status": "unknown",
+      "candidate_value": "PBE context",
+      "provenance": [
+        "E1",
+        "E3"
+      ],
+      "reason": "Discussion of PBE is contextual, not proof of game mode or server."
+    },
+    "region": {
+      "value": null,
+      "status": "unknown",
+      "confidence_bp": 0,
+      "provenance": [
+        "game01"
+      ],
+      "reason": "No verified region identifier."
+    }
+  },
+  "source_register": {
+    "game01": {
+      "kind": "observation",
+      "access": "Authorized private analysis via A01 and user's assignment; redistribution not established; no raw media or private locator committed.",
+      "locator": "A01 D002-03 source Game 01; source SHA-256 is the public-safe locator for this receipt. Chief/A01 retain the authorized original.",
+      "source_sha256": "8b8d0cd6a0fa3832552501c1b3e3d420a5112102ae03c4988378827e3e7a98c9",
+      "md5": "d2705765734e404715b7405563af68ca",
+      "bytes": 94920997,
+      "video_codec": "h264",
+      "dimensions": [
+        852,
+        480
+      ],
+      "fps": "24/1",
+      "time_base": "1/12288",
+      "start_pts": 0,
+      "frame_count": 58488,
+      "duration_seconds": 2437,
+      "captured": "2026-12-03",
+      "version": null,
+      "version_status": "unknown",
+      "checked": "Downloaded via authorized Drive connector and hashed/ffprobed locally in this A05 session. FFmpeg visual samples, not an exhaustive frame review."
+    },
+    "set_overview": {
+      "kind": "official",
+      "url": "https://teamfighttactics.leagueoflegends.com/en-us/news/media/tft-set-19-prismatic-tour-overview/",
+      "version": "Set 19 overview (published 2026-11-17)",
+      "captured": "2026-12-03",
+      "rights": "Publicly readable Riot article; factual reference only; bulk redistribution not asserted.",
+      "sha256": null,
+      "hash_status": "not_captured",
+      "use": "Corroborates Beach Pop as a Set 19 trait; does not identify footage patch or build."
+    },
+    "live_patch_notes": {
+      "kind": "official",
+      "url": "https://teamfighttactics.leagueoflegends.com/en-us/news/game-updates/teamfight-tactics-patch-19-1/",
+      "version": "19.1 live patch notes (published 2026-12-01)",
+      "captured": "2026-12-03",
+      "rights": "Publicly readable Riot article; factual reference only; bulk redistribution not asserted.",
+      "sha256": null,
+      "hash_status": "not_captured",
+      "use": "Reference for live launch only; not evidence that this PBE-looking footage runs 19.1."
+    },
+    "a01_handoff": {
+      "kind": "worker_report",
+      "version": "D002-03",
+      "locator": "A01 private report supplied by Chief; A01 branch candidate 684e3b3bebcb12e0e0e9779d5a330736d2f43530; D002 evidence ZIP is a separate private artifact.",
+      "captured": "2026-12-03",
+      "rights": "Internal project analysis only; no redistribution established.",
+      "reported_zip_sha256": "81ad5b56b04139a3c5ef4260da4d84a902495cb8956fe94db5ba2e64ba2ee385",
+      "raw_zip_verified_by_a05": false
+    }
+  },
+  "observations": [
+    {
+      "id": "E1",
+      "source_id": "game01",
+      "frame_index": 192,
+      "pts_ticks": 98304,
+      "pts_seconds": "8",
+      "png_sha256": "62805a910e46999705497959a1e7c75dd7216400811280087fe875729c9a429a",
+      "observed": "Browser overlay displays a post headed Post Weekend PBE Patch; patch-change discussion, not an in-client running build identifier.",
+      "supports": "PBE context candidate only",
+      "does_not_establish": "actual patch, build, deployment or effective balance values"
+    },
+    {
+      "id": "E2",
+      "source_id": "game01",
+      "frame_index": 960,
+      "pts_ticks": 491520,
+      "pts_seconds": "40",
+      "png_sha256": "10fd70cdbabc2e4be8ba1bcbd36f63fc4a6c6daf11e3b973605719b0a1cbd435",
+      "observed": "Gameplay trait HUD displays Beach Pop and Juggernaut.",
+      "supports": "Set 19 candidate when corroborated by Riot overview",
+      "does_not_establish": "exact patch, build, trait parameters, full roster or mechanic verification"
+    },
+    {
+      "id": "E3",
+      "source_id": "game01",
+      "frame_index": 57720,
+      "pts_ticks": 29552640,
+      "pts_seconds": "2405",
+      "png_sha256": "7ab906da5855c4e71da86a6785a293052df1fd4e486eec3fadb24221163f0397",
+      "observed": "Post-match browser overlay again displays PBE update discussion.",
+      "supports": "PBE context candidate only",
+      "does_not_establish": "running build"
+    }
+  ],
+  "clips": [
+    {
+      "id": "A01_Game01_clip_1",
+      "first_frame": 6302,
+      "last_frame": 7178,
+      "count": 877,
+      "first_pts_ticks": 3226624,
+      "last_pts_ticks": 3675136,
+      "source_sha256": "8b8d0cd6a0fa3832552501c1b3e3d420a5112102ae03c4988378827e3e7a98c9",
+      "time_base": "1/12288",
+      "status": "source_range_checked_not_clip_payload_verified",
+      "patch": null,
+      "patch_status": "unknown"
+    },
+    {
+      "id": "A01_Game01_clip_2",
+      "first_frame": 8179,
+      "last_frame": 9178,
+      "count": 1000,
+      "first_pts_ticks": 4187648,
+      "last_pts_ticks": 4699136,
+      "source_sha256": "8b8d0cd6a0fa3832552501c1b3e3d420a5112102ae03c4988378827e3e7a98c9",
+      "time_base": "1/12288",
+      "status": "source_range_checked_not_clip_payload_verified",
+      "patch": null,
+      "patch_status": "unknown"
+    }
+  ],
+  "scope": {
+    "vods_listed": 7,
+    "vods_directly_downloaded_and_sampled_by_a05": 1,
+    "other_vods": "not examined by A05; each remains independently unknown",
+    "raw_a01_zip": "access denied by Project file materializer; clip ZIP, clip hashes and labels not verified",
+    "observed_source_frame_count": 58488,
+    "visual_review": "sampled opening/end; not exhaustive"
+  },
+  "coverage_path": "coverage-d002-03.json",
+  "patch_pack": null,
+  "production_integration_allowed": false,
+  "approval": "pending Chief/A00/A03 audit",
+  "recipient": "A03",
+  "consumer_contract": {
+    "target": "independent ground truth / evidence",
+    "action": "Use null patch/build + UNKNOWN status and source locator in private annotation metadata. Source ranges can support annotation PREP only; no exact patch-bound scenario or G1 eligibility. Do not treat two clips from same source as distinct independent matches. Freeze labels separately. A01 F001 timestamp serialization issue and actual clip manifest verification remain outside A05."
+  }
+}

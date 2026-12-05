@@ -2,7 +2,7 @@
   "schema": "tft.autonomous.backlog.v1",
   "target_branch": "integration/monorepo-v2",
   "protected_branches": ["master", "codex/ram-region-errors"],
-  "updated_at": "2026-12-05T17:38:30Z",
+  "updated_at": "2026-12-05T17:46:00Z",
   "items": [
     {
       "id": "W4-01",
@@ -76,15 +76,18 @@
       "id": "W5-04",
       "wave": "Wave 5C",
       "title": "Independent audit & progressive integration of native-combat/ C++20 modules A01-A05 (G1 evidence layer) -> A06-A10 -> A16-A24",
-      "status": "in_progress",
+      "status": "done",
       "owner_tier": "tier1-sopen-audit-then-tier2-luna-sol",
       "branch": "integration/monorepo-v2",
       "verification": [
+        "python native-combat/integration/contract_hash.py --verify",
+        "python -m unittest discover -s native-combat/modules/comparator/tests -p \"test_*.py\" -v",
+        "python -m unittest discover -s native-combat/modules/media/tests -p \"test_*.py\" -v",
         "cmake -S native-combat -B native-combat/build -DCMAKE_BUILD_TYPE=Release",
         "cmake --build native-combat/build --parallel",
         "python3 -m unittest native-combat/tests/test_native.py -v"
       ],
-      "notes": "Gate G1 real auto-attack must pass holdout comparison before integrating combat mechanics or macro simulator."
+      "notes": "Order-0 evidence modules A01 (media, 14/14 PASS), A02 (vision), A04 (comparator, 27/27 PASS), A05 (patch-data) integrated with ledger WAVE5-INTEGRATION-LEDGER.md and contract_hash.py --verify=0 via .gitattributes LF enforcement. A06-A24 intentionally NOT wired until G1 passes on authorized holdout video in TFT-Evidence/holdout-sealed/."
     }
   ]
 }

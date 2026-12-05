@@ -1,0 +1,613 @@
+test_candidate_active_dict_empty (test_r3_optin.F012.test_candidate_active_dict_empty) ... FAIL
+test_candidate_active_dict_nonempty (test_r3_optin.F012.test_candidate_active_dict_nonempty) ... FAIL
+test_candidate_active_false (test_r3_optin.F012.test_candidate_active_false) ... ok
+test_candidate_active_float_one (test_r3_optin.F012.test_candidate_active_float_one) ... FAIL
+test_candidate_active_int_negative (test_r3_optin.F012.test_candidate_active_int_negative) ... FAIL
+test_candidate_active_int_one (test_r3_optin.F012.test_candidate_active_int_one) ... FAIL
+test_candidate_active_int_zero (test_r3_optin.F012.test_candidate_active_int_zero) ... FAIL
+test_candidate_active_list_empty (test_r3_optin.F012.test_candidate_active_list_empty) ... FAIL
+test_candidate_active_list_nonempty (test_r3_optin.F012.test_candidate_active_list_nonempty) ... FAIL
+test_candidate_active_none (test_r3_optin.F012.test_candidate_active_none) ... FAIL
+test_candidate_active_string_empty (test_r3_optin.F012.test_candidate_active_string_empty) ... FAIL
+test_candidate_active_string_false (test_r3_optin.F012.test_candidate_active_string_false) ... FAIL
+test_candidate_active_string_true (test_r3_optin.F012.test_candidate_active_string_true) ... FAIL
+test_candidate_active_true (test_r3_optin.F012.test_candidate_active_true) ... ok
+test_candidate_active_tuple_empty (test_r3_optin.F012.test_candidate_active_tuple_empty) ... FAIL
+test_candidate_cannot_enable_synthetic (test_r3_optin.F012.test_candidate_cannot_enable_synthetic) ... ok
+test_candidate_default_denied (test_r3_optin.F012.test_candidate_default_denied) ... ok
+test_candidate_irrelevant_dict_empty (test_r3_optin.F012.test_candidate_irrelevant_dict_empty) ... FAIL
+test_candidate_irrelevant_dict_nonempty (test_r3_optin.F012.test_candidate_irrelevant_dict_nonempty) ... FAIL
+test_candidate_irrelevant_false (test_r3_optin.F012.test_candidate_irrelevant_false) ... ok
+test_candidate_irrelevant_float_one (test_r3_optin.F012.test_candidate_irrelevant_float_one) ... FAIL
+test_candidate_irrelevant_int_negative (test_r3_optin.F012.test_candidate_irrelevant_int_negative) ... FAIL
+test_candidate_irrelevant_int_one (test_r3_optin.F012.test_candidate_irrelevant_int_one) ... FAIL
+test_candidate_irrelevant_int_zero (test_r3_optin.F012.test_candidate_irrelevant_int_zero) ... FAIL
+test_candidate_irrelevant_list_empty (test_r3_optin.F012.test_candidate_irrelevant_list_empty) ... FAIL
+test_candidate_irrelevant_list_nonempty (test_r3_optin.F012.test_candidate_irrelevant_list_nonempty) ... FAIL
+test_candidate_irrelevant_none (test_r3_optin.F012.test_candidate_irrelevant_none) ... FAIL
+test_candidate_irrelevant_string_empty (test_r3_optin.F012.test_candidate_irrelevant_string_empty) ... FAIL
+test_candidate_irrelevant_string_false (test_r3_optin.F012.test_candidate_irrelevant_string_false) ... FAIL
+test_candidate_irrelevant_string_true (test_r3_optin.F012.test_candidate_irrelevant_string_true) ... FAIL
+test_candidate_irrelevant_true (test_r3_optin.F012.test_candidate_irrelevant_true) ... ok
+test_candidate_irrelevant_tuple_empty (test_r3_optin.F012.test_candidate_irrelevant_tuple_empty) ... FAIL
+test_invalid_candidate_before_synthetic_gate (test_r3_optin.F012.test_invalid_candidate_before_synthetic_gate) ... FAIL
+test_invalid_synthetic_before_candidate_gate (test_r3_optin.F012.test_invalid_synthetic_before_candidate_gate) ... FAIL
+test_non_synthetic_known_defaults_allowed (test_r3_optin.F012.test_non_synthetic_known_defaults_allowed) ... ok
+test_synthetic_active_dict_empty (test_r3_optin.F012.test_synthetic_active_dict_empty) ... FAIL
+test_synthetic_active_dict_nonempty (test_r3_optin.F012.test_synthetic_active_dict_nonempty) ... FAIL
+test_synthetic_active_false (test_r3_optin.F012.test_synthetic_active_false) ... ok
+test_synthetic_active_float_one (test_r3_optin.F012.test_synthetic_active_float_one) ... FAIL
+test_synthetic_active_int_negative (test_r3_optin.F012.test_synthetic_active_int_negative) ... FAIL
+test_synthetic_active_int_one (test_r3_optin.F012.test_synthetic_active_int_one) ... FAIL
+test_synthetic_active_int_zero (test_r3_optin.F012.test_synthetic_active_int_zero) ... FAIL
+test_synthetic_active_list_empty (test_r3_optin.F012.test_synthetic_active_list_empty) ... FAIL
+test_synthetic_active_list_nonempty (test_r3_optin.F012.test_synthetic_active_list_nonempty) ... FAIL
+test_synthetic_active_none (test_r3_optin.F012.test_synthetic_active_none) ... FAIL
+test_synthetic_active_string_empty (test_r3_optin.F012.test_synthetic_active_string_empty) ... FAIL
+test_synthetic_active_string_false (test_r3_optin.F012.test_synthetic_active_string_false) ... FAIL
+test_synthetic_active_string_true (test_r3_optin.F012.test_synthetic_active_string_true) ... FAIL
+test_synthetic_active_true (test_r3_optin.F012.test_synthetic_active_true) ... ok
+test_synthetic_active_tuple_empty (test_r3_optin.F012.test_synthetic_active_tuple_empty) ... FAIL
+test_synthetic_default_denied (test_r3_optin.F012.test_synthetic_default_denied) ... ok
+test_synthetic_irrelevant_dict_empty (test_r3_optin.F012.test_synthetic_irrelevant_dict_empty) ... FAIL
+test_synthetic_irrelevant_dict_nonempty (test_r3_optin.F012.test_synthetic_irrelevant_dict_nonempty) ... FAIL
+test_synthetic_irrelevant_false (test_r3_optin.F012.test_synthetic_irrelevant_false) ... ok
+test_synthetic_irrelevant_float_one (test_r3_optin.F012.test_synthetic_irrelevant_float_one) ... FAIL
+test_synthetic_irrelevant_int_negative (test_r3_optin.F012.test_synthetic_irrelevant_int_negative) ... FAIL
+test_synthetic_irrelevant_int_one (test_r3_optin.F012.test_synthetic_irrelevant_int_one) ... FAIL
+test_synthetic_irrelevant_int_zero (test_r3_optin.F012.test_synthetic_irrelevant_int_zero) ... FAIL
+test_synthetic_irrelevant_list_empty (test_r3_optin.F012.test_synthetic_irrelevant_list_empty) ... FAIL
+test_synthetic_irrelevant_list_nonempty (test_r3_optin.F012.test_synthetic_irrelevant_list_nonempty) ... FAIL
+test_synthetic_irrelevant_none (test_r3_optin.F012.test_synthetic_irrelevant_none) ... FAIL
+test_synthetic_irrelevant_string_empty (test_r3_optin.F012.test_synthetic_irrelevant_string_empty) ... FAIL
+test_synthetic_irrelevant_string_false (test_r3_optin.F012.test_synthetic_irrelevant_string_false) ... FAIL
+test_synthetic_irrelevant_string_true (test_r3_optin.F012.test_synthetic_irrelevant_string_true) ... FAIL
+test_synthetic_irrelevant_true (test_r3_optin.F012.test_synthetic_irrelevant_true) ... ok
+test_synthetic_irrelevant_tuple_empty (test_r3_optin.F012.test_synthetic_irrelevant_tuple_empty) ... FAIL
+
+======================================================================
+FAIL: test_candidate_active_dict_empty (test_r3_optin.F012.test_candidate_active_dict_empty)
+----------------------------------------------------------------------
+patch_data.ValidationError: cost: candidate requires explicit opt-in
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/mnt/data/a05-r3/native-combat/modules/patch-data/tests/test_r3_optin.py", line 71, in test
+    with self.assertRaisesRegex(pd.ValidationError, flag + '.*boolean'):
+         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: "allow_candidate.*boolean" does not match "cost: candidate requires explicit opt-in"
+
+======================================================================
+FAIL: test_candidate_active_dict_nonempty (test_r3_optin.F012.test_candidate_active_dict_nonempty)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/data/a05-r3/native-combat/modules/patch-data/tests/test_r3_optin.py", line 71, in test
+    with self.assertRaisesRegex(pd.ValidationError, flag + '.*boolean'):
+         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: ValidationError not raised
+
+======================================================================
+FAIL: test_candidate_active_float_one (test_r3_optin.F012.test_candidate_active_float_one)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/data/a05-r3/native-combat/modules/patch-data/tests/test_r3_optin.py", line 71, in test
+    with self.assertRaisesRegex(pd.ValidationError, flag + '.*boolean'):
+         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: ValidationError not raised
+
+======================================================================
+FAIL: test_candidate_active_int_negative (test_r3_optin.F012.test_candidate_active_int_negative)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/data/a05-r3/native-combat/modules/patch-data/tests/test_r3_optin.py", line 71, in test
+    with self.assertRaisesRegex(pd.ValidationError, flag + '.*boolean'):
+         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: ValidationError not raised
+
+======================================================================
+FAIL: test_candidate_active_int_one (test_r3_optin.F012.test_candidate_active_int_one)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/data/a05-r3/native-combat/modules/patch-data/tests/test_r3_optin.py", line 71, in test
+    with self.assertRaisesRegex(pd.ValidationError, flag + '.*boolean'):
+         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: ValidationError not raised
+
+======================================================================
+FAIL: test_candidate_active_int_zero (test_r3_optin.F012.test_candidate_active_int_zero)
+----------------------------------------------------------------------
+patch_data.ValidationError: cost: candidate requires explicit opt-in
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/mnt/data/a05-r3/native-combat/modules/patch-data/tests/test_r3_optin.py", line 71, in test
+    with self.assertRaisesRegex(pd.ValidationError, flag + '.*boolean'):
+         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: "allow_candidate.*boolean" does not match "cost: candidate requires explicit opt-in"
+
+======================================================================
+FAIL: test_candidate_active_list_empty (test_r3_optin.F012.test_candidate_active_list_empty)
+----------------------------------------------------------------------
+patch_data.ValidationError: cost: candidate requires explicit opt-in
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/mnt/data/a05-r3/native-combat/modules/patch-data/tests/test_r3_optin.py", line 71, in test
+    with self.assertRaisesRegex(pd.ValidationError, flag + '.*boolean'):
+         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: "allow_candidate.*boolean" does not match "cost: candidate requires explicit opt-in"
+
+======================================================================
+FAIL: test_candidate_active_list_nonempty (test_r3_optin.F012.test_candidate_active_list_nonempty)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/data/a05-r3/native-combat/modules/patch-data/tests/test_r3_optin.py", line 71, in test
+    with self.assertRaisesRegex(pd.ValidationError, flag + '.*boolean'):
+         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: ValidationError not raised
+
+======================================================================
+FAIL: test_candidate_active_none (test_r3_optin.F012.test_candidate_active_none)
+----------------------------------------------------------------------
+patch_data.ValidationError: cost: candidate requires explicit opt-in
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/mnt/data/a05-r3/native-combat/modules/patch-data/tests/test_r3_optin.py", line 71, in test
+    with self.assertRaisesRegex(pd.ValidationError, flag + '.*boolean'):
+         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: "allow_candidate.*boolean" does not match "cost: candidate requires explicit opt-in"
+
+======================================================================
+FAIL: test_candidate_active_string_empty (test_r3_optin.F012.test_candidate_active_string_empty)
+----------------------------------------------------------------------
+patch_data.ValidationError: cost: candidate requires explicit opt-in
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/mnt/data/a05-r3/native-combat/modules/patch-data/tests/test_r3_optin.py", line 71, in test
+    with self.assertRaisesRegex(pd.ValidationError, flag + '.*boolean'):
+         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: "allow_candidate.*boolean" does not match "cost: candidate requires explicit opt-in"
+
+======================================================================
+FAIL: test_candidate_active_string_false (test_r3_optin.F012.test_candidate_active_string_false)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/data/a05-r3/native-combat/modules/patch-data/tests/test_r3_optin.py", line 71, in test
+    with self.assertRaisesRegex(pd.ValidationError, flag + '.*boolean'):
+         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: ValidationError not raised
+
+======================================================================
+FAIL: test_candidate_active_string_true (test_r3_optin.F012.test_candidate_active_string_true)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/data/a05-r3/native-combat/modules/patch-data/tests/test_r3_optin.py", line 71, in test
+    with self.assertRaisesRegex(pd.ValidationError, flag + '.*boolean'):
+         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: ValidationError not raised
+
+======================================================================
+FAIL: test_candidate_active_tuple_empty (test_r3_optin.F012.test_candidate_active_tuple_empty)
+----------------------------------------------------------------------
+patch_data.ValidationError: cost: candidate requires explicit opt-in
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/mnt/data/a05-r3/native-combat/modules/patch-data/tests/test_r3_optin.py", line 71, in test
+    with self.assertRaisesRegex(pd.ValidationError, flag + '.*boolean'):
+         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: "allow_candidate.*boolean" does not match "cost: candidate requires explicit opt-in"
+
+======================================================================
+FAIL: test_candidate_irrelevant_dict_empty (test_r3_optin.F012.test_candidate_irrelevant_dict_empty)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/data/a05-r3/native-combat/modules/patch-data/tests/test_r3_optin.py", line 71, in test
+    with self.assertRaisesRegex(pd.ValidationError, flag + '.*boolean'):
+         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: ValidationError not raised
+
+======================================================================
+FAIL: test_candidate_irrelevant_dict_nonempty (test_r3_optin.F012.test_candidate_irrelevant_dict_nonempty)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/data/a05-r3/native-combat/modules/patch-data/tests/test_r3_optin.py", line 71, in test
+    with self.assertRaisesRegex(pd.ValidationError, flag + '.*boolean'):
+         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: ValidationError not raised
+
+======================================================================
+FAIL: test_candidate_irrelevant_float_one (test_r3_optin.F012.test_candidate_irrelevant_float_one)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/data/a05-r3/native-combat/modules/patch-data/tests/test_r3_optin.py", line 71, in test
+    with self.assertRaisesRegex(pd.ValidationError, flag + '.*boolean'):
+         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: ValidationError not raised
+
+======================================================================
+FAIL: test_candidate_irrelevant_int_negative (test_r3_optin.F012.test_candidate_irrelevant_int_negative)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/data/a05-r3/native-combat/modules/patch-data/tests/test_r3_optin.py", line 71, in test
+    with self.assertRaisesRegex(pd.ValidationError, flag + '.*boolean'):
+         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: ValidationError not raised
+
+======================================================================
+FAIL: test_candidate_irrelevant_int_one (test_r3_optin.F012.test_candidate_irrelevant_int_one)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/data/a05-r3/native-combat/modules/patch-data/tests/test_r3_optin.py", line 71, in test
+    with self.assertRaisesRegex(pd.ValidationError, flag + '.*boolean'):
+         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: ValidationError not raised
+
+======================================================================
+FAIL: test_candidate_irrelevant_int_zero (test_r3_optin.F012.test_candidate_irrelevant_int_zero)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/data/a05-r3/native-combat/modules/patch-data/tests/test_r3_optin.py", line 71, in test
+    with self.assertRaisesRegex(pd.ValidationError, flag + '.*boolean'):
+         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: ValidationError not raised
+
+======================================================================
+FAIL: test_candidate_irrelevant_list_empty (test_r3_optin.F012.test_candidate_irrelevant_list_empty)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/data/a05-r3/native-combat/modules/patch-data/tests/test_r3_optin.py", line 71, in test
+    with self.assertRaisesRegex(pd.ValidationError, flag + '.*boolean'):
+         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: ValidationError not raised
+
+======================================================================
+FAIL: test_candidate_irrelevant_list_nonempty (test_r3_optin.F012.test_candidate_irrelevant_list_nonempty)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/data/a05-r3/native-combat/modules/patch-data/tests/test_r3_optin.py", line 71, in test
+    with self.assertRaisesRegex(pd.ValidationError, flag + '.*boolean'):
+         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: ValidationError not raised
+
+======================================================================
+FAIL: test_candidate_irrelevant_none (test_r3_optin.F012.test_candidate_irrelevant_none)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/data/a05-r3/native-combat/modules/patch-data/tests/test_r3_optin.py", line 71, in test
+    with self.assertRaisesRegex(pd.ValidationError, flag + '.*boolean'):
+         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: ValidationError not raised
+
+======================================================================
+FAIL: test_candidate_irrelevant_string_empty (test_r3_optin.F012.test_candidate_irrelevant_string_empty)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/data/a05-r3/native-combat/modules/patch-data/tests/test_r3_optin.py", line 71, in test
+    with self.assertRaisesRegex(pd.ValidationError, flag + '.*boolean'):
+         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: ValidationError not raised
+
+======================================================================
+FAIL: test_candidate_irrelevant_string_false (test_r3_optin.F012.test_candidate_irrelevant_string_false)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/data/a05-r3/native-combat/modules/patch-data/tests/test_r3_optin.py", line 71, in test
+    with self.assertRaisesRegex(pd.ValidationError, flag + '.*boolean'):
+         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: ValidationError not raised
+
+======================================================================
+FAIL: test_candidate_irrelevant_string_true (test_r3_optin.F012.test_candidate_irrelevant_string_true)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/data/a05-r3/native-combat/modules/patch-data/tests/test_r3_optin.py", line 71, in test
+    with self.assertRaisesRegex(pd.ValidationError, flag + '.*boolean'):
+         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: ValidationError not raised
+
+======================================================================
+FAIL: test_candidate_irrelevant_tuple_empty (test_r3_optin.F012.test_candidate_irrelevant_tuple_empty)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/data/a05-r3/native-combat/modules/patch-data/tests/test_r3_optin.py", line 71, in test
+    with self.assertRaisesRegex(pd.ValidationError, flag + '.*boolean'):
+         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: ValidationError not raised
+
+======================================================================
+FAIL: test_invalid_candidate_before_synthetic_gate (test_r3_optin.F012.test_invalid_candidate_before_synthetic_gate)
+----------------------------------------------------------------------
+patch_data.ValidationError: kind: synthetic requires explicit opt-in
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/mnt/data/a05-r3/native-combat/modules/patch-data/tests/test_r3_optin.py", line 44, in test_invalid_candidate_before_synthetic_gate
+    with self.assertRaisesRegex(pd.ValidationError, 'allow_candidate.*boolean'):
+         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: "allow_candidate.*boolean" does not match "kind: synthetic requires explicit opt-in"
+
+======================================================================
+FAIL: test_invalid_synthetic_before_candidate_gate (test_r3_optin.F012.test_invalid_synthetic_before_candidate_gate)
+----------------------------------------------------------------------
+patch_data.ValidationError: cost: candidate requires explicit opt-in
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/mnt/data/a05-r3/native-combat/modules/patch-data/tests/test_r3_optin.py", line 48, in test_invalid_synthetic_before_candidate_gate
+    with self.assertRaisesRegex(pd.ValidationError, 'allow_synthetic.*boolean'):
+         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: "allow_synthetic.*boolean" does not match "cost: candidate requires explicit opt-in"
+
+======================================================================
+FAIL: test_synthetic_active_dict_empty (test_r3_optin.F012.test_synthetic_active_dict_empty)
+----------------------------------------------------------------------
+patch_data.ValidationError: kind: synthetic requires explicit opt-in
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/mnt/data/a05-r3/native-combat/modules/patch-data/tests/test_r3_optin.py", line 71, in test
+    with self.assertRaisesRegex(pd.ValidationError, flag + '.*boolean'):
+         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: "allow_synthetic.*boolean" does not match "kind: synthetic requires explicit opt-in"
+
+======================================================================
+FAIL: test_synthetic_active_dict_nonempty (test_r3_optin.F012.test_synthetic_active_dict_nonempty)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/data/a05-r3/native-combat/modules/patch-data/tests/test_r3_optin.py", line 71, in test
+    with self.assertRaisesRegex(pd.ValidationError, flag + '.*boolean'):
+         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: ValidationError not raised
+
+======================================================================
+FAIL: test_synthetic_active_float_one (test_r3_optin.F012.test_synthetic_active_float_one)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/data/a05-r3/native-combat/modules/patch-data/tests/test_r3_optin.py", line 71, in test
+    with self.assertRaisesRegex(pd.ValidationError, flag + '.*boolean'):
+         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: ValidationError not raised
+
+======================================================================
+FAIL: test_synthetic_active_int_negative (test_r3_optin.F012.test_synthetic_active_int_negative)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/data/a05-r3/native-combat/modules/patch-data/tests/test_r3_optin.py", line 71, in test
+    with self.assertRaisesRegex(pd.ValidationError, flag + '.*boolean'):
+         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: ValidationError not raised
+
+======================================================================
+FAIL: test_synthetic_active_int_one (test_r3_optin.F012.test_synthetic_active_int_one)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/data/a05-r3/native-combat/modules/patch-data/tests/test_r3_optin.py", line 71, in test
+    with self.assertRaisesRegex(pd.ValidationError, flag + '.*boolean'):
+         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: ValidationError not raised
+
+======================================================================
+FAIL: test_synthetic_active_int_zero (test_r3_optin.F012.test_synthetic_active_int_zero)
+----------------------------------------------------------------------
+patch_data.ValidationError: kind: synthetic requires explicit opt-in
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/mnt/data/a05-r3/native-combat/modules/patch-data/tests/test_r3_optin.py", line 71, in test
+    with self.assertRaisesRegex(pd.ValidationError, flag + '.*boolean'):
+         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: "allow_synthetic.*boolean" does not match "kind: synthetic requires explicit opt-in"
+
+======================================================================
+FAIL: test_synthetic_active_list_empty (test_r3_optin.F012.test_synthetic_active_list_empty)
+----------------------------------------------------------------------
+patch_data.ValidationError: kind: synthetic requires explicit opt-in
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/mnt/data/a05-r3/native-combat/modules/patch-data/tests/test_r3_optin.py", line 71, in test
+    with self.assertRaisesRegex(pd.ValidationError, flag + '.*boolean'):
+         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: "allow_synthetic.*boolean" does not match "kind: synthetic requires explicit opt-in"
+
+======================================================================
+FAIL: test_synthetic_active_list_nonempty (test_r3_optin.F012.test_synthetic_active_list_nonempty)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/data/a05-r3/native-combat/modules/patch-data/tests/test_r3_optin.py", line 71, in test
+    with self.assertRaisesRegex(pd.ValidationError, flag + '.*boolean'):
+         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: ValidationError not raised
+
+======================================================================
+FAIL: test_synthetic_active_none (test_r3_optin.F012.test_synthetic_active_none)
+----------------------------------------------------------------------
+patch_data.ValidationError: kind: synthetic requires explicit opt-in
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/mnt/data/a05-r3/native-combat/modules/patch-data/tests/test_r3_optin.py", line 71, in test
+    with self.assertRaisesRegex(pd.ValidationError, flag + '.*boolean'):
+         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: "allow_synthetic.*boolean" does not match "kind: synthetic requires explicit opt-in"
+
+======================================================================
+FAIL: test_synthetic_active_string_empty (test_r3_optin.F012.test_synthetic_active_string_empty)
+----------------------------------------------------------------------
+patch_data.ValidationError: kind: synthetic requires explicit opt-in
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/mnt/data/a05-r3/native-combat/modules/patch-data/tests/test_r3_optin.py", line 71, in test
+    with self.assertRaisesRegex(pd.ValidationError, flag + '.*boolean'):
+         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: "allow_synthetic.*boolean" does not match "kind: synthetic requires explicit opt-in"
+
+======================================================================
+FAIL: test_synthetic_active_string_false (test_r3_optin.F012.test_synthetic_active_string_false)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/data/a05-r3/native-combat/modules/patch-data/tests/test_r3_optin.py", line 71, in test
+    with self.assertRaisesRegex(pd.ValidationError, flag + '.*boolean'):
+         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: ValidationError not raised
+
+======================================================================
+FAIL: test_synthetic_active_string_true (test_r3_optin.F012.test_synthetic_active_string_true)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/data/a05-r3/native-combat/modules/patch-data/tests/test_r3_optin.py", line 71, in test
+    with self.assertRaisesRegex(pd.ValidationError, flag + '.*boolean'):
+         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: ValidationError not raised
+
+======================================================================
+FAIL: test_synthetic_active_tuple_empty (test_r3_optin.F012.test_synthetic_active_tuple_empty)
+----------------------------------------------------------------------
+patch_data.ValidationError: kind: synthetic requires explicit opt-in
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/mnt/data/a05-r3/native-combat/modules/patch-data/tests/test_r3_optin.py", line 71, in test
+    with self.assertRaisesRegex(pd.ValidationError, flag + '.*boolean'):
+         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: "allow_synthetic.*boolean" does not match "kind: synthetic requires explicit opt-in"
+
+======================================================================
+FAIL: test_synthetic_irrelevant_dict_empty (test_r3_optin.F012.test_synthetic_irrelevant_dict_empty)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/data/a05-r3/native-combat/modules/patch-data/tests/test_r3_optin.py", line 71, in test
+    with self.assertRaisesRegex(pd.ValidationError, flag + '.*boolean'):
+         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: ValidationError not raised
+
+======================================================================
+FAIL: test_synthetic_irrelevant_dict_nonempty (test_r3_optin.F012.test_synthetic_irrelevant_dict_nonempty)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/data/a05-r3/native-combat/modules/patch-data/tests/test_r3_optin.py", line 71, in test
+    with self.assertRaisesRegex(pd.ValidationError, flag + '.*boolean'):
+         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: ValidationError not raised
+
+======================================================================
+FAIL: test_synthetic_irrelevant_float_one (test_r3_optin.F012.test_synthetic_irrelevant_float_one)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/data/a05-r3/native-combat/modules/patch-data/tests/test_r3_optin.py", line 71, in test
+    with self.assertRaisesRegex(pd.ValidationError, flag + '.*boolean'):
+         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: ValidationError not raised
+
+======================================================================
+FAIL: test_synthetic_irrelevant_int_negative (test_r3_optin.F012.test_synthetic_irrelevant_int_negative)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/data/a05-r3/native-combat/modules/patch-data/tests/test_r3_optin.py", line 71, in test
+    with self.assertRaisesRegex(pd.ValidationError, flag + '.*boolean'):
+         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: ValidationError not raised
+
+======================================================================
+FAIL: test_synthetic_irrelevant_int_one (test_r3_optin.F012.test_synthetic_irrelevant_int_one)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/data/a05-r3/native-combat/modules/patch-data/tests/test_r3_optin.py", line 71, in test
+    with self.assertRaisesRegex(pd.ValidationError, flag + '.*boolean'):
+         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: ValidationError not raised
+
+======================================================================
+FAIL: test_synthetic_irrelevant_int_zero (test_r3_optin.F012.test_synthetic_irrelevant_int_zero)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/data/a05-r3/native-combat/modules/patch-data/tests/test_r3_optin.py", line 71, in test
+    with self.assertRaisesRegex(pd.ValidationError, flag + '.*boolean'):
+         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: ValidationError not raised
+
+======================================================================
+FAIL: test_synthetic_irrelevant_list_empty (test_r3_optin.F012.test_synthetic_irrelevant_list_empty)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/data/a05-r3/native-combat/modules/patch-data/tests/test_r3_optin.py", line 71, in test
+    with self.assertRaisesRegex(pd.ValidationError, flag + '.*boolean'):
+         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: ValidationError not raised
+
+======================================================================
+FAIL: test_synthetic_irrelevant_list_nonempty (test_r3_optin.F012.test_synthetic_irrelevant_list_nonempty)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/data/a05-r3/native-combat/modules/patch-data/tests/test_r3_optin.py", line 71, in test
+    with self.assertRaisesRegex(pd.ValidationError, flag + '.*boolean'):
+         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: ValidationError not raised
+
+======================================================================
+FAIL: test_synthetic_irrelevant_none (test_r3_optin.F012.test_synthetic_irrelevant_none)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/data/a05-r3/native-combat/modules/patch-data/tests/test_r3_optin.py", line 71, in test
+    with self.assertRaisesRegex(pd.ValidationError, flag + '.*boolean'):
+         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: ValidationError not raised
+
+======================================================================
+FAIL: test_synthetic_irrelevant_string_empty (test_r3_optin.F012.test_synthetic_irrelevant_string_empty)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/data/a05-r3/native-combat/modules/patch-data/tests/test_r3_optin.py", line 71, in test
+    with self.assertRaisesRegex(pd.ValidationError, flag + '.*boolean'):
+         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: ValidationError not raised
+
+======================================================================
+FAIL: test_synthetic_irrelevant_string_false (test_r3_optin.F012.test_synthetic_irrelevant_string_false)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/data/a05-r3/native-combat/modules/patch-data/tests/test_r3_optin.py", line 71, in test
+    with self.assertRaisesRegex(pd.ValidationError, flag + '.*boolean'):
+         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: ValidationError not raised
+
+======================================================================
+FAIL: test_synthetic_irrelevant_string_true (test_r3_optin.F012.test_synthetic_irrelevant_string_true)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/data/a05-r3/native-combat/modules/patch-data/tests/test_r3_optin.py", line 71, in test
+    with self.assertRaisesRegex(pd.ValidationError, flag + '.*boolean'):
+         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: ValidationError not raised
+
+======================================================================
+FAIL: test_synthetic_irrelevant_tuple_empty (test_r3_optin.F012.test_synthetic_irrelevant_tuple_empty)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/data/a05-r3/native-combat/modules/patch-data/tests/test_r3_optin.py", line 71, in test
+    with self.assertRaisesRegex(pd.ValidationError, flag + '.*boolean'):
+         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: ValidationError not raised
+
+----------------------------------------------------------------------
+Ran 66 tests in 0.073s
+
+FAILED (failures=54)

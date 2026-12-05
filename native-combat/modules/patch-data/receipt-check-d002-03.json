@@ -1,0 +1,50 @@
+{
+  "schema": "tft.a05.receipt-check.v1",
+  "method": "Code-mode structural assertions against actual recovered validator RULES and independently measured source values; not original Python test suite or real mechanics validation.",
+  "checks": [
+    {
+      "name": "recipient_isolation",
+      "ok": true
+    },
+    {
+      "name": "patch_and_build_unknown",
+      "ok": true
+    },
+    {
+      "name": "candidate_set_not_pinned",
+      "ok": true
+    },
+    {
+      "name": "coverage_schema_matches_original",
+      "ok": true
+    },
+    {
+      "name": "no_implicit_defaults",
+      "ok": true
+    },
+    {
+      "name": "frame_ranges_and_pts",
+      "ok": true
+    },
+    {
+      "name": "same_match_not_independent",
+      "ok": true
+    },
+    {
+      "name": "no_private_links_or_media",
+      "ok": true
+    },
+    {
+      "name": "no_pinned_source_from_latest",
+      "ok": true
+    },
+    {
+      "name": "source_identity_recovered",
+      "ok": true
+    }
+  ],
+  "passed": 10,
+  "failed": 0,
+  "skipped": 0,
+  "original_python_suite": "NOT_RUN (missing original tests and fixture; historical 32/32 only)"
+}

@@ -1,0 +1,707 @@
+{
+  "schema": "tft.a05.coverage-receipt.v1",
+  "task": "D002-03-RESUME",
+  "status": "unknown_patch_not_a_patch_pack",
+  "candidate_blob": "546c96545780e709fc5a80330d25ec200dee6394",
+  "local_schema": "tft.patch-data.v1",
+  "source_register": {
+    "game01": {
+      "kind": "observation",
+      "access": "Authorized private analysis via A01 and user's assignment; redistribution not established; no raw media or private locator committed.",
+      "locator": "A01 D002-03 source Game 01; source SHA-256 is the public-safe locator for this receipt. Chief/A01 retain the authorized original.",
+      "source_sha256": "8b8d0cd6a0fa3832552501c1b3e3d420a5112102ae03c4988378827e3e7a98c9",
+      "md5": "d2705765734e404715b7405563af68ca",
+      "bytes": 94920997,
+      "video_codec": "h264",
+      "dimensions": [
+        852,
+        480
+      ],
+      "fps": "24/1",
+      "time_base": "1/12288",
+      "start_pts": 0,
+      "frame_count": 58488,
+      "duration_seconds": 2437,
+      "captured": "2026-12-03",
+      "version": null,
+      "version_status": "unknown",
+      "checked": "Downloaded via authorized Drive connector and hashed/ffprobed locally in this A05 session. FFmpeg visual samples, not an exhaustive frame review."
+    },
+    "set_overview": {
+      "kind": "official",
+      "url": "https://teamfighttactics.leagueoflegends.com/en-us/news/media/tft-set-19-prismatic-tour-overview/",
+      "version": "Set 19 overview (published 2026-11-17)",
+      "captured": "2026-12-03",
+      "rights": "Publicly readable Riot article; factual reference only; bulk redistribution not asserted.",
+      "sha256": null,
+      "hash_status": "not_captured",
+      "use": "Corroborates Beach Pop as a Set 19 trait; does not identify footage patch or build."
+    },
+    "live_patch_notes": {
+      "kind": "official",
+      "url": "https://teamfighttactics.leagueoflegends.com/en-us/news/game-updates/teamfight-tactics-patch-19-1/",
+      "version": "19.1 live patch notes (published 2026-12-01)",
+      "captured": "2026-12-03",
+      "rights": "Publicly readable Riot article; factual reference only; bulk redistribution not asserted.",
+      "sha256": null,
+      "hash_status": "not_captured",
+      "use": "Reference for live launch only; not evidence that this PBE-looking footage runs 19.1."
+    },
+    "a01_handoff": {
+      "kind": "worker_report",
+      "version": "D002-03",
+      "locator": "A01 private report supplied by Chief; A01 branch candidate 684e3b3bebcb12e0e0e9779d5a330736d2f43530; D002 evidence ZIP is a separate private artifact.",
+      "captured": "2026-12-03",
+      "rights": "Internal project analysis only; no redistribution established.",
+      "reported_zip_sha256": "81ad5b56b04139a3c5ef4260da4d84a902495cb8956fe94db5ba2e64ba2ee385",
+      "raw_zip_verified_by_a05": false
+    }
+  },
+  "group_count": 9,
+  "required_field_templates": 39,
+  "verified_real_field_instances": 0,
+  "known_real_field_instances": 0,
+  "groups": {
+    "roster": {
+      "inventory_complete": null,
+      "inventory_status": "unknown",
+      "expected_entity_count": null,
+      "pinned_real_entities": 0,
+      "verified_real_field_instances": 0,
+      "fields": {
+        "name": {
+          "type": "text",
+          "value": null,
+          "status": "unknown",
+          "confidence_bp": 0,
+          "provenance": {
+            "source_ids": [
+              "game01",
+              "set_overview",
+              "a01_handoff"
+            ],
+            "reason": "No pinned game patch/build and no field-level source artifact for this identity. References are search/coverage evidence only, not provenance of a known value."
+          }
+        },
+        "cost": {
+          "type": "uint",
+          "value": null,
+          "status": "unknown",
+          "confidence_bp": 0,
+          "provenance": {
+            "source_ids": [
+              "game01",
+              "set_overview",
+              "a01_handoff"
+            ],
+            "reason": "No pinned game patch/build and no field-level source artifact for this identity. References are search/coverage evidence only, not provenance of a known value."
+          }
+        },
+        "shop_eligible": {
+          "type": "bool",
+          "value": null,
+          "status": "unknown",
+          "confidence_bp": 0,
+          "provenance": {
+            "source_ids": [
+              "game01",
+              "set_overview",
+              "a01_handoff"
+            ],
+            "reason": "No pinned game patch/build and no field-level source artifact for this identity. References are search/coverage evidence only, not provenance of a known value."
+          }
+        },
+        "trait_ids": {
+          "type": "refs:traits",
+          "value": null,
+          "status": "unknown",
+          "confidence_bp": 0,
+          "provenance": {
+            "source_ids": [
+              "game01",
+              "set_overview",
+              "a01_handoff"
+            ],
+            "reason": "No pinned game patch/build and no field-level source artifact for this identity. References are search/coverage evidence only, not provenance of a known value."
+          }
+        },
+        "ability_ids": {
+          "type": "refs:abilities",
+          "value": null,
+          "status": "unknown",
+          "confidence_bp": 0,
+          "provenance": {
+            "source_ids": [
+              "game01",
+              "set_overview",
+              "a01_handoff"
+            ],
+            "reason": "No pinned game patch/build and no field-level source artifact for this identity. References are search/coverage evidence only, not provenance of a known value."
+          }
+        }
+      },
+      "extra_parameter_namespace": null
+    },
+    "stars": {
+      "inventory_complete": null,
+      "inventory_status": "unknown",
+      "expected_entity_count": null,
+      "pinned_real_entities": 0,
+      "verified_real_field_instances": 0,
+      "fields": {
+        "champion_id": {
+          "type": "ref:roster",
+          "value": null,
+          "status": "unknown",
+          "confidence_bp": 0,
+          "provenance": {
+            "source_ids": [
+              "game01",
+              "set_overview",
+              "a01_handoff"
+            ],
+            "reason": "No pinned game patch/build and no field-level source artifact for this identity. References are search/coverage evidence only, not provenance of a known value."
+          }
+        },
+        "star": {
+          "type": "positive",
+          "value": null,
+          "status": "unknown",
+          "confidence_bp": 0,
+          "provenance": {
+            "source_ids": [
+              "game01",
+              "set_overview",
+              "a01_handoff"
+            ],
+            "reason": "No pinned game patch/build and no field-level source artifact for this identity. References are search/coverage evidence only, not provenance of a known value."
+          }
+        },
+        "hp_m": {
+          "type": "positive",
+          "value": null,
+          "status": "unknown",
+          "confidence_bp": 0,
+          "provenance": {
+            "source_ids": [
+              "game01",
+              "set_overview",
+              "a01_handoff"
+            ],
+            "reason": "No pinned game patch/build and no field-level source artifact for this identity. References are search/coverage evidence only, not provenance of a known value."
+          }
+        },
+        "ad_m": {
+          "type": "uint",
+          "value": null,
+          "status": "unknown",
+          "confidence_bp": 0,
+          "provenance": {
+            "source_ids": [
+              "game01",
+              "set_overview",
+              "a01_handoff"
+            ],
+            "reason": "No pinned game patch/build and no field-level source artifact for this identity. References are search/coverage evidence only, not provenance of a known value."
+          }
+        },
+        "armor": {
+          "type": "int",
+          "value": null,
+          "status": "unknown",
+          "confidence_bp": 0,
+          "provenance": {
+            "source_ids": [
+              "game01",
+              "set_overview",
+              "a01_handoff"
+            ],
+            "reason": "No pinned game patch/build and no field-level source artifact for this identity. References are search/coverage evidence only, not provenance of a known value."
+          }
+        },
+        "mr": {
+          "type": "int",
+          "value": null,
+          "status": "unknown",
+          "confidence_bp": 0,
+          "provenance": {
+            "source_ids": [
+              "game01",
+              "set_overview",
+              "a01_handoff"
+            ],
+            "reason": "No pinned game patch/build and no field-level source artifact for this identity. References are search/coverage evidence only, not provenance of a known value."
+          }
+        },
+        "range_hex": {
+          "type": "positive",
+          "value": null,
+          "status": "unknown",
+          "confidence_bp": 0,
+          "provenance": {
+            "source_ids": [
+              "game01",
+              "set_overview",
+              "a01_handoff"
+            ],
+            "reason": "No pinned game patch/build and no field-level source artifact for this identity. References are search/coverage evidence only, not provenance of a known value."
+          }
+        },
+        "attack_speed_m": {
+          "type": "positive",
+          "value": null,
+          "status": "unknown",
+          "confidence_bp": 0,
+          "provenance": {
+            "source_ids": [
+              "game01",
+              "set_overview",
+              "a01_handoff"
+            ],
+            "reason": "No pinned game patch/build and no field-level source artifact for this identity. References are search/coverage evidence only, not provenance of a known value."
+          }
+        },
+        "mana_start_m": {
+          "type": "uint",
+          "value": null,
+          "status": "unknown",
+          "confidence_bp": 0,
+          "provenance": {
+            "source_ids": [
+              "game01",
+              "set_overview",
+              "a01_handoff"
+            ],
+            "reason": "No pinned game patch/build and no field-level source artifact for this identity. References are search/coverage evidence only, not provenance of a known value."
+          }
+        },
+        "mana_cap_m": {
+          "type": "uint",
+          "value": null,
+          "status": "unknown",
+          "confidence_bp": 0,
+          "provenance": {
+            "source_ids": [
+              "game01",
+              "set_overview",
+              "a01_handoff"
+            ],
+            "reason": "No pinned game patch/build and no field-level source artifact for this identity. References are search/coverage evidence only, not provenance of a known value."
+          }
+        },
+        "crit_bp": {
+          "type": "bp",
+          "value": null,
+          "status": "unknown",
+          "confidence_bp": 0,
+          "provenance": {
+            "source_ids": [
+              "game01",
+              "set_overview",
+              "a01_handoff"
+            ],
+            "reason": "No pinned game patch/build and no field-level source artifact for this identity. References are search/coverage evidence only, not provenance of a known value."
+          }
+        },
+        "crit_mult_bp": {
+          "type": "uint",
+          "value": null,
+          "status": "unknown",
+          "confidence_bp": 0,
+          "provenance": {
+            "source_ids": [
+              "game01",
+              "set_overview",
+              "a01_handoff"
+            ],
+            "reason": "No pinned game patch/build and no field-level source artifact for this identity. References are search/coverage evidence only, not provenance of a known value."
+          }
+        },
+        "ap_m": {
+          "type": "int",
+          "value": null,
+          "status": "unknown",
+          "confidence_bp": 0,
+          "provenance": {
+            "source_ids": [
+              "game01",
+              "set_overview",
+              "a01_handoff"
+            ],
+            "reason": "No pinned game patch/build and no field-level source artifact for this identity. References are search/coverage evidence only, not provenance of a known value."
+          }
+        }
+      },
+      "extra_parameter_namespace": null
+    },
+    "pool": {
+      "inventory_complete": null,
+      "inventory_status": "unknown",
+      "expected_entity_count": null,
+      "pinned_real_entities": 0,
+      "verified_real_field_instances": 0,
+      "fields": {
+        "champion_id": {
+          "type": "ref:roster",
+          "value": null,
+          "status": "unknown",
+          "confidence_bp": 0,
+          "provenance": {
+            "source_ids": [
+              "game01",
+              "set_overview",
+              "a01_handoff"
+            ],
+            "reason": "No pinned game patch/build and no field-level source artifact for this identity. References are search/coverage evidence only, not provenance of a known value."
+          }
+        },
+        "copies": {
+          "type": "uint",
+          "value": null,
+          "status": "unknown",
+          "confidence_bp": 0,
+          "provenance": {
+            "source_ids": [
+              "game01",
+              "set_overview",
+              "a01_handoff"
+            ],
+            "reason": "No pinned game patch/build and no field-level source artifact for this identity. References are search/coverage evidence only, not provenance of a known value."
+          }
+        }
+      },
+      "extra_parameter_namespace": null
+    },
+    "levels": {
+      "inventory_complete": null,
+      "inventory_status": "unknown",
+      "expected_entity_count": null,
+      "pinned_real_entities": 0,
+      "verified_real_field_instances": 0,
+      "fields": {
+        "level": {
+          "type": "positive",
+          "value": null,
+          "status": "unknown",
+          "confidence_bp": 0,
+          "provenance": {
+            "source_ids": [
+              "game01",
+              "set_overview",
+              "a01_handoff"
+            ],
+            "reason": "No pinned game patch/build and no field-level source artifact for this identity. References are search/coverage evidence only, not provenance of a known value."
+          }
+        },
+        "xp_to_next": {
+          "type": "uint",
+          "value": null,
+          "status": "unknown",
+          "confidence_bp": 0,
+          "provenance": {
+            "source_ids": [
+              "game01",
+              "set_overview",
+              "a01_handoff"
+            ],
+            "reason": "No pinned game patch/build and no field-level source artifact for this identity. References are search/coverage evidence only, not provenance of a known value."
+          }
+        },
+        "board_cap": {
+          "type": "uint",
+          "value": null,
+          "status": "unknown",
+          "confidence_bp": 0,
+          "provenance": {
+            "source_ids": [
+              "game01",
+              "set_overview",
+              "a01_handoff"
+            ],
+            "reason": "No pinned game patch/build and no field-level source artifact for this identity. References are search/coverage evidence only, not provenance of a known value."
+          }
+        }
+      },
+      "extra_parameter_namespace": null
+    },
+    "shop_odds": {
+      "inventory_complete": null,
+      "inventory_status": "unknown",
+      "expected_entity_count": null,
+      "pinned_real_entities": 0,
+      "verified_real_field_instances": 0,
+      "fields": {
+        "level_id": {
+          "type": "ref:levels",
+          "value": null,
+          "status": "unknown",
+          "confidence_bp": 0,
+          "provenance": {
+            "source_ids": [
+              "game01",
+              "set_overview",
+              "a01_handoff"
+            ],
+            "reason": "No pinned game patch/build and no field-level source artifact for this identity. References are search/coverage evidence only, not provenance of a known value."
+          }
+        },
+        "costs": {
+          "type": "positive_list",
+          "value": null,
+          "status": "unknown",
+          "confidence_bp": 0,
+          "provenance": {
+            "source_ids": [
+              "game01",
+              "set_overview",
+              "a01_handoff"
+            ],
+            "reason": "No pinned game patch/build and no field-level source artifact for this identity. References are search/coverage evidence only, not provenance of a known value."
+          }
+        },
+        "odds_bp": {
+          "type": "bp_list",
+          "value": null,
+          "status": "unknown",
+          "confidence_bp": 0,
+          "provenance": {
+            "source_ids": [
+              "game01",
+              "set_overview",
+              "a01_handoff"
+            ],
+            "reason": "No pinned game patch/build and no field-level source artifact for this identity. References are search/coverage evidence only, not provenance of a known value."
+          }
+        }
+      },
+      "extra_parameter_namespace": null
+    },
+    "abilities": {
+      "inventory_complete": null,
+      "inventory_status": "unknown",
+      "expected_entity_count": null,
+      "pinned_real_entities": 0,
+      "verified_real_field_instances": 0,
+      "fields": {
+        "name": {
+          "type": "text",
+          "value": null,
+          "status": "unknown",
+          "confidence_bp": 0,
+          "provenance": {
+            "source_ids": [
+              "game01",
+              "set_overview",
+              "a01_handoff"
+            ],
+            "reason": "No pinned game patch/build and no field-level source artifact for this identity. References are search/coverage evidence only, not provenance of a known value."
+          }
+        },
+        "champion_id": {
+          "type": "ref:roster",
+          "value": null,
+          "status": "unknown",
+          "confidence_bp": 0,
+          "provenance": {
+            "source_ids": [
+              "game01",
+              "set_overview",
+              "a01_handoff"
+            ],
+            "reason": "No pinned game patch/build and no field-level source artifact for this identity. References are search/coverage evidence only, not provenance of a known value."
+          }
+        },
+        "description": {
+          "type": "text",
+          "value": null,
+          "status": "unknown",
+          "confidence_bp": 0,
+          "provenance": {
+            "source_ids": [
+              "game01",
+              "set_overview",
+              "a01_handoff"
+            ],
+            "reason": "No pinned game patch/build and no field-level source artifact for this identity. References are search/coverage evidence only, not provenance of a known value."
+          }
+        }
+      },
+      "extra_parameter_namespace": "param.* (not enumerated; patch-specific inventory unknown)"
+    },
+    "items": {
+      "inventory_complete": null,
+      "inventory_status": "unknown",
+      "expected_entity_count": null,
+      "pinned_real_entities": 0,
+      "verified_real_field_instances": 0,
+      "fields": {
+        "name": {
+          "type": "text",
+          "value": null,
+          "status": "unknown",
+          "confidence_bp": 0,
+          "provenance": {
+            "source_ids": [
+              "game01",
+              "set_overview",
+              "a01_handoff"
+            ],
+            "reason": "No pinned game patch/build and no field-level source artifact for this identity. References are search/coverage evidence only, not provenance of a known value."
+          }
+        },
+        "category": {
+          "type": "text",
+          "value": null,
+          "status": "unknown",
+          "confidence_bp": 0,
+          "provenance": {
+            "source_ids": [
+              "game01",
+              "set_overview",
+              "a01_handoff"
+            ],
+            "reason": "No pinned game patch/build and no field-level source artifact for this identity. References are search/coverage evidence only, not provenance of a known value."
+          }
+        },
+        "recipe_ids": {
+          "type": "refs:items",
+          "value": null,
+          "status": "unknown",
+          "confidence_bp": 0,
+          "provenance": {
+            "source_ids": [
+              "game01",
+              "set_overview",
+              "a01_handoff"
+            ],
+            "reason": "No pinned game patch/build and no field-level source artifact for this identity. References are search/coverage evidence only, not provenance of a known value."
+          }
+        },
+        "description": {
+          "type": "text",
+          "value": null,
+          "status": "unknown",
+          "confidence_bp": 0,
+          "provenance": {
+            "source_ids": [
+              "game01",
+              "set_overview",
+              "a01_handoff"
+            ],
+            "reason": "No pinned game patch/build and no field-level source artifact for this identity. References are search/coverage evidence only, not provenance of a known value."
+          }
+        }
+      },
+      "extra_parameter_namespace": "param.* (not enumerated; patch-specific inventory unknown)"
+    },
+    "traits": {
+      "inventory_complete": null,
+      "inventory_status": "unknown",
+      "expected_entity_count": null,
+      "pinned_real_entities": 0,
+      "verified_real_field_instances": 0,
+      "fields": {
+        "name": {
+          "type": "text",
+          "value": null,
+          "status": "unknown",
+          "confidence_bp": 0,
+          "provenance": {
+            "source_ids": [
+              "game01",
+              "set_overview",
+              "a01_handoff"
+            ],
+            "reason": "No pinned game patch/build and no field-level source artifact for this identity. References are search/coverage evidence only, not provenance of a known value."
+          }
+        },
+        "thresholds": {
+          "type": "positive_list",
+          "value": null,
+          "status": "unknown",
+          "confidence_bp": 0,
+          "provenance": {
+            "source_ids": [
+              "game01",
+              "set_overview",
+              "a01_handoff"
+            ],
+            "reason": "No pinned game patch/build and no field-level source artifact for this identity. References are search/coverage evidence only, not provenance of a known value."
+          }
+        },
+        "description": {
+          "type": "text",
+          "value": null,
+          "status": "unknown",
+          "confidence_bp": 0,
+          "provenance": {
+            "source_ids": [
+              "game01",
+              "set_overview",
+              "a01_handoff"
+            ],
+            "reason": "No pinned game patch/build and no field-level source artifact for this identity. References are search/coverage evidence only, not provenance of a known value."
+          }
+        }
+      },
+      "extra_parameter_namespace": "param.* (not enumerated; patch-specific inventory unknown)"
+    },
+    "augments": {
+      "inventory_complete": null,
+      "inventory_status": "unknown",
+      "expected_entity_count": null,
+      "pinned_real_entities": 0,
+      "verified_real_field_instances": 0,
+      "fields": {
+        "name": {
+          "type": "text",
+          "value": null,
+          "status": "unknown",
+          "confidence_bp": 0,
+          "provenance": {
+            "source_ids": [
+              "game01",
+              "set_overview",
+              "a01_handoff"
+            ],
+            "reason": "No pinned game patch/build and no field-level source artifact for this identity. References are search/coverage evidence only, not provenance of a known value."
+          }
+        },
+        "tier": {
+          "type": "text",
+          "value": null,
+          "status": "unknown",
+          "confidence_bp": 0,
+          "provenance": {
+            "source_ids": [
+              "game01",
+              "set_overview",
+              "a01_handoff"
+            ],
+            "reason": "No pinned game patch/build and no field-level source artifact for this identity. References are search/coverage evidence only, not provenance of a known value."
+          }
+        },
+        "description": {
+          "type": "text",
+          "value": null,
+          "status": "unknown",
+          "confidence_bp": 0,
+          "provenance": {
+            "source_ids": [
+              "game01",
+              "set_overview",
+              "a01_handoff"
+            ],
+            "reason": "No pinned game patch/build and no field-level source artifact for this identity. References are search/coverage evidence only, not provenance of a known value."
+          }
+        }
+      },
+      "extra_parameter_namespace": "param.* (not enumerated; patch-specific inventory unknown)"
+    }
+  },
+  "notes": [
+    "Counts describe candidate schema templates, not coverage of the real roster or a percentage of actual TFT mechanics.",
+    "All nine real inventories remain unpinned and incomplete/unknown. No missing field is zero-filled. Observed trait display names are hints, not stable IDs or resolved numeric values.",
+    "Previous candidate synthetic fixture counts (13 records, 64 known fields, 1 unknown) are historical reports only. Original synthetic fixture, schema docs, source register and 32 tests are not recovered in this session."
+  ]
+}
