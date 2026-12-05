@@ -14,15 +14,22 @@ from types import ModuleType
 import unittest
 from unittest.mock import Mock, patch
 
-from PIL import Image
-
 PACKAGE_ROOT = Path(__file__).resolve().parents[1]
 if str(PACKAGE_ROOT) not in sys.path:
     sys.path.insert(0, str(PACKAGE_ROOT))
 
 import colab_calibrate_set19 as calibration  # noqa: E402
-from tft_hud_ocr import hud_ocr  # noqa: E402
 from tft_hud_ocr.colab_budget import GpuBudgetGuard, PolicyViolationError  # noqa: E402
+
+try:
+    from PIL import Image
+    from tft_hud_ocr import hud_ocr
+except ModuleNotFoundError as exc:
+    if not exc.name or exc.name.split(".")[0] != "PIL":
+        raise
+    HAS_PIL = False
+else:
+    HAS_PIL = True
 
 
 RESOLUTIONS = ((1280, 720), (1920, 1080), (2560, 1440), (3840, 2160))
@@ -47,6 +54,7 @@ def calibration_entry(content, **fields):
     }
 
 
+@unittest.skipUnless(HAS_PIL, "Pillow not installed")
 class TestRoiResolutionScalingAndNonOverlap(unittest.TestCase):
     def test_desktop_boxes_are_bounded_and_nonoverlapping_at_each_resolution(self):
         boxes = desktop_boxes()
@@ -154,6 +162,7 @@ class TestUnknownVsZeroTelemetryPreservation(unittest.TestCase):
         self.assertEqual(sum(slot is not None for slot in result["shopSlots"]), 2)
         return result
 
+    @unittest.skipUnless(HAS_PIL, "Pillow not installed")
     def test_high_confidence_gold_zero_survives_as_an_integer(self):
         for mode in ("RGB", "L"):
             with self.subTest(mode=mode):
@@ -162,6 +171,7 @@ class TestUnknownVsZeroTelemetryPreservation(unittest.TestCase):
                 self.assertIs(type(result["gold"]), int)
                 self.assertEqual(result["gold"], 0)
 
+    @unittest.skipUnless(HAS_PIL, "Pillow not installed")
     def test_out_of_range_level_zero_is_rejected_while_min_level_one_parses(self):
         for invalid_level in ("Lvl 0", "Lvl 13"):
             with self.subTest(level=invalid_level):
@@ -176,6 +186,7 @@ class TestUnknownVsZeroTelemetryPreservation(unittest.TestCase):
                 self.assertIs(type(result["level"]), int)
                 self.assertEqual(result["level"], expected)
 
+    @unittest.skipUnless(HAS_PIL, "Pillow not installed")
     def test_unreadable_fields_remain_none_in_a_detected_hud(self):
         cases = (
             ("???", "???", 96),
