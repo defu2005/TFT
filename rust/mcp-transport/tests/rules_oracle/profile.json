@@ -1,0 +1,19 @@
+{
+  "set": "synthetic",
+  "base": {
+    "poolCopies": [0, 31, 25, 18, 10, 9]
+  },
+  "patches": [
+    {
+      "version": "16.20",
+      "shopOdds": {"8": [0.1, 0.2, 0.3, 0.35, 0.05]},
+      "poolCopies": {"4": 11},
+      "champsPerCost": {"4": 10}
+    },
+    {
+      "version": "16.9",
+      "poolCopies": {"1": 32},
+      "champsPerCost": {"1": 14}
+    }
+  ]
+}

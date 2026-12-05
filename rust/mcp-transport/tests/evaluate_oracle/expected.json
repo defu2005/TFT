@@ -1,0 +1,753 @@
+{
+  "nodePin": "013450a6d57ad766401660e6999fa92f99cceb42",
+  "comparatorPin": "86f068ca063c3e18fe26e58dee037427861efe29",
+  "descriptors": {
+    "default": {
+      "name": "tft_evaluate_state",
+      "title": "Chấm điểm một trạng thái giả định",
+      "description": "Chạy engine trên trạng thái người dùng cung cấp và trả về quyết định, lý do và ứng viên. Không ghi đè cache và không ghi log.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "level": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 11
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gold": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "hp": {
+            "type": "number",
+            "minimum": 0
+          },
+          "stage": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "shop": {
+            "anyOf": [
+              {
+                "minItems": 5,
+                "maxItems": 5,
+                "type": "array",
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "cost": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 5
+                        },
+                        "copiesOwned": {
+                          "default": 0,
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "priority": {
+                          "default": 0,
+                          "type": "number",
+                          "minimum": 0
+                        },
+                        "poolCopies": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "champsAtCost": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 9007199254740991
+                        },
+                        "takenByOthers": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "price": {
+                          "anyOf": [
+                            {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 999
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "cost"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "target": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "cost": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 5
+                  },
+                  "copiesLeft": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "priority": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "champsAtCost": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "cost",
+                  "copiesLeft",
+                  "priority"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "board": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "star": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 3
+                        },
+                        "priority": {
+                          "type": "number",
+                          "minimum": 0
+                        },
+                        "sellValue": {
+                          "type": "number",
+                          "minimum": 0
+                        }
+                      },
+                      "required": [
+                        "id"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "freeRolls": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "hudGoldUnknown": {
+            "type": "boolean"
+          },
+          "hudLevelUnknown": {
+            "type": "boolean"
+          },
+          "shopUnknownSlots": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4
+            }
+          },
+          "bench": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "star": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 3
+                        },
+                        "priority": {
+                          "type": "number",
+                          "minimum": 0
+                        },
+                        "sellValue": {
+                          "type": "number",
+                          "minimum": 0
+                        }
+                      },
+                      "required": [
+                        "id"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "level",
+          "gold",
+          "hp",
+          "stage"
+        ]
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    "profile": {
+      "name": "tft_evaluate_state",
+      "title": "Chấm điểm một trạng thái giả định",
+      "description": "Chạy engine trên trạng thái người dùng cung cấp và trả về quyết định, lý do và ứng viên. Không ghi đè cache và không ghi log.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "level": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 12
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gold": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "hp": {
+            "type": "number",
+            "minimum": 0
+          },
+          "stage": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "shop": {
+            "anyOf": [
+              {
+                "minItems": 5,
+                "maxItems": 5,
+                "type": "array",
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "cost": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 1
+                        },
+                        "copiesOwned": {
+                          "default": 0,
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "priority": {
+                          "default": 0,
+                          "type": "number",
+                          "minimum": 0
+                        },
+                        "poolCopies": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "champsAtCost": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 9007199254740991
+                        },
+                        "takenByOthers": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "price": {
+                          "anyOf": [
+                            {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 999
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "cost"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "target": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "cost": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1
+                  },
+                  "copiesLeft": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "priority": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "champsAtCost": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "cost",
+                  "copiesLeft",
+                  "priority"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "board": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "star": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 3
+                        },
+                        "priority": {
+                          "type": "number",
+                          "minimum": 0
+                        },
+                        "sellValue": {
+                          "type": "number",
+                          "minimum": 0
+                        }
+                      },
+                      "required": [
+                        "id"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "freeRolls": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "hudGoldUnknown": {
+            "type": "boolean"
+          },
+          "hudLevelUnknown": {
+            "type": "boolean"
+          },
+          "shopUnknownSlots": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4
+            }
+          },
+          "bench": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "star": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 3
+                        },
+                        "priority": {
+                          "type": "number",
+                          "minimum": 0
+                        },
+                        "sellValue": {
+                          "type": "number",
+                          "minimum": 0
+                        }
+                      },
+                      "required": [
+                        "id"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "level",
+          "gold",
+          "hp",
+          "stage"
+        ]
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    }
+  },
+  "groups": [
+    {
+      "id": "default",
+      "responses": [
+        {
+          "result": {
+            "content": [
+              {
+                "type": "text",
+                "text": "{\n  \"action\": \"buy\",\n  \"text\": \"Mua ô 2 (SyntheticB, cost 3): điểm 9.11, xác suất gặp 13.1%, còn 16 bản (nguồn số bản: poolCopies), mất 1 lãi. (bảng tỉ lệ shop trong rules.js chưa xác minh cho Set 18)\",\n  \"factors\": {\n    \"hpUrgent\": false,\n    \"gold\": 42,\n    \"level\": 7,\n    \"stage\": 4,\n    \"shopKnown\": true,\n    \"targetSet\": false\n  },\n  \"caveats\": [\n    \"bảng tỉ lệ shop trong rules.js chưa xác minh cho Set 18\"\n  ],\n  \"candidates\": [\n    {\n      \"action\": \"buy\",\n      \"slot\": 0,\n      \"score\": 0,\n      \"note\": \"ô trống\"\n    },\n    {\n      \"action\": \"buy\",\n      \"slot\": 1,\n      \"unit\": \"SyntheticB\",\n      \"cost\": 3,\n      \"price\": 3,\n      \"score\": 9.108,\n      \"hit\": 0.13052809745958183,\n      \"copiesLeft\": 16,\n      \"copiesSource\": \"poolCopies\",\n      \"interestLoss\": 1,\n      \"priority\": 5,\n      \"copiesOwned\": 2,\n      \"takenByOthers\": 0,\n      \"note\": \"\"\n    },\n    {\n      \"action\": \"buy\",\n      \"slot\": 2,\n      \"score\": 0,\n      \"note\": \"ô trống\"\n    },\n    {\n      \"action\": \"buy\",\n      \"slot\": 3,\n      \"score\": 0,\n      \"note\": \"ô trống\"\n    },\n    {\n      \"action\": \"buy\",\n      \"slot\": 4,\n      \"score\": 0,\n      \"note\": \"ô trống\"\n    },\n    {\n      \"action\": \"xp\",\n      \"score\": 0,\n      \"level\": 7,\n      \"wanted\": 8,\n      \"stage\": 4,\n      \"note\": \"chưa đủ điều kiện (vàng 42, cần 50 và 4)\"\n    },\n    {\n      \"action\": \"roll\",\n      \"score\": 0,\n      \"hit\": 0,\n      \"needs\": 12,\n      \"free\": 0,\n      \"rolls\": 16,\n      \"hitWithin\": 0,\n      \"note\": \"không có mục tiêu (set_target chưa được gọi)\"\n    }\n  ]\n}"
+              }
+            ]
+          },
+          "jsonrpc": "2.0",
+          "id": "sufficient"
+        },
+        {
+          "result": {
+            "content": [
+              {
+                "type": "text",
+                "text": "{\n  \"action\": \"buy\",\n  \"text\": \"Mua ô 1 (Twin, cost 2): điểm 1.18, xác suất gặp 11.0%, còn 25 bản (nguồn số bản: pool - copiesOwned (ước lượng)), mất 1 lãi. (bảng tỉ lệ shop trong rules.js chưa xác minh cho Set 18; số bản còn lại là ước lượng vì state không có số bản của người chơi khác)\",\n  \"factors\": {\n    \"hpUrgent\": false,\n    \"gold\": 50,\n    \"level\": 7,\n    \"stage\": 4,\n    \"shopKnown\": true,\n    \"targetSet\": false\n  },\n  \"caveats\": [\n    \"bảng tỉ lệ shop trong rules.js chưa xác minh cho Set 18\",\n    \"số bản còn lại là ước lượng vì state không có số bản của người chơi khác\"\n  ],\n  \"candidates\": [\n    {\n      \"action\": \"buy\",\n      \"slot\": 0,\n      \"unit\": \"Twin\",\n      \"cost\": 2,\n      \"price\": 2,\n      \"score\": 1.181,\n      \"hit\": 0.11018065498137608,\n      \"copiesLeft\": 25,\n      \"copiesSource\": \"pool - copiesOwned (ước lượng)\",\n      \"interestLoss\": 1,\n      \"priority\": 3,\n      \"copiesOwned\": 0,\n      \"takenByOthers\": 0,\n      \"note\": \"\"\n    },\n    {\n      \"action\": \"buy\",\n      \"slot\": 1,\n      \"unit\": \"Twin\",\n      \"cost\": 2,\n      \"price\": 2,\n      \"score\": 1.181,\n      \"hit\": 0.11018065498137608,\n      \"copiesLeft\": 25,\n      \"copiesSource\": \"pool - copiesOwned (ước lượng)\",\n      \"interestLoss\": 1,\n      \"priority\": 3,\n      \"copiesOwned\": 0,\n      \"takenByOthers\": 0,\n      \"note\": \"\"\n    },\n    {\n      \"action\": \"buy\",\n      \"slot\": 2,\n      \"score\": 0,\n      \"note\": \"ô trống\"\n    },\n    {\n      \"action\": \"buy\",\n      \"slot\": 3,\n      \"score\": 0,\n      \"note\": \"ô trống\"\n    },\n    {\n      \"action\": \"buy\",\n      \"slot\": 4,\n      \"score\": 0,\n      \"note\": \"ô trống\"\n    },\n    {\n      \"action\": \"xp\",\n      \"score\": 1.1,\n      \"level\": 7,\n      \"wanted\": 8,\n      \"stage\": 4,\n      \"note\": \"\"\n    },\n    {\n      \"action\": \"roll\",\n      \"score\": 0,\n      \"hit\": 0,\n      \"needs\": 12,\n      \"free\": 0,\n      \"rolls\": 20,\n      \"hitWithin\": 0,\n      \"note\": \"không có mục tiêu (set_target chưa được gọi)\"\n    },\n    {\n      \"action\": \"sell\",\n      \"score\": 0,\n      \"note\": \"không có dữ liệu bench\"\n    }\n  ]\n}"
+              }
+            ]
+          },
+          "jsonrpc": "2.0",
+          "id": "tie-slot-order"
+        },
+        {
+          "result": {
+            "content": [
+              {
+                "type": "text",
+                "text": "{\n  \"action\": \"buy\",\n  \"text\": \"Mua ô 1 (Known, cost 1): điểm 0.05, xác suất chưa tính (chưa đọc được cấp), còn 30 bản (nguồn số bản: pool - copiesOwned (ước lượng)), mất 1 lãi. (bảng tỉ lệ shop trong rules.js chưa xác minh cho Set 18; số bản còn lại là ước lượng vì state không có số bản của người chơi khác)\",\n  \"factors\": {\n    \"hpUrgent\": false,\n    \"gold\": 30,\n    \"level\": null,\n    \"stage\": 3,\n    \"shopKnown\": false,\n    \"targetSet\": false\n  },\n  \"caveats\": [\n    \"bảng tỉ lệ shop trong rules.js chưa xác minh cho Set 18\",\n    \"số bản còn lại là ước lượng vì state không có số bản của người chơi khác\"\n  ],\n  \"candidates\": [\n    {\n      \"action\": \"buy\",\n      \"slot\": 0,\n      \"unit\": \"Known\",\n      \"cost\": 1,\n      \"price\": 1,\n      \"score\": 0.05,\n      \"hit\": null,\n      \"copiesLeft\": 30,\n      \"copiesSource\": \"pool - copiesOwned (ước lượng)\",\n      \"interestLoss\": 1,\n      \"priority\": 1,\n      \"copiesOwned\": 0,\n      \"takenByOthers\": 0,\n      \"note\": \"\"\n    },\n    {\n      \"action\": \"buy\",\n      \"slot\": 1,\n      \"score\": 0,\n      \"unknown\": true,\n      \"note\": \"chưa đọc được ô này\"\n    },\n    {\n      \"action\": \"buy\",\n      \"slot\": 2,\n      \"unit\": \"NoPrice\",\n      \"cost\": 1,\n      \"price\": null,\n      \"score\": 0,\n      \"note\": \"chưa đọc được giá mua\"\n    },\n    {\n      \"action\": \"buy\",\n      \"slot\": 3,\n      \"score\": 0,\n      \"note\": \"ô trống\"\n    },\n    {\n      \"action\": \"buy\",\n      \"slot\": 4,\n      \"score\": 0,\n      \"note\": \"ô trống\"\n    },\n    {\n      \"action\": \"xp\",\n      \"score\": 0,\n      \"level\": null,\n      \"wanted\": 6,\n      \"stage\": 3,\n      \"note\": \"chưa đọc được cấp\"\n    },\n    {\n      \"action\": \"roll\",\n      \"score\": 0,\n      \"hit\": 0,\n      \"needs\": 12,\n      \"free\": 0,\n      \"rolls\": 10,\n      \"hitWithin\": 0,\n      \"note\": \"không có mục tiêu (set_target chưa được gọi)\"\n    },\n    {\n      \"action\": \"sell\",\n      \"score\": 0,\n      \"note\": \"không có dữ liệu bench\"\n    }\n  ]\n}"
+              }
+            ]
+          },
+          "jsonrpc": "2.0",
+          "id": "optional-unknown"
+        },
+        {
+          "result": {
+            "content": [
+              {
+                "type": "text",
+                "text": "{\n  \"action\": \"hold\",\n  \"text\": \"Giữ vàng: không có hành động nào vượt ngưỡng. Mua: chưa đọc được vàng. XP 0 (ngưỡng 0.5) — level 7 đã đạt mục tiêu 6. Roll 0 (ngưỡng 0.45) — mục tiêu đang có trong shop. (bảng tỉ lệ shop trong rules.js chưa xác minh cho Set 18)\",\n  \"factors\": {\n    \"hpUrgent\": false,\n    \"gold\": null,\n    \"level\": 7,\n    \"stage\": 3,\n    \"shopKnown\": true,\n    \"targetSet\": true\n  },\n  \"caveats\": [\n    \"bảng tỉ lệ shop trong rules.js chưa xác minh cho Set 18\"\n  ],\n  \"candidates\": [\n    {\n      \"action\": \"buy\",\n      \"slot\": 0,\n      \"unit\": \"Known\",\n      \"cost\": 1,\n      \"price\": 1,\n      \"score\": 0,\n      \"note\": \"chưa đọc được vàng\"\n    },\n    {\n      \"action\": \"buy\",\n      \"slot\": 1,\n      \"score\": 0,\n      \"note\": \"ô trống\"\n    },\n    {\n      \"action\": \"buy\",\n      \"slot\": 2,\n      \"score\": 0,\n      \"note\": \"ô trống\"\n    },\n    {\n      \"action\": \"buy\",\n      \"slot\": 3,\n      \"score\": 0,\n      \"note\": \"ô trống\"\n    },\n    {\n      \"action\": \"buy\",\n      \"slot\": 4,\n      \"score\": 0,\n      \"note\": \"ô trống\"\n    },\n    {\n      \"action\": \"xp\",\n      \"score\": 0,\n      \"level\": 7,\n      \"wanted\": 6,\n      \"stage\": 3,\n      \"note\": \"level 7 đã đạt mục tiêu 6\"\n    },\n    {\n      \"action\": \"roll\",\n      \"score\": 0,\n      \"hit\": 0,\n      \"needs\": 12,\n      \"free\": 0,\n      \"rolls\": 0,\n      \"hitWithin\": 0,\n      \"note\": \"mục tiêu đang có trong shop\"\n    },\n    {\n      \"action\": \"sell\",\n      \"score\": 0,\n      \"note\": \"không có dữ liệu bench\"\n    }\n  ]\n}"
+              }
+            ]
+          },
+          "jsonrpc": "2.0",
+          "id": "missing-gold-declines"
+        },
+        {
+          "result": {
+            "content": [
+              {
+                "type": "text",
+                "text": "{\n  \"action\": \"buy\",\n  \"text\": \"Mua ô 1 (SyntheticBuy, cost 3): điểm 0.74, xác suất gặp 14.5%, còn 18 bản (nguồn số bản: pool - copiesOwned (ước lượng)), mất 1 lãi. Mua trước rồi mới roll, vì roll sẽ thay shop. (bảng tỉ lệ shop trong rules.js chưa xác minh cho Set 18; số bản còn lại là ước lượng vì state không có số bản của người chơi khác)\",\n  \"factors\": {\n    \"hpUrgent\": false,\n    \"gold\": 20,\n    \"level\": 7,\n    \"stage\": 4,\n    \"shopKnown\": true,\n    \"targetSet\": true\n  },\n  \"caveats\": [\n    \"bảng tỉ lệ shop trong rules.js chưa xác minh cho Set 18\",\n    \"số bản còn lại là ước lượng vì state không có số bản của người chơi khác\"\n  ],\n  \"candidates\": [\n    {\n      \"action\": \"buy\",\n      \"slot\": 0,\n      \"unit\": \"SyntheticBuy\",\n      \"cost\": 3,\n      \"price\": 3,\n      \"score\": 0.739,\n      \"hit\": 0.1446655504951615,\n      \"copiesLeft\": 18,\n      \"copiesSource\": \"pool - copiesOwned (ước lượng)\",\n      \"interestLoss\": 1,\n      \"priority\": 2,\n      \"copiesOwned\": 0,\n      \"takenByOthers\": 0,\n      \"note\": \"\"\n    },\n    {\n      \"action\": \"buy\",\n      \"slot\": 1,\n      \"score\": 0,\n      \"note\": \"ô trống\"\n    },\n    {\n      \"action\": \"buy\",\n      \"slot\": 2,\n      \"score\": 0,\n      \"note\": \"ô trống\"\n    },\n    {\n      \"action\": \"buy\",\n      \"slot\": 3,\n      \"score\": 0,\n      \"note\": \"ô trống\"\n    },\n    {\n      \"action\": \"buy\",\n      \"slot\": 4,\n      \"score\": 0,\n      \"note\": \"ô trống\"\n    },\n    {\n      \"action\": \"xp\",\n      \"score\": 0,\n      \"level\": 7,\n      \"wanted\": 8,\n      \"stage\": 4,\n      \"note\": \"chưa đủ điều kiện (vàng 20, cần 50 và 4)\"\n    },\n    {\n      \"action\": \"roll\",\n      \"score\": 3.189,\n      \"hit\": 0.92224,\n      \"needs\": 12,\n      \"free\": 0,\n      \"rolls\": 5,\n      \"hitWithin\": 0.999997156971197,\n      \"note\": \"\"\n    },\n    {\n      \"action\": \"sell\",\n      \"score\": 0,\n      \"note\": \"không có dữ liệu bench\"\n    }\n  ]\n}"
+              }
+            ]
+          },
+          "jsonrpc": "2.0",
+          "id": "buy-before-roll"
+        },
+        {
+          "result": {
+            "content": [
+              {
+                "type": "text",
+                "text": "{\n  \"action\": \"buy\",\n  \"text\": \"Mua ô 2 (SyntheticB, cost 3): điểm 9.11, xác suất gặp 13.1%, còn 16 bản (nguồn số bản: poolCopies), mất 1 lãi. (bảng tỉ lệ shop trong rules.js chưa xác minh cho Set 18)\",\n  \"factors\": {\n    \"hpUrgent\": false,\n    \"gold\": 42,\n    \"level\": 7,\n    \"stage\": 4,\n    \"shopKnown\": true,\n    \"targetSet\": false\n  },\n  \"caveats\": [\n    \"bảng tỉ lệ shop trong rules.js chưa xác minh cho Set 18\"\n  ],\n  \"candidates\": [\n    {\n      \"action\": \"buy\",\n      \"slot\": 0,\n      \"score\": 0,\n      \"note\": \"ô trống\"\n    },\n    {\n      \"action\": \"buy\",\n      \"slot\": 1,\n      \"unit\": \"SyntheticB\",\n      \"cost\": 3,\n      \"price\": 3,\n      \"score\": 9.108,\n      \"hit\": 0.13052809745958183,\n      \"copiesLeft\": 16,\n      \"copiesSource\": \"poolCopies\",\n      \"interestLoss\": 1,\n      \"priority\": 5,\n      \"copiesOwned\": 2,\n      \"takenByOthers\": 0,\n      \"note\": \"\"\n    },\n    {\n      \"action\": \"buy\",\n      \"slot\": 2,\n      \"score\": 0,\n      \"note\": \"ô trống\"\n    },\n    {\n      \"action\": \"buy\",\n      \"slot\": 3,\n      \"score\": 0,\n      \"note\": \"ô trống\"\n    },\n    {\n      \"action\": \"buy\",\n      \"slot\": 4,\n      \"score\": 0,\n      \"note\": \"ô trống\"\n    },\n    {\n      \"action\": \"xp\",\n      \"score\": 0,\n      \"level\": 7,\n      \"wanted\": 8,\n      \"stage\": 4,\n      \"note\": \"chưa đủ điều kiện (vàng 42, cần 50 và 4)\"\n    },\n    {\n      \"action\": \"roll\",\n      \"score\": 0,\n      \"hit\": 0,\n      \"needs\": 12,\n      \"free\": 0,\n      \"rolls\": 16,\n      \"hitWithin\": 0,\n      \"note\": \"không có mục tiêu (set_target chưa được gọi)\"\n    }\n  ]\n}"
+              }
+            ]
+          },
+          "jsonrpc": "2.0",
+          "id": "unknown-fields-stripped"
+        },
+        {
+          "result": {
+            "content": [
+              {
+                "type": "text",
+                "text": "MCP error -32602: Input validation error: Invalid arguments for tool tft_evaluate_state: Too small: expected array to have exactly 5 items at shop"
+              }
+            ],
+            "isError": true
+          },
+          "jsonrpc": "2.0",
+          "id": "invalid-shop-length"
+        },
+        {
+          "result": {
+            "content": [
+              {
+                "type": "text",
+                "text": "MCP error -32602: Input validation error: Invalid arguments for tool tft_evaluate_state: Too small: expected number to be >=1 at level\nInvalid input: expected number, received undefined at gold\nInvalid input: expected number, received string at hp\nToo big: expected number to be <=5 at target.cost\nToo small: expected number to be >=0 at target.copiesLeft"
+              }
+            ],
+            "isError": true
+          },
+          "jsonrpc": "2.0",
+          "id": "invalid-required-and-nested-fields"
+        },
+        {
+          "result": {
+            "content": [
+              {
+                "type": "text",
+                "text": "{\n  \"action\": \"xp\",\n  \"text\": \"Lên level: level 4 dưới mục tiêu 8 của stage 4, vàng 50 đủ điều kiện. (bảng tỉ lệ shop trong rules.js chưa xác minh cho Set 18)\",\n  \"factors\": {\n    \"hpUrgent\": false,\n    \"gold\": 50,\n    \"level\": 4,\n    \"stage\": 4,\n    \"shopKnown\": true,\n    \"targetSet\": false\n  },\n  \"caveats\": [\n    \"bảng tỉ lệ shop trong rules.js chưa xác minh cho Set 18\"\n  ],\n  \"candidates\": [\n    {\n      \"action\": \"buy\",\n      \"slot\": 0,\n      \"unit\": \"SyntheticBuy\",\n      \"cost\": 3,\n      \"price\": 3,\n      \"score\": 0.563,\n      \"hit\": 0.05637622018106303,\n      \"copiesLeft\": 18,\n      \"copiesSource\": \"pool - copiesOwned (ước lượng)\",\n      \"interestLoss\": 1,\n      \"priority\": 2,\n      \"copiesOwned\": 0,\n      \"takenByOthers\": 0,\n      \"note\": \"\"\n    },\n    {\n      \"action\": \"buy\",\n      \"slot\": 1,\n      \"score\": 0,\n      \"note\": \"ô trống\"\n    },\n    {\n      \"action\": \"buy\",\n      \"slot\": 2,\n      \"score\": 0,\n      \"note\": \"ô trống\"\n    },\n    {\n      \"action\": \"buy\",\n      \"slot\": 3,\n      \"score\": 0,\n      \"note\": \"ô trống\"\n    },\n    {\n      \"action\": \"buy\",\n      \"slot\": 4,\n      \"score\": 0,\n      \"note\": \"ô trống\"\n    },\n    {\n      \"action\": \"xp\",\n      \"score\": 4.4,\n      \"level\": 4,\n      \"wanted\": 8,\n      \"stage\": 4,\n      \"note\": \"\"\n    },\n    {\n      \"action\": \"roll\",\n      \"score\": 0,\n      \"hit\": 0,\n      \"needs\": 12,\n      \"free\": 0,\n      \"rolls\": 20,\n      \"hitWithin\": 0,\n      \"note\": \"không có mục tiêu (set_target chưa được gọi)\"\n    },\n    {\n      \"action\": \"sell\",\n      \"score\": 0,\n      \"note\": \"không có dữ liệu bench\"\n    }\n  ]\n}"
+              }
+            ]
+          },
+          "jsonrpc": "2.0",
+          "id": "xp-outscores-buy"
+        },
+        {
+          "result": {
+            "content": [
+              {
+                "type": "text",
+                "text": "{\n  \"action\": \"roll\",\n  \"text\": \"Roll để tìm Another: xác suất gặp 92.2%, điểm 3.19. (bảng tỉ lệ shop trong rules.js chưa xác minh cho Set 18)\",\n  \"factors\": {\n    \"hpUrgent\": false,\n    \"gold\": 12,\n    \"level\": 7,\n    \"stage\": 4,\n    \"shopKnown\": true,\n    \"targetSet\": true\n  },\n  \"caveats\": [\n    \"bảng tỉ lệ shop trong rules.js chưa xác minh cho Set 18\"\n  ],\n  \"candidates\": [\n    {\n      \"action\": \"buy\",\n      \"slot\": 0,\n      \"unit\": \"SyntheticBuy\",\n      \"cost\": 3,\n      \"price\": 3,\n      \"score\": 0.739,\n      \"hit\": 0.1446655504951615,\n      \"copiesLeft\": 18,\n      \"copiesSource\": \"pool - copiesOwned (ước lượng)\",\n      \"interestLoss\": 1,\n      \"priority\": 2,\n      \"copiesOwned\": 0,\n      \"takenByOthers\": 0,\n      \"note\": \"\"\n    },\n    {\n      \"action\": \"buy\",\n      \"slot\": 1,\n      \"score\": 0,\n      \"note\": \"ô trống\"\n    },\n    {\n      \"action\": \"buy\",\n      \"slot\": 2,\n      \"score\": 0,\n      \"note\": \"ô trống\"\n    },\n    {\n      \"action\": \"buy\",\n      \"slot\": 3,\n      \"score\": 0,\n      \"note\": \"ô trống\"\n    },\n    {\n      \"action\": \"buy\",\n      \"slot\": 4,\n      \"score\": 0,\n      \"note\": \"ô trống\"\n    },\n    {\n      \"action\": \"xp\",\n      \"score\": 0,\n      \"level\": 7,\n      \"wanted\": 8,\n      \"stage\": 4,\n      \"note\": \"chưa đủ điều kiện (vàng 12, cần 50 và 4)\"\n    },\n    {\n      \"action\": \"roll\",\n      \"score\": 3.189,\n      \"hit\": 0.92224,\n      \"needs\": 12,\n      \"free\": 0,\n      \"rolls\": 1,\n      \"hitWithin\": 0.92224,\n      \"note\": \"\"\n    },\n    {\n      \"action\": \"sell\",\n      \"score\": 0,\n      \"note\": \"không có dữ liệu bench\"\n    }\n  ]\n}"
+              }
+            ]
+          },
+          "jsonrpc": "2.0",
+          "id": "roll-uses-remaining-budget"
+        },
+        {
+          "result": {
+            "content": [
+              {
+                "type": "text",
+                "text": "{\n  \"action\": \"sell\",\n  \"text\": \"Bán ô bench 1 (Filler) lấy 1 vàng: bench đầy, cần chỗ để mua SyntheticBuy (điểm 0.74). (bảng tỉ lệ shop trong rules.js chưa xác minh cho Set 18)\",\n  \"factors\": {\n    \"hpUrgent\": false,\n    \"gold\": 20,\n    \"level\": 7,\n    \"stage\": 4,\n    \"shopKnown\": true,\n    \"targetSet\": false\n  },\n  \"caveats\": [\n    \"bảng tỉ lệ shop trong rules.js chưa xác minh cho Set 18\"\n  ],\n  \"candidates\": [\n    {\n      \"action\": \"buy\",\n      \"slot\": 0,\n      \"unit\": \"SyntheticBuy\",\n      \"cost\": 3,\n      \"price\": 3,\n      \"score\": 0.739,\n      \"hit\": 0.1446655504951615,\n      \"copiesLeft\": 18,\n      \"copiesSource\": \"pool - copiesOwned (ước lượng)\",\n      \"interestLoss\": 1,\n      \"priority\": 2,\n      \"copiesOwned\": 0,\n      \"takenByOthers\": 0,\n      \"note\": \"bench đầy, lượt mua không hoàn thành sao\"\n    },\n    {\n      \"action\": \"buy\",\n      \"slot\": 1,\n      \"score\": 0,\n      \"note\": \"ô trống\"\n    },\n    {\n      \"action\": \"buy\",\n      \"slot\": 2,\n      \"score\": 0,\n      \"note\": \"ô trống\"\n    },\n    {\n      \"action\": \"buy\",\n      \"slot\": 3,\n      \"score\": 0,\n      \"note\": \"ô trống\"\n    },\n    {\n      \"action\": \"buy\",\n      \"slot\": 4,\n      \"score\": 0,\n      \"note\": \"ô trống\"\n    },\n    {\n      \"action\": \"xp\",\n      \"score\": 0,\n      \"level\": 7,\n      \"wanted\": 8,\n      \"stage\": 4,\n      \"note\": \"chưa đủ điều kiện (vàng 20, cần 50 và 4)\"\n    },\n    {\n      \"action\": \"roll\",\n      \"score\": 0,\n      \"hit\": 0,\n      \"needs\": 12,\n      \"free\": 0,\n      \"rolls\": 5,\n      \"hitWithin\": 0,\n      \"note\": \"không có mục tiêu (set_target chưa được gọi)\"\n    },\n    {\n      \"action\": \"sell\",\n      \"bench\": 0,\n      \"unit\": \"Filler\",\n      \"sellValue\": 1,\n      \"score\": 0.739,\n      \"makesRoomFor\": \"SyntheticBuy\",\n      \"note\": \"\"\n    }\n  ]\n}"
+              }
+            ]
+          },
+          "jsonrpc": "2.0",
+          "id": "bench-sell-outside-slice"
+        },
+        {
+          "result": {
+            "content": [
+              {
+                "type": "text",
+                "text": "{\n  \"action\": \"xp\",\n  \"text\": \"Lên level: level 7 dưới mục tiêu 8 của stage 4, vàng 50 đủ điều kiện. (bảng tỉ lệ shop trong rules.js chưa xác minh cho Set 18)\",\n  \"factors\": {\n    \"hpUrgent\": false,\n    \"gold\": 50,\n    \"level\": 7,\n    \"stage\": 4,\n    \"shopKnown\": false,\n    \"targetSet\": false\n  },\n  \"caveats\": [\n    \"bảng tỉ lệ shop trong rules.js chưa xác minh cho Set 18\"\n  ],\n  \"candidates\": [\n    {\n      \"action\": \"xp\",\n      \"score\": 1.1,\n      \"level\": 7,\n      \"wanted\": 8,\n      \"stage\": 4,\n      \"note\": \"\"\n    },\n    {\n      \"action\": \"roll\",\n      \"score\": 0,\n      \"hit\": 0,\n      \"needs\": 12,\n      \"free\": 0,\n      \"rolls\": 20,\n      \"hitWithin\": 0,\n      \"note\": \"không có mục tiêu (set_target chưa được gọi)\"\n    },\n    {\n      \"action\": \"sell\",\n      \"score\": 0,\n      \"note\": \"không có dữ liệu bench\"\n    }\n  ]\n}"
+              }
+            ]
+          },
+          "jsonrpc": "2.0",
+          "id": "guide-levels-default"
+        },
+        {
+          "result": {
+            "content": [
+              {
+                "type": "text",
+                "text": "MCP error -32602: Input validation error: Invalid arguments for tool tft_evaluate_state: Too big: expected number to be <=11 at level"
+              }
+            ],
+            "isError": true
+          },
+          "jsonrpc": "2.0",
+          "id": "wide-level-default-rejected"
+        }
+      ]
+    },
+    {
+      "id": "rules",
+      "responses": [
+        {
+          "result": {
+            "content": [
+              {
+                "type": "text",
+                "text": "{\n  \"action\": \"hold\",\n  \"text\": \"Giữ vàng: không có hành động nào vượt ngưỡng. XP 0 (ngưỡng 0.5) — level 7 đã đạt mục tiêu 7. Roll 0 (ngưỡng 0.45) — không có mục tiêu (set_target chưa được gọi). (bảng tỉ lệ shop trong rules.js chưa xác minh cho Set 18)\",\n  \"factors\": {\n    \"hpUrgent\": false,\n    \"gold\": 50,\n    \"level\": 7,\n    \"stage\": 4,\n    \"shopKnown\": false,\n    \"targetSet\": false,\n    \"rules\": {\n      \"keepInterest\": false,\n      \"earlyLevel\": false,\n      \"guideLevels\": true\n    }\n  },\n  \"caveats\": [\n    \"bảng tỉ lệ shop trong rules.js chưa xác minh cho Set 18\"\n  ],\n  \"candidates\": [\n    {\n      \"action\": \"xp\",\n      \"score\": 0,\n      \"level\": 7,\n      \"wanted\": 7,\n      \"stage\": 4,\n      \"note\": \"level 7 đã đạt mục tiêu 7\"\n    },\n    {\n      \"action\": \"roll\",\n      \"score\": 0,\n      \"hit\": 0,\n      \"needs\": 12,\n      \"free\": 0,\n      \"rolls\": 20,\n      \"hitWithin\": 0,\n      \"note\": \"không có mục tiêu (set_target chưa được gọi)\"\n    },\n    {\n      \"action\": \"sell\",\n      \"score\": 0,\n      \"note\": \"không có dữ liệu bench\"\n    }\n  ]\n}"
+              }
+            ]
+          },
+          "jsonrpc": "2.0",
+          "id": "guide-levels-custom"
+        }
+      ]
+    },
+    {
+      "id": "profile",
+      "responses": [
+        {
+          "result": {
+            "content": [
+              {
+                "type": "text",
+                "text": "{\n  \"action\": \"buy\",\n  \"text\": \"Mua ô 1 (SyntheticWide, cost 1): điểm 1.84, xác suất gặp 33.0%, còn 24 bản (nguồn số bản: pool - copiesOwned (ước lượng)), mất 1 lãi. (bảng tỉ lệ shop của set synthetic, bản yêu cầu 1.0, bản áp dụng 1, từ file hồ sơ, chưa xác minh; số bản còn lại là ước lượng vì state không có số bản của người chơi khác)\",\n  \"factors\": {\n    \"hpUrgent\": false,\n    \"gold\": 30,\n    \"level\": 12,\n    \"stage\": 4,\n    \"shopKnown\": true,\n    \"targetSet\": false,\n    \"profile\": {\n      \"set\": \"synthetic\",\n      \"requested\": \"1.0\",\n      \"applied\": \"1\"\n    }\n  },\n  \"caveats\": [\n    \"bảng tỉ lệ shop của set synthetic, bản yêu cầu 1.0, bản áp dụng 1, từ file hồ sơ, chưa xác minh\",\n    \"số bản còn lại là ước lượng vì state không có số bản của người chơi khác\",\n    \"chưa mô hình (bản 1): synthetic test overlay\"\n  ],\n  \"candidates\": [\n    {\n      \"action\": \"buy\",\n      \"slot\": 0,\n      \"unit\": \"SyntheticWide\",\n      \"cost\": 1,\n      \"price\": 1,\n      \"score\": 1.839,\n      \"hit\": 0.3298230777310639,\n      \"copiesLeft\": 24,\n      \"copiesSource\": \"pool - copiesOwned (ước lượng)\",\n      \"interestLoss\": 1,\n      \"priority\": 3,\n      \"copiesOwned\": 0,\n      \"takenByOthers\": 0,\n      \"note\": \"\"\n    },\n    {\n      \"action\": \"buy\",\n      \"slot\": 1,\n      \"score\": 0,\n      \"note\": \"ô trống\"\n    },\n    {\n      \"action\": \"buy\",\n      \"slot\": 2,\n      \"score\": 0,\n      \"note\": \"ô trống\"\n    },\n    {\n      \"action\": \"buy\",\n      \"slot\": 3,\n      \"score\": 0,\n      \"note\": \"ô trống\"\n    },\n    {\n      \"action\": \"buy\",\n      \"slot\": 4,\n      \"score\": 0,\n      \"note\": \"ô trống\"\n    },\n    {\n      \"action\": \"xp\",\n      \"score\": 0,\n      \"level\": 12,\n      \"wanted\": 8,\n      \"stage\": 4,\n      \"note\": \"level 12 đã đạt mục tiêu 8\"\n    },\n    {\n      \"action\": \"roll\",\n      \"score\": 0,\n      \"hit\": 0,\n      \"needs\": 12,\n      \"free\": 0,\n      \"rolls\": 10,\n      \"hitWithin\": 0,\n      \"note\": \"không có mục tiêu (set_target chưa được gọi)\"\n    },\n    {\n      \"action\": \"sell\",\n      \"score\": 0,\n      \"note\": \"không có dữ liệu bench\"\n    }\n  ]\n}"
+              }
+            ]
+          },
+          "jsonrpc": "2.0",
+          "id": "wide-level-profile-accepted"
+        },
+        {
+          "result": {
+            "content": [
+              {
+                "type": "text",
+                "text": "MCP error -32602: Input validation error: Invalid arguments for tool tft_evaluate_state: Too big: expected number to be <=1 at shop[0].cost"
+              }
+            ],
+            "isError": true
+          },
+          "jsonrpc": "2.0",
+          "id": "profile-cost-bound"
+        }
+      ]
+    }
+  ]
+}

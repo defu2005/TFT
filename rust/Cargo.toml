@@ -1,0 +1,7 @@
+[workspace]
+resolver = "2"
+members = [
+  "economy-sim",
+  "decision-core",
+  "mcp-transport",
+]

@@ -1,0 +1,12 @@
+{
+  "schema": "tft.economy-rust-shard-manifest.v1",
+  "scenarios": 149,
+  "trials": 8,
+  "shardSize": 13,
+  "seed": 20261203,
+  "profile": {
+    "label": "synthetic-default-profile",
+    "reserve": 20,
+    "scenarioReserve": 43
+  }
+}
