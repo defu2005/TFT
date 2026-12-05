@@ -12,11 +12,11 @@ from unittest.mock import patch
 from export_scorer import export
 from recorder import capture_pts
 
-from run import BuyCase, Clock, StopCase, Stream, renderer_evidence, synthetic_event_stream
+from run import BuyCase, Clock, StopCase, Stream, load_config, renderer_evidence, synthetic_event_stream
 from window_adapter import InputUncertain, WindowLost
 
 HERE = Path(__file__).resolve().parent
-CONFIG = json.loads(HERE.joinpath("synthetic-buy.json").read_text())
+CONFIG = load_config(HERE / "synthetic-buy.json", synthetic=True)
 
 
 class ReadyClip:
@@ -32,6 +32,7 @@ class FakeWindow:
     def check(self):
         if self.failure == "focus":
             raise WindowLost("focus_lost")
+        return (0, 0, *CONFIG["clientSize"])
 
     def buy(self, pending, deadline):
         pending()
@@ -97,6 +98,9 @@ class RunnerTests(unittest.TestCase):
         observation["at"].update(frame=8, pts=2050, captureStartedAtMs=now - 1, capturedAtMs=now)
         observation["shop"][1] = {"status": "observed", "value": {"kind": "empty"}}
         observation["gold"]["value"] = 8
+        foreign = {**hud, "streamId": "different-stream"}
+        case.read([foreign])
+        self.assertFalse(case.feedback)
         case.read([hud, {"type": "invalidate", "suggestionFrame": 7, "reason": "shop_changed", "emittedAtMs": now}])
         self.assertTrue(case.feedback)
         self.assertTrue(case.invalidated)
@@ -110,6 +114,75 @@ class RunnerTests(unittest.TestCase):
         case.dispatch(window, Batch(), ReadyClip())
         self.assertEqual(window.count, 0)
         self.assertEqual(self.log[-1][0], "input_skipped")
+
+    def test_dry_run_rejects_wrong_window_and_mixed_provenance_before_card(self):
+        for change, reason in (
+            ("hud_wrong_hwnd", "hud_capture_binding_mismatch"),
+            ("card_wrong_hwnd", "suggestion_capture_binding_mismatch"),
+            ("hud_wrong_pid", "hud_capture_binding_mismatch"),
+            ("card_wrong_title", "suggestion_capture_binding_mismatch"),
+            ("card_wrong_size", "suggestion_capture_binding_mismatch"),
+            ("wrong_stream", "suggestion_capture_binding_mismatch"),
+            ("wrong_time_base", "suggestion_capture_binding_mismatch"),
+            ("missing_geometry", "suggestion_capture_binding_mismatch"),
+            ("replay_card", "suggestion_screen_source_required"),
+            ("replay_hud", "matching_screen_hud_required"),
+        ):
+            with self.subTest(change=change):
+                case, (hud, card) = self.case(execute=False)
+                window = FakeWindow()
+                geometry = {"window": {"hwnd": 17, "pid": 25, "title": "TFT"},
+                            "size": [320, 180], "origin": [0, 0]}
+                case.config = {**case.config, **geometry["window"], "clientSize": geometry["size"]}
+                for row in (hud, card):
+                    row.update(source="screen", streamId="producer-fixture", geometry=copy.deepcopy(geometry))
+                if change == "hud_wrong_hwnd":
+                    hud["geometry"]["window"]["hwnd"] = 18
+                elif change == "card_wrong_hwnd":
+                    card["geometry"]["window"]["hwnd"] = 18
+                elif change == "hud_wrong_pid":
+                    hud["geometry"]["window"]["pid"] += 1
+                elif change == "card_wrong_title":
+                    card["geometry"]["window"]["title"] = "TFT other"
+                elif change == "card_wrong_size":
+                    card["geometry"]["size"] = [24, 16]
+                elif change == "wrong_stream":
+                    card["streamId"] = "different-stream"
+                elif change == "wrong_time_base":
+                    card["at"]["timeBase"] = [1, 90000]
+                elif change == "missing_geometry":
+                    del card["geometry"]
+                elif change == "replay_card":
+                    card["source"] = "replay"
+                else:
+                    hud["source"] = "replay"
+                with self.assertRaisesRegex(StopCase, reason):
+                    case.read([hud, card])
+                    case.dispatch(window, Batch(), ReadyClip())
+                self.assertIsNone(case.card)
+                self.assertFalse((self.directory / "card.json").exists())
+                self.assertEqual(window.count, 0)
+                self.assertEqual(self.log, [])
+
+    def test_pending_hud_binding_and_actual_client_origin_are_rechecked(self):
+        for change in ("new_binding", "wrong_origin"):
+            with self.subTest(change=change):
+                case, (hud, card) = self.case(execute=False)
+                window = FakeWindow()
+                pending = []
+                if change == "new_binding":
+                    pending.append({**hud, "streamId": "different-stream"})
+                    reason = "hud_changed_before_input"
+                else:
+                    for event in (hud, card):
+                        event["geometry"]["origin"] = [10, 20]
+                    reason = "window_capture_origin_mismatch"
+                case.read([hud, card])
+                with self.assertRaisesRegex(StopCase, reason):
+                    case.dispatch(window, Batch(*pending), ReadyClip())
+                self.assertEqual(window.count, 0)
+                self.assertEqual([kind for kind, _ in self.log], ["suggestion"])
+                self.log.clear()
 
     def test_action_slot_and_revision_must_match(self):
         for field, value in (("action", "roll"), ("action", "xp"), ("slot", 1), ("stateRevision", 2),
@@ -135,13 +208,23 @@ class RunnerTests(unittest.TestCase):
             case.read(events)
 
     def test_invalidate_and_duplicate_at_input_boundary(self):
-        for kind in ("invalidate", "suggestion"):
+        for kind, reason in (
+            ("invalidate", "invalidated_before_input"),
+            ("wrong_invalidate", "invalidate_identity_mismatch"),
+            ("suggestion", "duplicate_or_replacement_suggestion"),
+            ("replacement", "duplicate_or_replacement_suggestion"),
+        ):
             with self.subTest(kind=kind):
                 case, events = self.case()
                 window = FakeWindow()
                 case.read(events)
-                pending = events[1] if kind == "suggestion" else {"type": kind, "suggestionFrame": 7}
-                with self.assertRaisesRegex(StopCase, "invalidated_before_input|duplicate_or_replacement"):
+                if kind in ("invalidate", "wrong_invalidate"):
+                    pending = {"type": "invalidate", "suggestionFrame": 7 if kind == "invalidate" else 8}
+                else:
+                    pending = dict(events[1])
+                    if kind == "replacement":
+                        pending["stateRevision"] += 1
+                with self.assertRaisesRegex(StopCase, reason):
                     case.dispatch(window, Batch(pending), ReadyClip())
                 self.assertEqual(window.count, 0)
 

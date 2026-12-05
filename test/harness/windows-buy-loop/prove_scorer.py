@@ -10,10 +10,11 @@ import tempfile
 import time
 
 from recorder import Recorder
-from run import Clock, PROTOCOL_REFERENCE, ROOT, Stream, SyntheticWindow, run_case, synthetic_event_stream
+from run import (Clock, PROTOCOL_REFERENCE, ROOT, Stream, SyntheticWindow, load_config, run_case,
+                 synthetic_capture_fields, synthetic_event_stream)
 
 HERE = Path(__file__).resolve().parent
-CONFIG = json.loads((HERE / "synthetic-buy.json").read_text(encoding="utf-8"))
+CONFIG = load_config(HERE / "synthetic-buy.json", synthetic=True)
 
 
 def write_rows(path, rows):
@@ -45,7 +46,7 @@ class PurchaseModel(SyntheticWindow):
             now = int(self.clock.wall_at(time.monotonic_ns()))
             at = {"frame": 8, "pts": 2100, "timeBase": [1, 1000],
                   "captureStartedAtMs": now - 1, "capturedAtMs": now}
-            hud = {"type": "hud", "capturedShopVersion": 2,
+            hud = {"type": "hud", **synthetic_capture_fields(), "capturedShopVersion": 2,
                    "observation": {"source": "screen", "at": at,
                                    "gold": {"status": "observed", "value": 8},
                                    "shop": [None, {"status": "observed", "value": {"kind": "empty"}}, None, None, None]}}

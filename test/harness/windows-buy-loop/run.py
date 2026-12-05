@@ -16,6 +16,7 @@ ROOT = Path(__file__).resolve().parents[3]
 PROTOCOL_REFERENCE = "0653c8c5f146bc27dc33bb01f7c95acaa72ba8a7"
 READ_LIMIT = 64 * 1024
 FRESH_MS = 250
+SYNTHETIC_WINDOW = {"hwnd": 17, "pid": 25, "title": "TFT synthetic", "clientSize": [320, 180]}
 
 
 class StopCase(Exception):
@@ -45,14 +46,37 @@ def source_point(at):
 
 
 def hud_fields(event):
-    obs = event.get("observation") or {}
-    at = obs.get("at") or {}
+    obs = event.get("observation")
+    if event.get("source") != "screen" or not isinstance(obs, dict) or obs.get("source") != "screen":
+        return None
+    at = obs.get("at")
+    if not isinstance(at, dict):
+        return None
     captured = at.get("capturedAtMs")
     started = at.get("captureStartedAtMs")
-    if (obs.get("source") != "screen" or not integer(started) or not integer(captured)
+    if (not integer(started) or not integer(captured)
             or started > captured or not integer(at.get("frame")) or not integer(at.get("pts"))):
         return None
     return obs, at
+
+
+def capture_binding(event, at, config):
+    geometry = event.get("geometry")
+    stream = event.get("streamId")
+    time_base = (source_point(at) or {}).get("timeBase")
+    if not isinstance(geometry, dict) or not isinstance(stream, str) or not stream.strip() or not time_base:
+        return None
+    window, size, origin = (geometry.get(key) for key in ("window", "size", "origin"))
+    if (not isinstance(window, dict)
+            or any(not integer(window.get(key)) or not window[key] or window[key] != config.get(key)
+                   for key in ("hwnd", "pid"))
+            or not isinstance(window.get("title"), str) or window["title"] != config.get("title")
+            or not isinstance(size, list) or len(size) != 2 or not all(map(integer, size))
+            or size != config.get("clientSize")
+            or not isinstance(origin, list) or len(origin) != 2
+            or any(type(value) is not int or abs(value) > 2**31 - 1 for value in origin)):
+        return None
+    return stream, tuple(time_base), tuple(origin)
 
 
 class Clock:
@@ -104,6 +128,7 @@ class BuyCase:
         self.latest_shop_version = 0
         self.withdrawn_frames = set()
         self.card = None
+        self.binding = None
         self.sent_wall = None
         self.attempted = False
         self.feedback = False
@@ -115,7 +140,8 @@ class BuyCase:
             if kind == "hud":
                 if self.card and self.sent_wall is None:
                     observation = hud_fields(event)
-                    if (not observation or observation != hud_fields(self.hud)
+                    if (not observation or capture_binding(event, observation[1], self.config) != self.binding
+                            or observation != hud_fields(self.hud)
                             or event.get("capturedShopVersion") != self.card["shopVersion"]):
                         raise StopCase("hud_changed_before_input")
                 if self.sent_wall is not None:
@@ -163,7 +189,9 @@ class BuyCase:
         slot = self.config["slot"]
         revision = self.config["stateRevision"]
         version = event.get("shopVersion")
-        at = event.get("at") or {}
+        at = event.get("at")
+        if not isinstance(at, dict):
+            raise StopCase("suggestion_does_not_match_case")
         frame, pts = at.get("frame"), at.get("pts")
         if (event.get("action") != "buy" or type(event.get("slot")) is not int or event["slot"] != slot
                 or not integer(event.get("stateRevision")) or event["stateRevision"] != revision
@@ -183,7 +211,14 @@ class BuyCase:
         hud = hud_fields(self.hud or {})
         if hud is None:
             raise StopCase("matching_screen_hud_required")
+        if event.get("source") != "screen":
+            raise StopCase("suggestion_screen_source_required")
         observation, captured = hud
+        binding = capture_binding(self.hud, captured, self.config)
+        if binding is None:
+            raise StopCase("hud_capture_binding_mismatch")
+        if capture_binding(event, at, self.config) != binding:
+            raise StopCase("suggestion_capture_binding_mismatch")
         context = observation.get("context") or {}
         shop = observation.get("shop")
         selected = observed(shop[slot - 1]) if isinstance(shop, list) and len(shop) == 5 else None
@@ -201,6 +236,7 @@ class BuyCase:
         self.expires = self.clock.deadline(expires)
         self.check_deadline()
         self.before_gold = before_gold
+        self.binding = binding
         coach_at = source_point({**captured, **at})
         producer_id = event.get("id") or event.get("suggestionId")
         suggestion_id = producer_id if isinstance(producer_id, str) and producer_id.strip() else f"{frame}:{revision}:{version}"
@@ -230,7 +266,9 @@ class BuyCase:
         # Drain again after logging and confirm expiry/foreground at the input boundary.
         self.read(stream.poll())
         self.check_deadline()
-        window.check()
+        bounds = window.check()
+        if tuple(bounds[:2]) != self.binding[2]:
+            raise StopCase("window_capture_origin_mismatch")
         identity = {"suggestionId": self.card["suggestionId"], "attemptId": "buy-1"}
         if not self.execute:
             self.log("input_skipped", **identity, reason="dry_run")
@@ -246,6 +284,8 @@ class BuyCase:
         if self.feedback or data is None:
             return
         observation, at = data
+        if capture_binding(event, at, self.config) != self.binding:
+            return
         if (at["captureStartedAtMs"] <= self.sent_wall or at["frame"] <= self.card["frame"]
                 or at["pts"] <= self.card["pts"] or at["capturedAtMs"] > self.clock.wall_at(time.monotonic_ns())):
             return
@@ -295,7 +335,7 @@ def run_case(config, stream, window, recorder, clock, execute, log, ready):
 
 class SyntheticWindow:
     def check(self):
-        return (0, 0, 320, 180)
+        return (0, 0, *SYNTHETIC_WINDOW["clientSize"])
 
     def capture(self):
         from PIL import Image, ImageDraw
@@ -310,6 +350,12 @@ class SyntheticWindow:
         pass
 
 
+def synthetic_capture_fields():
+    return {"source": "screen", "streamId": "isolated-synthetic",
+            "geometry": {"window": {key: SYNTHETIC_WINDOW[key] for key in ("hwnd", "pid", "title")},
+                         "size": SYNTHETIC_WINDOW["clientSize"], "origin": [0, 0]}}
+
+
 def synthetic_event_stream(path, config, clock):
     emitted = int(clock.wall_at(time.monotonic_ns()))
     at = {"frame": 7, "pts": 2000, "timeBase": [1, 1000],
@@ -322,8 +368,8 @@ def synthetic_event_stream(path, config, clock):
         "status": "observed", "value": {"kind": "champion", "id": config["unitId"],
                                       "price": {"status": "observed", "value": 2}}}
     events = [
-        {"type": "hud", "observation": observation, "capturedShopVersion": 1},
-        {"type": "suggestion", "action": "buy", "slot": config["slot"], "unitId": config["unitId"],
+        {"type": "hud", **synthetic_capture_fields(), "observation": observation, "capturedShopVersion": 1},
+        {"type": "suggestion", **synthetic_capture_fields(), "action": "buy", "slot": config["slot"], "unitId": config["unitId"],
          "stateRevision": config["stateRevision"], "snapshotId": "synthetic-hud-7", "shopVersion": 1,
          "at": at, "goldCost": 2,
          "emittedAtMs": emitted, "emittedAtMediaMs": 10, "validUntilMediaMs": 260},
@@ -338,7 +384,9 @@ def load_config(file, synthetic):
             or not integer(config.get("stateRevision")) or not isinstance(config.get("unitId"), str)
             or not re.fullmatch(r"[A-Za-z0-9_]{1,80}", config["unitId"])):
         raise ValueError("config requires a BUY slot, stateRevision and unitId")
-    if not synthetic:
+    if synthetic:
+        config.update(SYNTHETIC_WINDOW)
+    else:
         size, point = config.get("clientSize"), config.get("slotCenter")
         if (config.get("capture", "window") not in ("window", "screen")
                 or not integer(config.get("hwnd")) or not config["hwnd"]
