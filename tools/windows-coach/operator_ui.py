@@ -10,7 +10,8 @@ from tkinter import filedialog, messagebox, ttk
 from operator_session import Operation, SessionError, json_file, windows, write_json
 
 
-MODES = {"Mô phỏng": "simulation", "Theo dõi Windows · chỉ đọc": "read_only"}
+MODES = {"Mô phỏng": "simulation", "Theo dõi Windows · chỉ đọc": "read_only",
+         "Mô phỏng thao tác người chơi": "tabletop"}
 BG = "#111827"
 PANEL = "#1b2535"
 TEXT = "#e8effb"
@@ -33,6 +34,7 @@ class Operator:
             parent=root, title="Chọn hồ sơ BUY đã duyệt", filetypes=[("Hồ sơ JSON", "*.json")]))
         self.messages = Queue()
         self.active = None
+        self.table = None
         self.worker = None
         self.closing = False
         self.window_rows = []
@@ -117,21 +119,27 @@ class Operator:
             row=9, column=0, columnspan=3, sticky="w", pady=(10, 0))
         self.tools_button = ttk.Button(main, text="Thư mục công cụ…", command=self.choose_tools)
         self.tools_button.grid(row=9, column=1, columnspan=2, sticky="e", pady=(10, 0))
+        self.audit_button = ttk.Button(main, text="Kiểm ảnh bằng chứng…", command=self.audit_tabletop)
+        self.audit_button.grid(row=9, column=1, sticky="w", pady=(10, 0))
         root.protocol("WM_DELETE_WINDOW", self.close)
         self.sync_mode()
         self.timer = root.after(40, self.poll)
 
     def sync_mode(self, _=None):
-        live = MODES[self.mode.get()] == "read_only" and not self.active
+        mode = MODES[self.mode.get()]
+        busy = self.active or self.table
+        live = mode == "read_only" and not busy
         for control in (self.window_box, self.slot_box):
             control.configure(state="readonly" if live else "disabled")
         for control in (self.profile_button, self.refresh_button, self.confirm_box):
             control.configure(state="normal" if live else "disabled")
-        for control in (self.prepare_button, self.check_button, self.start_button):
-            control.configure(state="disabled" if self.active else "normal")
-        self.mode_box.configure(state="disabled" if self.active else "readonly")
-        self.tools_button.configure(state="disabled" if self.active else "normal")
-        self.stop_button.configure(state="normal" if self.active else "disabled")
+        for control in (self.prepare_button, self.check_button):
+            control.configure(state="disabled" if busy or mode == "tabletop" else "normal")
+        self.start_button.configure(state="disabled" if busy else "normal")
+        self.mode_box.configure(state="disabled" if busy else "readonly")
+        self.tools_button.configure(state="disabled" if busy else "normal")
+        self.audit_button.configure(state="disabled" if busy else "normal")
+        self.stop_button.configure(state="normal" if busy else "disabled")
         self.open_button.configure(state="normal" if self.last_evidence else "disabled")
         if live and not self.window_rows:
             self.refresh_windows()
@@ -181,7 +189,11 @@ class Operator:
             self.status.set(f"Không lưu được cấu hình công cụ · {error}")
 
     def start(self, task):
-        if self.active:
+        if self.active or self.table:
+            return
+        if MODES[self.mode.get()] == "tabletop":
+            if task == "start":
+                self.start_tabletop()
             return
         snapshot = dict(mode=MODES[self.mode.get()], profile=self.profile, window=self.selected_window(),
                         slot=int(self.slot.get()), confirmed=self.confirmed.get())
@@ -194,6 +206,27 @@ class Operator:
         self.sync_mode()
         self.worker = Thread(target=self.active.perform, args=(task,), kwargs=snapshot, daemon=False)
         self.worker.start()
+
+    def start_tabletop(self):
+        try:
+            from player_model import create_evidence
+            from player_table import PlayerTable
+
+            directory = create_evidence(self.store)
+            self.table = PlayerTable(self.root, directory, self.finish_tabletop)
+        except (ImportError, OSError, tk.TclError) as error:
+            self.status.set(f"Không mở được bàn thử · {error}")
+            return
+        self.last_evidence = directory
+        self.card_title.set("Bàn thử synthetic")
+        self.card_detail.set("Thao tác trong cửa sổ bàn thử. Live NOT_RUN.")
+        self.status.set("Đang chạy bàn thử người chơi.")
+        self.sync_mode()
+
+    def finish_tabletop(self, message):
+        self.table = None
+        self.status.set(message)
+        self.sync_mode()
 
     def show_card(self, card):
         if card:
@@ -232,11 +265,15 @@ class Operator:
         self.timer = self.root.after(40, self.poll)
 
     def stop(self):
-        if self.active:
+        if self.table:
+            self.table.stop()
+        elif self.active:
             self.status.set("Đang dừng và dọn tiến trình…")
             self.active.stop()
 
     def close(self):
+        if self.table:
+            self.table.stop()
         if self.active:
             self.closing = True
             self.stop()
@@ -250,6 +287,26 @@ class Operator:
                 self.opener(self.last_evidence)
             except OSError as error:
                 self.status.set(f"Không mở được thư mục bằng chứng · {error}")
+
+    def audit_tabletop(self):
+        from player_model import audit_evidence
+
+        selected = filedialog.askdirectory(parent=self.root, title="Chọn thư mục bằng chứng bàn thử",
+                                           initialdir=str(self.last_evidence or self.store))
+        if not selected:
+            return
+        path = Path(selected)
+        try:
+            result = audit_evidence(path)
+            write_json(path / "audit.json", result)
+            self.last_evidence = path
+            self.open_button.configure(state="normal")
+            unknown = sum(row["verdict"] == "unknown" for row in result["results"])
+            errors = len(result["integrityErrors"])
+            replay = ("Replay xác định" if result["replay"] == "verified" else "Tham chiếu replay sai")
+            self.status.set(f"{replay} · {unknown} thao tác unknown · {errors} lỗi toàn vẹn · xem audit.json")
+        except (OSError, ValueError, KeyError, TypeError, IndexError) as error:
+            self.status.set(f"Không xác minh được bundle · {error}")
 
 
 def main():
