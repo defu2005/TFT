@@ -2,6 +2,8 @@
 
 **Live `NOT_RUN`.** Giao diện này chạy mô phỏng mặc định và có đường theo dõi chỉ đọc. Không có thao tác gửi input vào game.
 
+Chọn **Mô phỏng thao tác người chơi** để mở [bàn thử synthetic](player-simulation.md) và điều khiển bằng nút hoặc kéo thả.
+
 ## Mở và chạy mô phỏng
 
 1. Cài Python 3.10+ có Tcl/Tk và file association `.pyw`, Pillow, Git, Node.js và FFmpeg có FFV1/FFprobe bằng trình cài đặt hoặc gói phần mềm của máy. Nếu công cụ được giải nén ra thư mục riêng, chọn **Thư mục công cụ…** trong ứng dụng để thêm thư mục chứa các file thực thi.
