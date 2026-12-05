@@ -59,9 +59,9 @@ function start(t, options = {}) {
   t.after(async () => {
     if (!complete) {
       child.kill("SIGKILL")
-      for (const name of ["node", "trace", ...traceNames()]) {
-        const owned = pid(dir, name)
-        if (owned) try { process.kill(owned, "SIGKILL") } catch {}
+      for (const name of readdirSync(dir).filter(name => name.endsWith(".pid"))) {
+        const owned = Number(readFileSync(join(dir, name), "utf8"))
+        try { process.kill(owned, "SIGKILL") } catch {}
       }
       await closed
     }
@@ -78,6 +78,13 @@ function start(t, options = {}) {
     }
     assert.equal(await closed, code, stderr)
     complete = true
+  }
+
+  async function waitForChildExit(name) {
+    const owned = pid(dir, name)
+    assert.ok(owned, `missing PID for ${name}`)
+    await waitFor(() => !isAlive(owned), `${name} child exit`)
+    return performance.now()
   }
 
   return {
@@ -97,23 +104,25 @@ function start(t, options = {}) {
     },
     hasMarker(name) { return existsSync(join(dir, name)) },
     mark(name) { writeFileSync(join(dir, name), "ready") },
+    read(name) { return readFileSync(join(dir, name), "utf8") },
     traceNames,
     async waitForTraceCount(count) {
       await waitFor(() => traceNames().length >= count, `at least ${count} trace children`)
     },
-    async waitForChildExit(name) {
-      const owned = pid(dir, name)
-      assert.ok(owned, `missing PID for ${name}`)
-      await waitFor(() => !isAlive(owned), `${name} child exit`)
+    waitForChildExit,
+    async waitForRecoveryClose(name) {
+      await waitFor(() => stderr.includes(`Node ${pid(dir, name)} closed for recovery`), `${name} recovery close`)
+      return waitForChildExit(name)
     },
     async finish(names) {
       child.stdin.end()
       await assertExited(names, 0)
     },
-    async stopWithSignal(signal, code) {
+    async stopWithSignal(signal, code, names = ["trace", "node"]) {
       assert.ok(child.kill(signal), `could not send ${signal} to router PID`)
-      await assertExited(["trace", "node"], code)
+      await assertExited(names, code)
     },
+    pid: name => pid(dir, name),
     get stderr() { return stderr },
   }
 }
@@ -134,6 +143,158 @@ const busy = id => requestError(id, "Test router is at its in-flight limit")
 
 function cancel(session, requestId) {
   session.send(undefined, "notifications/cancelled", { requestId, reason: "test cancellation" })
+}
+
+const recovery = { TFT_TEST_BURST: "1", TFT_TEST_NODE_RECOVERY_GRACE_MS: "400", TFT_TEST_STICKY_NODE: "1" }
+const initParams = {
+  protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "recovery-probe", version: "1" },
+}
+const requiresInitialize = id => requestError(id, "Node backend requires initialize")
+
+async function startReplacement(session, id = "init", name = "node-2") {
+  session.send(id, "initialize", initParams)
+  await session.waitForMarker(`${name}-initializing`)
+}
+
+async function retireOneCall(session) {
+  session.send("stuck", "test/hold")
+  await session.waitForMarker("node-burst-1")
+  cancel(session, "stuck")
+  await session.waitForRecoveryClose("node")
+}
+
+test("Node recovery keeps the same PID if a cancelled call replies within grace", async t => {
+  const session = start(t, recovery)
+  await session.waitForMarker("node.pid")
+  const sent = session.send(0, "test/hold")
+  await session.waitForMarker("node-burst-1")
+  cancel(session, 0)
+  await delay(Math.max(0, sent + 1550 - performance.now()))
+  session.send(undefined, "test/release")
+  await session.waitForResponse(undefined)
+  await delay(Math.max(0, sent + 2050 - performance.now()))
+  session.send("next", "ping")
+  await session.waitForResponse("next")
+  assert.ok(isAlive(session.pid("node")))
+  assert.equal(session.hasMarker("node-draining"), false)
+  await session.finish(["node"])
+  assert.deepEqual(session.frames, [{ jsonrpc: "2.0", method: "test/released" }, expectedNodeResult("next")])
+})
+
+test("Node recovery reaps four retained slots and gates work on a new handshake", async t => {
+  const session = start(t, recovery)
+  await session.waitForMarker("node.pid")
+  const sent = session.send(1, "test/hold")
+  for (const id of ["1", 2, "2"]) session.send(id, "test/hold")
+  await session.waitForMarker("node-burst-4")
+  for (const id of [1, "1", 2, "2"]) cancel(session, id)
+  session.send("full", "ping")
+  await session.waitForResponse("full")
+  const drained = await session.waitForMarker("node-draining")
+  session.send("closing", "ping")
+  await session.waitForResponse("closing")
+  const exited = await session.waitForRecoveryClose("node")
+  t.diagnostic(`cancelled slots=4, drain=${Math.round(drained - sent)}ms, old PID reaped=${Math.round(exited - sent)}ms`)
+  assert.ok(drained - sent >= 1800 && exited - sent < 3100)
+  session.send("disconnected", "ping")
+  await session.waitForResponse("disconnected")
+  await startReplacement(session)
+  assert.notEqual(session.pid("node-2"), session.pid("node"))
+  session.send("early", "ping")
+  await session.waitForResponse("early")
+  session.mark("node-2-init-ok")
+  await session.waitForResponse("init")
+  session.send("before-ack", "ping")
+  await session.waitForResponse("before-ack")
+  session.send(undefined, "notifications/initialized")
+  session.send("next", "tools/call", { name: "tft_rules", arguments: {} })
+  await session.waitForResponse("next")
+  await session.finish(["node", "node-2"])
+  assert.deepEqual(session.read("node-2-received").trim().split("\n").map(line => {
+    const { id, method } = JSON.parse(line)
+    return [id, method]
+  }), [["init", "initialize"], [undefined, "notifications/initialized"], ["next", "tools/call"]])
+  const initResult = { protocolVersion: "2025-11-25", serverInfo: { name: "stub", version: "1" }, capabilities: {} }
+  assert.deepEqual(session.frames, [busy("full"), busy("closing"), requiresInitialize("disconnected"),
+    requiresInitialize("early"), { jsonrpc: "2.0", id: "init", result: initResult },
+    requiresInitialize("before-ack"), expectedNodeResult("next")])
+})
+
+test("Node recovery settles a peer once and leaves the independent Rust deadline intact", async t => {
+  const session = start(t, recovery)
+  await session.waitForMarker("node.pid")
+  const sent = session.send("stuck", "test/hold")
+  await session.waitForMarker("node-burst-1")
+  cancel(session, "stuck")
+  await delay(Math.max(0, sent + 1350 - performance.now()))
+  const rustSent = session.send("rust", "tools/call", evaluate)
+  session.send("peer", "test/hold")
+  await session.waitForMarker("node-burst-2")
+  await session.waitForTraceCount(1)
+  await session.waitForResponse("peer")
+  const rustElapsed = await session.waitForResponse("rust") - rustSent
+  t.diagnostic(`independent Rust response after ${Math.round(rustElapsed)}ms`)
+  assert.ok(rustElapsed >= 1350 && rustElapsed < 2300)
+  await session.finish(["node", ...session.traceNames()])
+  assert.doesNotMatch(session.stderr, /using Node/)
+  assert.deepEqual(session.frames, [requestError("peer", "Node backend closed"), requestError("rust", "Request deadline exceeded")])
+})
+
+test("Node recovery reaps a failed initialize and admits a later explicit retry", async t => {
+  const session = start(t, { ...recovery, TFT_TEST_REQUEST_MS: "900" })
+  await retireOneCall(session)
+  await startReplacement(session)
+  session.mark("node-2-init-error")
+  await session.waitForResponse("init")
+  await session.waitForRecoveryClose("node-2")
+  await startReplacement(session, "retry", "node-3")
+  session.mark("node-3-init-ok")
+  await session.waitForResponse("retry")
+  session.send(undefined, "notifications/initialized")
+  session.send("next", "ping")
+  await session.waitForResponse("next")
+  await session.finish(["node", "node-2", "node-3"])
+  assert.deepEqual(session.frames.map(frame => frame.id), ["init", "retry", "next"])
+  assert.deepEqual(session.frames[0], requestError("init", "stub initialize failed"))
+  assert.deepEqual(session.frames[2], expectedNodeResult("next"))
+})
+
+test("Node recovery expires a successful initialize awaiting client acknowledgment", async t => {
+  const session = start(t, { ...recovery, TFT_TEST_REQUEST_MS: "900" })
+  await retireOneCall(session)
+  await startReplacement(session)
+  session.mark("node-2-init-ok")
+  await session.waitForResponse("init")
+  await session.waitForRecoveryClose("node-2")
+  session.send(undefined, "notifications/initialized")
+  session.send("late", "ping")
+  await session.waitForResponse("late")
+  await session.finish(["node", "node-2"])
+  assert.equal(session.frames.length, 2)
+  assert.equal(session.frames[0].result?.serverInfo.name, "stub")
+  assert.deepEqual(session.frames[1], requiresInitialize("late"))
+})
+
+for (const end of ["initialize timeout", "EOF", "SIGTERM"]) {
+  test(`Node recovery reaps a hung replacement on ${end}`, {
+    skip: end === "SIGTERM" && process.platform === "win32" && "Windows PID signals do not exercise POSIX signal handlers",
+  }, async t => {
+    const session = start(t, { ...recovery, TFT_TEST_REQUEST_MS: "900" })
+    const names = ["node", "node-2"]
+    await retireOneCall(session)
+    await startReplacement(session)
+    if (end === "SIGTERM") {
+      await session.stopWithSignal("SIGTERM", 143, names)
+    } else {
+      if (end === "initialize timeout") {
+        await session.waitForResponse("init")
+        await session.waitForChildExit("node-2")
+      }
+      await session.finish(names)
+    }
+    const message = { "initialize timeout": "Node backend timed out", EOF: "Router input closed before response", SIGTERM: "Router received SIGTERM" }[end]
+    assert.deepEqual(session.frames, [requestError("init", message)])
+  })
 }
 
 test("cancellation reaps the Rust CLI without fallback or a response", async t => {

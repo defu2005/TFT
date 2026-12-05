@@ -1,5 +1,5 @@
 // Deterministic subprocesses for the router lifecycle tests only.
-import { existsSync, renameSync, writeFileSync } from "node:fs"
+import { appendFileSync, existsSync, renameSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { createInterface } from "node:readline"
 import { setTimeout as delay } from "node:timers/promises"
@@ -7,7 +7,10 @@ import { setTimeout as delay } from "node:timers/promises"
 const trace = process.argv.includes("--explain-data")
 const dir = process.env.TFT_TEST_PID_DIR
 const burst = process.env.TFT_TEST_BURST === "1"
-const pidFile = join(dir, trace ? (burst ? `trace-${process.pid}.pid` : "trace.pid") : "node.pid")
+let nodeNumber = 1
+const nodeName = () => nodeNumber === 1 ? "node" : `node-${nodeNumber}`
+while (!trace && existsSync(join(dir, `${nodeName()}.pid`))) nodeNumber++
+const pidFile = join(dir, trace ? (burst ? `trace-${process.pid}.pid` : "trace.pid") : `${nodeName()}.pid`)
 writeFileSync(`${pidFile}.tmp`, String(process.pid))
 renameSync(`${pidFile}.tmp`, pidFile)
 
@@ -25,12 +28,20 @@ if (trace) {
   const input = createInterface({ input: process.stdin })
   const held = []
   let received = 0
-  const reply = id => process.stdout.write(JSON.stringify({
-    jsonrpc: "2.0", id, result: { content: [{ type: "text", text: "Node lifecycle stub" }] },
-  }) + "\n")
+  const result = { content: [{ type: "text", text: "Node lifecycle stub" }] }
+  const emit = (id, response) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id, ...response }) + "\n")
+  const reply = id => emit(id, { result })
   for await (const line of input) {
     const frame = JSON.parse(line)
-    if (frame.method === "notifications/cancelled") {
+    if (nodeNumber > 1) appendFileSync(join(dir, `${nodeName()}-received`), `${line}\n`)
+    if (nodeNumber > 1 && frame.method === "initialize") {
+      writeFileSync(join(dir, `${nodeName()}-initializing`), "ready")
+      const ok = join(dir, `${nodeName()}-init-ok`)
+      const error = join(dir, `${nodeName()}-init-error`)
+      while (!existsSync(ok) && !existsSync(error)) await delay(15)
+      if (existsSync(error)) emit(frame.id, { error: { code: -32603, message: "stub initialize failed" } })
+      else emit(frame.id, { result: { protocolVersion: "2025-11-25", serverInfo: { name: "stub", version: "1" }, capabilities: {} } })
+    } else if (frame.method === "notifications/cancelled") {
       writeFileSync(join(dir, "node-received-cancellation"), "unexpected")
     } else if (frame.method === "test/hold" || (burst && frame.params?.name === "tft_interest")) {
       held.push(frame.id)
@@ -52,5 +63,9 @@ if (trace) {
       }
       if (frame.id !== undefined) reply(frame.id)
     }
+  }
+  if (nodeNumber === 1 && held.length && process.env.TFT_TEST_STICKY_NODE === "1") {
+    writeFileSync(join(dir, "node-draining"), "ready")
+    setInterval(() => {}, 1000)
   }
 }
