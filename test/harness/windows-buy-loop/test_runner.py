@@ -5,7 +5,6 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import time
 import unittest
 from unittest.mock import patch
 
@@ -51,29 +50,35 @@ class Batch:
         return events
 
 
+class ControlledTime:
+    def __init__(self):
+        self.elapsed_ns = 100_000_000
+
+    def advance_ms(self, ms):
+        self.elapsed_ns += ms * 1_000_000
+
+    def monotonic_ns(self):
+        return self.elapsed_ns
+
+    def time_ns(self):
+        return 1_000_000_000_000 + self.elapsed_ns
+
+
 class RunnerTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.directory = Path(tmp.name)
         self.log = []
-        self.test_now_ns = 100_000_000
-        self.test_clock_active = False
+        # Patch only the runner's clock so the host and subprocess tests keep real time.
+        self.time = ControlledTime()
+        clock_patch = patch("run.time", self.time)
+        clock_patch.start()
+        self.addCleanup(clock_patch.stop)
 
     def case(self, execute=True):
-        if not self.test_clock_active:
-            # Unit cases advance both clocks together. Windows wall-clock ticks
-            # can lag the monotonic clock even after a short real sleep.
-            for name, clock_ns in (
-                ("monotonic_ns", lambda: self.test_now_ns),
-                ("time_ns", lambda: 1_000_000_000_000 + self.test_now_ns),
-            ):
-                clock_patch = patch(f"run.time.{name}", side_effect=clock_ns)
-                clock_patch.start()
-                self.addCleanup(clock_patch.stop)
-            self.test_clock_active = True
         clock = Clock()
-        self.test_now_ns += 30_000_000
+        self.time.advance_ms(30)
         source = self.directory / "events.jsonl"
         source.unlink(missing_ok=True)
         synthetic_event_stream(source, CONFIG, clock)
@@ -91,8 +96,9 @@ class RunnerTests(unittest.TestCase):
         with self.assertRaisesRegex(StopCase, "input_already_attempted"):
             case.dispatch(window, Batch(), ReadyClip())
         self.assertEqual(window.count, 1)
-        self.test_now_ns += 5_000_000
-        now = time.time_ns() // 1_000_000
+        self.assertFalse(case.feedback)
+        self.time.advance_ms(5)
+        now = self.time.time_ns() // 1_000_000
         hud = copy.deepcopy(events[0])
         observation = hud["observation"]
         observation["at"].update(frame=8, pts=2050, captureStartedAtMs=now - 1, capturedAtMs=now)
@@ -239,13 +245,16 @@ class RunnerTests(unittest.TestCase):
     def test_focus_loss_and_partial_input_never_retry(self):
         for failure, exception, attempts in (("focus", WindowLost, 0), ("partial", InputUncertain, 1)):
             with self.subTest(failure=failure):
+                self.log.clear()
                 case, events = self.case()
                 case.read(events)
+                self.time.advance_ms(5)
                 window = FakeWindow(failure)
                 with self.assertRaises(exception):
                     case.dispatch(window, Batch(), ReadyClip())
                 self.assertEqual(window.count, attempts)
-                self.assertFalse(any(kind == "input_sent" for kind, _ in self.log))
+                expected = ["suggestion", "input_attempt"] if attempts else ["suggestion"]
+                self.assertEqual([kind for kind, _ in self.log], expected)
                 if attempts:
                     with self.assertRaisesRegex(StopCase, "input_already_attempted"):
                         case.dispatch(window, Batch(), ReadyClip())

@@ -21,7 +21,7 @@
 
 ## Bằng chứng và kiểm lại từ UI
 
-**Dừng** hoặc **Kết thúc trận** lưu PNG, `timeline.jsonl` và `manifest.json` trong `%LOCALAPPDATA%\TFTCoach\sessions`. Dùng **Mở bằng chứng** để xem. Dùng **Kiểm ảnh bằng chứng…** và chọn thư mục bundle đã lưu để tạo `audit.json`. Audit xác minh SHA-256 timeline, replay và hai ảnh tham chiếu của từng quan sát. Ảnh thiếu hoặc sai hash chuyển verdict hiệu lực sang `unknown`; timeline gốc giữ verdict đã ghi tại thời điểm chạy. SHA-256 kiểm tính toàn vẹn theo manifest đang dùng.
+**Dừng** hoặc **Kết thúc trận** lưu PNG, `timeline.jsonl` và `manifest.json` trong `%LOCALAPPDATA%\TFTCoach\sessions`. Dùng **Mở bằng chứng** để xem. Dùng **Kiểm ảnh bằng chứng…** và chọn thư mục bundle đã lưu để tạo `audit.json`. Audit dùng replay để xác minh quan sát trỏ đúng frame trước và sau dispatch, rồi đối chiếu SHA-256 và pixel PNG với ảnh dựng lại từ trạng thái frame. Tham chiếu sai, ảnh thiếu, hash sai, PNG không đọc được hoặc pixel không khớp chuyển thao tác bị ảnh hưởng sang `unknown` và có mục riêng trong `integrityErrors`. Audit giữ số lần dispatch, ghi verdict ban đầu trong `recordedVerdict` và giữ nguyên timeline cùng manifest. Dùng cùng phiên bản Pillow như khi lưu bundle để so pixel. SHA-256 đối chiếu với manifest của bundle và không cung cấp chữ ký nguồn.
 
 Timeline `tft.player.sim.v1` có `actor`, `target`, intent, dispatch, frame trước/sau và quan sát. `seq` phân xử các event cùng `tUs`. Replay dùng cùng intent/thời điểm và kiểm trạng thái xác định. Frame scout chỉ có board hiện tại và điều khiển quan sát công khai của chính view đó. `tabletop-1` và `tabletop-8-seats` cũ vẫn replay/audit được. Scorer #64 chỉ nhận BUY, roll, XP trong contract thẻ gợi ý; bàn thử dùng replay riêng. Proof BUY cũ giữ nguyên.
 

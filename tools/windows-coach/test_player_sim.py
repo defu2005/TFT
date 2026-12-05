@@ -13,9 +13,9 @@ from unittest.mock import patch
 from PIL import Image
 
 from operator_ui import Operator
-from player_model import (HOME, LEGACY_SCENARIO, MATCH_SCENARIO, SEATS, PlayerSession, Rejected,
-                          audit_evidence, observe, snapshot, verify_replay)
-from player_table import SLOT_BOXES
+from player_model import (HOME, LEGACY_SCENARIO, MATCH_SCENARIO, SCENARIO, SEATS, PlayerSession, Rejected,
+                          audit_evidence, observe, save_evidence, snapshot, verify_replay)
+from player_table import SLOT_BOXES, draw_frame
 
 
 EXPECTED_BOARDS = {
@@ -93,6 +93,24 @@ class ModelTests(unittest.TestCase):
         session.perform(intent(session, "scout", {"board": "amber"}), 0)
         self.assertEqual(replay(session), snapshot(session.state, LEGACY_SCENARIO))
         self.assertEqual(session.perform(intent(session, "scout", {"board": "coral"}), 0)["reason"], "wrong_board")
+
+    def test_audit_reads_legacy_bundles(self):
+        for scenario in (LEGACY_SCENARIO, SCENARIO):
+            with self.subTest(scenario=scenario), tempfile.TemporaryDirectory() as tmp:
+                folder = Path(tmp)
+                (folder / "frames").mkdir()
+
+                def capture(state, index):
+                    with draw_frame(state) as image:
+                        image.save(folder / "frames" / f"{index:04d}.png")
+                    return state
+
+                session = PlayerSession(capture, scenario)
+                session.perform(intent(session, "scout", {"board": "amber"}), 0)
+                save_evidence(folder, session.rows)
+                audit = audit_evidence(folder)
+                self.assertEqual(audit["integrityErrors"], [])
+                self.assertEqual(audit["results"][0]["verdict"], "matched")
 
     def test_move_evidence_and_reproducible_replay(self):
         session = PlayerSession(lambda frame, _: frame)
@@ -282,23 +300,48 @@ class TableGuiTests(unittest.TestCase):
             self.assertEqual(hashlib.sha256((folder / path).read_bytes()).hexdigest(), digest)
         intact = audit_evidence(folder)
         self.assertEqual(intact["results"][-1]["verdict"], "matched")
-        for bad in ("missing_frame", "frame_hash_mismatch"):
-            copied = folder.parent / bad
-            shutil.copytree(folder, copied)
-            image = copied / "frames" / f"{observation['after']:04d}.png"
-            if bad == "missing_frame":
-                image.unlink()
-            else:
-                image.write_bytes(image.read_bytes() + b"changed")
-            audit = audit_evidence(copied)
-            self.assertEqual(audit["replay"], "verified")
-            self.assertEqual((audit["results"][-1]["verdict"], audit["results"][-1]["reason"]),
-                             ("unknown", bad))
-            self.assertEqual((copied / "timeline.jsonl").read_bytes(), (folder / "timeline.jsonl").read_bytes())
-            with patch("operator_ui.filedialog.askdirectory", return_value=str(copied)):
-                self.operator.audit_button.invoke()
-            self.assertIn("1 thao tác unknown", self.operator.status.get())
-            self.assertEqual(json.loads((copied / "audit.json").read_text(encoding="utf-8")), audit)
+        for bad in ("missing_frame", "frame_hash_mismatch", "frame_reference_mismatch",
+                    "frame_state_mismatch", "frame_decode_failed"):
+            with self.subTest(bad=bad):
+                copied = folder.parent / bad
+                shutil.copytree(folder, copied)
+                timeline = copied / "timeline.jsonl"
+                manifest_path = copied / "manifest.json"
+                copy_manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+                relative_image = f"frames/{observation['after']:04d}.png"
+                image = copied / relative_image
+                if bad == "missing_frame":
+                    image.unlink()
+                elif bad == "frame_hash_mismatch":
+                    image.write_bytes(image.read_bytes() + b"changed")
+                elif bad == "frame_reference_mismatch":
+                    rows = [json.loads(line) for line in timeline.read_bytes().splitlines()]
+                    row = rows[observation["seq"]]
+                    row["before"], row["after"] = row["after"], row["before"]
+                    timeline.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
+                    copy_manifest["timelineSha256"] = hashlib.sha256(timeline.read_bytes()).hexdigest()
+                else:
+                    scout_frame = next(row["after"] for row in table.session.rows if row["type"] == "observed")
+                    image.write_bytes((folder / "frames" / f"{scout_frame:04d}.png").read_bytes()
+                                      if bad == "frame_state_mismatch" else b"not a PNG")
+                    copy_manifest["frames"][relative_image] = hashlib.sha256(image.read_bytes()).hexdigest()
+                manifest_path.write_text(json.dumps(copy_manifest), encoding="utf-8")
+                submitted = timeline.read_bytes(), manifest_path.read_bytes()
+                audit = audit_evidence(copied)
+                self.assertEqual(audit["results"][:-1], intact["results"][:-1])
+                self.assertEqual((audit["results"][-1]["verdict"], audit["results"][-1]["reason"]),
+                                 ("unknown", bad))
+                self.assertEqual(audit["dispatches"], manifest["dispatches"])
+                self.assertEqual(audit["results"][-1]["recordedVerdict"], "matched")
+                self.assertIn(bad, [error["reason"] for error in audit["integrityErrors"]])
+                self.assertEqual(audit["replay"], "observation_reference_mismatch"
+                                 if bad == "frame_reference_mismatch" else "verified")
+                with patch("operator_ui.filedialog.askdirectory", return_value=str(copied)):
+                    self.operator.audit_button.invoke()
+                self.assertIn("1 thao tác unknown", self.operator.status.get())
+                self.assertIn("lỗi toàn vẹn", self.operator.status.get())
+                self.assertEqual(json.loads((copied / "audit.json").read_text(encoding="utf-8")), audit)
+                self.assertEqual((timeline.read_bytes(), manifest_path.read_bytes()), submitted)
 
     def test_buttons_update_economy_bench_and_phase(self):
         table = self.operator.table

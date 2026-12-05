@@ -2,6 +2,7 @@
 from copy import deepcopy
 from dataclasses import dataclass
 import hashlib
+from io import BytesIO
 import json
 from pathlib import Path
 import time
@@ -376,7 +377,7 @@ class PlayerSession:
             self.record("outcome", max(self.now(), self.rows[-1]["tUs"]), reason=reason, live="NOT_RUN")
 
 
-def verify_replay(rows):
+def verify_replay(rows, *, reference_errors=None):
     session = rows[0]
     scenario = session.get("scenario")
     require(session.get("schemaVersion") == SCHEMA and scenario in (SCENARIO, LEGACY_SCENARIO, MATCH_SCENARIO),
@@ -396,7 +397,15 @@ def verify_replay(rows):
             replay.perform(intent, row["tUs"])
         elif row["type"] == "outcome":
             replay.record("outcome", row["tUs"], reason=row["reason"], live="NOT_RUN")
-    require(replay.rows == rows, "timeline_mismatch")
+    require(len(replay.rows) == len(rows), "timeline_mismatch")
+    for recorded, expected in zip(rows, replay.rows):
+        if reference_errors is not None and expected["type"] == recorded["type"] == "observed":
+            refs = {key: expected[key] for key in ("before", "after")}
+            if any(type(recorded.get(key)) is not type(value) or recorded[key] != value
+                   for key, value in refs.items()):
+                reference_errors.add(expected["seq"])
+                recorded = {**recorded, **refs}
+        require(recorded == expected, "timeline_mismatch")
     return snapshot(replay.state, scenario)
 
 
@@ -428,14 +437,42 @@ def save_evidence(path, rows):
     (path / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
+def frame_integrity(path, digest, state):
+    from PIL import Image, ImageChops
+    from player_table import HEIGHT, WIDTH, draw_frame
+
+    try:
+        data = path.read_bytes()
+    except OSError:
+        return "missing_frame"
+    if digest != hashlib.sha256(data).hexdigest():
+        return "frame_hash_mismatch"
+    try:
+        with Image.open(BytesIO(data), formats=("PNG",)) as image:
+            if image.size != (WIDTH, HEIGHT):
+                return "frame_state_mismatch"
+            image.load()
+            pixels = image.convert("RGBA")
+    except (OSError, SyntaxError, ValueError, Image.DecompressionBombError):
+        return "frame_decode_failed"
+    with draw_frame(state) as expected:
+        if ImageChops.difference(pixels, expected.convert("RGBA")).getbbox(alpha_only=False):
+            return "frame_state_mismatch"
+    return None
+
+
 def audit_evidence(path):
     manifest = json.loads((path / "manifest.json").read_text(encoding="utf-8"))
     data = (path / "timeline.jsonl").read_bytes()
     require(manifest["schemaVersion"] == SCHEMA and manifest["source"] == "synthetic"
             and manifest["timelineSha256"] == hashlib.sha256(data).hexdigest(), "timeline_hash_mismatch")
     rows = [json.loads(line) for line in data.splitlines()]
+    reference_errors = set()
     require(manifest["scenario"] == rows[0]["scenario"]
-            and manifest["finalState"] == verify_replay(rows), "manifest_replay_mismatch")
+            and manifest["finalState"] == verify_replay(rows, reference_errors=reference_errors),
+            "manifest_replay_mismatch")
+    dispatches = sum(row["type"] == "dispatch" for row in rows)
+    require(manifest["dispatches"] == dispatches, "manifest_dispatch_mismatch")
     if rows[0]["scenario"] == MATCH_SCENARIO:
         require(manifest.get("patch") == MATCH_PATCH and manifest.get("mode") == MATCH_MODE,
                 "manifest_rules_mismatch")
@@ -445,23 +482,25 @@ def audit_evidence(path):
             continue
         index = row["seq"]
         image = f"frames/{index:04d}.png"
-        try:
-            digest = hashlib.sha256((path / image).read_bytes()).hexdigest()
-        except OSError:
-            errors[index] = "missing_frame"
-            continue
-        if manifest["frames"].get(image) != digest:
-            errors[index] = "frame_hash_mismatch"
+        problem = frame_integrity(path / image, manifest["frames"].get(image), row["state"])
+        if problem:
+            errors[index] = problem
+    integrity_errors = [{"seq": seq, "reason": reason} for seq, reason in errors.items()]
+    integrity_errors.extend({"seq": seq, "reason": "frame_reference_mismatch"} for seq in sorted(reference_errors))
     results = []
     for row in rows:
         if row["type"] not in ("observed", "rejected"):
             continue
         verdict, reason = row["verdict"], row["reason"]
-        if row["type"] == "observed":
+        if row["seq"] in reference_errors:
+            verdict, reason = "unknown", "frame_reference_mismatch"
+        elif row["type"] == "observed":
             invalid = [errors.get(row[key], "missing_frame" if row[key] is None else None)
                        for key in ("before", "after")]
             if any(invalid):
                 verdict, reason = "unknown", next(error for error in invalid if error)
         results.append({**{key: row[key] for key in ("seq", "id", "actor", "kind", "target")},
-                        "verdict": verdict, "reason": reason})
-    return {"source": "synthetic", "live": "NOT_RUN", "replay": "verified", "results": results}
+                        "recordedVerdict": row["verdict"], "verdict": verdict, "reason": reason})
+    return {"source": "synthetic", "live": "NOT_RUN", "dispatches": dispatches,
+            "replay": "observation_reference_mismatch" if reference_errors else "verified",
+            "integrityErrors": integrity_errors, "results": results}

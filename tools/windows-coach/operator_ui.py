@@ -302,7 +302,9 @@ class Operator:
             self.last_evidence = path
             self.open_button.configure(state="normal")
             unknown = sum(row["verdict"] == "unknown" for row in result["results"])
-            self.status.set(f"Replay xác định · {unknown} thao tác unknown · xem audit.json")
+            errors = len(result["integrityErrors"])
+            replay = ("Replay xác định" if result["replay"] == "verified" else "Tham chiếu replay sai")
+            self.status.set(f"{replay} · {unknown} thao tác unknown · {errors} lỗi toàn vẹn · xem audit.json")
         except (OSError, ValueError, KeyError, TypeError, IndexError) as error:
             self.status.set(f"Không xác minh được bundle · {error}")
 
