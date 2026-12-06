@@ -28,12 +28,32 @@ int main() {
         {8, 1, Cell{2, 3}, true},
         {9, 0, Cell{2, 1}, true},
     }};
-    const TargetSelection picked = select_nearest_target(1, 0, Cell{2, 2}, 2, dims, candidates);
+    // Actor unit_id 0 is valid per contracts/v1 UnitId semantics.
+    const TargetSelection picked = select_nearest_target(0, 0, Cell{2, 2}, 2, dims, candidates);
     TFT_EXPECT(picked.status == TargetStatus::Selected);
     TFT_EXPECT(picked.target_id.has_value() && *picked.target_id == 8);
     TFT_EXPECT(picked.distance_hex == 1);
 
-    const TargetSelection oob = select_nearest_target(0, 0, Cell{2, 2}, 1, dims, candidates);
+    // Exercise row -> col -> unit_id tie-breaking in reverse candidate order.
+    const std::array<TargetCandidate, 2> row_tie{{
+        {5, 1, Cell{2, 3}, true},
+        {99, 1, Cell{2, 1}, true},
+    }};
+    TFT_EXPECT(select_nearest_target(1, 0, Cell{2, 2}, 2, dims, row_tie).target_id == 99);
+
+    const std::array<TargetCandidate, 2> col_tie{{
+        {3, 1, Cell{3, 2}, true},
+        {77, 1, Cell{1, 2}, true},
+    }};
+    TFT_EXPECT(select_nearest_target(1, 0, Cell{2, 2}, 2, dims, col_tie).target_id == 77);
+
+    const std::array<TargetCandidate, 2> id_tie{{
+        {42, 1, Cell{3, 2}, true},
+        {12, 1, Cell{3, 2}, true},
+    }};
+    TFT_EXPECT(select_nearest_target(1, 0, Cell{2, 2}, 2, dims, id_tie).target_id == 12);
+
+    const TargetSelection oob = select_nearest_target(1, 2, Cell{2, 2}, 1, dims, candidates);
     TFT_EXPECT(oob.status == TargetStatus::Invalid);
     return 0;
 }

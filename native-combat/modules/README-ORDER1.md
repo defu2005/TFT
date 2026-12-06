@@ -26,7 +26,7 @@ done
 
 ## Phase B Wiring Checklist (Execute ONLY After Real Gate G1 `PASS`)
 
-1. Confirm signed real Gate G1 receipt (`>= 50` real `holdout-sealed` samples, `unknown_coercion == 0`, `decision == "PASS"`).
+1. Confirm independent auditor `PASS_SCOPE` on accepted worker commit SHA, explicit user permission to integrate, and signed real Gate G1 receipt (`>= 50` real `holdout-sealed` samples, `unknown_coercion == 0`, `decision == "PASS"`). A00 performs steps 2–5 only after user permission.
 2. Run `python3 native-combat/integration/contract_hash.py --verify` (`OK`).
 3. Apply the gated `TFT_ENABLE_ORDER1` block from [`docs/native-combat-a06-a15-readiness.md`](../../docs/native-combat-a06-a15-readiness.md#L70-L185) to `native-combat/CMakeLists.txt` with `TFT_ENABLE_ORDER1=OFF` default.
 4. Register explicit bootstrap hooks in `src/main.cpp` and `integration/tests/contract_tests.cpp` only (preserve acyclic `native_core` DAG).

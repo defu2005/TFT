@@ -38,8 +38,15 @@ AmountMilli gain_mana(const TimingConfig& cfg, TimingState& state, AmountMilli d
 }
 
 StepOutcome begin_attack(const TimingConfig& cfg, TimingState& state, TimeMs now_ms) noexcept {
-    if (!valid_timing(cfg) || now_ms < 0 || now_ms > max_combat_ms) {
+    if (!valid_timing(cfg) || now_ms < 0 || now_ms > max_combat_ms
+        || cfg.windup_ms > (max_combat_ms - now_ms)) {
         return {ActionPhase::Invalid, false, false};
+    }
+    if (state.phase == ActionPhase::Recovery) {
+        if (now_ms < state.phase_end_ms) {
+            return {ActionPhase::Recovery, false, false};
+        }
+        state.phase = ActionPhase::Idle;
     }
     if (state.phase != ActionPhase::Idle && state.phase != ActionPhase::Cancelled) {
         return {state.phase, false, false};
@@ -56,7 +63,7 @@ StepOutcome complete_windup(const TimingConfig& cfg, TimingState& state, TimeMs 
     if (state.phase != ActionPhase::Windup || now_ms < state.phase_end_ms) {
         return {state.phase, false, false};
     }
-    gain_mana(cfg, state, cfg.mana_attack_m);
+    static_cast<void>(gain_mana(cfg, state, cfg.mana_attack_m));
     const bool can_cast = cfg.mana_cap_m > 0 && state.mana_m >= cfg.mana_cap_m;
     if (can_cast) {
         state.phase = ActionPhase::Casting;

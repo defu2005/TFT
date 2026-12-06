@@ -78,7 +78,7 @@ TargetSelection select_nearest_target(
     std::uint32_t range_hex,
     BoardDims dims,
     std::span<const TargetCandidate> candidates) noexcept {
-    if (actor_id == 0 || actor_team >= 2 || range_hex < 1 || range_hex > 64
+    if (actor_team >= 2 || range_hex < 1 || range_hex > 64
         || !cell_in_bounds(actor_cell, dims)) {
         return {TargetStatus::Invalid, std::nullopt, 0};
     }
@@ -88,7 +88,7 @@ TargetSelection select_nearest_target(
     bool saw_enemy = false;
 
     for (const auto& cand : candidates) {
-        if (!cand.alive || cand.unit_id == 0 || cand.unit_id == actor_id) {
+        if (!cand.alive || cand.unit_id == actor_id) {
             continue;
         }
         if (cand.team >= 2 || cand.team == actor_team || !cell_in_bounds(cand.cell, dims)) {

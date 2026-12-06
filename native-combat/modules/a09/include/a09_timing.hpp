@@ -20,11 +20,12 @@ static_assert(static_cast<std::uint16_t>(ActionPhase::Invalid) == 0);
 static_assert(static_cast<std::uint16_t>(ActionPhase::Unknown) != 0);
 
 struct TimingConfig {
-    tft::contracts::v1::TimeMs attack_period_ms{1000};
-    tft::contracts::v1::TimeMs windup_ms{300};
-    tft::contracts::v1::AmountMilli mana_cap_m{100000};
-    tft::contracts::v1::AmountMilli mana_attack_m{10000};
-    tft::contracts::v1::AmountMilli mana_hit_m{5000};
+    // Missing mechanics inputs (-1 / 0) MUST fail closed in valid_timing(), never invent defaults.
+    tft::contracts::v1::TimeMs attack_period_ms{0};
+    tft::contracts::v1::TimeMs windup_ms{-1};
+    tft::contracts::v1::AmountMilli mana_cap_m{-1};
+    tft::contracts::v1::AmountMilli mana_attack_m{-1};
+    tft::contracts::v1::AmountMilli mana_hit_m{-1};
 };
 
 struct TimingState {

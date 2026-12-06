@@ -85,6 +85,11 @@ public:
             auto& slot = slots_[i];
             if (slot.active && slot.owner_unit == owner_unit
                 && slot.effect_key == effect_key && slot.origin == origin) {
+                // Reject conflicting max_stacks before mutating slot state so refresh is order-independent.
+                if (slot.max_stacks != max_stacks) {
+                    --triggers_this_tick_;
+                    return ApplyStatus::Invalid;
+                }
                 if (slot.stacks < slot.max_stacks) {
                     ++slot.stacks;
                 }

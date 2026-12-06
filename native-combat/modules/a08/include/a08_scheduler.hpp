@@ -31,6 +31,11 @@ struct ScheduledEvent {
     std::uint32_t payload{0};
 };
 
+inline constexpr std::uint32_t kSubstreamVersion = 1U;
+inline constexpr std::uint64_t kSubstreamCombatTargetingV1 = 0x54415247455431ULL;
+inline constexpr std::uint64_t kSubstreamCombatCritV1 = 0x4352495431ULL;
+inline constexpr std::uint64_t kSubstreamCombatEffectsV1 = 0x45464645435431ULL;
+
 [[nodiscard]] tft::integration::AdapterSpec descriptor() noexcept;
 [[nodiscard]] PrngState derive_substream(
     tft::contracts::v1::Seed root_seed, std::uint64_t domain_tag) noexcept;
