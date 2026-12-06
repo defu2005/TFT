@@ -59,14 +59,15 @@ def load_entries(manifest):
             entry.setdefault("split", "labels")
     deduped = GpuBudgetGuard.prepare_calibration_entries(entries)
     for entry in entries:
-        if entry["evidence_kind"].strip() != "real":
+        kind = entry.get("evidence_kind")
+        if not isinstance(kind, str) or kind.strip() != "real":
             raise PolicyViolationError("Synthetic evidence is forbidden during calibration.")
         split = str(entry.get("split") or "").strip().lower().replace("_", "-")
         if labels_manifest or split == "labels":
             validate_verdict(entry, inherited=metadata)
             if not labels_manifest:
                 validate_verdict(metadata)
-        elif "verdict" in entry:
+        elif "status" in entry or "verdict" in entry:
             validate_verdict(entry)
     return deduped
 
@@ -99,6 +100,8 @@ def load_joined_entries(crops_manifest, labels_manifest):
 
     crops_by_sha = {}
     for crop in crops:
+        if "status" in crop or "verdict" in crop:
+            validate_verdict(crop)
         digest = crop["sha256"].lower()
         previous = crops_by_sha.setdefault(digest, crop.copy())
         for field in ("confidence", "correct"):
@@ -114,9 +117,14 @@ def load_joined_entries(crops_manifest, labels_manifest):
         if digest not in crops_by_sha:
             raise ValueError(f"Label has no matching crop for sha256 {digest}.")
         entry = {**crops_by_sha[digest], "split": "calibration"}
-        entry.update({key: label[key] for key in ("confidence", "correct") if key in label})
+        for key in ("confidence", "correct"):
+            if key in label:
+                if key in entry and entry[key] != label[key]:
+                    raise ValueError(f"Conflicting {key} between crop and label for {digest}.")
+                entry[key] = label[key]
         observation = read_observation(entry)
-        if observations.setdefault(digest, observation) != observation:
+        raw_obs = None if observation is None else (float(entry["confidence"]), entry["correct"])
+        if observations.setdefault(digest, raw_obs) != raw_obs:
             raise ValueError(f"Conflicting label observations for crop {digest}.")
         joined.append(entry)
 
@@ -217,7 +225,7 @@ def main(argv=None):
         print(f"Calibration failed: {exc}", file=sys.stderr)
         return 1
     finally:
-        if not args.no_disconnect:
+        if not args.no_disconnect and not args.dry_run:
             auto_disconnect_colab()
 
 

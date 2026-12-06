@@ -134,7 +134,7 @@
         "Confirm calibration and holdout-sealed sample sets are disjoint.",
         "Confirm raw media is stored only on Drive and absent from Git."
       ],
-      "notes": "Uploaded bounded live Set 19 batches to 5 TB Google Drive with 100% disjoint calibration vs holdout-sealed evidence: manifests/evidence/calibration.manifest.json (1 VOD: youtube-0CseJ-zAMdw, drive_file_id=16lVp42ZA8xvPiTtn_AvcGPKkWd3_tu7T), manifests/evidence/ocr-crops.manifest.json (16 balanced HUD crops across 2 frames), manifests/evidence/holdout-sealed.manifest.json (1 disjoint VOD: youtube-3vTEH03Y2Jk, drive_file_id=1kkh2Y61q3mQ9s4HK_ZVm_fr9gCN09oVa); 0 raw media or lock files in Git."
+      "notes": "Uploaded bounded live Set 19 batches #1-#2 to 5 TB Google Drive with 100% disjoint calibration vs holdout-sealed evidence: manifests/evidence/calibration.manifest.json (3 VODs: youtube-0CseJ-zAMdw [16lVp42ZA8xvPiTtn_AvcGPKkWd3_tu7T], youtube-9Fp0ANW4xhk [18MDM27LvxET-zgDRPwgXyJ8AVE8oaCBl], youtube-RttxdnBagx0 [1dYalZlylChUVpFeT73NBWBRjAtHOH3a2]), manifests/evidence/ocr-crops.manifest.json (48 balanced HUD crops across 3 calibration VODs), manifests/evidence/holdout-sealed.manifest.json (3 disjoint VODs: youtube-3vTEH03Y2Jk [1kkh2Y61q3mQ9s4HK_ZVm_fr9gCN09oVa], youtube-FDhy4VXuLWo [1MBHKNVikXChQv12JGqfNwtq5sNOVEEJ0], youtube-FJo4SWtKhJ8 [1Ney3G1t-532OxT1xWNYaBOECDQuLGVEC]); 0 raw media or lock files in Git."
     },
     {
       "id": "W8-02",

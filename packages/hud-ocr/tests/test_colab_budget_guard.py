@@ -217,6 +217,37 @@ class ColabBudgetGuardTests(unittest.TestCase):
                 {**crop, "split": "calibration", "confidence": 85, "correct": False},
             ])
 
+    def test_joined_and_standalone_reject_rejected_status_and_pre_truncation_conflicts(self) -> None:
+        crop = {"split": "ocr-crops", "evidence_kind": "real", "sha256": "a" * 64}
+        label = {"split": "labels", "evidence_kind": "real", "sha256": "b" * 64,
+                 "crop_sha256": crop["sha256"], "verdict": "PROMOTE_CANONICAL",
+                 "confidence": 80.1, "correct": True}
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            standalone = root / "standalone.json"
+            standalone.write_text(json.dumps([{
+                "split": "calibration", "evidence_kind": "real", "sha256": "a" * 64,
+                "status": "HOLD_FOR_REVIEW",
+            }]), encoding="utf-8")
+            with self.assertRaisesRegex(PolicyViolationError, "PROMOTE_CANONICAL"):
+                load_entries(standalone)
+
+            crops = root / "crops.json"
+            labels = root / "labels.json"
+            crops.write_text(json.dumps([{**crop, "status": "HOLD_FOR_REVIEW"}]), encoding="utf-8")
+            labels.write_text(json.dumps([label]), encoding="utf-8")
+            with self.assertRaisesRegex(PolicyViolationError, "PROMOTE_CANONICAL"):
+                load_joined_entries(crops, labels)
+
+            crops.write_text(json.dumps([{**crop, "confidence": 90.0, "correct": True}]), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "Conflicting confidence between crop and label"):
+                load_joined_entries(crops, labels)
+
+            crops.write_text(json.dumps([crop]), encoding="utf-8")
+            labels.write_text(json.dumps([label, {**label, "confidence": 80.9}]), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "Conflicting label observations"):
+                load_joined_entries(crops, labels)
+
     def test_calibration_notebook_format_and_runtime_cleanup(self) -> None:
         notebook = json.loads((PKG_ROOT / "colab_calibrate_set19.ipynb").read_text(encoding="utf-8"))
         self.assertGreaterEqual(notebook["nbformat"], 4)
