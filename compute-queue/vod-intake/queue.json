@@ -121,8 +121,7 @@
       "patch": "19.x",
       "duration_sec": 902,
       "published_at": null,
-      "status": "uploaded",
-      "split": "calibration"
+      "status": "uploaded"
     },
     {
       "platform": "youtube",
@@ -243,8 +242,7 @@
       "patch": "19.x",
       "duration_sec": 1031,
       "published_at": null,
-      "status": "uploaded",
-      "split": "holdout-sealed"
+      "status": "uploaded"
     },
     {
       "platform": "youtube",
@@ -380,12 +378,34 @@
     },
     {
       "platform": "youtube",
+      "video_id": "83hVqBiVhRg",
+      "canonical_url": "https://www.youtube.com/watch?v=83hVqBiVhRg",
+      "title": "He Discovered the STRONGEST Jazz Comp in the Game",
+      "channel": "Subzeroark",
+      "patch": "19.x",
+      "duration_sec": 1175,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
       "video_id": "8wpeeI_m2hE",
       "canonical_url": "https://www.youtube.com/watch?v=8wpeeI_m2hE",
       "title": "USANDO COLLAB PRA RUSHAR 10  - TFT SET 19",
       "channel": "bio1uc",
       "patch": "19.x",
       "duration_sec": 2041,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
+      "video_id": "99KKQ_KPC7Q",
+      "canonical_url": "https://www.youtube.com/watch?v=99KKQ_KPC7Q",
+      "title": "How I Hit The Most BROKEN Combo In TFT Set 19",
+      "channel": "More CammyTFT",
+      "patch": "19.x",
+      "duration_sec": 2161,
       "published_at": null,
       "status": "queued"
     },
@@ -398,8 +418,7 @@
       "patch": "19.x",
       "duration_sec": 732,
       "published_at": null,
-      "status": "uploaded",
-      "split": "calibration"
+      "status": "uploaded"
     },
     {
       "platform": "youtube",
@@ -498,8 +517,7 @@
       "patch": "19.x",
       "duration_sec": 972,
       "published_at": null,
-      "status": "uploaded",
-      "split": "calibration"
+      "status": "uploaded"
     },
     {
       "platform": "youtube",
@@ -532,8 +550,7 @@
       "patch": "19.x",
       "duration_sec": 1025,
       "published_at": null,
-      "status": "uploaded",
-      "split": "calibration"
+      "status": "uploaded"
     },
     {
       "platform": "youtube",
@@ -676,8 +693,7 @@
       "patch": "19.x",
       "duration_sec": 882,
       "published_at": null,
-      "status": "uploaded",
-      "split": "holdout-sealed"
+      "status": "uploaded"
     },
     {
       "platform": "youtube",
@@ -688,8 +704,7 @@
       "patch": "19.x",
       "duration_sec": 884,
       "published_at": null,
-      "status": "uploaded",
-      "split": "holdout-sealed"
+      "status": "uploaded"
     },
     {
       "platform": "youtube",
@@ -711,8 +726,7 @@
       "patch": "19.x",
       "duration_sec": 859,
       "published_at": null,
-      "status": "uploaded",
-      "split": "calibration"
+      "status": "uploaded"
     },
     {
       "platform": "youtube",
@@ -749,6 +763,17 @@
     },
     {
       "platform": "youtube",
+      "video_id": "IsdE0CUPMro",
+      "canonical_url": "https://www.youtube.com/watch?v=IsdE0CUPMro",
+      "title": "TFT SET 19 IS OFFICIALLY OUT - the grind begins",
+      "channel": "Scarra VODs",
+      "patch": "19.x",
+      "duration_sec": 25077,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
       "video_id": "KNIZvHB4yxI",
       "canonical_url": "https://www.youtube.com/watch?v=KNIZvHB4yxI",
       "title": "🔴 LIVE: [TFT Set 19 PBE] Day 3 | Learn Before LIVE Server 🔒",
@@ -778,8 +803,7 @@
       "patch": "19.x",
       "duration_sec": 821,
       "published_at": null,
-      "status": "uploaded",
-      "split": "calibration"
+      "status": "uploaded"
     },
     {
       "platform": "youtube",
@@ -838,12 +862,45 @@
     },
     {
       "platform": "youtube",
+      "video_id": "Lf2IpE5_OHQ",
+      "canonical_url": "https://www.youtube.com/watch?v=Lf2IpE5_OHQ",
+      "title": "My Brain Cant Handle Set 19 PBE | TFT Set 19 Stream Vod 28/11/26",
+      "channel": "RhodesRMRVods",
+      "patch": "19.x",
+      "duration_sec": 7335,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
+      "video_id": "Lgt4FPZ1ZAU",
+      "canonical_url": "https://www.youtube.com/watch?v=Lgt4FPZ1ZAU",
+      "title": "My Illaoi Printed Over 80 Gold | 28th November Prismatic Tour Set 19",
+      "channel": "SendTFT VODs",
+      "patch": "19.x",
+      "duration_sec": 17662,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
       "video_id": "N5mrBP8HDOQ",
       "canonical_url": "https://www.youtube.com/watch?v=N5mrBP8HDOQ",
       "title": "New Set Is Here And AND ITS ALL PRISMATIC!",
       "channel": "robinsongz - TFT",
       "patch": "19.x",
       "duration_sec": 1602,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
+      "video_id": "OJ68FNPEYAY",
+      "canonical_url": "https://www.youtube.com/watch?v=OJ68FNPEYAY",
+      "title": "This Artifact Turns 3-Cost Amumu Into a 1v9 Carry! | TFT Set 19",
+      "channel": "ZorbTFT",
+      "patch": "19.x",
+      "duration_sec": 804,
       "published_at": null,
       "status": "queued"
     },
@@ -966,8 +1023,7 @@
       "patch": "19.1b",
       "duration_sec": 693,
       "published_at": null,
-      "status": "uploaded",
-      "split": "calibration"
+      "status": "uploaded"
     },
     {
       "platform": "youtube",
@@ -1022,8 +1078,7 @@
       "patch": "19.x",
       "duration_sec": 687,
       "published_at": null,
-      "status": "uploaded",
-      "split": "holdout-sealed"
+      "status": "uploaded"
     },
     {
       "platform": "youtube",
@@ -1056,8 +1111,7 @@
       "patch": "19.1",
       "duration_sec": 925,
       "published_at": null,
-      "status": "uploaded",
-      "split": "holdout-sealed"
+      "status": "uploaded"
     },
     {
       "platform": "youtube",
@@ -1101,8 +1155,7 @@
       "patch": "19.x",
       "duration_sec": 1171,
       "published_at": null,
-      "status": "uploaded",
-      "split": "holdout-sealed"
+      "status": "uploaded"
     },
     {
       "platform": "youtube",
@@ -1123,6 +1176,17 @@
       "channel": "Subzeroark",
       "patch": "19.x",
       "duration_sec": 1186,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
+      "video_id": "Vr_y11Cgtl4",
+      "canonical_url": "https://www.youtube.com/watch?v=Vr_y11Cgtl4",
+      "title": "🔴 SET 19 IS LIVE - LET'S CLIMB | Teamfight Tactics Set 19",
+      "channel": "schnekec",
+      "patch": "19.x",
+      "duration_sec": 14203,
       "published_at": null,
       "status": "queued"
     },
@@ -1194,6 +1258,17 @@
     },
     {
       "platform": "youtube",
+      "video_id": "YM3Y9Rh_a00",
+      "canonical_url": "https://www.youtube.com/watch?v=YM3Y9Rh_a00",
+      "title": "I Used A PRISMATIC Cheat Code To Find 9 Copies Of Vi!",
+      "channel": "Send TFT",
+      "patch": "19.x",
+      "duration_sec": 2084,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
       "video_id": "YxjZAWBt7ys",
       "canonical_url": "https://www.youtube.com/watch?v=YxjZAWBt7ys",
       "title": "TFT SET 19 AO VIVO | DO ZERO AO CHALLENGER",
@@ -1211,6 +1286,17 @@
       "channel": "Shylence",
       "patch": "19.x",
       "duration_sec": 21432,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
+      "video_id": "ZAFkllkKoAc",
+      "canonical_url": "https://www.youtube.com/watch?v=ZAFkllkKoAc",
+      "title": "Rank 1 NA Played the STRONGEST Fast 9 Comp of Set 19",
+      "channel": "Subzeroark",
+      "patch": "19.x",
+      "duration_sec": 1189,
       "published_at": null,
       "status": "queued"
     },
@@ -1256,8 +1342,7 @@
       "patch": "19.1",
       "duration_sec": 809,
       "published_at": null,
-      "status": "uploaded",
-      "split": "holdout-sealed"
+      "status": "uploaded"
     },
     {
       "platform": "youtube",
@@ -1322,6 +1407,17 @@
       "channel": "Shylence",
       "patch": "19.x",
       "duration_sec": 16399,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
+      "video_id": "bk4_0D4ZOiE",
+      "canonical_url": "https://www.youtube.com/watch?v=bk4_0D4ZOiE",
+      "title": "I Had 2 Juggernaut Emblems At 2-1?! | 25th November Prismatic Tour Set 19",
+      "channel": "SendTFT VODs",
+      "patch": "19.x",
+      "duration_sec": 18696,
       "published_at": null,
       "status": "queued"
     },
@@ -1421,6 +1517,17 @@
       "channel": "KubPomJin",
       "patch": "19.x",
       "duration_sec": 8901,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
+      "video_id": "eg4Edvc1E5Q",
+      "canonical_url": "https://www.youtube.com/watch?v=eg4Edvc1E5Q",
+      "title": "This is the BEST AP Comp in the Game",
+      "channel": "Subzeroark",
+      "patch": "19.x",
+      "duration_sec": 1137,
       "published_at": null,
       "status": "queued"
     },
@@ -1954,6 +2061,17 @@
     },
     {
       "platform": "youtube",
+      "video_id": "scV8MSe86qI",
+      "canonical_url": "https://www.youtube.com/watch?v=scV8MSe86qI",
+      "title": "I Broke the Game on Day 1 (Max Cap Flex)",
+      "channel": "Dishsoap",
+      "patch": "19.x",
+      "duration_sec": 1803,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
       "video_id": "snwQjoBQcmw",
       "canonical_url": "https://www.youtube.com/watch?v=snwQjoBQcmw",
       "title": "TFT SET 19 PBE!!! 🔴 PRISMATIC TOUR",
@@ -2119,7 +2237,7 @@
     }
   ],
   "stats": {
-    "accepted": 191,
+    "accepted": 203,
     "rejected_non_set19": 2,
     "rejected_duplicate": 0,
     "rejected_invalid": 0
