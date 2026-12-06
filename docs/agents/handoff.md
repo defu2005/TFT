@@ -98,7 +98,7 @@ Bất kỳ orchestrator nào (Antigravity, Claude Code, Codex, Cursor, Gemini CL
 
 ### 3. Danh sách mục bắt buộc trong `docs/handoffs/orchestrator-latest.md`
 
-1. **Metadata:** Thời điểm cập nhật (ISO + múi giờ), commit `master` mới nhất (`HEAD`), trạng thái (`ACTIVE` / `PAUSED` / `BLOCKED` / `DONE`), repo mục tiêu và thư mục làm việc chuẩn.
+1. **Metadata:** Thời điểm cập nhật (ISO + múi giờ), commit `master` đã xác minh gần nhất trước PR handoff (`last verified master commit`, vì chính commit/merge handoff sẽ tiến thêm một SHA trên `master`), trạng thái (`ACTIVE` / `PAUSED` / `BLOCKED` / `DONE`), repo mục tiêu và thư mục làm việc chuẩn.
 2. **Resource Pool:** Danh sách tài nguyên khả dụng (tài khoản Google AI Pro / Drive / Colab Pro, OmniRoute combos, Codex Cloud/CLI seats, ChatGPT Web, GitHub CI) và quy tắc định tuyến chi phí/quota.
 3. **Backlog Snapshot:** Các Wave đã xong gần nhất và từng hạng mục `pending` / `in_progress` còn lại.
 4. **External State & Drive IDs:** Bảng thư mục/file ID trên Google Drive (`TFT-Evidence`) và tiến độ thực tế ngoài Git (số VOD/crop đã `PROMOTE_CANONICAL`, số file `holdout-sealed`).
@@ -108,7 +108,7 @@ Bất kỳ orchestrator nào (Antigravity, Claude Code, Codex, Cursor, Gemini CL
 
 ### 4. Thứ tự tiếp quản chuẩn cho Orchestrator mới
 
-1. Đọc [`docs/handoffs/orchestrator-latest.md`](../handoffs/orchestrator-latest.md) và [`docs/autonomous-backlog.json`](../autonomous-backlog.json).
-2. Chạy `git fetch origin master` và `git log -n 10 --oneline origin/master` để kiểm tra commit mới hơn handoff (nếu có).
+1. Chạy `git fetch origin master` và `git log -n 10 --oneline origin/master` trước tiên để đồng bộ tham chiếu từ remote.
+2. Đọc [`docs/handoffs/orchestrator-latest.md`](../handoffs/orchestrator-latest.md) và [`docs/autonomous-backlog.json`](../autonomous-backlog.json) trực tiếp từ revision đã fetch (`git show origin/master:docs/handoffs/orchestrator-latest.md`, `git show origin/master:docs/autonomous-backlog.json`) hoặc sau khi fast-forward một worktree sạch lên `origin/master` — **không đọc từ checkout cũ chưa cập nhật**.
 3. Kiểm tra tài khoản/công cụ kết nối (`gdrive`, `gh`, `fleet.py status`, `omniroute_cost_report`, hoặc công cụ tương đương của nền tảng hiện tại).
 4. Đối chiếu trạng thái Drive (`holdout-sealed`, `manifests/`, `labels/`). **Nếu code đã xác minh hoặc Drive thực tế khác với handoff, tin code/Drive và cập nhật lại handoff ngay trước khi làm tiếp.**

@@ -5,8 +5,8 @@
 
 ## 1. Metadata
 
-- **Cập nhật lần cuối:** `2026-12-06T23:24:00+07:00`
-- **Base `master` trước PR này:** `86286cd3` (PR #108 merge sau PR #109 `8f4fb521`; xác minh qua `git log -n 5 --oneline origin/master`)
+- **Cập nhật lần cuối:** `2026-12-06T23:27:00+07:00`
+- **Commit `master` đã xác minh gần nhất trước PR này:** `86286cd3` (PR #108 merge sau PR #109 `8f4fb521`; các commit của chính PR handoff sẽ nối tiếp sau mốc này, luôn kiểm tra bằng `git log -n 10 --oneline origin/master`)
 - **Trạng thái tổng:** `ACTIVE` — còn **3 hạng mục Wave 8–10**: `W8-02`, `W9-01`, `W10-01` (xem [`docs/autonomous-backlog.json`](../autonomous-backlog.json))
 - **Repo mục tiêu:** `https://github.com/defu2005/TFT`
 - **Local monorepo worktree chuẩn:** `C:\Users\defu\Projects\tft-coach-monorepo` (tạo nhánh tính năng sạch từ `origin/master`; xóa nhánh tạm sau khi squash-merge)
@@ -44,34 +44,33 @@
 
 #### 1) `W8-02` — Dual-pass Vision Labeling + Real Tesseract Scoring (`in_progress`)
 - **Mục tiêu:** Gắn nhãn dual-pass và chấm điểm Tesseract thật trên `217` real OCR crops trong [`manifests/evidence/ocr-crops.manifest.json`](../../manifests/evidence/ocr-crops.manifest.json) (`13` calibration VODs), chỉ promote qua cổng `canonicalize_vod_output.py --strict --require-complete` + `check_consistency.py --strict` (`PROMOTE_CANONICAL`).
-- **Đã xử lý `8 / 13` VOD (`128 / 217` crops):**
-  - **6 gameplay VODs đạt `PROMOTE_CANONICAL` (`agreement_rate: 1.0`, `conflicts: 0`, tổng `96` crops thật):**
-    - `0CseJ-zAMdw` (`16/16`), `9Fp0ANW4xhk` (`16/16`), `GslQdjzU0Rk` (`16/16`), `Bqxi13RgFx8` (`16/16`), `6bcjpB6DTeM` (`16/16`), `L-fTdaApRVM` (`16/16`).
-    - Bản `96` crops đã được sync lên Drive file `all_ground_truth.json` (`1lZwze_gEfMFcnwIrkDpeAxeJGT211UVV`).
+- **Đã xử lý `9 / 13` VOD (`144 / 217` crops):**
+  - **7 gameplay VODs đạt `PROMOTE_CANONICAL` (`agreement_rate: 1.0`, `conflicts: 0`, tổng `112` crops thật):**
+    - `0CseJ-zAMdw` (`16/16`), `9Fp0ANW4xhk` (`16/16`), `GslQdjzU0Rk` (`16/16`), `Bqxi13RgFx8` (`16/16`), `6bcjpB6DTeM` (`16/16`), `L-fTdaApRVM` (`16/16`), `UpKWWrefbQQ` (`16/16`).
+    - Giữ lại từng file canonical JSON (`pass1/pass2`) + `promotion_receipt.json` (`verdict: "PROMOTE_CANONICAL"`, `canonical_sha256` khớp byte file canonical) theo từng VOD, đồng bộ bản gộp `all_ground_truth.json` lên Drive (`1lZwze_gEfMFcnwIrkDpeAxeJGT211UVV`; `96` đã sync, đang cập nhật lên `112`).
   - **2 VOD không chứa HUD TFT đã loại hợp lệ (`NEEDS_RECHECK`, `conflicts: 0`, `high_unknown_ratio: 1.0`, đã kiểm tra ảnh thực tế):**
     - `RttxdnBagx0` (`16/16`: màn hình Windows/Chrome tiếng Hàn), `Ktq7lylkP44` (`16/16`: anime intro splash Set 19).
-- **Còn lại `5 / 13` VOD (`89` crops chưa gắn nhãn):**
-  1. `UpKWWrefbQQ` (`16` crops — đã tải `15/16` sang scratch cục bộ)
-  2. `gAE3_PxFllI` (`16` crops)
-  3. `SnVBZ5s9mKc` (`16` crops)
-  4. `YEQyadZpDBA` (`16` crops)
-  5. `CAaL9bik3wM` (`25` crops)
-- **Bước cuối của `W8-02` (bắt buộc chạy trên Linux/Colab):**
+- **Còn lại `4 / 13` VOD (`73` crops chưa gắn nhãn):**
+  1. `gAE3_PxFllI` (`16` crops — đã tải `3/16` sang scratch cục bộ)
+  2. `SnVBZ5s9mKc` (`16` crops)
+  3. `YEQyadZpDBA` (`16` crops)
+  4. `CAaL9bik3wM` (`25` crops)
+- **Bước cuối của `W8-02` (bắt buộc chạy trên Linux/Colab) & phân tách theo VOD:**
   - Máy Windows cục bộ hiện không cài `tesseract` binary và `PIL`.
-  - Mount Drive trên Colab CPU (hoặc tài khoản Colab Pro thứ 2), `apt-get install -y tesseract-ocr`, chạy [`packages/hud-ocr/score_crops_tesseract.py`](../../packages/hud-ocr/score_crops_tesseract.py) trên `/content/drive/MyDrive/TFT-Evidence/ocr-crops` + `labels/all_ground_truth.json` để sinh real `(confidence, correct)` observations (TUYỆT ĐỐI không bịa số liệu).
+  - Mount Drive trên Colab CPU (hoặc tài khoản Colab Pro thứ 2), `apt-get install -y tesseract-ocr`, chạy [`packages/hud-ocr/score_crops_tesseract.py`](../../packages/hud-ocr/score_crops_tesseract.py) trên `/content/drive/MyDrive/TFT-Evidence/ocr-crops` + `labels/all_ground_truth.json` để sinh map `{crop_sha256: {"confidence": int, "correct": bool}}` thật (TUYỆT ĐỐI không bịa số liệu).
+  - Do [`packages/hud-ocr/export_calibration_labels.py`](../../packages/hud-ocr/export_calibration_labels.py) chỉ nhận **một VOD/receipt tại một thời điểm** (so khớp `canonical_sha256` và từ chối observation thuộc VOD khác), hãy giữ lại từng cặp `(canonical.json, promotion_receipt.json)` của mỗi VOD đạt `PROMOTE_CANONICAL`, chia nhỏ map `observations` theo `video_id`, rồi chạy `export_calibration_labels.py --canonical ... --receipt ... --crops-manifest ... --observations ... --out ...` cho từng VOD.
 
 #### 2) `W9-01` — Real OCR Threshold Calibration trên Colab Pro GPU (`pending`, phụ thuộc `W8-02`)
-- Chạy [`packages/hud-ocr/export_calibration_labels.py`](../../packages/hud-ocr/export_calibration_labels.py) để join `PROMOTE_CANONICAL` labels + real Tesseract observations.
-- Chạy `packages/hud-ocr/colab_calibrate_set19.ipynb` / `colab_calibrate_set19.py` trên **Colab Pro GPU** với `GpuBudgetGuard`, auto-checkpoint lên Drive `checkpoints/` (`1vBQHbFBnelx9gj_aUobQ4lGcrg9jgI9t`), và `runtime.unassign()` khi xong.
+- Gộp các file manifest đầu ra từng VOD (`split: "labels"`, `evidence_kind: "real"`, danh sách `entries`) thành một calibration labels manifest tổng hợp, rồi chạy `packages/hud-ocr/colab_calibrate_set19.ipynb` / `colab_calibrate_set19.py` (join với `manifests/evidence/ocr-crops.manifest.json`) trên **Colab Pro GPU** với `GpuBudgetGuard`, auto-checkpoint lên Drive `checkpoints/` (`1vBQHbFBnelx9gj_aUobQ4lGcrg9jgI9t`), và `runtime.unassign()` khi xong.
 - Mở PR cập nhật checkpoint metadata (chỉ JSON/manifest, không đưa binary nặng) + cập nhật `W8-02` & `W9-01` thành `done` trong `docs/autonomous-backlog.json`.
 
 #### 3) `W10-01` — Mở rộng `holdout-sealed` (`13 -> >= 50` VODs) & Gate G1 -> Wire `A06-A10` (`pending`)
 - Trên Drive `holdout-sealed` (`1Oivt02HmBXE4fBcX3w4NrrCp45gvio78`) hiện có `13` file `.mp4` thật.
-- Mục tiêu: chạy [`scripts/evidence/colab_vod_ingest_set19.ipynb`](../../scripts/evidence/colab_vod_ingest_set19.ipynb) trên **Colab CPU** (0 GPU Compute Units, có thể chạy song song trên một trong 2 tài khoản Google AI Pro) để tải thêm vào `MyDrive/TFT-Evidence/holdout-sealed` tới `>= 50` VODs hoàn toàn tách biệt với `calibration` / `ocr-crops`.
+- Do [`scripts/evidence/colab_vod_ingest_set19.ipynb`](../../scripts/evidence/colab_vod_ingest_set19.ipynb) mặc định `BATCH_SIZE = 10` (mỗi lượt **Run all** chỉ nạp tối đa `10` VOD mới trên **Colab CPU**, 0 GPU Compute Units), hãy **chạy lặp lại nhiều đợt** (hoặc tăng `BATCH_SIZE` có giới hạn rồi tiếp tục lặp trên một hoặc cả hai tài khoản Google AI Pro) vào `MyDrive/TFT-Evidence/holdout-sealed` và đối soát dần từng đợt cho tới khi đạt `>= 50` VODs tách biệt hoàn toàn với `calibration` / `ocr-crops`.
 - Khi Drive có batch mới + `holdout-sealed.manifest.json` / `ingest-receipt.json`:
-  1. Đối soát Drive file ID thật vào [`manifests/evidence/holdout-sealed.manifest.json`](../../manifests/evidence/holdout-sealed.manifest.json) và [`compute-queue/vod-intake/queue.json`](../../compute-queue/vod-intake/queue.json) trên nhánh sạch.
-  2. Verify `drive_manifest.py verify`, `scripts/evidence` tests, disjointness với `calibration`/`ocr-crops`, CI + CodeRabbit + OmniRoute -> squash-merge.
-  3. Chạy [`scripts/evidence/eval_gate_g1.py`](../../scripts/evidence/eval_gate_g1.py) `--strict-pass` trên `>= 50` mẫu thật; chỉ sau khi có `PASS` receipt mới wire `native-combat` Order-1 (`A06-A10`) theo `docs/native-combat-a06-a15-readiness.md`.
+  1. Đối soát Drive file ID thật vào [`manifests/evidence/holdout-sealed.manifest.json`](../../manifests/evidence/holdout-sealed.manifest.json) và [`compute-queue/vod-intake/queue.json`](../../compute-queue/vod-intake/queue.json) trên nhánh sạch; verify `drive_manifest.py verify`, `scripts/evidence` tests, disjointness với `calibration`/`ocr-crops`, CI + CodeRabbit + OmniRoute -> squash-merge.
+  2. Chuẩn bị đủ 2 đầu vào cho [`scripts/evidence/eval_gate_g1.py`](../../scripts/evidence/eval_gate_g1.py) (evaluator không chấm trực tiếp trên `.mp4`): (a) `--holdout-manifest` chứa `>= 50` mẫu `split: "holdout-sealed"`, `evidence_kind: "real"` kèm `sha256` và telemetry kỳ vọng (`expected`), và (b) `--predictions` JSON cùng `sha256` sinh từ lần chạy đánh giá trên các video holdout đó (giữ nguyên `unknown` là `null`, tuyệt đối không ép số `0`).
+  3. Chạy `python scripts/evidence/eval_gate_g1.py --holdout-manifest <path> --predictions <path> --min-samples 50 --strict-pass --output <receipt.json>`; chỉ sau khi receipt ghi `decision: "PASS"` mới wire `native-combat` Order-1 (`A06-A10`) theo `docs/native-combat-a06-a15-readiness.md`.
 
 ---
 
@@ -83,7 +82,7 @@
 | `holdout-sealed/` | `1Oivt02HmBXE4fBcX3w4NrrCp45gvio78` | Hiện có `13` `.mp4` thật (cần `>= 50` cho G1) |
 | `manifests/` | `1msALy3V10ZC_XlQQU32gn5YoIDT9CRNN` | Hiện có `.vod-evidence.lock` (`1_xERPar-HC69yqgifaQHhZpTaqkaekfr`) |
 | `labels/` | `13aONAdJBgELivdjeCECX4v4B-yiy42mj` | Chứa `all_ground_truth.json` |
-| `all_ground_truth.json` | `1lZwze_gEfMFcnwIrkDpeAxeJGT211UVV` | Đã sync `96` promoted real crops |
+| `all_ground_truth.json` | `1lZwze_gEfMFcnwIrkDpeAxeJGT211UVV` | Đã sync `96` crops; cục bộ đã đạt `112` promoted real crops (chờ sync) |
 | `ocr-crops/` | `1HzfYaubLn6rSObb2D5twlh-VNup8ioBH` | Đủ `217` crops thật của `13` calibration VODs |
 | `vods/` | `1BHFN3MkupcMjVL0eozyrxn2ylX6c7hOF` | Calibration VODs gốc |
 | `checkpoints/` | `1vBQHbFBnelx9gj_aUobQ4lGcrg9jgI9t` | Đích lưu checkpoint `W9-01` |
@@ -93,7 +92,7 @@
 ## 5. Active Blockers, Environment Pitfalls & Fixes
 
 1. **Colab `holdout-sealed` chưa tăng sau 13 VODs đầu:**
-   - Lúc `22:58 ICT`, ảnh chụp tab Colab cho thấy nút **Connect** và hai cell `[ ]` chưa chạy (runtime ngắt hoặc tab chưa Execute). Cần kết nối lại runtime Colab CPU (`colab_vod_ingest_set19.ipynb`) và chạy **Run all**, theo dõi `holdout-sealed/` trên Drive.
+   - Lúc `22:58 ICT`, ảnh chụp tab Colab cho thấy nút **Connect** và hai cell `[ ]` chưa chạy (runtime ngắt hoặc tab chưa Execute). Cần kết nối lại runtime Colab CPU (`colab_vod_ingest_set19.ipynb`), chạy lặp lại **Run all** qua từng đợt `BATCH_SIZE = 10` và theo dõi `holdout-sealed/` trên Drive tới khi đủ `>= 50` VODs.
 2. **Host `webview_browser` IPC bị treo (`OP_TIMEOUT`):**
    - Không dựa vào `webview_browser` của Antigravity khi nó timeout; theo dõi tiến độ Colab qua `gdrive readonly ls` hoặc yêu cầu người vận hành kiểm tra tab Colab nếu bị ngắt runtime.
 3. **Google Drive CLI rate limit & wrapper gotchas:**
@@ -110,9 +109,10 @@
 ## 6. Quick-Start Resume Runbook (5 phút đầu khi tiếp quản)
 
 ```powershell
-# 1. Kiểm tra repo sạch & lịch sử mới nhất
+# 1. Fetch & đọc bản mới nhất trực tiếp từ origin/master (không đọc từ checkout cũ)
 git -C C:\Users\defu\Projects\tft-coach-monorepo fetch origin master
 git -C C:\Users\defu\Projects\tft-coach-monorepo log -n 8 --oneline origin/master
+git -C C:\Users\defu\Projects\tft-coach-monorepo show origin/master:docs/handoffs/orchestrator-latest.md
 git -C C:\Users\defu\Projects\tft-coach-monorepo status --short
 
 # 2. Kiểm tra Drive & trạng thái holdout-sealed (truyền AGY_ACCOUNT đúng tài khoản chứa TFT-Evidence nếu có nhiều tài khoản)
@@ -125,9 +125,9 @@ python C:\Users\defu\.gemini\config\plugins\tft-factory\scripts\fleet.py status
 ```
 
 **Thứ tự hành động tiếp theo:**
-1. Kéo & gắn nhãn nốt 5 calibration VODs còn lại (`UpKWWrefbQQ`, `gAE3_PxFllI`, `SnVBZ5s9mKc`, `YEQyadZpDBA`, `CAaL9bik3wM`) -> sync `all_ground_truth.json` lên Drive `1lZwze_gEfMFcnwIrkDpeAxeJGT211UVV`.
-2. Trên Colab Linux (có thể chạy trên tài khoản Pro thứ 2), cài `tesseract-ocr` và chạy `packages/hud-ocr/score_crops_tesseract.py` -> `export_calibration_labels.py` -> `colab_calibrate_set19.ipynb` (GPU + `GpuBudgetGuard`) để đóng `W8-02` và `W9-01`.
-3. Khi Colab CPU `colab_vod_ingest_set19.ipynb` kéo xong `holdout-sealed` lên `>= 50` VODs, đối soát manifest vào `master`, chạy `eval_gate_g1.py --strict-pass`, và sau khi `PASS` mới wire `A06-A10` để đóng `W10-01`.
+1. Kéo & gắn nhãn nốt 4 calibration VODs còn lại (`gAE3_PxFllI`, `SnVBZ5s9mKc`, `YEQyadZpDBA`, `CAaL9bik3wM`) -> sync `all_ground_truth.json` lên Drive `1lZwze_gEfMFcnwIrkDpeAxeJGT211UVV`.
+2. Trên Colab Linux (có thể chạy trên tài khoản Pro thứ 2), cài `tesseract-ocr`, chạy `packages/hud-ocr/score_crops_tesseract.py`, tách observations theo từng VOD rồi chạy `export_calibration_labels.py` cho từng VOD + gộp manifest -> `colab_calibrate_set19.ipynb` (GPU + `GpuBudgetGuard`) để đóng `W8-02` và `W9-01`.
+3. Khi Colab CPU `colab_vod_ingest_set19.ipynb` lặp đủ các đợt `BATCH_SIZE = 10` để `holdout-sealed` đạt `>= 50` VODs, đối soát manifest vào `master`, chuẩn bị `--holdout-manifest` + `--predictions` JSON (giữ `unknown` là `null`), chạy `eval_gate_g1.py --min-samples 50 --strict-pass`, và sau khi `PASS` mới wire `A06-A10` để đóng `W10-01`.
 4. Sau mỗi mốc hoàn thành hoặc trước khi nhả phiên, cập nhật lại chính file này (`docs/handoffs/orchestrator-latest.md`) và `docs/autonomous-backlog.json` qua PR sạch.
 
 ---
