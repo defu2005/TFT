@@ -48,8 +48,11 @@ def read_queue(path: Path) -> list[dict]:
 def _manifest_docs(manifest_dir: Path, repo_manifest_dir: Path | None = None) -> list[tuple[Path, dict]]:
     docs = []
     directories = [manifest_dir]
-    if repo_manifest_dir is not None and repo_manifest_dir.resolve() != manifest_dir.resolve():
-        directories.append(repo_manifest_dir)
+    if repo_manifest_dir is not None:
+        if not repo_manifest_dir.is_dir():
+            raise ValueError(f"Repository manifest directory does not exist: {repo_manifest_dir}")
+        if repo_manifest_dir.resolve() != manifest_dir.resolve():
+            directories.append(repo_manifest_dir)
     for directory in directories:
         if not directory.exists():
             continue
@@ -299,6 +302,14 @@ def ingest_batch(
             ):
                 proposed_doc["schema"] = "tft.evidence.manifest.v2"
             errors = drive_manifest.validate_manifest_doc(proposed_doc)
+            if patch_metadata and proposed_doc.get("schema") != "tft.evidence.manifest.v2":
+                v2_probe = {
+                    "schema": "tft.evidence.manifest.v2",
+                    "split": split,
+                    "evidence_kind": "real",
+                    "entries": [proposed_entry],
+                }
+                errors = [*errors, *drive_manifest.validate_manifest_doc(v2_probe)]
             if errors:
                 raise ValueError("Invalid evidence entry: " + "; ".join(errors))
 

@@ -159,8 +159,8 @@ class ColabVodIngestTest(unittest.TestCase):
             "schema": "tft.evidence.manifest.v1", "split": "holdout-sealed",
             "evidence_kind": "real", "entries": [legacy_entry],
         }), encoding="utf-8")
-        item = {**self.item, "patch_id": "bad-patch", "patch_status": "resolved",
-                "ruleset_id": "bad-ruleset", "set_id": "19"}
+        item = {**self.item, "patch": "19.1b", "patch_id": "19.1b", "patch_status": "resolved",
+                "ruleset_id": "set19:19.1b:live", "set_id": "set19"}
         self.write_queue(item)
         with mock.patch.object(ingest, "download_vod", side_effect=lambda _url, path: path.write_bytes(b"new")):
             result = ingest.ingest_batch(queue_path=self.queue, manifest_dir=self.manifests,
@@ -239,6 +239,36 @@ class ColabVodIngestTest(unittest.TestCase):
         self.assertEqual(queue_item["status"], "queued")
         self.assertIsNone(queue_item.get("split"))
         self.assertIsNone(queue_item["duration_sec"])
+
+    def test_missing_repo_manifest_dir_fails_before_download(self):
+        missing_repo = self.root / "missing-repo-manifests"
+        with mock.patch.object(ingest, "download_vod") as dl:
+            with self.assertRaisesRegex(ValueError, "Repository manifest directory does not exist"):
+                ingest.ingest_batch(queue_path=self.queue, manifest_dir=self.manifests,
+                                    drive_output_dir=self.output, repo_manifest_dir=missing_repo)
+        dl.assert_not_called()
+
+    def test_legacy_holdout_rejects_invalid_v2_patch_metadata_before_download(self):
+        self.write_manifest("holdout-sealed", "holdout-sealed", source="https://youtu.be/legacyVID1111")
+        bad_tagged = {**self.item, "patch": "19.1b", "set_id": "set19", "patch_id": "19.1b",
+                      "patch_status": "ambiguous", "ruleset_id": "set19:19.1b:live"}
+        self.write_queue(bad_tagged)
+        with mock.patch.object(ingest, "download_vod") as dl:
+            with self.assertRaisesRegex(ValueError, "Invalid evidence entry"):
+                ingest.ingest_batch(queue_path=self.queue, manifest_dir=self.manifests,
+                                    drive_output_dir=self.output, split="holdout-sealed")
+        dl.assert_not_called()
+
+        valid_tagged = {**self.item, "patch": "19.1b", "set_id": "set19", "patch_id": "19.1b",
+                        "patch_status": "resolved", "ruleset_id": "set19:19.1b:live"}
+        self.write_queue(valid_tagged)
+        with mock.patch.object(ingest, "download_vod", side_effect=lambda _url, path: path.write_bytes(b"ok")):
+            res = ingest.ingest_batch(queue_path=self.queue, manifest_dir=self.manifests,
+                                      drive_output_dir=self.output, split="holdout-sealed")
+        self.assertEqual(res["results"][0]["status"], "ingested")
+        doc = json.loads((self.manifests / "holdout-sealed.manifest.json").read_text(encoding="utf-8"))
+        self.assertEqual(doc["schema"], "tft.evidence.manifest.v1")
+        self.assertEqual(doc["entries"][1]["ruleset_id"], "set19:19.1b:live")
 
 
 if __name__ == "__main__":
