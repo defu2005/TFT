@@ -70,6 +70,40 @@ class DriveManifestTests(unittest.TestCase):
         doc = json.loads(manifest_file.read_text(encoding="utf-8"))
         self.assertEqual(doc["entries"][0]["sha256"], hashlib.sha256(b"real-set19-bytes").hexdigest())
 
+    def test_v2_null_patch_status_compatibility_and_safe_record_sort(self) -> None:
+        entry = {
+            "file_name": "older.mp4", "sha256": "a" * 64, "size_bytes": 1,
+            "split": "calibration", "evidence_kind": "real", "patch": None,
+            "source": "test", "drive_file_id": "1DriveFileIdAbcDef12345",
+            "recorded_at": "2026-12-06T00:00:00Z", "patch_status": "ambiguous",
+        }
+        self.assertEqual(drive_manifest.validate_manifest_doc({
+            "schema": "tft.evidence.manifest.v2", "split": "calibration", "entries": [entry],
+        }), [])
+        for schema, status in (("tft.evidence.manifest.v1", "ambiguous"),
+                               (None, "ambiguous"),
+                               ("tft.evidence.manifest.v2", "resolved"),
+                               ("tft.evidence.manifest.v2", "pinned")):
+            invalid = {"schema": schema, "split": "calibration", "entries": [{**entry, "patch_status": status}]}
+            self.assertTrue(drive_manifest.validate_manifest_doc(invalid))
+
+        self.manifest_dir.mkdir(parents=True)
+        manifest_path = self.manifest_dir / "calibration.manifest.json"
+        manifest_path.write_text(json.dumps({
+            "schema": "tft.evidence.manifest.v2", "split": "calibration",
+            "evidence_kind": "real", "entries": [entry],
+        }), encoding="utf-8")
+        sample = self.root / "new.mp4"
+        sample.write_bytes(b"new")
+        args = argparse.Namespace(
+            local_file=str(sample), split="calibration", evidence_kind="real", drive_id="1DriveFileIdAbcDef12345",
+            upload=False, config=str(self.cfg_path), manifest_dir=str(self.manifest_dir),
+            patch="19.1", source="test",
+        )
+        self.assertEqual(drive_manifest.cmd_record(args), 0)
+        recorded = json.loads(manifest_path.read_text(encoding="utf-8"))
+        self.assertEqual([row["file_name"] for row in recorded["entries"]], ["older.mp4", "new.mp4"])
+
     def test_reject_synthetic_in_holdout_sealed(self) -> None:
         sample = self.root / "synth.mp4"
         sample.write_bytes(b"synthetic")
