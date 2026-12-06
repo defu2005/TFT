@@ -144,6 +144,7 @@ def process_batch(
     results = []
     crop_jobs = []
     crop_errors = []
+    deferred_error: ValueError | None = None
     with nullcontext() if dry_run else crops.evidence_lock(manifest_dir):
         with nullcontext() if dry_run else queue_lock(queue_path):
             items = read_queue(queue_path)
@@ -299,14 +300,18 @@ def process_batch(
                         proposed_doc["schema"] = "tft.evidence.manifest.v2"
                     errors = drive_manifest.validate_manifest_doc(proposed_doc, registry_path=patch_registry_path)
                     if errors:
-                        raise ValueError(f"Invalid v2 {split} entry before Drive upload: {', '.join(errors)}")
+                        deferred_error = ValueError(
+                            f"Invalid v2 {split} entry before Drive upload: {', '.join(errors)}"
+                        )
+                        break
                     if extract_crops and patch_metadata:
                         patch_status = patch_metadata.get("patch_status")
                         if patch_status not in {"resolved", "pinned"}:
-                            raise ValueError(
+                            deferred_error = ValueError(
                                 f"Invalid {split} entry for crop extraction before Drive upload: "
                                 f"patch_status={patch_status!r} must be resolved or pinned"
                             )
+                            break
                 drive_id = drive_manifest.upload_to_drive(video, folder_id)
                 entry = crops.evidence_entry(
                     video, split=split, patch=patch, source=canonical_url, digest=digest,
@@ -348,6 +353,8 @@ def process_batch(
                     assignment.pop("crops_pending", None)
                     crops.write_json_atomic(manifest_path, doc)
                     break
+    if deferred_error is not None:
+        raise deferred_error
     return {"split": split, "dry_run": False, "results": results, "crop_errors": crop_errors}
 
 

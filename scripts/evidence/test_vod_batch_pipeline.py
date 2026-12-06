@@ -845,6 +845,35 @@ class VodBatchTest(unittest.TestCase):
                 self.process(extract_crops=True, crops_dir=self.crops)
         upload.assert_not_called()
 
+    def test_valid_item_finishes_crop_extraction_before_later_admission_error(self):
+        valid = {
+            **self.item(84),
+            "patch": "19.1b",
+            "set_id": "set19",
+            "patch_id": "19.1b",
+            "patch_status": "resolved",
+            "ruleset_id": "set19:19.1b:live",
+        }
+        unresolved = {
+            **self.item(85),
+            "patch": "19.1b",
+            "set_id": "set19",
+            "patch_id": "19.1b",
+            "patch_status": "unresolved",
+            "ruleset_id": "set19:19.1b:live",
+        }
+        self.write_queue(valid, unresolved)
+        with mock.patch.object(batch, "download_vod", side_effect=self.download), \
+             mock.patch.object(drive_manifest, "upload_to_drive", return_value="drive-84") as upload, \
+             mock.patch.object(crops, "extract_hud_crops") as crop:
+            with self.assertRaisesRegex(ValueError, "patch_status='unresolved'"):
+                self.process(extract_crops=True, crops_dir=self.crops)
+        upload.assert_called_once()
+        self.assertEqual([call.kwargs["video_id"] for call in crop.call_args_list], ["84"])
+        manifest = crops.read_manifest(self.manifests / "calibration.manifest.json", "calibration")
+        by_id = {entry["video_id"]: entry for entry in manifest["vod_assignments"]}
+        self.assertFalse(by_id["84"].get("crops_pending"))
+
 
 if __name__ == "__main__":
     unittest.main()
