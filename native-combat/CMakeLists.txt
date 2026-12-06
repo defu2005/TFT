@@ -22,5 +22,22 @@ endforeach()
 
 if(TFT_ENABLE_TESTING)
   enable_testing()
-  add_test(NAME contract_tests COMMAND contract_tests)
+  foreach(test_name IN ITEMS
+      test_v01_duel
+      test_v01_seed
+      test_contract_invalid_version
+      test_damage_balance
+      test_combat_input
+      test_outcome
+      test_observation
+      test_trace_event
+      test_lobby
+      test_registry
+      test_invalid_limit)
+    add_test(
+      NAME ${test_name}
+      COMMAND contract_tests ${test_name} "${CMAKE_CURRENT_SOURCE_DIR}/fixtures"
+      WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+    )
+  endforeach()
 endif()
