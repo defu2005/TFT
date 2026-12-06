@@ -240,6 +240,37 @@ class BuildCalibrationManifestTests(unittest.TestCase):
         shas = {entry["crop_sha256"] for entry in manifest["entries"]}
         self.assertEqual(shas, {d_dash, d_ytnum})
 
+    def test_rejects_empty_existing_vod_dir_and_malformed_slashed_vod_id(self):
+        digest, entry = self._crop_entry("0CseJ-zAMdw", "gold-000001", "atomic-dir")
+        self.crops_manifest.write_text(json.dumps({
+            "split": "ocr-crops",
+            "evidence_kind": "real",
+            "entries": [entry],
+        }), encoding="utf-8")
+        self.truth_path.write_text(json.dumps({
+            "crop_ground_truth": {digest: {"field": "gold", "crop_status": "observed", "value": 7}}
+        }), encoding="utf-8")
+        self.obs_path.write_text(json.dumps({digest: {"confidence": 91, "correct": True}}), encoding="utf-8")
+
+        work_dir = self.root / "atomic_work"
+        (work_dir / builder._safe_dir_token("0CseJ-zAMdw")).mkdir(parents=True)
+        with self.assertRaises(PolicyViolationError):
+            builder.build_calibration_manifest(
+                self.crops_manifest, self.truth_path, self.obs_path, self.out_path, work_dir=work_dir,
+            )
+
+        for bad_vod in ("youtube/", "/abc", "a/b/c"):
+            bad_digest, bad_entry = self._crop_entry(bad_vod, "gold-000001", f"bad-{bad_vod}")
+            self.crops_manifest.write_text(json.dumps({
+                "split": "ocr-crops",
+                "evidence_kind": "real",
+                "entries": [bad_entry],
+            }), encoding="utf-8")
+            with self.assertRaises(PolicyViolationError):
+                builder.build_calibration_manifest(
+                    self.crops_manifest, self.truth_path, self.obs_path, self.out_path,
+                )
+
 
 if __name__ == "__main__":
     unittest.main()

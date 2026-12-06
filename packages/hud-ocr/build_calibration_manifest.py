@@ -78,7 +78,12 @@ def _crop_vod_id(crop: dict[str, Any], digest: str) -> str:
     if "video_id" in crop and (not isinstance(video_id, str) or not video_id.strip()):
         raise PolicyViolationError(f"Crop {digest} video_id must be a non-empty string.")
     raw_vod = video_id.strip() if isinstance(video_id, str) else ""
-    raw_platform, _, bare_vod = raw_vod.rpartition("/")
+    if "/" in raw_vod:
+        raw_platform, _, bare_vod = raw_vod.partition("/")
+        if raw_platform not in ("youtube", "twitch") or not bare_vod or "/" in bare_vod:
+            raise PolicyViolationError(f"Crop {digest} video_id has malformed platform/id: {raw_vod!r}.")
+    else:
+        raw_platform, bare_vod = "", raw_vod
     resolved_platform = raw_platform
     resolved_id = bare_vod
 
@@ -90,10 +95,10 @@ def _crop_vod_id(crop: dict[str, Any], digest: str) -> str:
             raise PolicyViolationError(f"Crop {digest} {field} must be a supported VOD URL.")
         url_platform, url_vod = identity
         if resolved_id and resolved_id != url_vod:
-            raise PolicyViolationError(f"Crop {digest} {field} conflicts with video_id ({url_vod} != {resolved_id}).")
+            raise PolicyViolationError(f"Crop {digest} {field} conflicts with VOD ID ({url_vod} != {resolved_id}).")
         if resolved_platform and resolved_platform != url_platform:
             raise PolicyViolationError(
-                f"Crop {digest} {field} platform conflicts with video_id ({url_platform} != {resolved_platform})."
+                f"Crop {digest} {field} platform conflicts ({url_platform} != {resolved_platform})."
             )
         resolved_platform = url_platform
         resolved_id = url_vod
@@ -154,19 +159,22 @@ def build_calibration_manifest(
 
     # Apply one shared inclusion predicate to both canonical timeline drafting and vod_observations export.
     by_vod: dict[str, list[dict[str, Any]]] = {}
-    seen_crops: dict[str, str] = {}
+    seen_crops: dict[str, tuple[str, str]] = {}
     for crop in crops:
         digest = crop["sha256"].lower()
         vod_id = _crop_vod_id(crop, digest)
-        prev_vod = seen_crops.get(digest)
-        if prev_vod is not None:
-            if prev_vod != vod_id:
-                raise PolicyViolationError(f"Crop {digest} appears under conflicting VODs: {prev_vod} vs {vod_id}.")
-            continue
-        seen_crops[digest] = vod_id
-
         truth = truth_by_sha.get(digest)
         obs = observations_by_sha.get(digest)
+        field_key = str(crop.get("file_name") or "")
+        prev = seen_crops.get(digest)
+        if prev is not None:
+            if prev[0] != vod_id:
+                raise PolicyViolationError(f"Crop {digest} appears under conflicting VODs: {prev[0]} vs {vod_id}.")
+            if prev[1] != field_key:
+                raise PolicyViolationError(f"Crop {digest} appears with conflicting filenames: {prev[1]} vs {field_key}.")
+            continue
+        seen_crops[digest] = (vod_id, field_key)
+
         if truth is None or obs is None:
             continue
         field_kind = infer_field_kind(crop, truth)
@@ -198,13 +206,10 @@ def build_calibration_manifest(
         for vod_id in sorted(by_vod):
             items = sorted(by_vod[vod_id], key=lambda item: item["digest"])
             vod_dir = workspace / _safe_dir_token(vod_id)
-            if vod_dir.exists() and (not vod_dir.is_dir() or any(vod_dir.iterdir())):
-                raise PolicyViolationError(f"Per-VOD promotion workspace is not fresh: {vod_dir}")
             try:
                 vod_dir.mkdir(parents=True, exist_ok=False)
             except FileExistsError as exc:
-                if not vod_dir.is_dir() or any(vod_dir.iterdir()):
-                    raise PolicyViolationError(f"Per-VOD promotion workspace is already claimed: {vod_dir}") from exc
+                raise PolicyViolationError(f"Per-VOD promotion workspace already exists: {vod_dir}") from exc
 
             coverage_fields = {
                 key: {"status": "observed"}
