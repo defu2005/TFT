@@ -350,6 +350,16 @@ class ColabVodIngestTest(unittest.TestCase):
         self.assertEqual(restored_statuses["vidSkipped2"], "skipped_duplicate")
         self.assertFalse((colab_clone / q_rel).with_name("queue.json.prepull.bak").exists())
 
+        # Failed pull after an interrupted checkout (backup has terminal row, live queue is checked out) preserves backup row.
+        (colab_clone / q_rel).with_name("queue.json.prepull.bak").write_text(json.dumps(restored, indent=2), encoding="utf-8")
+        checked_out = json.loads(json.dumps(initial_queue))
+        (colab_clone / q_rel).write_text(json.dumps(checked_out, indent=2), encoding="utf-8")
+        with mock.patch("subprocess.run", side_effect=fail_pull_run):
+            with self.assertRaises(subprocess.CalledProcessError):
+                exec(compile(patched_src, str(nb_path), "exec"), {})
+        restored_after_interrupt = json.loads((colab_clone / q_rel).read_text(encoding="utf-8"))
+        self.assertEqual(restored_after_interrupt["items"][0]["status"], "uploaded")
+
         # Simulate newer live queue progress plus a stale backup left from an interrupted run.
         restored["items"][2]["status"] = "uploaded"
         (colab_clone / q_rel).write_text(json.dumps(restored, indent=2), encoding="utf-8")
