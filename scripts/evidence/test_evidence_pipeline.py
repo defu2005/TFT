@@ -104,6 +104,23 @@ class DriveManifestTests(unittest.TestCase):
         recorded = json.loads(manifest_path.read_text(encoding="utf-8"))
         self.assertEqual([row["file_name"] for row in recorded["entries"]], ["older.mp4", "new.mp4"])
 
+    def test_v2_holdout_requires_real_resolved_registered_ruleset(self) -> None:
+        entry = {
+            "file_name": "holdout.mp4", "sha256": "b" * 64, "size_bytes": 1,
+            "split": "holdout-sealed", "evidence_kind": "real", "patch": "19.1b",
+            "patch_id": "19.1b", "set_id": "set19", "patch_status": "resolved",
+            "ruleset_id": "set19:19.1b:live", "source": "https://twitch.tv/videos/1",
+            "drive_file_id": "1DriveFileIdAbcDef12345", "recorded_at": "2026-12-06T00:00:00Z",
+        }
+        doc = {"schema": "tft.evidence.manifest.v2", "split": "holdout-sealed", "entries": [entry]}
+        self.assertEqual(drive_manifest.validate_manifest_doc(doc), [])
+        for status in ("ambiguous", "unresolved", "conflict", "rejected_mode"):
+            with self.subTest(status=status):
+                bad = {**doc, "entries": [{**entry, "patch_status": status}]}
+                self.assertTrue(any("requires patch_status" in error for error in drive_manifest.validate_manifest_doc(bad)))
+        self.assertTrue(drive_manifest.validate_manifest_doc({**doc, "entries": [{**entry, "evidence_kind": "synthetic"}]}))
+        self.assertTrue(drive_manifest.validate_manifest_doc({**doc, "entries": [{**entry, "ruleset_id": "unknown"}]}))
+
     def test_reject_synthetic_in_holdout_sealed(self) -> None:
         sample = self.root / "synth.mp4"
         sample.write_bytes(b"synthetic")
@@ -430,6 +447,39 @@ class VodIntakeCollectorTests(unittest.TestCase):
         )
         self.assertEqual(queue["items"][0]["patch"], "19.2")
 
+    def test_registry_intake_multiset_side_modes_and_pbe_default(self) -> None:
+        queue = vod_intake_collector.collect_intake_queue(
+            [{"url": "https://www.twitch.tv/videos/20000001", "set": 18,
+              "patch": "18.1", "title": "TFT Set 18 patch 18.1", "upload_date": "20261110"}],
+            target_drive_folder_id="folder", set_filter="all",
+        )
+        item = queue["items"][0]
+        self.assertEqual((item["set_id"], item["patch_id"], item["patch"], item["patch_status"]),
+                         ("set18", "18.1", "18.1", "resolved"))
+        side_modes = ["Revival", "Hyper Roll", "Double Up", "Choncc"]
+        rejected = vod_intake_collector.collect_intake_queue(
+            [{"url": f"https://www.twitch.tv/videos/{20000010+i}", "set": 20,
+              "patch": "20.1", "title": f"TFT Set 20 {mode}"} for i, mode in enumerate(side_modes)],
+            target_drive_folder_id="folder", set_filter="all",
+        )
+        self.assertEqual(rejected["items"], [])
+        self.assertEqual(rejected["stats"]["rejected_mode"], 4)
+        pbe = {"url": "https://www.twitch.tv/videos/20000020", "set": 19,
+               "patch": "19.2-pbe", "environment": "pbe", "title": "TFT Set 19 PBE 19.2",
+               "upload_date": "20261202"}
+        self.assertEqual(vod_intake_collector.collect_intake_queue(
+            [pbe], target_drive_folder_id="folder", set_filter="all")["items"], [])
+        enabled = vod_intake_collector.collect_intake_queue(
+            [pbe], target_drive_folder_id="folder", set_filter="all", allow_pbe=True)["items"]
+        self.assertEqual(enabled[0]["environment"], "pbe")
+
+        uppercase_pbe = {"url": "https://www.twitch.tv/videos/20000021", "set": 19,
+                         "title": "TFT Set 19 PBE Gameplay", "description": "",
+                         "duration": 1200}
+        self.assertEqual(vod_intake_collector.collect_intake_queue(
+            [uppercase_pbe], target_drive_folder_id="folder", set_filter="set19", allow_pbe=False
+        )["items"], [])
+
     def test_prismatic_tour_titles_are_set19_eligible(self) -> None:
         for title in ("TFT Prismatic Tour full game", "Prismatic Tour Rank 1 lobby"):
             with self.subTest(title=title):
@@ -513,6 +563,11 @@ class VodIntakeCollectorTests(unittest.TestCase):
                 "duration_sec": 1200,
                 "published_at": "20261206",
                 "patch": "19.2",
+                "set_id": None, "patch_id": None, "patch_status": None,
+                "major_patch": None, "micro_patch": None, "hotfix_id": None,
+                "environment": None, "ruleset_id": None, "candidate_patch_ids": None,
+                "published_at_utc": None, "resolution_source": None,
+                "lexicon_path": None, "lexicon_sha256": None,
             })
             self.assertTrue(all(set(item) == set(vod_intake_collector.ALLOWLISTED_ITEM_KEYS) for item in items))
 

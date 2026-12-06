@@ -17,10 +17,11 @@ class GateG1Tests(unittest.TestCase):
         self.predictions = self.root / "predictions.json"
         self.receipt = self.root / "receipt.json"
 
-    def run_gate(self, holdout, predictions, *options):
-        self.manifest.write_text(json.dumps({
-            "split": "holdout-sealed", "evidence_kind": "real", "entries": holdout,
-        }), encoding="utf-8")
+    def run_gate(self, holdout, predictions, *options, schema=None):
+        document = {"split": "holdout-sealed", "evidence_kind": "real", "entries": holdout}
+        if schema:
+            document["schema"] = schema
+        self.manifest.write_text(json.dumps(document), encoding="utf-8")
         self.predictions.write_text(json.dumps({"predictions": predictions}), encoding="utf-8")
         result = subprocess.run(
             [sys.executable, str(Path(__file__).with_name("eval_gate_g1.py")),
@@ -66,6 +67,57 @@ class GateG1Tests(unittest.TestCase):
                 self.assertEqual(result.returncode, 1, result.stderr)
                 self.assertEqual(receipt["decision"], "FAIL")
                 self.assertTrue(receipt["order1_a06_a10_unwired"])
+
+    def test_ruleset_isolation_blocks_mismatch_and_reports_strata(self):
+        holdout = [self.sample(i, set_id="set19", patch_id="19.1", patch_status="resolved",
+                               ruleset_id="set19:19.1:live") for i in range(1, 51)]
+        predictions = [self.prediction(i, ruleset_id="set19:19.1:live") for i in range(1, 51)]
+        predictions[0]["ruleset_id"] = "set20:20.1:live"
+        result, receipt = self.run_gate(holdout, predictions, schema="tft.evidence.manifest.v2")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("cross_ruleset_mismatch", receipt["error"])
+
+        holdout = [self.sample(i, set_id="set19", patch_id="19.1", patch_status="resolved",
+                               ruleset_id="set19:19.1:live") for i in range(1, 51)]
+        holdout += [self.sample(i + 50, set_id="set20", patch_id="20.1", patch_status="resolved",
+                                ruleset_id="set20:20.1:live") for i in range(1, 51)]
+        predictions = [self.prediction(i, ruleset_id="set19:19.1:live") for i in range(1, 51)]
+        predictions += [self.prediction(i + 50, ruleset_id="set20:20.1:live") for i in range(1, 51)]
+        result, receipt = self.run_gate(holdout, predictions, schema="tft.evidence.manifest.v2")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(receipt["decision"], "PASS")
+        self.assertEqual(set(receipt["per_ruleset"]), {"set19:19.1:live", "set20:20.1:live"})
+        self.assertTrue(all(item["passed"] and item["samples"] == 50 for item in receipt["per_ruleset"].values()))
+
+    def test_isolated_strata_distinguish_insufficient_data_from_failure(self):
+        def make_stratum(start, count, rid, correct=True):
+            rows = [self.sample(i, set_id=rid.split(":")[0], patch_id=rid.split(":")[1],
+                patch_status="resolved", ruleset_id=rid) for i in range(start, start + count)]
+            preds = [self.prediction(i, ruleset_id=rid) for i in range(start, start + count)]
+            if not correct:
+                for pred in preds:
+                    pred["prediction"]["level"] = 5
+            return rows, preds
+        a, ap = make_stratum(1, 30, "set19:19.1:live")
+        b, bp = make_stratum(31, 30, "set20:20.1:live")
+        result, receipt = self.run_gate(a + b, ap + bp, "--min-samples", "50",
+            schema="tft.evidence.manifest.v2")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(receipt["decision"], "INSUFFICIENT_REAL_DATA")
+        a, ap = make_stratum(1, 50, "set19:19.1:live", correct=False)
+        b, bp = make_stratum(51, 10, "set20:20.1:live")
+        result, receipt = self.run_gate(a + b, ap + bp, "--min-samples", "50",
+            schema="tft.evidence.manifest.v2")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertEqual(receipt["decision"], "FAIL")
+
+    def test_ruleset_isolation_rejects_unknown_patch_status_and_missing_ruleset(self):
+        for row in (self.sample(patch_status="ambiguous", ruleset_id="set19:19.1:live"),
+                    self.sample(patch_status="resolved")):
+            result, receipt = self.run_gate([row], [], "--min-samples", "1",
+                                            schema="tft.evidence.manifest.v2")
+            self.assertEqual(result.returncode, 1)
+            self.assertEqual(receipt["decision"], "FAIL")
 
     def test_rejects_unknown_coercion_and_candidate_promotion(self):
         cases = (

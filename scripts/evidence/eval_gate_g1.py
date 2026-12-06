@@ -192,12 +192,33 @@ def score_sample(expected, predicted, *, row_status=None, prediction_status=None
 
 
 def evaluate(holdout_manifest, predictions, *, min_accuracy=0.90, max_unknown_coercion=0,
-             min_samples=50):
+             min_samples=50, require_ruleset_isolation=False):
     if not 0 <= min_accuracy <= 1 or not 0 <= max_unknown_coercion <= 1 or min_samples < 1:
         raise ValueError("Accuracy and coercion thresholds must be in [0, 1] and min_samples must be positive.")
 
-    holdout = index_rows(read_rows(holdout_manifest, "entries"), holdout=True)
-    predicted_rows = index_rows(read_rows(predictions, "predictions"), holdout=False)
+    holdout_doc = json.loads(holdout_manifest.read_text(encoding="utf-8"))
+    prediction_doc = json.loads(predictions.read_text(encoding="utf-8"))
+    holdout_rows = holdout_doc.get("entries") if isinstance(holdout_doc, dict) else holdout_doc
+    prediction_rows = prediction_doc.get("predictions") if isinstance(prediction_doc, dict) else prediction_doc
+    if not isinstance(holdout_rows, list) or not isinstance(prediction_rows, list):
+        raise ValueError("Expected entries and predictions lists")
+    holdout = index_rows(holdout_rows, holdout=True)
+    predicted_rows = index_rows(prediction_rows, holdout=False)
+    isolation = require_ruleset_isolation or (isinstance(holdout_doc, dict) and holdout_doc.get("schema") == "tft.evidence.manifest.v2") or any(
+        isinstance(row, dict) and row.get("ruleset_id") for row in holdout_rows
+    )
+    if isolation:
+        for digest, row in holdout.items():
+            if row.get("patch_status") in {"ambiguous", "unresolved", "conflict", "rejected_mode"}:
+                raise PolicyViolationError(f"ruleset isolation rejects patch_status={row.get('patch_status')!r} for {digest}")
+            if not isinstance(row.get("ruleset_id"), str) or not row["ruleset_id"].strip():
+                raise PolicyViolationError(f"ruleset isolation requires ruleset_id for {digest}")
+            prediction = predicted_rows.get(digest)
+            if prediction is not None:
+                if prediction.get("patch_status") in {"ambiguous", "unresolved", "conflict", "rejected_mode"}:
+                    raise PolicyViolationError(f"ruleset isolation rejects prediction patch_status for {digest}")
+                if prediction.get("ruleset_id") != row["ruleset_id"]:
+                    raise PolicyViolationError(f"cross_ruleset_mismatch: {digest} ground truth={row['ruleset_id']!r} prediction={prediction.get('ruleset_id')!r}")
     extra = predicted_rows.keys() - holdout.keys()
     if extra:
         raise PolicyViolationError(f"Prediction sha256 {min(extra)} is outside the sealed holdout.")
@@ -206,7 +227,11 @@ def evaluate(holdout_manifest, predictions, *, min_accuracy=0.90, max_unknown_co
     correct = 0
     unknown_coercion = 0
     first_coercion = None
+    strata = {}
     for digest, row in holdout.items():
+        if isolation:
+            rid = row["ruleset_id"]
+            strata.setdefault(rid, {"samples": 0, "correct_count": 0, "unknown_coercions": 0})["samples"] += 1
         row_status = telemetry_status({"expected": {}, **row}, "expected")
         expected = telemetry_fields({"expected": {}, **row}, "expected")
         if count >= min_samples and not expected:
@@ -216,12 +241,16 @@ def evaluate(holdout_manifest, predictions, *, min_accuracy=0.90, max_unknown_co
             predicted = telemetry_fields(prediction, "prediction")
             prediction_status = telemetry_status(prediction, "prediction")
             try:
-                correct += score_sample(
+                scored = score_sample(
                     expected, predicted, row_status=row_status,
                     prediction_status=prediction_status,
                 )
+                correct += scored
+                if isolation and scored:
+                    strata[row["ruleset_id"]]["correct_count"] += 1
             except UnknownCoercionError as exc:
                 unknown_coercion += exc.count
+                if isolation: strata[row["ruleset_id"]]["unknown_coercions"] += exc.count
                 if first_coercion is None:
                     first_coercion = f"Sample {digest}: {exc}"
             except PolicyViolationError as exc:
@@ -234,14 +263,32 @@ def evaluate(holdout_manifest, predictions, *, min_accuracy=0.90, max_unknown_co
         raise UnknownCoercionError(message, unknown_coercion)
 
     accuracy = correct / count if count >= min_samples else None
-    if accuracy is None:
+    per_ruleset = {}
+    if isolation:
+        for rid, metrics in sorted(strata.items()):
+            samples = metrics["samples"]
+            ruleset_accuracy = metrics["correct_count"] / samples if samples else None
+            ruleset_passed = samples >= min_samples and ruleset_accuracy is not None and ruleset_accuracy >= min_accuracy and metrics["unknown_coercions"] == 0
+            per_ruleset[rid] = {**metrics, "accuracy": ruleset_accuracy, "passed": ruleset_passed}
+    if isolation and per_ruleset:
+        failed_stratum = any(row["samples"] >= min_samples and not row["passed"] for row in per_ruleset.values())
+        all_strata_passed = all(row["samples"] >= min_samples and row["passed"] for row in per_ruleset.values())
+        if failed_stratum:
+            decision = "FAIL"
+        elif all_strata_passed and accuracy is not None and accuracy >= min_accuracy and unknown_coercion == 0:
+            decision = "PASS"
+        else:
+            decision = "INSUFFICIENT_REAL_DATA"
+    elif accuracy is None:
         decision = "INSUFFICIENT_REAL_DATA"
-    elif accuracy >= min_accuracy:
+    elif accuracy >= min_accuracy and (not isolation or (per_ruleset and all(row["passed"] for row in per_ruleset.values()))):
         decision = "PASS"
+    elif isolation and per_ruleset and any(row["accuracy"] is None for row in per_ruleset.values()):
+        decision = "INSUFFICIENT_REAL_DATA"
     else:
         decision = "FAIL"
 
-    return {
+    receipt = {
         "gate": "G1",
         "decision": decision,
         "order1_a06_a10_unwired": decision != "PASS",
@@ -256,6 +303,9 @@ def evaluate(holdout_manifest, predictions, *, min_accuracy=0.90, max_unknown_co
         "min_accuracy": min_accuracy,
         "max_unknown_coercion": max_unknown_coercion,
     }
+    if isolation:
+        receipt["per_ruleset"] = per_ruleset
+    return receipt
 
 
 def write_receipt(path, receipt):
@@ -282,6 +332,7 @@ def main(argv=None):
     parser.add_argument("--min-samples", type=int, default=50)
     parser.add_argument("--strict-pass", action="store_true",
                         help="Exit with status 1 unless the decision is PASS.")
+    parser.add_argument("--require-ruleset-isolation", action="store_true")
     parser.add_argument("--output", required=True, type=Path)
     args = parser.parse_args(argv)
 
@@ -292,6 +343,7 @@ def main(argv=None):
             receipt = evaluate(
                 args.holdout_manifest, args.predictions, min_accuracy=args.min_accuracy,
                 max_unknown_coercion=args.max_unknown_coercion, min_samples=args.min_samples,
+                require_ruleset_isolation=args.require_ruleset_isolation,
             )
         except (OSError, ValueError) as exc:
             print(f"Gate G1 rejected: {exc}", file=sys.stderr)

@@ -57,6 +57,10 @@ def _time_window(raw: dict[str, Any]):
 def _compose(p):
     return p["major_patch"] + (p.get("micro_patch") or "") + ("-"+p["hotfix_id"] if p.get("hotfix_id") else "") + ("-pbe" if p.get("environment")=="pbe" else "")
 
+def _sha256_text_file(path: pathlib.Path) -> str:
+    """Hash text assets independently of Git's Windows CRLF checkout conversion."""
+    return hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+
 def validate_registry(registry: dict[str, Any], repo_root: pathlib.Path | str | None = None) -> list[str]:
     root=pathlib.Path(repo_root or REPO_ROOT).resolve(); errors=[]
     if not isinstance(registry,dict) or registry.get("schema")!="tft.patch_registry.v1": return ["invalid registry schema"]
@@ -113,12 +117,12 @@ def validate_registry(registry: dict[str, Any], repo_root: pathlib.Path | str | 
                 try:
                     lex=json.loads(full.read_text(encoding="utf-8"))
                     if not isinstance(lex,dict): errors.append(f"{label}: invalid lexicon JSON")
-                    if isinstance(expected_lexicon_digest,str) and re.fullmatch(r"[0-9a-fA-F]{64}",expected_lexicon_digest) and hashlib.sha256(full.read_bytes()).hexdigest().lower()!=expected_lexicon_digest.lower(): errors.append(f"{label}: lexicon sha256 mismatch")
+                    if isinstance(expected_lexicon_digest,str) and re.fullmatch(r"[0-9a-fA-F]{64}",expected_lexicon_digest) and _sha256_text_file(full).lower()!=expected_lexicon_digest.lower(): errors.append(f"{label}: lexicon sha256 mismatch")
                 except Exception as e: errors.append(f"{label}: invalid lexicon JSON ({e})")
             else:
                 try: json.loads(full.read_text(encoding="utf-8"))
                 except Exception as e: errors.append(f"{label}: invalid ruleset JSON ({e})")
-                actual_ruleset_digest=hashlib.sha256(full.read_bytes()).hexdigest()
+                actual_ruleset_digest=_sha256_text_file(full)
                 if ref.get("ruleset_sha256")!=actual_ruleset_digest: errors.append(f"{label}: ruleset sha256 mismatch")
     for key,items in grouped.items():
         items.sort(key=lambda x:x[0]); open_count=sum(end is None for _,end,_ in items)

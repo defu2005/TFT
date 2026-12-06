@@ -21,6 +21,8 @@ import sys
 import time
 from typing import Any
 
+import patch_registry
+
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
 DEFAULT_FOLDERS_CONFIG = REPO_ROOT / "contracts" / "evidence-drive-folders.json"
 DEFAULT_MANIFEST_DIR = REPO_ROOT / "manifests" / "evidence"
@@ -123,7 +125,7 @@ def upload_to_drive(local_file: pathlib.Path, folder_id: str) -> str:
     return matches[-1]
 
 
-def validate_manifest_doc(doc: dict[str, Any]) -> list[str]:
+def validate_manifest_doc(doc: dict[str, Any], *, registry_path=patch_registry.DEFAULT_REGISTRY) -> list[str]:
     """Validate a manifest document; return a list of human-readable error strings."""
     errors: list[str] = []
     if not isinstance(doc, dict):
@@ -134,6 +136,17 @@ def validate_manifest_doc(doc: dict[str, Any]) -> list[str]:
         return ["Manifest must contain an 'entries' list."]
 
     declared_split = doc.get("split")
+    v2 = doc.get("schema") == "tft.evidence.manifest.v2"
+    registry = None
+    entries_for_split = entries if isinstance(entries, list) else []
+    has_holdout = declared_split == "holdout-sealed" or any(
+        isinstance(row, dict) and row.get("split") == "holdout-sealed" for row in entries_for_split
+    )
+    if v2 and has_holdout:
+        try:
+            registry = patch_registry.load_patch_registry(registry_path)
+        except (OSError, ValueError, json.JSONDecodeError) as exc:
+            errors.append(f"invalid patch registry: {exc}")
     seen_kinds: set[str] = set()
     seen_hashes: set[str] = set()
 
@@ -171,6 +184,22 @@ def validate_manifest_doc(doc: dict[str, Any]) -> list[str]:
             seen_kinds.add(kind)
             if split == "holdout-sealed" and kind != "real":
                 errors.append(f"{prefix}: holdout-sealed only allows evidence_kind='real'")
+        if v2 and split == "holdout-sealed":
+            status = entry.get("patch_status")
+            if status not in {"resolved", "pinned"}:
+                errors.append(f"{prefix}: holdout-sealed requires patch_status='resolved' or 'pinned'")
+            if not isinstance(entry.get("patch_id"), str) or not entry["patch_id"].strip():
+                errors.append(f"{prefix}: holdout-sealed requires non-empty patch_id")
+            ruleset_id = entry.get("ruleset_id")
+            if not isinstance(ruleset_id, str) or not ruleset_id.strip():
+                errors.append(f"{prefix}: holdout-sealed requires non-empty ruleset_id")
+            elif registry is not None and not any(
+                (patch.get("ruleset_ref") or {}).get("ruleset_id") == ruleset_id
+                and patch.get("patch_id") == entry.get("patch_id")
+                and patch.get("set_id") == entry.get("set_id")
+                for patch in registry.get("patches", [])
+            ):
+                errors.append(f"{prefix}: unregistered ruleset_id/patch_id/set_id combination")
 
     if len(seen_kinds) > 1:
         errors.append(f"Manifest mixes evidence_kind values {sorted(seen_kinds)}; synthetic and real must stay strictly separate.")
@@ -267,13 +296,20 @@ def cmd_record(args: argparse.Namespace) -> int:
         "drive_file_id": drive_id,
         "recorded_at": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
     }
+    tags = any(getattr(args, key, None) is not None for key in ("ruleset_id", "set_id", "patch_status"))
+    if tags:
+        entry.update({key: getattr(args, key) for key in ("ruleset_id", "set_id", "patch_status") if getattr(args, key, None) is not None})
+        entry["patch_id"] = getattr(args, "patch_id", None) or args.patch
+        entry["legacy_patch_hint"] = args.patch
 
     entries = [e for e in doc.get("entries", []) if e.get("sha256") != sha256]
     entries.append(entry)
     entries.sort(key=lambda e: (str(e.get("patch") or ""), str(e.get("file_name") or ""), str(e.get("sha256") or "")))
     doc["entries"] = entries
+    if tags or doc.get("schema") == "tft.evidence.manifest.v2":
+        doc["schema"] = "tft.evidence.manifest.v2"
 
-    errors = validate_manifest_doc(doc)
+    errors = validate_manifest_doc(doc, registry_path=getattr(args, "patch_registry", patch_registry.DEFAULT_REGISTRY))
     if errors:
         raise ValueError("Manifest validation failed:\n- " + "\n- ".join(errors))
 
@@ -325,6 +361,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_rec.add_argument("--evidence-kind", default="real", choices=VALID_EVIDENCE_KINDS)
     p_rec.add_argument("--config", default=str(DEFAULT_FOLDERS_CONFIG))
     p_rec.add_argument("--manifest-dir", default=str(DEFAULT_MANIFEST_DIR))
+    p_rec.add_argument("--patch-registry", default=str(patch_registry.DEFAULT_REGISTRY))
+    p_rec.add_argument("--ruleset-id")
+    p_rec.add_argument("--set-id")
+    p_rec.add_argument("--patch-id")
+    p_rec.add_argument("--patch-status", choices=("resolved", "pinned", "ambiguous", "unresolved", "conflict", "rejected_mode"))
     p_rec.set_defaults(func=cmd_record)
 
     p_ver = sub.add_parser("verify", help="Verify manifest schema and evidence invariants")

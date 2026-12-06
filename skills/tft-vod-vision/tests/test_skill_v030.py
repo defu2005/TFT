@@ -3,11 +3,15 @@
 from __future__ import annotations
 
 import json
+import hashlib
+import importlib
 import pathlib
+import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 import zipfile
 
 SKILL_ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -21,6 +25,75 @@ import pack_skill_bundle  # noqa: E402
 
 
 class SkillV030Tests(unittest.TestCase):
+    def test_canonicalize_uses_registered_set_lexicon_and_rejects_bad_digest(self) -> None:
+        evidence_scripts = str(REPO_ROOT / "scripts" / "evidence")
+        if evidence_scripts not in sys.path:
+            sys.path.insert(0, evidence_scripts)
+        import patch_registry
+        registry = patch_registry.load_patch_registry()
+        selected = next(p for p in registry["patches"] if p["set_id"] == "set19" and p["environment"] == "live")
+        canonical, report = canonicalize_vod_output.canonicalize_document(
+            {}, ruleset_id=selected["ruleset_ref"]["ruleset_id"]
+        )
+        self.assertTrue(report["valid"])
+        self.assertEqual(report["canonicalization_meta"]["ruleset_id"], selected["ruleset_ref"]["ruleset_id"])
+        self.assertEqual(report["canonicalization_meta"]["patch_id"], selected["patch_id"])
+        self.assertEqual(report["canonicalization_meta"]["lexicon_sha256"], selected["lexicon_sha256"])
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = pathlib.Path(temp)
+            one = dict(selected)
+            lexicon = root / one["lexicon_path"]
+            ruleset = root / one["ruleset_ref"]["ruleset_path"]
+            lexicon.parent.mkdir(parents=True)
+            ruleset.parent.mkdir(parents=True)
+            shutil.copyfile(patch_registry.REPO_ROOT / one["lexicon_path"], lexicon)
+            shutil.copyfile(patch_registry.REPO_ROOT / one["ruleset_ref"]["ruleset_path"], ruleset)
+            one["lexicon_sha256"] = "0" * 64
+            bad_registry = {"schema": registry["schema"], "sets": {"set19": registry["sets"]["set19"]}, "patches": [one]}
+            registry_path = root / "registry.json"
+            registry_path.write_text(json.dumps(bad_registry), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "lexicon sha256 mismatch"):
+                canonicalize_vod_output.canonicalize_document(
+                    {}, patch_registry_path=registry_path,
+                    ruleset_id=one["ruleset_ref"]["ruleset_id"],
+                )
+
+    def test_default_canonicalization_does_not_import_patch_registry(self) -> None:
+        sys.modules.pop("patch_registry", None)
+        evidence_scripts = str(REPO_ROOT / "scripts" / "evidence")
+        if evidence_scripts in sys.path:
+            sys.path.remove(evidence_scripts)
+        importlib.reload(canonicalize_vod_output)
+        canonical, report = canonicalize_vod_output.canonicalize_document({})
+        self.assertTrue(report["valid"])
+        self.assertIsInstance(canonical, dict)
+        self.assertNotIn("patch_registry", sys.modules)
+        self.assertNotIn(evidence_scripts, sys.path)
+
+    def test_corrupted_registered_lexicon_fails_digest_before_json_read(self) -> None:
+        evidence_scripts = str(REPO_ROOT / "scripts" / "evidence")
+        if evidence_scripts not in sys.path:
+            sys.path.insert(0, evidence_scripts)
+        import patch_registry
+        registry = patch_registry.load_patch_registry()
+        selected = next(p for p in registry["patches"] if p["set_id"] == "set19" and p["environment"] == "live")
+        with tempfile.TemporaryDirectory() as temp:
+            root = pathlib.Path(temp)
+            lex = root / selected["lexicon_path"]
+            lex.parent.mkdir(parents=True)
+            lex.write_text("not json", encoding="utf-8")
+            entry = dict(selected, lexicon_path=lex.relative_to(root).as_posix())
+            reg_path = root / "contracts" / "tft-patch-registry.json"
+            reg_path.parent.mkdir(parents=True, exist_ok=True)
+            bad_registry = dict(registry)
+            bad_registry["patches"] = [entry]
+            reg_path.write_text(json.dumps(bad_registry), encoding="utf-8")
+            with mock.patch.object(patch_registry, "load_patch_registry", return_value=bad_registry):
+                with self.assertRaisesRegex(ValueError, "Lexicon sha256 mismatch"):
+                    canonicalize_vod_output.canonicalize_document({}, patch_registry_path=reg_path,
+                        ruleset_id=selected["ruleset_ref"]["ruleset_id"])
+
     def test_version_and_lexicon_sync(self) -> None:
         ver = json.loads((SKILL_ROOT / "version.json").read_text(encoding="utf-8"))
         self.assertEqual(ver["version"], "0.3.1")

@@ -63,7 +63,7 @@ def _backfill_manifest(manifest_path, registry_path=DEFAULT_REGISTRY, *, metadat
             if isinstance(candidate,dict) and candidate:
                 metadata=candidate
                 break
-        raw={**entry,**{k:v for k,v in metadata.items() if v is not None}}
+        raw={**entry,**{k:v for k,v in metadata.items() if v is not None and k != "environment"}}
         if entry.get("legacy_patch_hint") and not str(entry["legacy_patch_hint"]).lower().endswith((".x",".*")) and not raw.get("patch"):
             raw["patch"]=entry["legacy_patch_hint"]
         if _time_window(raw)[0] is None:

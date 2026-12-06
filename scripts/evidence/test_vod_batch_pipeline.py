@@ -278,6 +278,7 @@ class VodBatchTest(unittest.TestCase):
     def extract(self, source=None, **kwargs):
         video = self.root / "local.mp4"
         video.write_bytes(b"source video")
+        kwargs.setdefault("patch", "19.1")
         return crops.extract_hud_crops(
             video, self.crops, canonical_url=source or self.item(1)["canonical_url"],
             manifest_dir=self.manifests, config_path=self.config, **kwargs,
@@ -302,6 +303,33 @@ class VodBatchTest(unittest.TestCase):
         self.assertEqual(drive_manifest.validate_manifest_doc(doc), [])
         self.assertEqual({entry["sha256"] for entry in doc["entries"]},
                          {hashlib.sha256(value).hexdigest() for value in (b"old pixels", b"new pixels")})
+
+    def test_crop_rejects_ambiguous_metadata_and_stamps_ruleset_provenance(self):
+        with self.assertRaisesRegex(ValueError, "patch_status='ambiguous'"):
+            self.extract(patch_status="ambiguous")
+        def write_png(_video, output):
+            (output / "known.png").write_bytes(b"known crop")
+        lexicon = pathlib.Path(__file__).resolve().parents[2] / "contracts" / "lexicons" / "set19" / "19.1.json"
+        lexicon_sha = hashlib.sha256(lexicon.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+        with mock.patch.object(crops, "run_ffmpeg_crop", side_effect=write_png), \
+             mock.patch.object(drive_manifest, "upload_to_drive", return_value="crop-id"):
+            self.extract(patch="19.x", set_id="set19", patch_id="19.1", patch_status="resolved",
+                         ruleset_id="set19:19.1:live", lexicon_path=str(lexicon), lexicon_sha256=lexicon_sha)
+        manifest = crops.read_manifest(self.manifests / "ocr-crops.manifest.json", "ocr-crops")
+        entry = manifest["entries"][0]
+        for field, expected in (("set_id", "set19"), ("patch_id", "19.1"),
+                                ("ruleset_id", "set19:19.1:live"), ("lexicon_sha256", lexicon_sha),
+                                ("patch_status", "resolved")):
+            self.assertEqual(entry[field], expected)
+
+    def test_crop_requires_valid_lexicon_digest_for_v2_metadata(self):
+        lexicon = pathlib.Path(__file__).resolve().parents[2] / "contracts" / "lexicons" / "set19" / "19.1.json"
+        base = dict(patch_status="resolved", set_id="set19", patch_id="19.1",
+                    ruleset_id="set19:19.1:live", lexicon_path=str(lexicon))
+        with self.assertRaisesRegex(ValueError, "non-empty"):
+            self.extract(**base)
+        with self.assertRaisesRegex(ValueError, "sha256 mismatch"):
+            self.extract(**base, lexicon_sha256="0" * 64)
 
     def test_crop_holdout_rejected_by_url_id_or_video_hash_even_in_dry_run(self):
         sealed_url = "https://www.twitch.tv/videos/1"

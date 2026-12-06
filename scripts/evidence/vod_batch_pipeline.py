@@ -296,7 +296,7 @@ def process_batch(
             advance_queue(queue_path, item, split, "uploaded")
             results.append({"video_id": video_id, "status": "uploaded"})
             if extract_crops:
-                crop_jobs.append((video, canonical_url, video_id, patch))
+                crop_jobs.append((video, canonical_url, video_id, patch, item))
 
     # The extractor takes the same writer lock and checks sealed provenance again.
     crop_kwargs: dict = {}
@@ -304,11 +304,14 @@ def process_batch(
         crop_kwargs["interval_seconds"] = crop_interval_sec
     if max_crops_per_vod is not None:
         crop_kwargs["max_crops"] = max_crops_per_vod
-    for video, canonical_url, video_id, patch in crop_jobs:
+    for video, canonical_url, video_id, patch, source_metadata in crop_jobs:
         try:
+            patch_metadata = {key: source_metadata[key] for key in (
+                "set_id", "patch_id", "patch_status", "ruleset_id", "lexicon_path", "lexicon_sha256",
+            ) if source_metadata.get(key) is not None}
             crops.extract_hud_crops(
                 video, crops_dir, canonical_url=canonical_url, video_id=video_id, patch=patch,
-                manifest_dir=manifest_dir, config_path=config_path, **crop_kwargs,
+                manifest_dir=manifest_dir, config_path=config_path, **patch_metadata, **crop_kwargs,
             )
         except Exception as exc:
             crop_errors.append({"video_id": video_id, "canonical_url": canonical_url, "error": str(exc)})
