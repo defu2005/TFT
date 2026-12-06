@@ -1,0 +1,257 @@
+"""Unit tests for Set 19 HUD OCR preprocessing, lexicon disambiguation, and ROI diff caching."""
+
+from __future__ import annotations
+
+import hashlib
+import io
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+PACKAGE_ROOT = Path(__file__).resolve().parents[1]
+REPO_ROOT = PACKAGE_ROOT.parents[1]
+if str(PACKAGE_ROOT) not in sys.path:
+    sys.path.insert(0, str(PACKAGE_ROOT))
+
+import score_crops_tesseract as scorer  # noqa: E402
+from tft_hud_ocr import hud_ocr  # noqa: E402
+from tft_hud_ocr.roi_cache import CachedHudReader  # noqa: E402
+from tft_hud_ocr.set19_postprocess import (  # noqa: E402
+    DEFAULT_LEXICON_PATH,
+    Set19Lexicon,
+    disambiguate_champion,
+    is_empty_crop,
+    postprocess_field,
+    preprocess_dark_crop,
+)
+
+try:
+    from PIL import Image, ImageDraw
+
+    HAS_PIL = True
+except ModuleNotFoundError:
+    HAS_PIL = False
+
+
+class Set19PostprocessTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.lexicon = Set19Lexicon.load(DEFAULT_LEXICON_PATH)
+
+    def test_gold_zero_vs_unknown_and_level_bounds(self) -> None:
+        gold_zero = postprocess_field("gold", "0", 92, min_confidence=75)
+        self.assertEqual(gold_zero.status, "observed")
+        self.assertIs(type(gold_zero.value), int)
+        self.assertEqual(gold_zero.value, 0)
+
+        for raw_text, conf in (("", 99), ("??", 95), ("0", 50), ("nan", 99), ("O", 90)):
+            with self.subTest(raw_text=raw_text, conf=conf):
+                res = postprocess_field("gold", raw_text, conf, min_confidence=75)
+                self.assertEqual(res.status, "unknown")
+                self.assertIsNone(res.value)
+                self.assertNotEqual(res.value, 0)
+
+        lvl_ok = postprocess_field("level", "Lvl 8", 88, min_confidence=75)
+        self.assertEqual(lvl_ok.status, "observed")
+        self.assertEqual(lvl_ok.value, 8)
+
+        for bad_lvl in ("0", "11", "Lvl"):
+            res = postprocess_field("level", bad_lvl, 95, min_confidence=75)
+            self.assertEqual(res.status, "unknown")
+            self.assertIsNone(res.value)
+
+    def test_stage_normalization(self) -> None:
+        self.assertEqual(postprocess_field("stage", "Stage 2.3", 90).value, "2-3")
+        self.assertEqual(postprocess_field("stage", "4:2", 85).value, "4-2")
+        bad = postprocess_field("stage", "0-1", 95)
+        self.assertEqual(bad.status, "unknown")
+        self.assertIsNone(bad.value)
+
+    def test_empty_slot_vs_unknown_and_set19_lexicon_akali_disambiguation(self) -> None:
+        empty_res = postprocess_field("shop_slot_2", "", 0, is_empty=True, lexicon=self.lexicon)
+        self.assertEqual(empty_res.status, "empty")
+        self.assertTrue(empty_res.empty)
+        self.assertEqual(empty_res.value, "empty")
+
+        obscured_blank = postprocess_field("shop_slot_2", "", 0, is_empty=False, lexicon=self.lexicon)
+        self.assertEqual(obscured_blank.status, "unknown")
+        self.assertFalse(obscured_blank.empty)
+        self.assertIsNone(obscured_blank.value)
+
+        # Bare "Akali" must stay ambiguous, never guessing K/DA vs True Damage.
+        ambig = disambiguate_champion("Akali", self.lexicon)
+        self.assertEqual(ambig.status, "ambiguous")
+        self.assertIsNone(ambig.champion_id)
+        self.assertEqual(set(ambig.ambiguous_candidates), {"akali-kda", "akali-true-damage"})
+
+        ambig_field = postprocess_field("shop_slot_1", "Akali", 96, lexicon=self.lexicon)
+        self.assertEqual(ambig_field.status, "ambiguous")
+        self.assertIsNone(ambig_field.value)
+
+        kda = disambiguate_champion("Akali KDA", self.lexicon)
+        self.assertEqual(kda.status, "observed")
+        self.assertEqual(kda.champion_id, "akali-kda")
+
+        td = disambiguate_champion("td akali", self.lexicon)
+        self.assertEqual(td.status, "observed")
+        self.assertEqual(td.champion_id, "akali-true-damage")
+
+        noisy = disambiguate_champion("Synbra", self.lexicon)
+        self.assertEqual(noisy.status, "observed")
+        self.assertEqual(noisy.champion_id, "syndra")
+        self.assertEqual(noisy.display_name, "Syndra")
+
+        wrong_ahri = disambiguate_champion("Ahri", self.lexicon)
+        self.assertNotEqual(wrong_ahri.champion_id, "syndra")
+
+    @unittest.skipUnless(HAS_PIL, "Pillow not installed")
+    def test_preprocess_dark_crop_and_score_crops_cli_with_lexicon(self) -> None:
+        def png_bytes(mode: str, size: tuple[int, int], fill: tuple[int, int, int], text: str | None = None) -> bytes:
+            im = Image.new(mode, size, fill)
+            if text:
+                draw = ImageDraw.Draw(im)
+                draw.text((2, 2), text, fill=(240, 240, 240))
+            buf = io.BytesIO()
+            im.save(buf, format="PNG")
+            return buf.getvalue()
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            crops_dir = root / "crops"
+            crops_dir.mkdir()
+
+            samples = {
+                "gold-000001": (png_bytes("RGB", (40, 20), (14, 18, 28), "0"), {"field": "gold", "crop_status": "observed", "value": 0}),
+                "shop_slot_1-000001": (png_bytes("RGB", (90, 22), (16, 20, 32), "Synbra"), {"field": "shop_slot_1", "crop_status": "observed", "value": "Syndra"}),
+                "shop_slot_2-000001": (png_bytes("RGB", (90, 22), (12, 12, 16), None), {"field": "shop_slot_2", "crop_status": "empty", "value": "empty"}),
+                "shop_slot_3-000001": (png_bytes("RGB", (90, 22), (18, 22, 34), "Akali"), {"field": "shop_slot_3", "crop_status": "observed", "value": "Akali (K/DA)"}),
+                "shop_slot_4-000001": (png_bytes("RGB", (90, 22), (210, 210, 210), "NOISE"), {"field": "shop_slot_4", "crop_status": "empty", "value": "empty"}),
+            }
+
+            entries = []
+            truth = {}
+            for suffix, (payload, gt) in samples.items():
+                digest = hashlib.sha256(payload).hexdigest()
+                fname = f"{digest}-{suffix}.png"
+                (crops_dir / fname).write_bytes(payload)
+                entries.append({
+                    "file_name": fname,
+                    "sha256": digest,
+                    "size_bytes": len(payload),
+                    "split": "ocr-crops",
+                    "evidence_kind": "real",
+                    "patch": "19.1b",
+                    "video_id": "0CseJ-zAMdw",
+                })
+                truth[digest] = gt
+
+            # Verify preprocessing produces upscaled black-on-white PNG.
+            with Image.open(crops_dir / entries[0]["file_name"]) as sample_im:
+                self.assertFalse(is_empty_crop(Image.new("RGB", (90, 22), (255, 255, 255))))
+                self.assertTrue(is_empty_crop(Image.open(crops_dir / entries[2]["file_name"])))
+                prepped = preprocess_dark_crop(sample_im, "gold")
+                self.assertGreater(prepped.height, sample_im.height * 2)
+
+            manifest_path = root / "ocr-crops.manifest.json"
+            truth_path = root / "truth.json"
+            out_path = root / "observations.json"
+            manifest_path.write_text(json.dumps({"split": "ocr-crops", "evidence_kind": "real", "entries": entries}), encoding="utf-8")
+            truth_path.write_text(json.dumps({"crop_ground_truth": truth}), encoding="utf-8")
+
+            tsv_by_name = {
+                entries[0]["file_name"]: "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext\n5\t1\t1\t1\t1\t1\t4\t2\t10\t12\t95.0\t0\n",
+                entries[1]["file_name"]: "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext\n5\t1\t1\t1\t1\t1\t4\t2\t40\t12\t88.0\tSynbra\n",
+                entries[3]["file_name"]: "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext\n5\t1\t1\t1\t1\t1\t4\t2\t40\t12\t96.0\tAkali\n",
+                entries[4]["file_name"]: "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext\n5\t1\t1\t1\t1\t1\t4\t2\t40\t12\t-1\t\n",
+            }
+            seen_names = []
+
+            def fake_run(cmd, **_kwargs):
+                name = Path(cmd[1]).name
+                seen_names.append(name)
+                return subprocess.CompletedProcess(cmd, 0, stdout=tsv_by_name[name].encode("utf-8"))
+
+            with mock.patch.object(subprocess, "run", side_effect=fake_run):
+                rc = scorer.main([
+                    "--crops-manifest", str(manifest_path),
+                    "--crops-dir", str(crops_dir),
+                    "--ground-truth", str(truth_path),
+                    "--out-observations", str(out_path),
+                    "--preprocess",
+                    "--lexicon", str(DEFAULT_LEXICON_PATH),
+                ])
+
+            self.assertEqual(rc, 0)
+            # Uniform dark empty crop short-circuits without spawning Tesseract!
+            self.assertNotIn(entries[2]["file_name"], seen_names)
+            obs = json.loads(out_path.read_text(encoding="utf-8"))
+            self.assertEqual(obs[entries[0]["sha256"]], {"confidence": 95, "correct": True})
+            self.assertEqual(obs[entries[1]["sha256"]], {"confidence": 88, "correct": True})
+            self.assertEqual(obs[entries[2]["sha256"]], {"confidence": 0, "correct": True})
+            # Ambiguous bare "Akali" must NOT match "Akali (K/DA)".
+            self.assertEqual(obs[entries[3]["sha256"]], {"confidence": 96, "correct": False})
+            # Bright/noisy shop crop where Tesseract reads "" (is_empty=False) must NOT collapse into empty=True!
+            self.assertEqual(obs[entries[4]["sha256"]], {"confidence": 0, "correct": False})
+
+    @unittest.skipUnless(HAS_PIL, "Pillow not installed")
+    def test_cached_hud_reader_hits_on_unchanged_rois_and_isolates_mutations(self) -> None:
+        calls = 0
+
+        class FakeReader:
+            profile = hud_ocr.DESKTOP_PROFILE
+
+            def hud_boxes(self):
+                return [
+                    self.profile["gold"],
+                    self.profile["level"],
+                    *self.profile["shop"],
+                ]
+
+            def read_crops(self, viewport, boxes):
+                nonlocal calls
+                calls += 1
+                return {
+                    "hudDetected": True,
+                    "gold": 20 + calls,
+                    "level": 6,
+                    "slots": ["Syndra", None, None, None, None],
+                    "shopOptions": [{"slot": 1, "name": "Syndra", "price": 2}],
+                }
+
+        cached = CachedHudReader(FakeReader())
+        frame1 = Image.new("RGB", (1280, 720), (15, 18, 26))
+        out1 = cached.read(frame1)
+        self.assertEqual(calls, 1)
+        self.assertEqual(out1["gold"], 21)
+
+        # Mutate returned dict and frame pixels outside HUD ROIs -> cache must still hit and stay uncorrupted.
+        out1["slots"][0] = "MUTATED"
+        frame2 = frame1.copy()
+        frame2.putpixel((10, 10), (255, 0, 0))
+        out2 = cached.read(frame2)
+        self.assertEqual(calls, 1)
+        self.assertEqual(out2["slots"][0], "Syndra")
+        self.assertEqual(cached.stats()["hits"], 1)
+        self.assertEqual(cached.stats()["misses"], 1)
+
+        # Mutate a pixel inside gold ROI -> cache miss with 6 unchanged ROIs tracked.
+        gold_box = hud_ocr.pixel_box(hud_ocr.DESKTOP_PROFILE["gold"], (1280, 720))
+        frame3 = frame2.copy()
+        frame3.putpixel((gold_box[0] + 1, gold_box[1] + 1), (250, 220, 40))
+        out3 = cached.read(frame3)
+        self.assertEqual(calls, 2)
+        self.assertEqual(out3["gold"], 22)
+        self.assertEqual(cached.stats()["partial_unchanged_rois"], 6)
+
+        # Explicit force_refresh bypasses cache.
+        out4 = cached.read(frame3, force_refresh=True)
+        self.assertEqual(calls, 3)
+        self.assertEqual(out4["gold"], 23)
+
+
+if __name__ == "__main__":
+    unittest.main()
