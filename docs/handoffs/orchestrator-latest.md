@@ -5,7 +5,7 @@
 
 ## 1. Metadata
 
-- **Cập nhật lần cuối:** `2026-12-06T23:06:00+07:00`
+- **Cập nhật lần cuối:** `2026-12-06T23:08:00+07:00`
 - **Base `master` trước PR này:** `86286cd3` (sau PR #109 `8f4fb521` và PR #108 `86286cd3`)
 - **Trạng thái tổng:** `ACTIVE` — còn **3 hạng mục Wave 8–10**: `W8-02`, `W9-01`, `W10-01` (xem [`docs/autonomous-backlog.json`](../autonomous-backlog.json))
 - **Repo mục tiêu:** `https://github.com/defu2005/TFT`
@@ -44,20 +44,19 @@
 
 #### 1) `W8-02` — Dual-pass Vision Labeling + Real Tesseract Scoring (`in_progress`)
 - **Mục tiêu:** Gắn nhãn dual-pass và chấm điểm Tesseract thật trên `217` real OCR crops trong [`manifests/evidence/ocr-crops.manifest.json`](../../manifests/evidence/ocr-crops.manifest.json) (`13` calibration VODs), chỉ promote qua cổng `canonicalize_vod_output.py --strict --require-complete` + `check_consistency.py --strict` (`PROMOTE_CANONICAL`).
-- **Đã xử lý `6 / 13` VOD (`96 / 217` crops):**
-  - **4 gameplay VODs đạt `PROMOTE_CANONICAL` (`agreement_rate: 1.0`, `conflicts: 0`, tổng `64` crops thật):**
-    - `0CseJ-zAMdw` (`16/16`), `9Fp0ANW4xhk` (`16/16`), `GslQdjzU0Rk` (`16/16`), `Bqxi13RgFx8` (`16/16`).
-    - Bản `64` crops đã được sync lên Drive file `all_ground_truth.json` (`1lZwze_gEfMFcnwIrkDpeAxeJGT211UVV`).
+- **Đã xử lý `7 / 13` VOD (`112 / 217` crops):**
+  - **5 gameplay VODs đạt `PROMOTE_CANONICAL` (`agreement_rate: 1.0`, `conflicts: 0`, tổng `80` crops thật):**
+    - `0CseJ-zAMdw` (`16/16`), `9Fp0ANW4xhk` (`16/16`), `GslQdjzU0Rk` (`16/16`), `Bqxi13RgFx8` (`16/16`), `6bcjpB6DTeM` (`16/16`).
+    - Bản `80` crops đã được sync lên Drive file `all_ground_truth.json` (`1lZwze_gEfMFcnwIrkDpeAxeJGT211UVV`).
   - **2 VOD không chứa HUD TFT đã loại hợp lệ (`NEEDS_RECHECK`, `conflicts: 0`, `high_unknown_ratio: 1.0`, đã kiểm tra ảnh thực tế):**
     - `RttxdnBagx0` (`16/16`: màn hình Windows/Chrome tiếng Hàn), `Ktq7lylkP44` (`16/16`: anime intro splash Set 19).
-- **Còn lại `7 / 13` VOD (`121` crops chưa gắn nhãn):**
-  1. `6bcjpB6DTeM` (`16` crops — đang tải dở sang scratch cục bộ; kiểm tra lại trước khi gắn nhãn).
-  2. `L-fTdaApRVM` (`16` crops)
-  3. `UpKWWrefbQQ` (`16` crops)
-  4. `gAE3_PxFllI` (`16` crops)
-  5. `SnVBZ5s9mKc` (`16` crops)
-  6. `YEQyadZpDBA` (`16` crops)
-  7. `CAaL9bik3wM` (`25` crops)
+- **Còn lại `6 / 13` VOD (`105` crops chưa gắn nhãn):**
+  1. `L-fTdaApRVM` (`16` crops)
+  2. `UpKWWrefbQQ` (`16` crops)
+  3. `gAE3_PxFllI` (`16` crops)
+  4. `SnVBZ5s9mKc` (`16` crops)
+  5. `YEQyadZpDBA` (`16` crops)
+  6. `CAaL9bik3wM` (`25` crops)
 - **Bước cuối của `W8-02` (bắt buộc chạy trên Linux/Colab):**
   - Máy Windows cục bộ hiện không cài `tesseract` binary và `PIL`.
   - Mount Drive trên Colab CPU (hoặc tài khoản Colab Pro thứ 2), `apt-get install -y tesseract-ocr`, chạy [`packages/hud-ocr/score_crops_tesseract.py`](../../packages/hud-ocr/score_crops_tesseract.py) trên `/content/drive/MyDrive/TFT-Evidence/ocr-crops` + `labels/all_ground_truth.json` để sinh real `(confidence, correct)` observations (TUYỆT ĐỐI không bịa số liệu).
@@ -85,7 +84,7 @@
 | `holdout-sealed/` | `1Oivt02HmBXE4fBcX3w4NrrCp45gvio78` | Hiện có `13` `.mp4` thật (cần `>= 50` cho G1) |
 | `manifests/` | `1msALy3V10ZC_XlQQU32gn5YoIDT9CRNN` | Hiện có `.vod-evidence.lock` (`1_xERPar-HC69yqgifaQHhZpTaqkaekfr`) |
 | `labels/` | `13aONAdJBgELivdjeCECX4v4B-yiy42mj` | Chứa `all_ground_truth.json` |
-| `all_ground_truth.json` | `1lZwze_gEfMFcnwIrkDpeAxeJGT211UVV` | Đã sync `64` promoted real crops |
+| `all_ground_truth.json` | `1lZwze_gEfMFcnwIrkDpeAxeJGT211UVV` | Đã sync `80` promoted real crops |
 | `ocr-crops/` | `1HzfYaubLn6rSObb2D5twlh-VNup8ioBH` | Đủ `217` crops thật của `13` calibration VODs |
 | `vods/` | `1BHFN3MkupcMjVL0eozyrxn2ylX6c7hOF` | Calibration VODs gốc |
 | `checkpoints/` | `1vBQHbFBnelx9gj_aUobQ4lGcrg9jgI9t` | Đích lưu checkpoint `W9-01` |
@@ -127,7 +126,7 @@ python C:\Users\defu\.gemini\config\plugins\tft-factory\scripts\fleet.py status
 ```
 
 **Thứ tự hành động tiếp theo:**
-1. Kéo & gắn nhãn nốt 7 calibration VODs còn lại (`6bcjpB6DTeM`, `L-fTdaApRVM`, `UpKWWrefbQQ`, `gAE3_PxFllI`, `SnVBZ5s9mKc`, `YEQyadZpDBA`, `CAaL9bik3wM`) -> sync `all_ground_truth.json` lên Drive `1lZwze_gEfMFcnwIrkDpeAxeJGT211UVV`.
+1. Kéo & gắn nhãn nốt 6 calibration VODs còn lại (`L-fTdaApRVM`, `UpKWWrefbQQ`, `gAE3_PxFllI`, `SnVBZ5s9mKc`, `YEQyadZpDBA`, `CAaL9bik3wM`) -> sync `all_ground_truth.json` lên Drive `1lZwze_gEfMFcnwIrkDpeAxeJGT211UVV`.
 2. Trên Colab Linux (có thể chạy trên tài khoản Pro thứ 2), cài `tesseract-ocr` và chạy `packages/hud-ocr/score_crops_tesseract.py` -> `export_calibration_labels.py` -> `colab_calibrate_set19.ipynb` (GPU + `GpuBudgetGuard`) để đóng `W8-02` và `W9-01`.
 3. Khi Colab CPU `colab_vod_ingest_set19.ipynb` kéo xong `holdout-sealed` lên `>= 50` VODs, đối soát manifest vào `master`, chạy `eval_gate_g1.py --strict-pass`, và sau khi `PASS` mới wire `A06-A10` để đóng `W10-01`.
 4. Sau mỗi mốc hoàn thành hoặc trước khi nhả phiên, cập nhật lại chính file này (`docs/handoffs/orchestrator-latest.md`) và `docs/autonomous-backlog.json` qua PR sạch.
