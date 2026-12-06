@@ -105,6 +105,114 @@ class ColabVodIngestTest(unittest.TestCase):
                                      drive_output_dir=self.output, patch="19.1", dry_run=True)
         self.assertEqual(result["results"], [])
 
+    def test_retryable_bridge_statuses_are_accepted_and_selected(self):
+        for status in ("missing_local_file", "failed_upload"):
+            with self.subTest(status=status):
+                item = {**self.item, "status": status}
+                self.write_queue(item)
+                self.assertEqual(ingest.read_queue(self.queue), [item])
+                selected, _ = ingest.select_batch(
+                    [item], batch_size=1, split="holdout-sealed", manifest_docs=[]
+                )
+                self.assertEqual(selected[0][1], self.item["video_id"])
+
+    def test_ocr_source_hash_blocks_opposite_split_digest_match(self):
+        payload = b"source video bytes"
+        source_digest = hashlib.sha256(payload).hexdigest()
+        crop_digest = "b" * 64
+        doc = {"split": "ocr-crops", "entries": [{
+            "file_name": "crop.png", "split": "ocr-crops", "video_id": "otherVID12345",
+            "sha256": crop_digest, "source_sha256": source_digest, "size_bytes": 1,
+            "evidence_kind": "real", "patch": "19.2", "source": "https://youtu.be/otherVID12345",
+            "drive_file_id": "drive-id", "recorded_at": "2026-01-01T00:00:00Z",
+        }]}
+        self.assertEqual(ingest._manifest_identity(doc)[1], {crop_digest, source_digest})
+        self.manifests.mkdir(parents=True, exist_ok=True)
+        (self.manifests / "ocr-crops.manifest.json").write_text(json.dumps({
+            "schema": "tft.evidence.manifest.v1", "split": "ocr-crops",
+            "evidence_kind": "real", "entries": doc["entries"],
+        }), encoding="utf-8")
+        with mock.patch.object(ingest, "download_vod", side_effect=lambda _url, path: path.write_bytes(payload)):
+            with self.assertRaisesRegex(ValueError, "SHA-256 is already assigned"):
+                ingest.ingest_batch(queue_path=self.queue, manifest_dir=self.manifests,
+                                    drive_output_dir=self.output, split="holdout-sealed",
+                                    repo_manifest_dir=None)
+
+    def test_terminal_alias_split_conflict_fails_before_download(self):
+        terminal = {**self.item, "status": "skipped_duplicate", "split": "calibration"}
+        queued = {**self.item, "status": "queued"}
+        self.write_queue(terminal, queued)
+        with mock.patch.object(ingest, "download_vod") as download:
+            with self.assertRaisesRegex(ValueError, "split_conflict"):
+                ingest.ingest_batch(queue_path=self.queue, manifest_dir=self.manifests,
+                                    drive_output_dir=self.output, split="holdout-sealed")
+        download.assert_not_called()
+        self.assertFalse((self.manifests / "holdout-sealed.manifest.json").exists())
+
+    def test_legacy_holdout_stays_v1_and_preflight_rejects_before_download(self):
+        self.manifests.mkdir(parents=True, exist_ok=True)
+        legacy_entry = {"file_name": "legacy.mp4", "sha256": "c" * 64, "size_bytes": 1,
+                        "split": "holdout-sealed", "evidence_kind": "real", "patch": "19.1",
+                        "source": "https://youtu.be/legacyVID1234", "drive_file_id": "drive-id",
+                        "recorded_at": "2026-01-01T00:00:00Z"}
+        (self.manifests / "holdout-sealed.manifest.json").write_text(json.dumps({
+            "schema": "tft.evidence.manifest.v1", "split": "holdout-sealed",
+            "evidence_kind": "real", "entries": [legacy_entry],
+        }), encoding="utf-8")
+        item = {**self.item, "patch_id": "bad-patch", "patch_status": "resolved",
+                "ruleset_id": "bad-ruleset", "set_id": "19"}
+        self.write_queue(item)
+        with mock.patch.object(ingest, "download_vod", side_effect=lambda _url, path: path.write_bytes(b"new")):
+            result = ingest.ingest_batch(queue_path=self.queue, manifest_dir=self.manifests,
+                                         drive_output_dir=self.output, split="holdout-sealed")
+        self.assertEqual(result["results"][0]["status"], "ingested")
+        doc = json.loads((self.manifests / "holdout-sealed.manifest.json").read_text(encoding="utf-8"))
+        self.assertEqual(doc["schema"], "tft.evidence.manifest.v1")
+
+        (self.manifests / "holdout-sealed.manifest.json").unlink()
+        self.write_queue({**self.item, "patch_status": "resolved", "patch_id": "invalid-patch",
+                          "ruleset_id": "invalid-ruleset", "set_id": "19"})
+        with mock.patch.object(ingest, "download_vod") as download:
+            with self.assertRaisesRegex(ValueError, "Invalid evidence entry"):
+                ingest.ingest_batch(queue_path=self.queue, manifest_dir=self.manifests,
+                                    drive_output_dir=self.output, split="holdout-sealed")
+        download.assert_not_called()
+
+    def test_repo_manifest_dir_supplies_disjointness_and_seeds_only_missing_drive_manifest(self):
+        repo = self.root / "repo-manifests"
+        repo.mkdir()
+        repo_entry = {"file_name": "repo.mp4", "sha256": "d" * 64, "size_bytes": 1,
+                      "split": "holdout-sealed", "evidence_kind": "real", "patch": "19.2",
+                      "source": "https://youtu.be/repoVID12345", "video_id": "repoVID12345",
+                      "drive_file_id": "repo-drive-id", "recorded_at": "2026-01-01T00:00:00Z"}
+        repo_doc = {"schema": "tft.evidence.manifest.v1", "split": "holdout-sealed",
+                    "evidence_kind": "real", "entries": [repo_entry]}
+        (repo / "holdout-sealed.manifest.json").write_text(json.dumps(repo_doc), encoding="utf-8")
+        repo_alias_item = {**self.item, "video_id": "repoVID12345",
+                           "canonical_url": "https://youtu.be/repoVID12345"}
+        self.write_queue(repo_alias_item)
+        result = ingest.ingest_batch(queue_path=self.queue, manifest_dir=self.manifests,
+                                     drive_output_dir=self.output, repo_manifest_dir=repo)
+        self.assertEqual(result["results"][0]["status"], "skipped_duplicate")
+
+        self.write_queue(self.item)
+        with mock.patch.object(ingest, "download_vod", side_effect=lambda _url, path: path.write_bytes(b"fresh")):
+            ingest.ingest_batch(queue_path=self.queue, manifest_dir=self.manifests,
+                                drive_output_dir=self.output, repo_manifest_dir=repo)
+        seeded = json.loads((self.manifests / "holdout-sealed.manifest.json").read_text(encoding="utf-8"))
+        self.assertEqual(seeded["entries"][0]["file_name"], "repo.mp4")
+
+        newer = {**repo_doc, "entries": [{**repo_entry, "file_name": "drive-newer.mp4",
+                                            "video_id": "unrelatedVID123"}]}
+        (self.manifests / "holdout-sealed.manifest.json").write_text(json.dumps(newer), encoding="utf-8")
+        self.write_queue({**self.item, "video_id": "anotherVID12345",
+                          "canonical_url": "https://youtu.be/anotherVID12345"})
+        with mock.patch.object(ingest, "download_vod", side_effect=lambda _url, path: path.write_bytes(b"another")):
+            ingest.ingest_batch(queue_path=self.queue, manifest_dir=self.manifests,
+                                drive_output_dir=self.output, repo_manifest_dir=repo)
+        drive_doc = json.loads((self.manifests / "holdout-sealed.manifest.json").read_text(encoding="utf-8"))
+        self.assertEqual(drive_doc["entries"][0]["file_name"], "drive-newer.mp4")
+
     def test_redownloads_zero_byte_leftover_and_preserves_queue_on_error(self):
         self.output.mkdir(parents=True, exist_ok=True)
         dest = self.output / "youtube-abcDEF12345.mp4"

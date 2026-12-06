@@ -38,24 +38,29 @@ def read_queue(path: Path) -> list[dict]:
     for item in items:
         status = item.get("status", "queued")
         if not isinstance(status, str) or status not in {
-            "queued", "downloading", "downloaded", "skipped_duplicate", "uploaded", "labeled", "verified",
+            "queued", "downloading", "downloaded", "missing_local_file", "failed_upload",
+            "skipped_duplicate", "uploaded", "labeled", "verified",
         }:
             raise ValueError(f"Unrecognized VOD queue status {status!r} for {item.get('video_id')}")
     return items
 
 
-def _manifest_docs(manifest_dir: Path) -> list[tuple[Path, dict]]:
+def _manifest_docs(manifest_dir: Path, repo_manifest_dir: Path | None = None) -> list[tuple[Path, dict]]:
     docs = []
-    if not manifest_dir.exists():
-        return docs
-    for path in sorted(manifest_dir.glob("*.manifest.json")):
-        raw_doc = json.loads(path.read_text(encoding="utf-8"))
-        declared_split = raw_doc.get("split") if isinstance(raw_doc, dict) else None
-        if declared_split not in drive_manifest.VALID_SPLITS:
-            raise ValueError(f"Manifest has no supported split declaration: {path}")
-        doc = crops.read_manifest(path, declared_split)
-        crops.require_real_manifest(doc)
-        docs.append((path, doc))
+    directories = [manifest_dir]
+    if repo_manifest_dir is not None and repo_manifest_dir.resolve() != manifest_dir.resolve():
+        directories.append(repo_manifest_dir)
+    for directory in directories:
+        if not directory.exists():
+            continue
+        for path in sorted(directory.glob("*.manifest.json")):
+            raw_doc = json.loads(path.read_text(encoding="utf-8"))
+            declared_split = raw_doc.get("split") if isinstance(raw_doc, dict) else None
+            if declared_split not in drive_manifest.VALID_SPLITS:
+                raise ValueError(f"Manifest has no supported split declaration: {path}")
+            doc = crops.read_manifest(path, declared_split)
+            crops.require_real_manifest(doc)
+            docs.append((path, doc))
     return docs
 
 
@@ -65,9 +70,10 @@ def _manifest_identity(doc: dict) -> tuple[set[tuple[str, str]], set[str]]:
     records = [*doc.get("entries", []), *doc.get("vod_assignments", [])]
     for row in records:
         aliases.update(crops.vod_aliases(row))
-        digest = row.get("sha256") or row.get("source_sha256")
-        if isinstance(digest, str) and digest.strip():
-            hashes.add(digest.strip().lower())
+        for field in ("sha256", "source_sha256"):
+            digest = row.get(field)
+            if isinstance(digest, str) and digest.strip():
+                hashes.add(digest.strip().lower())
     return aliases, hashes
 
 
@@ -110,13 +116,16 @@ def select_batch(
         if split == "holdout-sealed" and declared in ("calibration", "vods", "ocr-crops"):
             opposite_aliases.update(aliases)
 
+    queue_aliases = [(row, crops.vod_aliases(row)) for row in items]
     selected: list[tuple[dict, str, str]] = []
     skipped: list[dict] = []
     selected_aliases: set[tuple[str, str]] = set()
     for raw in items:
         if raw.get("status", "queued") in ("skipped_duplicate", "uploaded", "labeled", "verified"):
             continue
-        if raw.get("status", "queued") not in ("queued", "downloading", "downloaded"):
+        if raw.get("status", "queued") not in (
+            "queued", "downloading", "downloaded", "missing_local_file", "failed_upload",
+        ):
             continue
         if raw.get("platform") != "youtube":
             continue
@@ -132,7 +141,10 @@ def select_batch(
             continue
         item, video_id, canonical_url = _canonical_item(raw)
         aliases = crops.vod_aliases({**item, "canonical_url": canonical_url, "video_id": video_id})
-        if aliases & opposite_aliases or raw.get("split") not in (None, "", split):
+        if any(aliases & matched_aliases and row.get("split") not in (None, "", split)
+               for row, matched_aliases in queue_aliases):
+            raise ValueError(f"split_conflict for YouTube video {video_id} in {split}")
+        if aliases & opposite_aliases:
             raise ValueError(f"split_conflict for YouTube video {video_id} in {split}")
         if aliases & all_aliases:
             skipped.append({"video_id": video_id, "canonical_url": canonical_url, "status": "skipped_duplicate", "reason": "manifest_identity"})
@@ -179,6 +191,20 @@ def _set_queue_status(queue_path: Path, selected: dict, split: str, status: str)
         crops.write_json_atomic(queue_path, doc)
 
 
+def _reserve_queue_status_locked(doc: dict, selected: dict, split: str, status: str) -> None:
+    """Validate every matching alias and update it while the caller holds queue_lock."""
+    wanted = crops.vod_aliases(selected)
+    matches = [row for row in doc["items"] if wanted & crops.vod_aliases(row)]
+    if not matches:
+        raise ValueError(f"Selected VOD is no longer in queue: {selected.get('video_id')}")
+    for row in matches:
+        if row.get("split") not in (None, "", split):
+            raise ValueError(f"split_conflict for video {selected.get('video_id')}")
+    for row in matches:
+        row["split"] = split
+        row["status"] = status
+
+
 def _new_manifest(split: str) -> dict:
     return {"schema": "tft.evidence.manifest.v1", "split": split, "evidence_kind": "real", "entries": [], "vod_assignments": []}
 
@@ -188,7 +214,7 @@ def ingest_batch(
     split: str = "holdout-sealed", batch_size: int = 10,
     min_duration_sec: int | None = None, max_duration_sec: int | None = None,
     patch: str | None = None, output_receipt: Path | None = None,
-    dry_run: bool = False,
+    dry_run: bool = False, repo_manifest_dir: Path | None = None,
 ) -> dict:
     """Ingest a bounded queue batch directly into the caller-provided Drive folder."""
     if split not in SPLITS:
@@ -200,7 +226,7 @@ def ingest_batch(
         queue_lock_context = nullcontext() if dry_run else queue_lock(queue_path)
         with queue_lock_context:
             items = read_queue(queue_path)
-        manifest_docs = _manifest_docs(manifest_dir)
+        manifest_docs = _manifest_docs(manifest_dir, repo_manifest_dir)
         selected, skipped = select_batch(
             items, batch_size=batch_size, split=split, manifest_docs=manifest_docs,
             min_duration_sec=min_duration_sec, max_duration_sec=max_duration_sec, patch=patch,
@@ -215,7 +241,12 @@ def ingest_batch(
 
         drive_output_dir.mkdir(parents=True, exist_ok=True)
         manifest_path = manifest_dir / f"{split}.manifest.json"
-        current = next((doc for path, doc in manifest_docs if path == manifest_path), _new_manifest(split))
+        current = next((doc for path, doc in manifest_docs if path == manifest_path), None)
+        if current is None and not manifest_path.exists() and repo_manifest_dir is not None:
+            repo_path = repo_manifest_dir / f"{split}.manifest.json"
+            current = next((doc for path, doc in manifest_docs if path == repo_path), None)
+        if current is None:
+            current = _new_manifest(split)
         if current.get("evidence_kind") != "real":
             raise ValueError("Cannot append real evidence to a synthetic manifest")
         known_aliases: set[tuple[str, str]] = set()
@@ -241,6 +272,36 @@ def ingest_batch(
         results = list(skipped)
         for item, video_id, canonical_url in selected:
             destination = drive_output_dir / f"youtube-{video_id}.mp4"
+            patch_value = str(patch or item.get("patch") or "19.x").strip() or "19.x"
+            if not patch_value:
+                raise ValueError("Patch metadata is required for real evidence")
+            patch_metadata = {
+                key: item.get(key)
+                for key in ("set_id", "patch_id", "patch_status", "ruleset_id")
+                if item.get(key) is not None
+            }
+            proposed_entry = {
+                "file_name": destination.name, "sha256": "0" * 64, "size_bytes": 1,
+                "split": split, "evidence_kind": "real", "patch": patch_value,
+                "source": canonical_url, "canonical_url": canonical_url, "video_id": video_id,
+                "recorded_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                "drive_file_id": f"mounted-drive:{destination}", **patch_metadata,
+            }
+            proposed_doc = {**current, "entries": [*current.get("entries", []), proposed_entry]}
+            holdout_v2_safe = (
+                current.get("schema") == "tft.evidence.manifest.v2"
+                or not current.get("entries")
+                or all(all(field in entry for field in ("patch_id", "patch_status", "ruleset_id"))
+                       for entry in current.get("entries", []))
+            )
+            if current.get("schema") == "tft.evidence.manifest.v2" or (
+                patch_metadata and (split != "holdout-sealed" or holdout_v2_safe)
+            ):
+                proposed_doc["schema"] = "tft.evidence.manifest.v2"
+            errors = drive_manifest.validate_manifest_doc(proposed_doc)
+            if errors:
+                raise ValueError("Invalid evidence entry: " + "; ".join(errors))
+
             if not destination.is_file() or destination.stat().st_size == 0:
                 download_vod(canonical_url, destination)
             if not destination.is_file() or destination.stat().st_size == 0:
@@ -254,14 +315,6 @@ def ingest_batch(
                                 "status": "skipped_duplicate", "reason": "manifest_sha256"})
                 _set_queue_status(queue_path, item, split, "skipped_duplicate")
                 continue
-            patch_value = str(patch or item.get("patch") or "19.x").strip() or "19.x"
-            if not patch_value:
-                raise ValueError("Patch metadata is required for real evidence")
-            patch_metadata = {
-                key: item.get(key)
-                for key in ("set_id", "patch_id", "patch_status", "ruleset_id")
-                if item.get(key) is not None
-            }
             entry = {
                 "file_name": destination.name, "sha256": digest, "size_bytes": destination.stat().st_size,
                 "split": split, "evidence_kind": "real", "patch": patch_value,
@@ -273,17 +326,20 @@ def ingest_batch(
                 **patch_metadata,
             }
             updated = {**current, "entries": [*current.get("entries", []), entry]}
-            if patch_metadata or current.get("schema") == "tft.evidence.manifest.v2":
+            if proposed_doc.get("schema") == "tft.evidence.manifest.v2":
                 updated["schema"] = "tft.evidence.manifest.v2"
             errors = drive_manifest.validate_manifest_doc(updated)
             if errors:
                 raise ValueError("Invalid evidence entry: " + "; ".join(errors))
             manifest_dir.mkdir(parents=True, exist_ok=True)
-            crops.write_json_atomic(manifest_path, updated)
+            with queue_lock(queue_path):
+                queue_doc = json.loads(queue_path.read_text(encoding="utf-8"))
+                _reserve_queue_status_locked(queue_doc, item, split, "uploaded")
+                crops.write_json_atomic(manifest_path, updated)
+                crops.write_json_atomic(queue_path, queue_doc)
             current = updated
             known_aliases.update(crops.vod_aliases(entry))
             known_hashes.add(digest)
-            _set_queue_status(queue_path, item, split, "uploaded")
             results.append({"video_id": video_id, "canonical_url": canonical_url, "status": "ingested",
                             "sha256": digest, "size_bytes": destination.stat().st_size,
                             "drive_path": str(destination)})
@@ -300,6 +356,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--queue", type=Path, required=True)
     parser.add_argument("--manifest-dir", type=Path, required=True)
+    parser.add_argument("--repo-manifest-dir", type=Path)
     parser.add_argument("--drive-output-dir", type=Path, required=True)
     parser.add_argument("--split", choices=SPLITS, default="holdout-sealed")
     parser.add_argument("--batch-size", type=int, default=10)
@@ -316,7 +373,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         result = ingest_batch(
             queue_path=args.queue, manifest_dir=args.manifest_dir,
-            drive_output_dir=args.drive_output_dir, split=args.split,
+            drive_output_dir=args.drive_output_dir, repo_manifest_dir=args.repo_manifest_dir, split=args.split,
             batch_size=args.batch_size, min_duration_sec=args.min_duration_sec,
             max_duration_sec=args.max_duration_sec, patch=args.patch,
             output_receipt=args.output_receipt, dry_run=args.dry_run,
