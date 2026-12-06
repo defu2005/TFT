@@ -6,7 +6,7 @@
 ## 1. Metadata
 
 - **Cập nhật lần cuối:** `2026-12-06T23:08:00+07:00`
-- **Base `master` trước PR này:** `86286cd3` (sau PR #109 `8f4fb521` và PR #108 `86286cd3`)
+- **Base `master` trước PR này:** `86286cd3` (PR #108 merge sau PR #109 `8f4fb521`; xác minh qua `git log -n 5 --oneline origin/master`)
 - **Trạng thái tổng:** `ACTIVE` — còn **3 hạng mục Wave 8–10**: `W8-02`, `W9-01`, `W10-01` (xem [`docs/autonomous-backlog.json`](../autonomous-backlog.json))
 - **Repo mục tiêu:** `https://github.com/defu2005/TFT`
 - **Local monorepo worktree chuẩn:** `C:\Users\defu\Projects\tft-coach-monorepo` (tạo nhánh tính năng sạch từ `origin/master`; xóa nhánh tạm sau khi squash-merge)
@@ -17,8 +17,8 @@
 ## 2. Resource Pool & Routing (Linh hoạt, đa tài khoản)
 
 1. **2× Tài khoản Google AI Pro** (tổng 10 TB Drive + 2× Colab Pro + 2× Antigravity quota):
-   - **Tài khoản chính chứa dữ liệu evidence:** sở hữu `MyDrive/TFT-Evidence` (`1FH94bDx0D9dPvcdd627iQt8I8IMb7VG8`). Khi `gdrive` kết nối nhiều tài khoản, chỉ định bằng `AGY_ACCOUNT=chauqvmph53325@gmail.com` (trên PowerShell: `$env:AGY_ACCOUNT='chauqvmph53325@gmail.com'`).
-   - **Tài khoản Google AI Pro thứ 2 (`mcon03338@gmail.com` hoặc tài khoản mới được gắn `default`):** dùng để chạy **song song Colab Pro** (ví dụ chạy Tesseract OCR scoring cho `W8-02` + Colab Pro GPU calibration `W9-01`, hoặc kéo thêm shard `holdout-sealed` nếu share thư mục `TFT-Evidence` quyền Editor).
+   - **Tài khoản chính chứa dữ liệu evidence:** sở hữu `MyDrive/TFT-Evidence` (`1FH94bDx0D9dPvcdd627iQt8I8IMb7VG8`). Khi `gdrive` kết nối nhiều tài khoản, kiểm tra tên tài khoản qua `list_plugin_accounts` (hoặc cấu hình plugin) và truyền qua `AGY_ACCOUNT=<primary-drive-account>` (trên PowerShell: `$env:AGY_ACCOUNT='<primary-drive-account>'`, kiểm chứng bằng `gdrive readonly ls 1FH94bDx0D9dPvcdd627iQt8I8IMb7VG8`).
+   - **Tài khoản Google AI Pro thứ 2 (`<secondary-pro-account>`):** dùng để chạy **song song Colab Pro** (ví dụ chạy Tesseract OCR scoring cho `W8-02` + Colab Pro GPU calibration `W9-01`, hoặc kéo thêm shard `holdout-sealed` nếu share thư mục `TFT-Evidence` quyền Editor).
 2. **OmniRoute API Gateway (`http://127.0.0.1:20128` / `tft-factory-omniroute`):**
    - Combo chính (0 đồng): `tft-sopen-architect` (`gemini-4-hydrogen-xhigh`/`high`), `tft-sopen-vision` (`gemini-4-hydrogen-high`/`medium`), `tft-sopen-coder` (`gemini-4-hydrogen-high`/`medium`), `tft-sopen-fast` (`gemini-4-hydrogen-low`).
    - Lưu ý: Cấm dùng model cũ (`3-flash`, `3.5-flash-lite`, `2.5-flash`, `qwen`, `gpt-oss`) và cấm commit key/token vào Git.
@@ -80,7 +80,7 @@
 
 | Tài nguyên Drive | Drive ID | Ghi chú trạng thái |
 |---|---|---|
-| Root `TFT-Evidence` | `1FH94bDx0D9dPvcdd627iQt8I8IMb7VG8` | Tài khoản chính (`chauqvmph53325@gmail.com`) |
+| Root `TFT-Evidence` | `1FH94bDx0D9dPvcdd627iQt8I8IMb7VG8` | Tài khoản chính (`<primary-drive-account>`) |
 | `holdout-sealed/` | `1Oivt02HmBXE4fBcX3w4NrrCp45gvio78` | Hiện có `13` `.mp4` thật (cần `>= 50` cho G1) |
 | `manifests/` | `1msALy3V10ZC_XlQQU32gn5YoIDT9CRNN` | Hiện có `.vod-evidence.lock` (`1_xERPar-HC69yqgifaQHhZpTaqkaekfr`) |
 | `labels/` | `13aONAdJBgELivdjeCECX4v4B-yiy42mj` | Chứa `all_ground_truth.json` |
@@ -100,7 +100,7 @@
 3. **Google Drive CLI rate limit & wrapper gotchas:**
    - Project chia sẻ thỉnh thoảng trả `403 rateLimitExceeded`. Tải theo burst **`<= 6` file**, ngủ `3s` mỗi file, dừng ngay khi mã thoát `!= 0`, chờ `65s` giữa các burst.
    - Bắt buộc dùng cờ `--out <dest>` cho `gdrive readonly download` (nếu bỏ `--out` sẽ ghi nhầm ra `./download`).
-   - Khi dùng sandboxed `gdrive` qua shell ở môi trường Inject Token, chạy lệnh `gdrive` trực tiếp ở top-level PowerShell/shell (không bọc lồng trong `subprocess.run` của Python), và truyền `$env:AGY_ACCOUNT='chauqvmph53325@gmail.com'` nếu đang có nhiều tài khoản Drive.
+   - Khi dùng sandboxed `gdrive` qua shell ở môi trường Inject Token, chạy lệnh `gdrive` trực tiếp ở top-level PowerShell/shell (không bọc lồng trong `subprocess.run` của Python), và truyền `$env:AGY_ACCOUNT='<primary-drive-account>'` nếu đang có nhiều tài khoản Drive.
 4. **Hình học crop Shop-Slot & Validation schema (`W8-02`):**
    - Crop `shop_slot_*` chứa `[xu/giá slot trước] | [tên tướng slot này hoặc nền đen trống]`. Prompt Vision bắt buộc chỉ đọc **bên phải vạch ngăn dọc**; nếu trống trả `"empty"`.
    - Trong JSON trung gian truyền vào `canonicalize_vod_output.py`, dùng khóa `crop_status` (tránh đụng enum validation của `status` khi giá trị là `"unknown"` hoặc `"not_applicable"`).
@@ -116,8 +116,8 @@ git -C C:\Users\defu\Projects\tft-coach-monorepo fetch origin master
 git -C C:\Users\defu\Projects\tft-coach-monorepo log -n 8 --oneline origin/master
 git -C C:\Users\defu\Projects\tft-coach-monorepo status --short
 
-# 2. Kiểm tra Drive & trạng thái holdout-sealed (đúng tài khoản chứa TFT-Evidence)
-$env:AGY_ACCOUNT='chauqvmph53325@gmail.com'
+# 2. Kiểm tra Drive & trạng thái holdout-sealed (truyền AGY_ACCOUNT đúng tài khoản chứa TFT-Evidence nếu có nhiều tài khoản)
+$env:AGY_ACCOUNT='<primary-drive-account>'
 gdrive readonly ls 1Oivt02HmBXE4fBcX3w4NrrCp45gvio78 --max 80
 gdrive readonly ls 1msALy3V10ZC_XlQQU32gn5YoIDT9CRNN --max 20
 
