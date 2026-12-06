@@ -337,6 +337,36 @@ class DualPassLabelerTests(unittest.TestCase):
         self.assertEqual(report["error"], "skill bundle already contains input/ entries")
         self.assert_no_promotion()
 
+    def test_default_bundle_matches_skill_version_and_rejects_mismatched_bundle(self):
+        import dual_pass_labeler
+        from pack_skill_bundle import pack_skill_bundle
+
+        self.assertEqual(
+            dual_pass_labeler.DEFAULT_BUNDLE.name,
+            f"tft-vod-vision-{dual_pass_labeler.BUNDLE_VERSION}.zip",
+        )
+        bundle, _ = pack_skill_bundle(out_zip=self.root / "bad-version.zip")
+        with zipfile.ZipFile(bundle, "r") as src:
+            items = [(info, src.read(info.filename)) for info in src.infolist()]
+        mismatched = f"{dual_pass_labeler.BUNDLE_VERSION}-mismatch"
+        with zipfile.ZipFile(bundle, "w", compression=zipfile.ZIP_DEFLATED) as dst:
+            for info, data in items:
+                if info.filename == "version.json":
+                    data = json.dumps({"version": mismatched}).encode("utf-8") + b"\n"
+                dst.writestr(info, data)
+        clip = self.root / "vod.mp4"
+        clip.write_bytes(b"mock VOD")
+
+        with patch.object(dual_pass_labeler, "_run_web_passes") as run_web_passes:
+            report = asyncio.run(dual_pass_labeler.label_with_chat_worker(
+                vod_id="test", bundle=bundle, clip=clip, out_dir=self.out,
+            ))
+
+        run_web_passes.assert_not_called()
+        self.assertEqual(report["verdict"], "HOLD_FOR_REVIEW")
+        self.assertIn(dual_pass_labeler.BUNDLE_VERSION, report["error"])
+        self.assert_no_promotion()
+
 
 if __name__ == "__main__":
     unittest.main()
