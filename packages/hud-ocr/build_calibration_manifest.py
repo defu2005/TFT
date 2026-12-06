@@ -104,7 +104,8 @@ def _crop_vod_id(crop: dict[str, Any], digest: str) -> str:
         resolved_id = url_vod
     if not resolved_id:
         raise PolicyViolationError(f"Crop {digest} is missing VOD identity.")
-    return f"{resolved_platform}/{resolved_id}" if resolved_platform else resolved_id
+    inferred_platform = resolved_platform or ("twitch" if resolved_id.isdecimal() else "youtube")
+    return f"{inferred_platform}/{resolved_id}"
 
 
 def _safe_dir_token(vod_id: str) -> str:

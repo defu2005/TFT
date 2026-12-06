@@ -101,8 +101,20 @@ def promoted_vod(promotion: dict) -> tuple[str, list[str]]:
 
 
 def verify_crop_vod(crop: dict, digest: str, video_id: str, urls: list[str]) -> None:
-    if "video_id" in crop and (not video_id or crop["video_id"] != video_id):
-        raise PolicyViolationError(f"Crop {digest} video_id does not match the promoted VOD.")
+    if "video_id" in crop:
+        raw_crop_vod = crop["video_id"]
+        if not isinstance(raw_crop_vod, str) or not raw_crop_vod.strip() or not video_id:
+            raise PolicyViolationError(f"Crop {digest} video_id does not match the promoted VOD.")
+        cleaned = raw_crop_vod.strip()
+        if "/" in cleaned:
+            crop_plat, _, crop_bare = cleaned.partition("/")
+            promoted_platforms = {ident[0] for url in urls if (ident := vod_url_identity(url)) is not None}
+            if crop_plat not in ("youtube", "twitch") or not crop_bare or "/" in crop_bare:
+                raise PolicyViolationError(f"Crop {digest} video_id does not match the promoted VOD.")
+            if crop_bare != video_id or (promoted_platforms and crop_plat not in promoted_platforms):
+                raise PolicyViolationError(f"Crop {digest} video_id does not match the promoted VOD.")
+        elif cleaned != video_id:
+            raise PolicyViolationError(f"Crop {digest} video_id does not match the promoted VOD.")
     for field in VOD_URL_FIELDS:
         if field in crop and crop[field] not in urls:
             raise PolicyViolationError(f"Crop {digest} {field} does not match the promoted VOD.")
