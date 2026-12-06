@@ -68,9 +68,9 @@
 | Tài nguyên Drive | Drive ID | Ghi chú trạng thái |
 |---|---|---|
 | Root `TFT-Evidence` | `1FH94bDx0D9dPvcdd627iQt8I8IMb7VG8` | Tài khoản chính (`<primary-drive-account>`); shortcut trên tài khoản 2: `1SPB4NYQ3xsV0uBEyXSUmChIeHw4jUxTv` |
-| `holdout-sealed/` | `1Oivt02HmBXE4fBcX3w4NrrCp45gvio78` | Đang tăng lên **`18+` `.mp4` thật** (cần `>= 50` cho G1) |
-| `manifests/` | `1msALy3V10ZC_XlQQU32gn5YoIDT9CRNN` | `.vod-evidence.lock` (`1_xERPar...`), `holdout-sealed.manifest.json` (`1Jf-yisk...`), `labels_set19.manifest.json` (`1OiJ8swnNa__mR0mV2mHMd1ALbguaEhOK`), `ocr-crops.manifest.json` (`1GmUDqKUCk65ja7wWpu04hlJDf9w2yUzn`) |
-| `labels/` | `13aONAdJBgELivdjeCECX4v4B-yiy42mj` | Chứa `all_ground_truth.json` (`1lZwze...`) và `observations_tesseract.json` (`1scdQ4JUmdkGJ-kWsBQmcnkZEYkGbAGsO`) |
+| `holdout-sealed/` | `1Oivt02HmBXE4fBcX3w4NrrCp45gvio78` | Đang tăng lên **`19+` `.mp4` thật** (cần `>= 50` cho G1) |
+| `manifests/` | `1msALy3V10ZC_XlQQU32gn5YoIDT9CRNN` | `.vod-evidence.lock` (`1_xERPar...`), `holdout-sealed.manifest.json` (`1Jf-yisk...`), `ocr-crops.manifest.json` (`1GmUDqKUCk65ja7wWpu04hlJDf9w2yUzn`) |
+| `labels/` | `13aONAdJBgELivdjeCECX4v4B-yiy42mj` | `all_ground_truth.json` (`1lZwze...`), `w8_02_dual_pass_provenance.json` (`1y5fSXpO0zeVsb35y_OLd_v_9-n6F1X3R`), `observations_tesseract.json` (`1scdQ4JUmdkGJ-kWsBQmcnkZEYkGbAGsO`), `labels_set19.manifest.json` (`1OiJ8swnNa__mR0mV2mHMd1ALbguaEhOK`) |
 | `all_ground_truth.json` | `1lZwze_gEfMFcnwIrkDpeAxeJGT211UVV` | **Đã sync đủ `185 / 185` real HUD crops (`11` VOD đạt `PROMOTE_CANONICAL`)** |
 | `ocr-crops/` | `1HzfYaubLn6rSObb2D5twlh-VNup8ioBH` | Đủ `217` crops thật của `13` calibration VODs |
 | `vods/` | `1BHFN3MkupcMjVL0eozyrxn2ylX6c7hOF` | Calibration VODs gốc |
