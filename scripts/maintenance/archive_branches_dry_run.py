@@ -44,12 +44,12 @@ def _run_git(
     )
 
 
-def _branch_name(value: str) -> str | None:
-    """Normalize a branch/ref token; ignore counts, tags, paths, and revision syntax."""
+def _branch_name(value: str, *, allow_numeric: bool = False) -> str | None:
+    """Normalize a branch/ref token; ignore tags, paths, and optionally pure numeric counts."""
     value = value.strip().strip(".,;:()[]{}")
     if value.startswith("origin/"):
         value = value[len("origin/") :]
-    if not value or value.isdigit():
+    if not value or (not allow_numeric and value.isdigit()):
         return None
     if value.startswith(("refs/", "archive/")) or ".." in value or " " in value:
         return None
@@ -60,41 +60,44 @@ def _branch_name(value: str) -> str | None:
     return value
 
 
-def parse_plan(text: str) -> tuple[set[str], set[str]]:
-    """Return explicitly named branches and branches marked protected in the plan."""
-    names: set[str] = set()
-    for line in text.splitlines():
+def _table_first_cell(line: str) -> str:
+    """Extract Column 0 from a Markdown table row, preserving empty leading cells."""
+    stripped = line.strip()
+    if stripped.startswith("|"):
+        stripped = stripped[1:]
+    if stripped.endswith("|"):
+        stripped = stripped[:-1]
+    return stripped.split("|", 1)[0].strip().strip("`")
+
+
+def _extract_names_from_lines(lines: Iterable[str], *, allow_numeric: bool) -> set[str]:
+    extracted: set[str] = set()
+    for line in lines:
         if "|" in line:
             if re.search(r"^\s*\|?\s*:?-{2,}", line):
                 continue
-            cells = [cell.strip().strip("`") for cell in line.strip().strip("|").split("|")]
-            if not cells or cells[0].lower() in {"branch", "name", "ref", "branch name"}:
+            cell0 = _table_first_cell(line)
+            if not cell0 or cell0.lower() in {"branch", "name", "ref", "branch name"}:
                 continue
-            name = _branch_name(cells[0])
+            name = _branch_name(cell0, allow_numeric=allow_numeric)
             if name:
-                names.add(name)
+                extracted.add(name)
             continue
         for token in CODE_SPAN.findall(line):
-            name = _branch_name(token)
+            name = _branch_name(token, allow_numeric=allow_numeric)
             if name:
-                names.add(name)
+                extracted.add(name)
+    return extracted
 
+
+def parse_plan(text: str) -> tuple[set[str], set[str]]:
+    """Return explicitly named branches and branches marked protected in the plan."""
+    names = _extract_names_from_lines(text.splitlines(), allow_numeric=False)
     match = PROTECTED_SECTION.search(text)
     protected: set[str] = set()
     if match:
-        section_text = match.group(0)
-        for token in CODE_SPAN.findall(section_text):
-            name = _branch_name(token)
-            if name:
-                protected.add(name)
-        for line in section_text.splitlines():
-            if "|" not in line or re.search(r"^\s*\|?\s*:?-{2,}", line):
-                continue
-            cells = [cell.strip().strip("`") for cell in line.strip().strip("|").split("|")]
-            if cells and cells[0].lower() not in {"branch", "name", "ref", "branch name"}:
-                name = _branch_name(cells[0])
-                if name:
-                    protected.add(name)
+        protected = _extract_names_from_lines(match.group(0).splitlines(), allow_numeric=True)
+        names |= {n for n in protected if n.isdigit()}
     return names, protected
 
 
@@ -116,7 +119,7 @@ def read_refs(cwd: Path = ROOT, remote: str = "origin") -> dict[str, dict[str, s
         if "\t" not in line:
             continue
         ref, sha = line.split("\t", 1)
-        if ref == f"{remote}/HEAD" or ref.endswith("/HEAD"):
+        if ref.endswith("/HEAD"):
             continue
         if ref.startswith(remote_prefix):
             is_remote = True
@@ -156,25 +159,32 @@ def read_archive_tags(
     remote: str = "origin",
     check_remote: bool = False,
 ) -> dict[str, dict[str, str]]:
-    """Return peeled commit SHAs for existing local and (optionally) remote archive/* tags."""
+    """Return peeled commit SHAs for existing local/remote archive tags including root refs/tags/archive."""
     tags: dict[str, dict[str, str]] = {}
     local_res = _run_git(
-        ["for-each-ref", f"--format={TAG_REF_FORMAT}", "refs/tags/archive"],
+        ["for-each-ref", f"--format={TAG_REF_FORMAT}", "refs/tags/archive", "refs/tags/archive/*"],
         cwd=cwd,
         check=True,
     )
     prefix = "refs/tags/archive/"
+    exact_root = "refs/tags/archive"
     for line in local_res.stdout.splitlines():
         parts = line.split("\t")
-        if len(parts) != 3 or not parts[0].startswith(prefix):
+        if len(parts) != 3:
             continue
-        name = parts[0][len(prefix) :]
+        ref = parts[0]
+        if ref == exact_root:
+            name = ""
+        elif ref.startswith(prefix):
+            name = ref[len(prefix) :]
+        else:
+            continue
         peeled = parts[1].strip() or parts[2].strip()
         tags.setdefault(name, {})["local_sha"] = peeled
 
     if check_remote:
         remote_res = _run_git(
-            ["ls-remote", "--tags", remote, "refs/tags/archive/*"],
+            ["ls-remote", "--tags", remote, "refs/tags/archive", "refs/tags/archive/*"],
             cwd=cwd,
             check=True,
         )
@@ -184,28 +194,70 @@ def read_archive_tags(
             if "\t" not in line:
                 continue
             sha, ref = line.split("\t", 1)
-            if not ref.startswith(prefix):
-                continue
-            if ref.endswith("^{}"):
-                peeled_map[ref[len(prefix) : -3]] = sha
+            is_peeled = ref.endswith("^{}")
+            base_ref = ref[:-3] if is_peeled else ref
+            if base_ref == exact_root:
+                name = ""
+            elif base_ref.startswith(prefix):
+                name = base_ref[len(prefix) :]
             else:
-                raw_map[ref[len(prefix) :]] = sha
+                continue
+            if is_peeled:
+                peeled_map[name] = sha
+            else:
+                raw_map[name] = sha
         for name in set(raw_map) | set(peeled_map):
             tags.setdefault(name, {})["remote_sha"] = peeled_map.get(name, raw_map[name])
     return tags
 
 
-def is_ancestor(ancestor_ref: str, base_ref: str, *, cwd: Path = ROOT) -> bool:
-    """Return True when ancestor_ref is merged into base_ref."""
-    res = _run_git(["merge-base", "--is-ancestor", ancestor_ref, base_ref], cwd=cwd, check=False)
+def is_ancestor(ancestor_sha: str, base_sha: str, *, cwd: Path = ROOT) -> bool:
+    """Return True when ancestor_sha is merged into base_sha."""
+    res = _run_git(["merge-base", "--is-ancestor", ancestor_sha, base_sha], cwd=cwd, check=False)
     return res.returncode == 0
 
 
-def _resolve_github_repo(cwd: Path, remote: str, default_repo: str = "defu2005/TFT") -> str:
+def _resolve_github_repo(cwd: Path, remote: str) -> str:
     res = _run_git(["remote", "get-url", remote], cwd=cwd, check=False)
     url = res.stdout.strip() if res.returncode == 0 else ""
-    m = re.search(r"github\.com[:/]([^/]+/[^/.]+?)(?:\.git)?$", url)
-    return m.group(1) if m else default_repo
+    match = re.search(r"github\.com[:/]([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+?)(?:\.git)?/?$", url)
+    if not match:
+        raise RuntimeError(f"Remote {remote!r} does not point to a supported GitHub repository URL: {url!r}")
+    return match.group(1)
+
+
+def _extract_pr_branches(items: object) -> set[str]:
+    if not isinstance(items, list):
+        raise ValueError("open PR payload must be a JSON list")
+    branches: set[str] = set()
+    for item in items:
+        if not isinstance(item, dict):
+            raise ValueError("open PR item must be a JSON object")
+        ref = item.get("headRefName") or (item.get("head") or {}).get("ref")
+        if not isinstance(ref, str) or not ref.strip():
+            raise ValueError(f"open PR item missing usable headRefName/head.ref: {item!r}")
+        branches.add(ref.strip())
+    return branches
+
+
+def _fetch_github_open_prs(resolved_repo: str) -> tuple[set[str], int]:
+    branches: set[str] = set()
+    page = 1
+    pages = 0
+    while True:
+        req = urllib.request.Request(
+            f"https://api.github.com/repos/{resolved_repo}/pulls?state=open&per_page=100&page={page}"
+        )
+        req.add_header("Accept", "application/vnd.github+json")
+        req.add_header("User-Agent", "tft-branch-archive")
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            raw = json.loads(resp.read().decode("utf-8"))
+        branches |= _extract_pr_branches(raw)
+        pages += 1
+        if len(raw) < 100:
+            break
+        page += 1
+    return branches, pages
 
 
 def read_open_pr_branches(
@@ -216,49 +268,58 @@ def read_open_pr_branches(
     repo: str | None = None,
     allow_unavailable: bool = False,
 ) -> tuple[set[str], bool]:
-    """Return head branch names of open PRs; fail closed on bad/non-list payloads."""
+    """Return head branch names of open PRs; fail closed on invalid/inconsistent payloads."""
     try:
-        items: list[dict] = []
         if open_prs_file is not None:
             raw = json.loads(open_prs_file.read_text(encoding="utf-8"))
-            if not isinstance(raw, list):
-                raise ValueError("open PR payload must be a JSON list")
-            items = raw
-        else:
-            resolved_repo = repo or _resolve_github_repo(cwd, remote)
-            page = 1
-            while True:
-                req = urllib.request.Request(
-                    f"https://api.github.com/repos/{resolved_repo}/pulls?state=open&per_page=100&page={page}"
-                )
-                req.add_header("Accept", "application/vnd.github+json")
-                req.add_header("User-Agent", "tft-branch-archive")
-                with urllib.request.urlopen(req, timeout=15) as resp:
-                    raw = json.loads(resp.read().decode("utf-8"))
-                if not isinstance(raw, list):
-                    raise ValueError(f"GitHub PR response page {page} must be a JSON list")
-                items.extend(raw)
-                if len(raw) < 100:
-                    break
-                page += 1
-        branches: set[str] = set()
-        for item in items:
-            if not isinstance(item, dict):
-                raise ValueError("open PR item must be a JSON object")
-            ref = item.get("headRefName") or (item.get("head") or {}).get("ref")
-            if isinstance(ref, str) and ref.strip():
-                branches.add(ref.strip())
+            return _extract_pr_branches(raw), True
+        resolved_repo = repo or _resolve_github_repo(cwd, remote)
+        branches, pages = _fetch_github_open_prs(resolved_repo)
+        if pages > 1:
+            confirm, _ = _fetch_github_open_prs(resolved_repo)
+            if confirm != branches:
+                raise RuntimeError("Open PR list changed during paginated scan")
         return branches, True
     except Exception as exc:
-        if allow_unavailable:
+        if allow_unavailable and open_prs_file is None:
             return set(), False
         raise RuntimeError(f"Failed to verify open PR branches: {exc}") from exc
 
 
+def read_delete_allowlist(path: Path) -> set[str]:
+    """Load an explicit allowlist of branch names approved for remote pruning."""
+    raw_text = path.read_text(encoding="utf-8")
+    stripped = raw_text.strip()
+    if not stripped:
+        raise ValueError(f"Empty delete allowlist file: {path}")
+    if stripped.startswith("["):
+        data = json.loads(stripped)
+        if not isinstance(data, list) or any(not isinstance(x, str) or not x.strip() for x in data):
+            raise ValueError("Delete allowlist JSON must be a list of non-empty branch strings")
+        candidates = [x.strip() for x in data]
+    else:
+        candidates = [
+            line.strip()
+            for line in raw_text.splitlines()
+            if line.strip() and not line.strip().startswith("#")
+        ]
+    allowlist: set[str] = set()
+    for item in candidates:
+        name = _branch_name(item, allow_numeric=True)
+        if not name:
+            raise ValueError(f"Invalid branch name in delete allowlist: {item!r}")
+        allowlist.add(name)
+    if not allowlist:
+        raise ValueError(f"No valid branches in delete allowlist file: {path}")
+    return allowlist
+
+
 def _has_df_conflict(branch: str, existing_names: Iterable[str]) -> bool:
+    if "" in existing_names and branch != "":
+        return True
     prefix = f"{branch}/"
     for other in existing_names:
-        if other == branch:
+        if other == branch or not other:
             continue
         if other.startswith(prefix) or branch.startswith(f"{other}/"):
             return True
@@ -281,11 +342,9 @@ def build_report(
     unmerged_set = set(unmerged_branches)
     tags_map = existing_tags or {}
 
-    branches = []
-    commands = []
-    conflicts = []
-    target_names = sorted(refs)
-    for name in target_names:
+    candidates: dict[str, str] = {}
+    pre_state: dict[str, tuple[bool, bool, bool, bool, str | None]] = {}
+    for name in sorted(refs):
         entry = refs[name]
         local_sha = entry.get("local_sha")
         remote_sha = entry.get("remote_sha")
@@ -300,28 +359,39 @@ def build_report(
         tag_conflict = bool(
             sha and any(v and v != sha for v in (local_tag_sha, remote_tag_sha))
         ) or bool(local_tag_sha and remote_tag_sha and local_tag_sha != remote_tag_sha)
-        df_conflict = _has_df_conflict(name, set(tags_map) | set(refs))
+        base_ok = bool(sha and not is_protected and not is_unmerged and not diverged and not tag_conflict)
+        if base_ok and sha:
+            candidates[name] = sha
+        pre_state[name] = (is_protected, is_unmerged, diverged, tag_conflict, existing_tag_sha)
 
-        eligible = not is_protected and not is_unmerged and not diverged and not tag_conflict
-        if eligible and sha and not df_conflict:
+    df_universe = set(tags_map) | set(candidates)
+    branches = []
+    commands = []
+    conflicts = []
+    for name in sorted(refs):
+        entry = refs[name]
+        is_protected, is_unmerged, diverged, tag_conflict, existing_tag_sha = pre_state[name]
+        is_candidate = name in candidates
+        df_conflict = _has_df_conflict(name, df_universe) if is_candidate else False
+        eligible = is_candidate and not df_conflict
+        sha = candidates.get(name)
+        if eligible and sha:
             commands.append(f"git tag archive/{name} {sha}")
-        if tag_conflict or (eligible and df_conflict):
+        if tag_conflict or (is_candidate and df_conflict):
             conflicts.append({"branch": name, "tag_conflict": tag_conflict, "df_conflict": df_conflict})
-
-        record = {
+        branches.append({
             "branch": name,
-            "local_sha": local_sha,
-            "remote_sha": remote_sha,
+            "local_sha": entry.get("local_sha"),
+            "remote_sha": entry.get("remote_sha"),
             "protected": is_protected,
             "unmerged": is_unmerged,
             "diverged": diverged,
             "in_plan": name in planned,
-            "tag_sha": sha if eligible else None,
+            "tag_sha": sha if is_candidate else None,
             "existing_tag_sha": existing_tag_sha,
             "tag_conflict": tag_conflict,
             "df_conflict": df_conflict,
-        }
-        branches.append(record)
+        })
 
     return {
         "plan": plan_path.as_posix().replace("\\", "/"),
@@ -342,20 +412,23 @@ def _verify_base_and_collect_unmerged(
     integration_branch: str,
     require_integration_merged: bool = False,
 ) -> set[str]:
-    if require_integration_merged and integration_branch in refs and refs[integration_branch].get("remote_sha"):
-        if not is_ancestor(f"refs/remotes/{remote}/{integration_branch}", base_ref, cwd=cwd):
+    base_res = _run_git(["rev-parse", "--verify", f"{base_ref}^{{commit}}"], cwd=cwd, check=True)
+    base_sha = base_res.stdout.strip()
+    if require_integration_merged:
+        integ_entry = refs.get(integration_branch)
+        integ_sha = integ_entry.get("remote_sha") if integ_entry else None
+        if not integ_sha:
+            raise RuntimeError(
+                f"Required integration branch {remote}/{integration_branch} is missing from {remote} refs"
+            )
+        if not is_ancestor(integ_sha, base_sha, cwd=cwd):
             raise RuntimeError(
                 f"Integration branch {remote}/{integration_branch} is not merged into {base_ref}"
             )
     unmerged: set[str] = set()
     for name, entry in refs.items():
-        if entry.get("remote_sha"):
-            ref = f"refs/remotes/{remote}/{name}"
-        elif entry.get("local_sha"):
-            ref = f"refs/heads/{name}"
-        else:
-            continue
-        if not is_ancestor(ref, base_ref, cwd=cwd):
+        captured_sha = entry.get("remote_sha") or entry.get("local_sha")
+        if captured_sha and not is_ancestor(captured_sha, base_sha, cwd=cwd):
             unmerged.add(name)
     return unmerged
 
@@ -366,6 +439,7 @@ def execute_archive(
     cwd: Path = ROOT,
     remote: str = "origin",
     delete_remote: bool = False,
+    delete_allowlist: set[str] | None = None,
     tag_only: bool = False,
     batch_size: int = 20,
 ) -> dict:
@@ -378,20 +452,25 @@ def execute_archive(
         raise RuntimeError("Refusing --execute without verified open PR protection list")
     if report.get("conflicts"):
         raise RuntimeError(f"Refusing --execute due to tag/DF conflicts: {report['conflicts']}")
+    if delete_remote and not tag_only and not delete_allowlist:
+        raise RuntimeError("--delete-remote requires a non-empty --delete-allowlist-file")
+
+    existing_tags = read_archive_tags(cwd, remote=remote, check_remote=True)
+    eligible_recs = [
+        rec for rec in report["branches"]
+        if rec.get("tag_sha") and not rec["protected"] and not rec["unmerged"] and not rec["diverged"]
+    ]
+    df_universe = set(existing_tags) | {rec["branch"] for rec in eligible_recs}
 
     tags_to_create: list[tuple[str, str]] = []
     tags_to_push: list[tuple[str, str]] = []
-    branches_to_delete: list[str] = []
+    branches_to_delete: list[tuple[str, str]] = []
     synced_count = 0
 
-    existing_tags = read_archive_tags(cwd, remote=remote, check_remote=True)
-    all_tag_names = set(existing_tags) | {rec["branch"] for rec in report["branches"]}
-    for rec in report["branches"]:
+    for rec in eligible_recs:
         branch = rec["branch"]
-        tag_sha = rec.get("tag_sha")
-        if not tag_sha or rec["protected"] or rec["unmerged"] or rec["diverged"]:
-            continue
-        if _has_df_conflict(branch, all_tag_names):
+        tag_sha = rec["tag_sha"]
+        if _has_df_conflict(branch, df_universe):
             raise RuntimeError(f"Refusing --execute due to archive tag D/F conflict on {branch}")
         tag_name = f"archive/{branch}"
         existing = existing_tags.get(branch, {})
@@ -400,14 +479,17 @@ def execute_archive(
         if (local_existing and local_existing != tag_sha) or (remote_existing and remote_existing != tag_sha):
             raise RuntimeError(f"Tag conflict for {tag_name}: expected {tag_sha}, found {existing}")
 
-        if local_existing == tag_sha and remote_existing == tag_sha:
+        if remote_existing == tag_sha:
+            # Remote tag already matches expected SHA; treat as synced without creating conflicting local tag objects.
             synced_count += 1
         else:
             if not local_existing:
                 tags_to_create.append((tag_name, tag_sha))
             tags_to_push.append((tag_name, tag_sha))
-        if rec.get("remote_sha") and delete_remote and not tag_only:
-            branches_to_delete.append(branch)
+
+        remote_sha = rec.get("remote_sha")
+        if remote_sha and delete_remote and not tag_only and delete_allowlist and branch in delete_allowlist:
+            branches_to_delete.append((branch, remote_sha))
 
     for tag_name, tag_sha in tags_to_create:
         _run_git(
@@ -433,9 +515,10 @@ def execute_archive(
     if branches_to_delete:
         for idx in range(0, len(branches_to_delete), batch_size):
             chunk = branches_to_delete[idx : idx + batch_size]
-            delete_refs = [f"refs/heads/{branch}" for branch in chunk]
-            _run_git(["push", remote, "--delete", "--", *delete_refs], cwd=cwd, check=True)
-            deleted_branches.extend(chunk)
+            lease_flags = [f"--force-with-lease=refs/heads/{branch}:{sha}" for branch, sha in chunk]
+            delete_specs = [f":refs/heads/{branch}" for branch, _ in chunk]
+            _run_git(["push", remote, *lease_flags, "--", *delete_specs], cwd=cwd, check=True)
+            deleted_branches.extend(branch for branch, _ in chunk)
 
     return {
         **report,
@@ -473,7 +556,7 @@ def main(argv: Iterable[str] | None = None) -> int:
     parser.add_argument("--json", action="store_true", help="emit deterministic JSON")
     parser.add_argument("--repo", type=Path, default=ROOT, help="target git repository path")
     parser.add_argument("--remote", default="origin", help="remote name (default origin)")
-    parser.add_argument("--base", default="origin/master", help="integration base ref for ancestry check")
+    parser.add_argument("--base", default=None, help="integration base ref (defaults to refs/remotes/<remote>/master)")
     parser.add_argument(
         "--integration-branch",
         default="integration/monorepo-v2",
@@ -487,7 +570,8 @@ def main(argv: Iterable[str] | None = None) -> int:
     )
     parser.add_argument("--batch-size", type=int, default=20, help="remote push/delete batch size")
     parser.add_argument("--tag-only", action="store_true", help="create/push archive/* tags without deleting")
-    parser.add_argument("--delete-remote", action="store_true", help="delete archived remote branches after verifying tags")
+    parser.add_argument("--delete-remote", action="store_true", help="delete allowlisted remote branches after verifying tags")
+    parser.add_argument("--delete-allowlist-file", type=Path, default=None, help="explicit list of branch names allowed for --delete-remote")
     parser.add_argument("--execute", action="store_true", help="mutate git tags/branches (requires guards)")
     parser.add_argument("--confirm-po-approval", action="store_true", help="confirm Product Owner approval")
     parser.add_argument("--confirm-ci-green", action="store_true", help="confirm CI checks passed")
@@ -495,12 +579,18 @@ def main(argv: Iterable[str] | None = None) -> int:
 
     repo_root = args.repo.resolve()
     plan_path = args.plan if args.plan.is_absolute() else repo_root / args.plan
+    base_ref = args.base or f"refs/remotes/{args.remote}/master"
     try:
+        delete_allowlist: set[str] | None = None
+        if args.delete_allowlist_file is not None:
+            delete_allowlist = read_delete_allowlist(args.delete_allowlist_file)
         if args.execute:
             if args.allow_gh_unavailable:
                 raise RuntimeError("--allow-gh-unavailable is forbidden with --execute")
             if not (args.confirm_po_approval and args.confirm_ci_green):
                 raise RuntimeError("--execute requires both --confirm-po-approval and --confirm-ci-green")
+            if args.delete_remote and not args.tag_only and not delete_allowlist:
+                raise RuntimeError("--delete-remote requires --delete-allowlist-file")
         text = plan_path.read_text(encoding="utf-8")
         refs = read_refs(repo_root, remote=args.remote)
         worktree_branches = read_worktree_branches(repo_root)
@@ -514,7 +604,7 @@ def main(argv: Iterable[str] | None = None) -> int:
             refs,
             cwd=repo_root,
             remote=args.remote,
-            base_ref=args.base,
+            base_ref=base_ref,
             integration_branch=args.integration_branch,
             require_integration_merged=args.execute,
         )
@@ -534,6 +624,7 @@ def main(argv: Iterable[str] | None = None) -> int:
                 cwd=repo_root,
                 remote=args.remote,
                 delete_remote=args.delete_remote,
+                delete_allowlist=delete_allowlist,
                 tag_only=args.tag_only,
                 batch_size=args.batch_size,
             )

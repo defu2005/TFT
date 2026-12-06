@@ -50,13 +50,18 @@ class ArchiveBranchesDryRunTests(unittest.TestCase):
 | Branch | SHA | Count |
 |---|---|---|
 | `table-branch` | `deadbeef` | `152` |
+||ignored-cell1|
 ## Protected / Active Branches
 - `master`
+- `123`
+| `protected-row` | `cafebabe` |
 """)
-        self.assertTrue({"feature/one", "table-branch", "master"}.issubset(names))
+        self.assertTrue({"feature/one", "table-branch", "master", "123", "protected-row"}.issubset(names))
         self.assertNotIn("152", names)
         self.assertNotIn("deadbeef", names)
-        self.assertEqual(protected, {"master"})
+        self.assertNotIn("ignored-cell1", names)
+        self.assertEqual(protected, {"master", "123", "protected-row"})
+        self.assertNotIn("cafebabe", protected)
 
     def test_default_plan_exists_and_parses(self):
         plan_path = archive.ROOT / archive.DEFAULT_PLAN
@@ -110,6 +115,45 @@ class ArchiveBranchesDryRunTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "JSON list"):
                 archive.read_open_pr_branches(bad_prs, allow_unavailable=False)
 
+            missing_head_prs = root / "missing_head.json"
+            missing_head_prs.write_text('[{"number": 42}]', encoding="utf-8")
+            with self.assertRaisesRegex(RuntimeError, "headRefName"):
+                archive.read_open_pr_branches(missing_head_prs, allow_unavailable=False)
+
+            empty_prs = root / "empty.json"
+            empty_prs.write_text("[]", encoding="utf-8")
+            self.assertEqual(archive.read_open_pr_branches(empty_prs), (set(), True))
+
+    def test_github_remote_resolution_and_eligible_only_df_and_root_archive_tag(self):
+        with mock.patch.object(
+            archive, "_run_git", return_value=mock.Mock(returncode=0, stdout="https://github.com/team/tools.v2.git\n")
+        ):
+            self.assertEqual(archive._resolve_github_repo(Path("."), "upstream"), "team/tools.v2")
+        with mock.patch.object(
+            archive, "_run_git", return_value=mock.Mock(returncode=0, stdout="https://gitlab.example.com/team/repo.git\n")
+        ):
+            with self.assertRaisesRegex(RuntimeError, "supported GitHub"):
+                archive._resolve_github_repo(Path("."), "upstream")
+
+        # Protected child topic/sub must NOT create a D/F false positive for eligible topic.
+        report = archive.build_report(
+            Path("plan.md"),
+            "## Protected / Active Branches\n- `master`\n- `topic/sub`\n",
+            {"topic": {"remote_sha": "1" * 40}, "topic/sub": {"remote_sha": "2" * 40}},
+        )
+        self.assertEqual(report["conflicts"], [])
+        self.assertEqual(report["dry_run_commands"], [f"git tag archive/topic {'1' * 40}"])
+
+        # Exact root refs/tags/archive (key "") blocks archive/topic cleanly.
+        root_conflict = archive.build_report(
+            Path("plan.md"),
+            "## Protected / Active Branches\n- `master`\n",
+            {"topic": {"remote_sha": "1" * 40}},
+            existing_tags={"": {"remote_sha": "9" * 40}},
+        )
+        self.assertTrue(root_conflict["conflicts"][0]["df_conflict"])
+        self.assertEqual(root_conflict["dry_run_commands"], [])
+
 
 class ArchiveBranchesIntegrationTests(unittest.TestCase):
     @staticmethod
@@ -151,10 +195,11 @@ class ArchiveBranchesIntegrationTests(unittest.TestCase):
         mkbranch("integration/monorepo-v2", "integration")
         mkbranch("feat/old-1", "old1")
         mkbranch("feat/old-2", "old2")
+        mkbranch("feat/keep-merged", "keep-merged")
         mkbranch("feat/pr-open", "open-pr")
         mkbranch("codex/ram-region-errors", "ram")
         self._git(work, "checkout", "master")
-        for b in ("integration/monorepo-v2", "feat/old-1", "feat/old-2", "feat/pr-open"):
+        for b in ("integration/monorepo-v2", "feat/old-1", "feat/old-2", "feat/keep-merged", "feat/pr-open"):
             self._git(work, "merge", "--no-ff", b, "-m", f"merge {b}")
         self._git(work, "push", "origin", "master")
 
@@ -189,6 +234,8 @@ class ArchiveBranchesIntegrationTests(unittest.TestCase):
     def test_bare_remote_dry_run_execute_tag_only_collision_and_idempotency(self):
         with tempfile.TemporaryDirectory() as tmp:
             bare, work, _wt, plan_file, prs_file = self._setup_fixture_repo(Path(tmp))
+            allowlist_file = Path(tmp) / "delete_allowlist.json"
+            allowlist_file.write_text(json.dumps(["feat/old-1", "feat/old-2", "feat/pr-open"]), encoding="utf-8")
 
             # 1. Default dry-run creates zero tags and deletes nothing.
             buf = io.StringIO()
@@ -203,7 +250,7 @@ class ArchiveBranchesIntegrationTests(unittest.TestCase):
             self.assertEqual(self._remote_tags(bare), set())
             self.assertEqual(
                 set(cmd.split()[2] for cmd in dry_report["dry_run_commands"]),
-                {"archive/feat/old-1", "archive/feat/old-2"},
+                {"archive/feat/old-1", "archive/feat/old-2", "archive/feat/keep-merged"},
             )
 
             # 2. Collision abort before any tag push or branch deletion.
@@ -214,7 +261,8 @@ class ArchiveBranchesIntegrationTests(unittest.TestCase):
                 rc = archive.main([
                     "--repo", str(work), "--plan", str(plan_file),
                     "--open-prs-file", str(prs_file), "--execute",
-                    "--confirm-po-approval", "--confirm-ci-green", "--delete-remote",
+                    "--confirm-po-approval", "--confirm-ci-green",
+                    "--delete-remote", "--delete-allowlist-file", str(allowlist_file),
                 ])
             self.assertEqual(rc, 2)
             self.assertEqual(self._remote_tags(bare), set())
@@ -230,20 +278,39 @@ class ArchiveBranchesIntegrationTests(unittest.TestCase):
                     "--confirm-po-approval", "--confirm-ci-green",
                 ])
             self.assertEqual(rc, 2)
-            self.assertNotIn("archive/feat/old-1", self._git(work, "tag", "--list", "archive/*").splitlines())
+            self.assertEqual(self._git(work, "tag", "--list", "archive/*").splitlines(), ["archive/feat/old-2"])
             self._git(work, "tag", "-d", "archive/feat/old-2")
 
-            # 2c. Dirty working tree aborts --execute before touching refs.
+            # 2c. Dirty working tree aborts --execute before touching any local archive tag refs.
             dirty_file = work / "untracked_dirty.tmp"
             dirty_file.write_text("dirty", encoding="utf-8")
-            with redirect_stderr(io.StringIO()):
+            before_tags = self._git(work, "tag", "--list", "archive/*")
+            dirty_err = io.StringIO()
+            with redirect_stderr(dirty_err):
                 rc = archive.main([
                     "--repo", str(work), "--plan", str(plan_file),
                     "--open-prs-file", str(prs_file), "--execute",
                     "--confirm-po-approval", "--confirm-ci-green",
                 ])
             self.assertEqual(rc, 2)
+            self.assertIn("dirty working tree", dirty_err.getvalue())
+            self.assertEqual(self._git(work, "tag", "--list", "archive/*"), before_tags)
             dirty_file.unlink()
+
+            # 2d. Missing required integration ref aborts --execute cleanly.
+            missing_err = io.StringIO()
+            with redirect_stderr(missing_err):
+                rc = archive.main([
+                    "--repo", str(work), "--plan", str(plan_file),
+                    "--open-prs-file", str(prs_file), "--integration-branch", "does-not-exist",
+                    "--execute", "--confirm-po-approval", "--confirm-ci-green",
+                ])
+            self.assertEqual(rc, 2)
+            self.assertIn("missing", missing_err.getvalue())
+
+            # 2e. Remote-only pre-existing matching tag counts as synced cleanly without local tag collision.
+            keep_sha = self._git(work, "rev-parse", "refs/remotes/origin/feat/keep-merged")
+            self._git(bare, "tag", "-a", "archive/feat/keep-merged", keep_sha, "-m", "remote-only")
 
             # 3. --tag-only pushes annotated tags and leaves remote branches untouched.
             out_tag = io.StringIO()
@@ -256,28 +323,95 @@ class ArchiveBranchesIntegrationTests(unittest.TestCase):
             self.assertEqual(rc, 0)
             tag_report = json.loads(out_tag.getvalue())
             self.assertEqual(set(tag_report["tags_pushed"]), {"archive/feat/old-1", "archive/feat/old-2"})
+            self.assertEqual(tag_report["tags_already_synced"], 1)
             self.assertEqual(tag_report["deleted_remote_branches"], [])
             self.assertIn("feat/old-1", self._remote_branches(bare))
 
-            # 4. --delete-remote with --batch-size 1 reuses synced tags and prunes only merged/unprotected branches.
+            # 4. --delete-remote with --batch-size 1 requires allowlist, preserves unlisted feat/keep-merged.
             out_del = io.StringIO()
             with redirect_stdout(out_del):
                 rc = archive.main([
                     "--repo", str(work), "--plan", str(plan_file),
                     "--open-prs-file", str(prs_file), "--execute",
                     "--confirm-po-approval", "--confirm-ci-green",
-                    "--delete-remote", "--batch-size", "1", "--json",
+                    "--delete-remote", "--delete-allowlist-file", str(allowlist_file),
+                    "--batch-size", "1", "--json",
                 ])
             self.assertEqual(rc, 0)
             del_report = json.loads(out_del.getvalue())
-            self.assertEqual(del_report["tags_already_synced"], 2)
+            self.assertEqual(del_report["tags_already_synced"], 3)
             self.assertEqual(set(del_report["deleted_remote_branches"]), {"feat/old-1", "feat/old-2"})
             remaining = self._remote_branches(bare)
             self.assertEqual(
                 remaining,
-                {"master", "integration/monorepo-v2", "codex/ram-region-errors", "feat/pr-open", "native-a06-damage", "feat/local-wip"},
+                {
+                    "master", "integration/monorepo-v2", "codex/ram-region-errors",
+                    "feat/keep-merged", "feat/pr-open", "native-a06-damage", "feat/local-wip",
+                },
             )
-            self.assertEqual(self._remote_tags(bare), {"archive/feat/old-1", "archive/feat/old-2"})
+            self.assertEqual(
+                self._remote_tags(bare),
+                {"archive/feat/old-1", "archive/feat/old-2", "archive/feat/keep-merged"},
+            )
+
+            # 5. SHA lease prevents deleting a remote branch whose tip advanced after check.
+            second_clone = Path(tmp) / "work2"
+            self._git(Path(tmp), "clone", str(bare), str(second_clone))
+            self._git(second_clone, "config", "user.email", "other@example.com")
+            self._git(second_clone, "config", "user.name", "Other User")
+            self._git(second_clone, "checkout", "feat/keep-merged")
+            (second_clone / "race.txt").write_text("concurrent push\n", encoding="utf-8")
+            self._git(second_clone, "add", "race.txt")
+            self._git(second_clone, "commit", "-m", "race push")
+            self._git(second_clone, "push", "origin", "feat/keep-merged")
+
+            # Report still holds stale keep_sha from before concurrent push: lease must fail and preserve race commit.
+            stale_report = {
+                "open_prs_verified": True,
+                "conflicts": [],
+                "branches": [{
+                    "branch": "feat/keep-merged",
+                    "remote_sha": keep_sha,
+                    "protected": False,
+                    "unmerged": False,
+                    "diverged": False,
+                    "tag_sha": keep_sha,
+                }],
+            }
+            with self.assertRaises(subprocess.CalledProcessError):
+                archive.execute_archive(
+                    stale_report,
+                    cwd=work,
+                    delete_remote=True,
+                    delete_allowlist={"feat/keep-merged"},
+                )
+            self.assertIn("feat/keep-merged", self._remote_branches(bare))
+
+            # 6. Default --base follows --remote (branch merged into origin/master only is unmerged on upstream/master).
+            self._git(work, "remote", "add", "upstream", str(bare))
+            self._git(work, "fetch", "upstream")
+            self._git(work, "checkout", "-b", "feat/fork-only", "master")
+            (work / "fork_only.txt").write_text("fork only\n", encoding="utf-8")
+            self._git(work, "add", "fork_only.txt")
+            self._git(work, "commit", "-m", "fork only")
+            self._git(work, "push", "-u", "upstream", "feat/fork-only")
+            self._git(work, "push", "-u", "origin", "feat/fork-only")
+            self._git(work, "checkout", "master")
+            self._git(work, "merge", "--no-ff", "feat/fork-only", "-m", "merge fork-only on origin only")
+            self._git(work, "push", "origin", "master")
+            # Intentionally update ONLY refs/remotes/origin/master without pushing/fetching upstream/master.
+            buf_up = io.StringIO()
+            with redirect_stdout(buf_up):
+                rc = archive.main([
+                    "--repo", str(work), "--remote", "upstream", "--plan", str(plan_file),
+                    "--open-prs-file", str(prs_file), "--json",
+                ])
+            self.assertEqual(rc, 0)
+            up_report = json.loads(buf_up.getvalue())
+            by_up = {r["branch"]: r for r in up_report["branches"]}
+            self.assertFalse(by_up["integration/monorepo-v2"]["unmerged"])
+            self.assertTrue(by_up["feat/fork-only"]["unmerged"])
+            self.assertTrue(by_up["native-a06-damage"]["unmerged"])
 
 
 if __name__ == "__main__":
