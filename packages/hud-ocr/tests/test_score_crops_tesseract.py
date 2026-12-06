@@ -115,6 +115,29 @@ class ScoreCropsTesseractTests(unittest.TestCase):
         with self.assertRaises(PolicyViolationError):
             scorer.score_crops(synthetic_manifest, self.crops_dir, self.truth_path)
 
+    def test_case_normalization_field_mismatch_and_nan_confidence(self):
+        d_gold, e_gold = self._add_crop("gold-000001", b"gold-upper")
+        self.manifest_path.write_text(json.dumps({
+            "split": "ocr-crops",
+            "evidence_kind": "real",
+            "entries": [e_gold],
+        }), encoding="utf-8")
+        # Mixed-case matching field works and NaN confidence row is skipped safely -> 0 conf.
+        self.truth_path.write_text(json.dumps({
+            d_gold: {"field": "GOLD", "crop_status": "observed", "value": 15},
+        }), encoding="utf-8")
+        nan_tsv = "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext\n5\t1\t1\t1\t1\t1\t10\t2\t20\t12\tnan\t15\n"
+        with mock.patch.object(subprocess, "run", return_value=subprocess.CompletedProcess([], 0, stdout=nan_tsv.encode("utf-8"))):
+            obs = scorer.score_crops(self.manifest_path, self.crops_dir, self.truth_path)
+        self.assertEqual(obs[d_gold], {"confidence": 0, "correct": False})
+
+        # Mismatched truth field vs filename field fails closed.
+        self.truth_path.write_text(json.dumps({
+            d_gold: {"field": "level", "crop_status": "observed", "value": 15},
+        }), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "disagrees"):
+            scorer.score_crops(self.manifest_path, self.crops_dir, self.truth_path)
+
 
 if __name__ == "__main__":
     unittest.main()

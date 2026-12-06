@@ -8,6 +8,7 @@ import csv
 import hashlib
 from io import StringIO
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -61,14 +62,21 @@ def is_unknown_truth(entry: dict[str, Any]) -> bool:
 
 
 def infer_field_kind(crop: dict[str, Any], truth: dict[str, Any]) -> str:
-    """Determine HUD field type from ground truth or manifest file name."""
-    field = truth.get("field")
-    if isinstance(field, str) and field.strip():
-        return field.strip()
+    """Determine and cross-check normalized HUD field type."""
+    allowed = {"gold", "level", "stage", *(f"shop_slot_{i}" for i in range(1, 6))}
     file_name = str(crop.get("file_name") or "")
     match = CROP_FIELD_RE.fullmatch(file_name)
-    if match:
-        return match.group(1).lower()
+    file_field = match.group(1).lower() if match else None
+    field = truth.get("field")
+    if isinstance(field, str) and field.strip():
+        norm_field = field.strip().lower()
+        if norm_field not in allowed:
+            raise ValueError(f"Unsupported HUD field {norm_field!r} for crop {crop.get('sha256')}")
+        if file_field and norm_field != file_field:
+            raise ValueError(f"Ground truth field {norm_field!r} disagrees with crop file {file_field!r}")
+        return norm_field
+    if file_field:
+        return file_field
     raise ValueError(f"Unable to determine HUD field kind for crop {crop.get('sha256')}")
 
 
@@ -97,7 +105,7 @@ def run_tesseract_tsv(
             left = int(row.get("left", 0))
         except (TypeError, ValueError):
             continue
-        if conf < 0:
+        if not math.isfinite(conf) or conf < 0:
             continue
         words.append((left, text, conf))
     if not words:
@@ -113,8 +121,11 @@ def _matches_truth(field_kind: str, ocr_text: str, truth_value: Any) -> bool:
     if isinstance(truth_value, str) and truth_value.strip().casefold() == "empty":
         return ocr_text.strip() == ""
     if field_kind in ("gold", "level"):
-        digits_only = "".join(ch for ch in ocr_text if ch.isdigit())
-        return digits_only != "" and int(digits_only) == int(truth_value)
+        if isinstance(truth_value, bool):
+            raise ValueError(f"Boolean ground truth value is invalid for {field_kind}")
+        expected_int = int(truth_value)
+        m = re.fullmatch(r"\s*(\d+)\s*", ocr_text)
+        return bool(m and int(m.group(1)) == expected_int)
     if field_kind == "stage":
         match = re.search(r"(\d+)\s*[-.:]\s*(\d+)", ocr_text)
         expected = re.fullmatch(r"\s*(\d+)\s*[-.]\s*(\d+)\s*", str(truth_value))
@@ -139,13 +150,22 @@ def score_crops(
     crops = read_join_manifest(crops_manifest, "ocr-crops")
     truth_by_sha = parse_ground_truth(json.loads(ground_truth_path.read_text(encoding="utf-8")))
 
+    crops_root = crops_dir.resolve()
     observations: dict[str, dict[str, Any]] = {}
     for crop in crops:
         digest = crop["sha256"].lower()
         truth = truth_by_sha.get(digest)
-        if truth is None or is_unknown_truth(truth):
+        if truth is None:
             continue
-        crop_path = crops_dir / crop["file_name"]
+        crop_path = (crops_root / crop["file_name"]).resolve()
+        if not crop_path.is_relative_to(crops_root):
+            raise PolicyViolationError(f"Crop path escapes crops directory: {crop['file_name']}")
+        if is_unknown_truth(truth):
+            if crop_path.is_file():
+                actual_sha = hashlib.sha256(crop_path.read_bytes()).hexdigest().lower()
+                if actual_sha != digest:
+                    raise PolicyViolationError(f"Crop file SHA-256 mismatch for {crop_path}: {actual_sha} != {digest}")
+            continue
         if not crop_path.is_file():
             raise FileNotFoundError(f"Missing crop PNG on disk: {crop_path}")
         actual_sha = hashlib.sha256(crop_path.read_bytes()).hexdigest().lower()
