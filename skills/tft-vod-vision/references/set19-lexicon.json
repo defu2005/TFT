@@ -744,7 +744,10 @@
       "scout_end",
       "round_transition",
       "combat_outcome",
-      "spell_cast"
+      "spell_cast",
+      "augment_reveal",
+      "augment_reroll",
+      "augment_pick"
     ],
     "shop_slot_state": [
       "available",

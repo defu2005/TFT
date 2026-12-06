@@ -26,27 +26,42 @@ METADATA_KEYS = {
 }
 
 
-def _flatten(row: dict[str, Any]) -> dict[str, Any]:
+def _flatten_with_sources(row: dict[str, Any]) -> tuple[dict[str, Any], dict[str, str]]:
     out = dict(row)
-    queue: list[Any] = [row.get("fields"), *(row.get(container) for container in CONTAINERS)]
+    sources = {k: "row" for k in row}
+    queue: list[tuple[Any, str]] = [
+        (row.get("fields"), "fields"),
+        *((row.get(container), container) for container in CONTAINERS),
+    ]
     seen: set[int] = set()
     while queue:
-        nested = queue.pop(0)
+        nested, src_tag = queue.pop(0)
         if not isinstance(nested, dict) or id(nested) in seen:
             continue
         seen.add(id(nested))
         for key, val in nested.items():
-            if str(key).casefold() in CONTAINERS or key == "fields":
+            kl = str(key).casefold()
+            if kl in CONTAINERS or key == "fields":
                 if isinstance(val, dict):
-                    queue.append(val)
+                    child_tag = "self" if (kl == "self" or src_tag == "self") else kl
+                    queue.append((val, child_tag))
             if isinstance(val, dict) and "value" in val:
-                out.setdefault(key, val["value"])
+                if key not in out:
+                    out[key] = val["value"]
+                    sources[key] = src_tag
                 if "status" in val:
                     out.setdefault(f"{key}_status", val["status"])
                 if isinstance(val.get("candidates"), list):
                     out.setdefault(f"{key}_candidates", val["candidates"])
             else:
-                out.setdefault(key, val)
+                if key not in out:
+                    out[key] = val
+                    sources[key] = src_tag
+    return out, sources
+
+
+def _flatten(row: dict[str, Any]) -> dict[str, Any]:
+    out, _ = _flatten_with_sources(row)
     return out
 
 
@@ -193,6 +208,66 @@ def _iter_candidate_checks(value: Any, inherited_status: Any = None, path: str =
             yield from _iter_candidate_checks(item, inherited_status, f"{path}[{idx}]")
 
 
+PROVENANCE_KEYS = {
+    "evidence_kind", "evidence_type", "scope", "source", "origin",
+    "dataset", "fixture", "is_synthetic", "synthetic", "template", "provenance",
+}
+PROSE_KEYS = {"limitations", "notes", "description", "reason", "comments", "comment", "summary", "text"}
+
+
+def _row_player_key(row: dict[str, Any], row_idx: int) -> str:
+    for key in ("observed_player_id", "player_id", "target_player", "scouted_player", "owner_id"):
+        val = row.get(key)
+        if isinstance(val, str) and val.strip() and val.strip().casefold() not in UNKNOWN_LITERALS:
+            return val.strip()
+    view = str(row.get("view_mode") or row.get("view") or "").strip().casefold()
+    if view == "scout":
+        return f"scout:unknown:{row_idx}"
+    return "self"
+
+
+def _field_player_key(flat_row: dict[str, Any], field_sources: dict[str, str], field: str, row_idx: int) -> str:
+    if field_sources.get(field) == "self":
+        return "self"
+    return _row_player_key(flat_row, row_idx)
+
+
+def _has_fixture_marker(doc: dict[str, Any]) -> bool:
+    hard_tokens = ("roi-720p-example", "fixture_copy", "sample_output")
+
+    def walk(node: Any, in_provenance: bool = False) -> bool:
+        if isinstance(node, dict):
+            for k, v in node.items():
+                kl = str(k).casefold()
+                if kl in PROSE_KEYS and not in_provenance:
+                    continue
+                is_prov = in_provenance or kl in PROVENANCE_KEYS
+                if kl in ("is_synthetic", "synthetic") and v is True:
+                    return True
+                if kl == "evidence_kind" and isinstance(v, str) and v.strip().casefold() == "synthetic":
+                    return True
+                if walk(v, is_prov):
+                    return True
+        elif isinstance(node, list):
+            for item in node:
+                if walk(item, in_provenance):
+                    return True
+        elif isinstance(node, str):
+            low = node.casefold()
+            if any(tok in low for tok in hard_tokens):
+                return True
+            if in_provenance:
+                if "illustrative" in low:
+                    return True
+                for match in re.finditer(r"synthetic", low):
+                    prefix = low[max(0, match.start() - 12):match.start()]
+                    if not any(neg in prefix for neg in ("no ", "not ", "non-", "non ", "without ")):
+                        return True
+        return False
+
+    return walk(doc)
+
+
 def validate_document(doc: dict[str, Any], lexicon_path: pathlib.Path = DEFAULT_LEXICON) -> dict[str, Any]:
     errors: list[dict[str, Any]] = []
     warnings: list[dict[str, Any]] = []
@@ -204,64 +279,102 @@ def validate_document(doc: dict[str, Any], lexicon_path: pathlib.Path = DEFAULT_
         return {"valid": False, "errors": [{"code": "invalid_document", "message": "top level must be an object"}], "warnings": []}
     section = "timeline" if "timeline" in doc else "snapshots" if "snapshots" in doc else None
     raw_rows = doc.get(section) if section else None
-    if section is None or not isinstance(raw_rows, list) or not raw_rows:
+    raw_events = doc.get("events")
+    events_only = (
+        section == "timeline"
+        and isinstance(raw_rows, list)
+        and len(raw_rows) == 0
+        and isinstance(raw_events, list)
+        and len(raw_events) > 0
+    )
+    if section is None or not isinstance(raw_rows, list) or (not raw_rows and not events_only):
         return {"valid": False, "errors": [{"code": "invalid_timeline", "message": "timeline/snapshots must be a non-empty array"}], "warnings": []}
-    rows: list[dict[str, Any]] = []
-    for idx, row in enumerate(raw_rows):
-        if not isinstance(row, dict):
+    rows_triples: list[tuple[dict[str, Any], dict[str, Any], dict[str, str]]] = []
+    for idx, raw_row in enumerate(raw_rows):
+        if not isinstance(raw_row, dict):
             error("invalid_timeline_row", "timeline row must be an object", row=idx)
         else:
-            rows.append(_flatten(row))
-    if len(rows) != len(raw_rows):
+            flat_row, field_sources = _flatten_with_sources(raw_row)
+            rows_triples.append((raw_row, flat_row, field_sources))
+    if len(rows_triples) != len(raw_rows):
         return {"valid": False, "errors": errors, "warnings": warnings}
 
-    def sort_key(row):
+    def sort_key(triple):
+        _, row, _ = triple
         ts = row.get("vod_ns") if row.get("vod_ns") is not None else row.get("pts_ns")
         frame = row.get("frame")
         return (ts if type(ts) is int else 0, frame if type(frame) is int else 0)
-    rows.sort(key=sort_key)
+    rows_triples.sort(key=sort_key)
+    rows = [flat for _, flat, _ in rows_triples]
     try:
         champion_names, trait_names = _lexicon_names(lexicon_path)
     except (OSError, json.JSONDecodeError, TypeError, AttributeError, UnicodeError) as exc:
         return {"valid": False, "errors": [{"code": "lexicon_error", "message": str(exc)}], "warnings": []}
 
-    prev_stage = prev_level = prev_hp = prev_gold = None
-    for i, row in enumerate(rows):
+    prev_stage = None
+    prev_level: dict[str, int | float] = {}
+    prev_hp: dict[str, int | float] = {}
+    prev_gold: dict[str, int | float] = {}
+    def _check_hud_metric(metric: str, val: Any, m_status: Any, pkey: str, row_idx: int) -> None:
+        if type(val) not in (int, float):
+            return
+        if metric == "level":
+            if (isinstance(val, float) and (not math.isfinite(val) or not val.is_integer())) or val < 1 or val > 11:
+                error("invalid_level", "level must be an integer between 1 and 11", row=row_idx, level=val)
+            elif _status_readable(m_status):
+                if pkey in prev_level and val < prev_level[pkey]:
+                    error("level_regression", "player level decreases", row=row_idx, level=val, player=pkey)
+                prev_level[pkey] = val
+        elif metric == "hp":
+            if (isinstance(val, float) and not math.isfinite(val)) or val < 0 or val > 100:
+                error("invalid_hp", "HP must be between 0 and 100", row=row_idx, hp=val)
+            elif _status_readable(m_status):
+                if pkey in prev_hp and (val - prev_hp[pkey] > 10 or prev_hp[pkey] - val > 50):
+                    error("implausible_hp_delta", "HP transition exceeds plausible range", row=row_idx, delta=val - prev_hp[pkey], player=pkey)
+                prev_hp[pkey] = val
+        elif metric == "gold":
+            if (isinstance(val, float) and not math.isfinite(val)) or val < 0 or val > 300:
+                error("invalid_gold", "gold must be between 0 and 300", row=row_idx, gold=val)
+            elif _status_readable(m_status):
+                if pkey in prev_gold and abs(val - prev_gold[pkey]) > 80:
+                    error("implausible_gold_delta", "gold transition exceeds plausible range", row=row_idx, delta=val - prev_gold[pkey], player=pkey)
+                prev_gold[pkey] = val
+
+    for i, (raw_row, row, field_sources) in enumerate(rows_triples):
         stage = _stage_order(row.get("stage"))
         if stage is not None and _status_readable(row.get("stage_status", row.get("status"))):
             if prev_stage is not None and stage < prev_stage:
                 error("stage_regression", "stage progression regresses", row=i, stage=row.get("stage"))
             prev_stage = stage
 
-        level = row.get("level")
-        level_status = row.get("level_status", row.get("status"))
-        if type(level) in (int, float):
-            if (isinstance(level, float) and (not math.isfinite(level) or not level.is_integer())) or level < 1 or level > 11:
-                error("invalid_level", "level must be an integer between 1 and 11", row=i, level=level)
-            elif _status_readable(level_status):
-                if prev_level is not None and level < prev_level:
-                    error("level_regression", "player level decreases", row=i, level=level)
-                prev_level = level
+        seen_player_metrics: set[tuple[str, str]] = set()
+        for metric in ("level", "hp", "gold"):
+            val = row.get(metric)
+            m_status = row.get(f"{metric}_status", row.get("status"))
+            pkey = _field_player_key(row, field_sources, metric, i)
+            _check_hud_metric(metric, val, m_status, pkey, i)
+            if type(val) in (int, float):
+                seen_player_metrics.add((pkey, metric))
 
-        hp = row.get("hp")
-        hp_status = row.get("hp_status", row.get("status"))
-        if type(hp) in (int, float):
-            if (isinstance(hp, float) and not math.isfinite(hp)) or hp < 0 or hp > 100:
-                error("invalid_hp", "HP must be between 0 and 100", row=i, hp=hp)
-            elif _status_readable(hp_status):
-                if prev_hp is not None and (hp - prev_hp > 10 or prev_hp - hp > 50):
-                    error("implausible_hp_delta", "HP transition exceeds plausible range", row=i, delta=hp-prev_hp)
-                prev_hp = hp
-
-        gold = row.get("gold")
-        gold_status = row.get("gold_status", row.get("status"))
-        if type(gold) in (int, float):
-            if (isinstance(gold, float) and not math.isfinite(gold)) or gold < 0 or gold > 300:
-                error("invalid_gold", "gold must be between 0 and 300", row=i, gold=gold)
-            elif _status_readable(gold_status):
-                if prev_gold is not None and abs(gold - prev_gold) > 80:
-                    error("implausible_gold_delta", "gold transition exceeds plausible range", row=i, delta=gold-prev_gold)
-                prev_gold = gold
+        self_containers: list[dict[str, Any]] = []
+        if isinstance(raw_row.get("self"), dict):
+            self_containers.append(raw_row["self"])
+        if isinstance(raw_row.get("state"), dict) and isinstance(raw_row["state"].get("self"), dict):
+            self_containers.append(raw_row["state"]["self"])
+        for sc in self_containers:
+            for metric in ("level", "hp", "gold"):
+                if ("self", metric) in seen_player_metrics or metric not in sc:
+                    continue
+                entry = sc.get(metric)
+                if isinstance(entry, dict) and "value" in entry:
+                    val = entry["value"]
+                    m_status = entry.get("status", sc.get(f"{metric}_status", sc.get("status", row.get("status"))))
+                else:
+                    val = entry
+                    m_status = sc.get(f"{metric}_status", sc.get("status", row.get("status")))
+                _check_hud_metric(metric, val, m_status, "self", i)
+                if type(val) in (int, float):
+                    seen_player_metrics.add(("self", metric))
 
         for field, value, status, field_path in _iter_fields(row):
             if field == "level" and type(value) in (int, float) and value == 0:
@@ -283,6 +396,30 @@ def validate_document(doc: dict[str, Any], lexicon_path: pathlib.Path = DEFAULT_
             if isinstance(status, str) and status.casefold() in ("observed", "verified") and resolved is not None:
                 if any(_candidate_value(candidate) == resolved for candidate in candidates):
                     error("candidate_verified", "verified value must not remain in candidates", row=i, field=base, path=candidate_path)
+
+    if isinstance(raw_events, list):
+        for ev_idx, ev in enumerate(raw_events):
+            if not isinstance(ev, dict):
+                error("invalid_event_row", "event row must be an object", event=ev_idx)
+                continue
+            for field, value, status, field_path in _iter_fields(ev):
+                if field == "level" and type(value) in (int, float) and value == 0:
+                    continue
+                if type(value) in (int, float) and value == 0 and isinstance(status, str) and status.casefold() in UNREADABLE_STATUSES:
+                    error("unknown_zero", f"{field}=0 cannot encode unknown", event=ev_idx, field=field, path=field_path)
+            for name_path, name_key, name in _iter_named_values(ev):
+                if not isinstance(name, str) or not name.strip() or name.strip().casefold() in UNKNOWN_LITERALS | {"empty"}:
+                    continue
+                is_trait = name_key.startswith("trait") or ".traits" in name_path.casefold() or name_path.casefold().startswith("traits[")
+                allowed_names = trait_names if is_trait else champion_names
+                if is_trait and not trait_names:
+                    continue
+                if _canon_name(name) not in allowed_names:
+                    error("unknown_lexicon_name", "unit/trait name is absent from Set 19 lexicon", event=ev_idx, field=name_key, path=name_path, value=name)
+            for base, resolved, candidates, status, candidate_path in _iter_candidate_checks(ev):
+                if isinstance(status, str) and status.casefold() in ("observed", "verified") and resolved is not None:
+                    if any(_candidate_value(candidate) == resolved for candidate in candidates):
+                        error("candidate_verified", "verified value must not remain in candidates", event=ev_idx, field=base, path=candidate_path)
 
     duration = _duration_ns(doc, rows)
     if len(rows) >= 5 and (duration is None or duration > 10_000_000_000):
@@ -313,9 +450,7 @@ def validate_document(doc: dict[str, Any], lexicon_path: pathlib.Path = DEFAULT_
     if total and unreadable / total > 0.8:
         error("high_unknown_ratio", "more than 80% of HUD observations are unreadable", ratio=unreadable/total)
 
-    serialized = json.dumps(doc, ensure_ascii=False).casefold()
-    markers = ("roi-720p-example", "fixture_copy", "sample_output", "illustrative", "synthetic")
-    if any(marker in serialized for marker in markers):
+    if _has_fixture_marker(doc):
         error("suspected_fixture_copy", "output contains an example/fixture marker")
     if len(rows) >= 5 and (duration is None or duration > 10_000_000_000):
         distinct = {json.dumps(_state_signature(r), sort_keys=True, ensure_ascii=False) for r in rows}

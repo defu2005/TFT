@@ -313,6 +313,53 @@ class SanityChecks(unittest.TestCase):
         result = sanity.validate_document(roi)
         self.assertFalse(result["valid"])
 
+    def test_events_only_player_scoped_scouting_and_benign_prose_limitations(self):
+        events_only = sanity.validate_document({
+            "coverage": {},
+            "boundary_candidates": [],
+            "timeline": [],
+            "events": [{"pts_ns": 1_000_000_000, "kind": "buy", "champion": "Ahri"}],
+            "limitations": ["No synthetic data were used."],
+        })
+        self.assertTrue(events_only["valid"], events_only)
+
+        scouting = sanity.validate_document(doc(
+            {"vod_ns": 0, "owner_id": "self", "view_mode": "self", "stage": "3-1", "hp": 96, "gold": 25, "level": 6, "xp": "0/20"},
+            {"vod_ns": 1_000_000_000, "owner_id": "opponent_2", "view_mode": "scout", "stage": "3-1", "hp": 32, "level": 4, "self": {"hp": 96, "level": 6}, "xp": "0/20"},
+            {"vod_ns": 2_000_000_000, "owner_id": "self", "view_mode": "self", "stage": "3-1", "hp": 96, "gold": 25, "level": 6, "xp": "0/20"},
+        ))
+        self.assertTrue(scouting["valid"], scouting)
+
+        self_regression = sanity.validate_document(doc(
+            {"vod_ns": 0, "owner_id": "self", "view_mode": "self", "stage": "3-1", "hp": 96, "gold": 25, "level": 6, "xp": "0/20"},
+            {"vod_ns": 1_000_000_000, "owner_id": "opponent_2", "view_mode": "scout", "stage": "3-1", "hp": 32, "level": 7, "self": {"hp": 96, "level": 5}, "xp": "0/20"},
+        ))
+        self.assertIn("level_regression", codes(self_regression))
+
+        unidentified_scouts = sanity.validate_document(doc(
+            {"vod_ns": 0, "view_mode": "scout", "stage": "3-1", "hp": 80, "level": 8, "xp": "0/20"},
+            {"vod_ns": 1_000_000_000, "view_mode": "scout", "stage": "3-1", "hp": 40, "level": 4, "xp": "0/20"},
+        ))
+        self.assertTrue(unidentified_scouts["valid"], unidentified_scouts)
+
+        opp_hud_eq_self = sanity.validate_document(doc(
+            {"vod_ns": 0, "owner_id": "opponent_2", "view_mode": "scout", "stage": "3-1", "hp": 80, "hud": {"level": 6}, "self": {"hp": 96, "level": 4}, "xp": "0/20"},
+            {"vod_ns": 1_000_000_000, "owner_id": "opponent_2", "view_mode": "scout", "stage": "3-1", "hp": 80, "hud": {"level": 4}, "self": {"hp": 96, "level": 4}, "xp": "0/20"},
+        ))
+        self.assertIn("level_regression", codes(opp_hud_eq_self))
+
+        nested_prov = sanity.validate_document(doc({
+            "vod_ns": 0, "stage": "3-1", "hp": 96, "gold": 20, "level": 5, "xp": "0/20",
+            "provenance": {"description": "synthetic fixture"},
+        }))
+        self.assertIn("suspected_fixture_copy", codes(nested_prov))
+
+        mixed_neg = sanity.validate_document(doc({
+            "vod_ns": 0, "stage": "3-1", "hp": 96, "gold": 20, "level": 5, "xp": "0/20",
+            "source": "synthetic fixture; not synthetic audio",
+        }))
+        self.assertIn("suspected_fixture_copy", codes(mixed_neg))
+
 
 if __name__ == "__main__":
     unittest.main()

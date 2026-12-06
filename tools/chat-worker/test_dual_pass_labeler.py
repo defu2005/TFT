@@ -88,6 +88,56 @@ class DualPassLabelerTests(unittest.TestCase):
                 self.assertEqual(report["verdict"], "REJECT_INCOMPLETE")
                 self.assert_no_promotion()
 
+    def test_correlated_and_single_pass_semantic_failures_are_rejected(self):
+        bad = draft()
+        bad["timeline"][0]["stage"] = "3-1"
+        bad["timeline"].append({"pts_ns": 2_000_000_000, "frame": 1, "status": "observed",
+                                "gold": 12, "level": 4, "stage": "2-1", "shop": ["Elise"]})
+        for first, second in ((bad, bad), (draft(), bad)):
+            with self.subTest(correlated=first is second):
+                code, report = self.invoke(first, second, "--strict")
+                self.assertEqual(code, 1)
+                self.assertEqual(report["verdict"], "REJECT_INCOMPLETE")
+                self.assertFalse(report["runs"][1]["sanity_check"]["valid"])
+                self.assert_no_promotion()
+
+    def test_malformed_coverage_fields_are_rejected_without_publication(self):
+        for fields in ([42], [{"status": "observed"}],
+                       [{"field": "gold", "status": "observed"},
+                        {"field": "gold", "status": "obscured"}], "gold"):
+            with self.subTest(fields=fields):
+                malformed = draft()
+                malformed["coverage"]["fields"] = fields
+                code, report = self.invoke(malformed, draft(), "--strict")
+                self.assertEqual(code, 1)
+                self.assertEqual(report["verdict"], "REJECT_INCOMPLETE")
+                self.assertTrue(report["runs"][0]["audit"]["invariant_errors"])
+                self.assert_no_promotion()
+
+    def test_cross_session_normalizations_promote_to_canonical_shape(self):
+        first = draft()
+        first["coverage"]["fields"] = ["gold", {"field": "shop", "status": "occluded"}]
+        first["timeline"][0].update(frame_index=0, view="self", visibility="occluded", xp=[2, 10],
+                                    description="occluded prose remains")
+        first["timeline"][0].pop("frame")
+        first["events"][0] = {"pts_ns": 1_000_000_000, "event_type": "augment_reveal"}
+
+        second = draft(shop="DA_Elise19")
+        second["coverage"]["fields"] = {"gold": {"status": "observed"},
+                                          "shop": {"status": "obscured"}}
+        second["timeline"][0].update(frame=0, view_mode="self", visibility="obscured", xp="2/10")
+        second["events"][0] = {"pts_ns": 1_000_000_000, "kind": "augment_reveal"}
+        code, report = self.invoke(first, second, "--strict")
+
+        self.assertEqual(code, 0)
+        self.assertEqual(report["verdict"], "PROMOTE_CANONICAL")
+        canonical = json.loads(Path(report["canonical_path"]).read_text(encoding="utf-8"))
+        self.assertEqual(canonical["coverage"]["fields"]["shop"]["status"], "obscured")
+        self.assertEqual(canonical["timeline"][0]["xp"], "2/10")
+        self.assertEqual(canonical["timeline"][0]["view_mode"], "self")
+        self.assertEqual(canonical["timeline"][0]["description"], "occluded prose remains")
+        self.assertEqual(canonical["events"][0]["kind"], "augment_reveal")
+
     def test_non_object_timeline_row_is_rejected_by_draft_inspection(self):
         bad = draft()
         bad["timeline"].append("invalid row")
