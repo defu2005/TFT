@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+from contextlib import nullcontext
 import csv
 import hashlib
 from io import StringIO
@@ -19,6 +20,17 @@ from typing import Any
 
 from colab_calibrate_set19 import manifest_sha256, read_join_manifest
 from tft_hud_ocr.colab_budget import PolicyViolationError
+from tft_hud_ocr.set19_postprocess import (
+    HAS_PIL,
+    Set19Lexicon,
+    disambiguate_champion,
+    is_empty_crop,
+    postprocess_field,
+    preprocess_dark_crop,
+)
+
+if HAS_PIL:
+    from PIL import Image
 
 
 UNKNOWN_VALUES = {"", "?", "unknown", "ambiguous", "obscured", "occluded", "unreviewed", "none", "null"}
@@ -117,21 +129,55 @@ def run_tesseract_tsv(
     return joined, clamped
 
 
-def _matches_truth(field_kind: str, ocr_text: str, truth_value: Any) -> bool:
+def _matches_truth(
+    field_kind: str,
+    ocr_text: str,
+    truth_value: Any,
+    *,
+    confidence: int = 100,
+    min_confidence: int = 0,
+    is_empty: bool = False,
+    checked_empty: bool = False,
+    lexicon: Set19Lexicon | None = None,
+) -> bool:
     if isinstance(truth_value, str) and truth_value.strip().casefold() == "empty":
+        if checked_empty:
+            return bool(is_empty and not ocr_text.strip())
         return ocr_text.strip() == ""
+    if min_confidence > 0 and confidence < min_confidence:
+        return False
     if field_kind in ("gold", "level"):
         if isinstance(truth_value, bool):
             raise ValueError(f"Boolean ground truth value is invalid for {field_kind}")
         expected_int = int(truth_value)
+        if lexicon is not None or min_confidence > 0:
+            res = postprocess_field(
+                field_kind,
+                ocr_text,
+                confidence,
+                min_confidence=min_confidence,
+                is_empty=is_empty,
+                lexicon=lexicon,
+            )
+            return res.status == "observed" and res.value == expected_int
         m = re.fullmatch(r"\s*(\d+)\s*", ocr_text)
-        return bool(m and int(m.group(1)) == expected_int)
+        return bool(m and int(m.group(1)) == expected_int and expected_int >= 0)
     if field_kind == "stage":
-        match = re.search(r"(\d+)\s*[-.:]\s*(\d+)", ocr_text)
+        match = re.search(r"(\d+)\s*[-.:/_]\s*(\d+)", ocr_text)
         expected = re.fullmatch(r"\s*(\d+)\s*[-.]\s*(\d+)\s*", str(truth_value))
         return bool(match and expected and match.groups() == expected.groups())
-    # shop_slot_N: compare normalized alphanumeric tokens cleanly.
+    # shop_slot_N: disambiguate via Set 19 lexicon when supplied, otherwise strict alphanumeric equality.
     target = normalize_token(truth_value)
+    if not target:
+        return False
+    if lexicon is not None:
+        resolved = disambiguate_champion(ocr_text, lexicon)
+        if resolved.status != "observed" or resolved.display_name is None:
+            return False
+        target_res = disambiguate_champion(str(truth_value), lexicon)
+        if target_res.status == "observed" and target_res.champion_id is not None:
+            return resolved.champion_id == target_res.champion_id
+        return normalize_token(resolved.display_name) == target or normalize_token(resolved.champion_id) == target
     candidate = normalize_token(ocr_text)
     return bool(target and candidate == target)
 
@@ -143,44 +189,77 @@ def score_crops(
     *,
     tesseract: str = "tesseract",
     language: str = "eng",
+    preprocess: bool = False,
+    lexicon: Set19Lexicon | None = None,
+    min_confidence: int = 0,
 ) -> dict[str, dict[str, Any]]:
     """Score real crop PNGs present on disk whose dual-pass truth is readable."""
     if not crops_dir.is_dir():
         raise ValueError(f"Crops directory does not exist: {crops_dir}")
+    if preprocess and not HAS_PIL:
+        raise RuntimeError("Pillow is required when --preprocess is enabled.")
     crops = read_join_manifest(crops_manifest, "ocr-crops")
     truth_by_sha = parse_ground_truth(json.loads(ground_truth_path.read_text(encoding="utf-8")))
 
     crops_root = crops_dir.resolve()
     observations: dict[str, dict[str, Any]] = {}
-    for crop in crops:
-        digest = crop["sha256"].lower()
-        truth = truth_by_sha.get(digest)
-        if truth is None:
-            continue
-        crop_path = (crops_root / crop["file_name"]).resolve()
-        if not crop_path.is_relative_to(crops_root):
-            raise PolicyViolationError(f"Crop path escapes crops directory: {crop['file_name']}")
-        if is_unknown_truth(truth):
-            if crop_path.is_file():
-                actual_sha = hashlib.sha256(crop_path.read_bytes()).hexdigest().lower()
-                if actual_sha != digest:
-                    raise PolicyViolationError(f"Crop file SHA-256 mismatch for {crop_path}: {actual_sha} != {digest}")
-            continue
-        if not crop_path.is_file():
-            raise FileNotFoundError(f"Missing crop PNG on disk: {crop_path}")
-        actual_sha = hashlib.sha256(crop_path.read_bytes()).hexdigest().lower()
-        if actual_sha != digest:
-            raise PolicyViolationError(f"Crop file SHA-256 mismatch for {crop_path}: {actual_sha} != {digest}")
+    dir_ctx = TemporaryDirectory() if preprocess else nullcontext(None)
+    with dir_ctx as prep_dir:
+        prep_root = Path(prep_dir) if prep_dir is not None else None
+        for crop in crops:
+            digest = crop["sha256"].lower()
+            truth = truth_by_sha.get(digest)
+            if truth is None:
+                continue
+            crop_path = (crops_root / crop["file_name"]).resolve()
+            if not crop_path.is_relative_to(crops_root):
+                raise PolicyViolationError(f"Crop path escapes crops directory: {crop['file_name']}")
+            if is_unknown_truth(truth):
+                if crop_path.is_file():
+                    actual_sha = hashlib.sha256(crop_path.read_bytes()).hexdigest().lower()
+                    if actual_sha != digest:
+                        raise PolicyViolationError(f"Crop file SHA-256 mismatch for {crop_path}: {actual_sha} != {digest}")
+                continue
+            if not crop_path.is_file():
+                raise FileNotFoundError(f"Missing crop PNG on disk: {crop_path}")
+            actual_sha = hashlib.sha256(crop_path.read_bytes()).hexdigest().lower()
+            if actual_sha != digest:
+                raise PolicyViolationError(f"Crop file SHA-256 mismatch for {crop_path}: {actual_sha} != {digest}")
 
-        field_kind = infer_field_kind(crop, truth)
-        digits = field_kind in ("gold", "level")
-        ocr_text, confidence = run_tesseract_tsv(
-            crop_path, tesseract=tesseract, language=language, digits=digits,
-        )
-        observations[digest] = {
-            "confidence": confidence,
-            "correct": bool(_matches_truth(field_kind, ocr_text, truth.get("value"))),
-        }
+            field_kind = infer_field_kind(crop, truth)
+            digits = field_kind in ("gold", "level")
+            ocr_target_path = crop_path
+            crop_is_empty = False
+            if preprocess and prep_root is not None:
+                with Image.open(crop_path) as im:
+                    im.load()
+                    if field_kind.startswith("shop_slot_"):
+                        crop_is_empty = is_empty_crop(im)
+                    if not crop_is_empty:
+                        prepped = preprocess_dark_crop(im, field_kind)
+                        ocr_target_path = prep_root / Path(crop["file_name"]).name
+                        prepped.save(ocr_target_path, format="PNG")
+            if crop_is_empty:
+                ocr_text, confidence = "", 0
+            else:
+                ocr_text, confidence = run_tesseract_tsv(
+                    ocr_target_path, tesseract=tesseract, language=language, digits=digits,
+                )
+            observations[digest] = {
+                "confidence": confidence,
+                "correct": bool(
+                    _matches_truth(
+                        field_kind,
+                        ocr_text,
+                        truth.get("value"),
+                        confidence=confidence,
+                        min_confidence=min_confidence,
+                        is_empty=crop_is_empty,
+                        checked_empty=bool(preprocess and field_kind.startswith("shop_slot_")),
+                        lexicon=lexicon,
+                    )
+                ),
+            }
     return observations
 
 
@@ -192,15 +271,22 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--out-observations", type=Path, required=True, help="Output observations JSON path")
     parser.add_argument("--tesseract", default="tesseract", help="Tesseract executable name/path")
     parser.add_argument("--language", default="eng", help="Tesseract language code")
+    parser.add_argument("--preprocess", action="store_true", help="Upscale and binarize dark-mode HUD crops before OCR")
+    parser.add_argument("--lexicon", type=Path, default=None, help="Set 19 champion lexicon JSON for shop disambiguation")
+    parser.add_argument("--min-confidence", type=int, default=0, help="Minimum confidence gate for exact prediction matching")
     args = parser.parse_args(argv)
 
     try:
+        lexicon = Set19Lexicon.load(args.lexicon) if args.lexicon is not None else None
         observations = score_crops(
             args.crops_manifest,
             args.crops_dir,
             args.ground_truth,
             tesseract=args.tesseract,
             language=args.language,
+            preprocess=args.preprocess,
+            lexicon=lexicon,
+            min_confidence=args.min_confidence,
         )
         if not observations:
             raise PolicyViolationError("No readable ground-truth crop observations could be scored.")
