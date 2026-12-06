@@ -262,6 +262,29 @@ class SessionHardeningTests(unittest.TestCase):
             with self.assertRaisesRegex(SessionError, "Thiếu công cụ: ffprobe"):
                 op.prerequisites(self.root / "pre.log", live=False)
 
+    def test_single_instance_lock_blocks_second_launch_before_tk(self) -> None:
+        import operator_ui
+
+        store_a = self.root / "store-a"
+        store_b = self.root / "store-b"
+        duplicates: list[Path] = []
+        with operator_ui.SingleInstanceLock(store_a) as first:
+            self.assertTrue(first.acquired)
+            with operator_ui.SingleInstanceLock(store_b) as separate:
+                self.assertTrue(separate.acquired)
+            with (
+                mock.patch("operator_ui.tk.Tk") as tk_cls,
+                mock.patch("operator_ui.Operator") as op_cls,
+            ):
+                rc = operator_ui.main(store=store_a, on_duplicate=duplicates.append)
+        self.assertEqual(rc, 1)
+        self.assertEqual(duplicates, [store_a])
+        tk_cls.assert_not_called()
+        op_cls.assert_not_called()
+
+        with operator_ui.SingleInstanceLock(store_a) as relaunched:
+            self.assertTrue(relaunched.acquired)
+
 
 if __name__ == "__main__":
     unittest.main()

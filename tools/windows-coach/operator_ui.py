@@ -1,8 +1,12 @@
 """Tk operator for the pinned TFT Coach proof and read-only runner."""
+import ctypes
+import hashlib
 import os
 from pathlib import Path
 from queue import Empty, Queue
 import subprocess
+import sys
+import tempfile
 from threading import Thread
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
@@ -309,11 +313,112 @@ class Operator:
             self.status.set(f"Không xác minh được bundle · {error}")
 
 
-def main():
-    root = tk.Tk()
-    store = Path(os.environ.get("LOCALAPPDATA") or Path.home() / ".local" / "share") / "TFTCoach"
-    try:
-        Operator(root, store)
-        root.mainloop()
-    except (OSError, tk.TclError) as error:
-        messagebox.showerror("TFT Coach", str(error), parent=root)
+ERROR_ALREADY_EXISTS = 183
+
+
+class SingleInstanceLock:
+    """OS-backed single-instance mutex scoped by the resolved TFT Coach store path."""
+
+    def __init__(self, store: Path):
+        resolved = Path(store).resolve()
+        self.store = resolved
+        key = hashlib.sha256(str(resolved).lower().encode("utf-8")).hexdigest()[:16]
+        self.mutex_name = f"Local\\TFTCoach_SingleInstance_{key}"
+        self.lock_path = Path(tempfile.gettempdir()) / f"tft-coach-instance-{key}.lock"
+        self.acquired = False
+        self._handle = None
+        self._fd: int | None = None
+
+    def acquire(self) -> bool:
+        if os.name == "nt":
+            kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+            kernel32.CreateMutexW.argtypes = [ctypes.c_void_p, ctypes.c_bool, ctypes.c_wchar_p]
+            kernel32.CreateMutexW.restype = ctypes.c_void_p
+            kernel32.CloseHandle.argtypes = [ctypes.c_void_p]
+            kernel32.CloseHandle.restype = ctypes.c_bool
+            handle = kernel32.CreateMutexW(None, False, self.mutex_name)
+            err = ctypes.get_last_error()
+            if not handle:
+                raise OSError(err, f"CreateMutexW failed for {self.mutex_name}")
+            if err == ERROR_ALREADY_EXISTS:
+                kernel32.CloseHandle(handle)
+                self.acquired = False
+                return False
+            self._handle = handle
+            self.acquired = True
+            return True
+
+        import fcntl
+
+        self.lock_path.parent.mkdir(parents=True, exist_ok=True)
+        fd = os.open(self.lock_path, os.O_CREAT | os.O_RDWR, 0o600)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            os.close(fd)
+            self.acquired = False
+            return False
+        except Exception:
+            os.close(fd)
+            raise
+        self._fd = fd
+        self.acquired = True
+        return True
+
+    def release(self) -> None:
+        if self._handle is not None:
+            kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+            kernel32.CloseHandle.argtypes = [ctypes.c_void_p]
+            kernel32.CloseHandle.restype = ctypes.c_bool
+            kernel32.CloseHandle(self._handle)
+            self._handle = None
+        if self._fd is not None:
+            import fcntl
+
+            try:
+                fcntl.flock(self._fd, fcntl.LOCK_UN)
+            finally:
+                os.close(self._fd)
+                self._fd = None
+        self.acquired = False
+
+    def __enter__(self):
+        self.acquire()
+        return self
+
+    def __exit__(self, exc_type, exc, tb) -> None:
+        self.release()
+
+
+def default_store_path() -> Path:
+    override = os.environ.get("TFT_COACH_STORE")
+    if override:
+        return Path(override)
+    return Path(os.environ.get("LOCALAPPDATA") or Path.home() / ".local" / "share") / "TFTCoach"
+
+
+def main(store=None, on_duplicate=None):
+    target_store = Path(store) if store is not None else default_store_path()
+    with SingleInstanceLock(target_store) as lock:
+        if not lock.acquired:
+            if on_duplicate is not None:
+                on_duplicate(target_store)
+            elif os.name == "nt":
+                ctypes.windll.user32.MessageBoxW(
+                    None,
+                    "TFT Coach đang chạy ở một cửa sổ khác.",
+                    "TFT Coach",
+                    0x40,
+                )
+            else:
+                print(f"TFT Coach đã có tiến trình đang chạy cho {target_store}.", file=sys.stderr)
+            return 1
+
+        root = tk.Tk()
+        try:
+            Operator(root, target_store)
+            root.mainloop()
+        except (OSError, tk.TclError) as error:
+            messagebox.showerror("TFT Coach", str(error), parent=root)
+            return 1
+        return 0
