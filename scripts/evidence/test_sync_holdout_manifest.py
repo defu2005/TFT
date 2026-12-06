@@ -265,6 +265,87 @@ class SyncHoldoutManifestTests(unittest.TestCase):
         self.assertEqual(items["NewLabeledVod"]["status"], "labeled")
         self.assertEqual(items["NewLabeledVod"]["split"], "holdout-sealed")
 
+    def test_validates_target_assignments_duplicate_metadata_backfill_and_non_object_ref_rows(self):
+        # 1. Target holdout vod_assignments colliding with calibration rejects sync
+        bad_target = self.root / "bad-target-assign.manifest.json"
+        target_doc = _manifest("holdout-sealed", [_entry(10, "HoldoutVodA")])
+        target_doc["vod_assignments"] = [{"video_id": "CalibVod001", "sha256": f"{1:064x}"}]
+        bad_target.write_text(json.dumps(target_doc), encoding="utf-8")
+        self.drive_path.write_text(json.dumps(_manifest("holdout-sealed", [_entry(40, "CleanVod40")])), encoding="utf-8")
+        with self.assertRaises(syncer.HoldoutSyncError):
+            syncer.sync_holdout_manifest(
+                drive_manifest_path=self.drive_path,
+                target_manifest_path=bad_target,
+                calibration_manifest_path=self.calib_path,
+                ocr_crops_manifest_path=self.crops_path,
+                queue_path=self.queue_path,
+            )
+
+        # 2. Duplicate SHA backfills missing video_id/canonical_url so queue row transitions from queued -> uploaded
+        legacy_target = self.root / "legacy-holdout.manifest.json"
+        legacy_entry = {
+            "file_name": "drive-clip-b.mp4",
+            "sha256": f"{50:064x}",
+            "size_bytes": 999999,
+            "split": "holdout-sealed",
+            "evidence_kind": "real",
+            "patch": "19.x",
+            "source": "https://drive.google.com/file/d/1SomeDriveClipB",
+            "drive_file_id": "1SomeDriveClipB00001",
+            "recorded_at": "2026-12-06T11:00:00Z",
+        }
+        legacy_target.write_text(json.dumps(_manifest("holdout-sealed", [legacy_entry])), encoding="utf-8")
+        self.drive_path.write_text(json.dumps(_manifest("holdout-sealed", [_entry(50, "HoldoutVodB")])), encoding="utf-8")
+        res = syncer.sync_holdout_manifest(
+            drive_manifest_path=self.drive_path,
+            target_manifest_path=legacy_target,
+            calibration_manifest_path=self.calib_path,
+            ocr_crops_manifest_path=self.crops_path,
+            queue_path=self.queue_path,
+        )
+        self.assertEqual(res["skipped_duplicates"], 1)
+        merged_entries = json.loads(legacy_target.read_text(encoding="utf-8"))["entries"]
+        self.assertEqual(merged_entries[0]["video_id"], "HoldoutVodB")
+        q_items = {row["video_id"]: row for row in json.loads(self.queue_path.read_text(encoding="utf-8"))["items"]}
+        self.assertEqual(q_items["HoldoutVodB"]["status"], "uploaded")
+
+        # 3. Non-object rows in reference manifest are rejected
+        bad_calib = self.root / "bad-calib.manifest.json"
+        bad_calib.write_text(json.dumps(_manifest("calibration", ["not-an-object"])), encoding="utf-8")
+        with self.assertRaises(syncer.HoldoutSyncError):
+            syncer.sync_holdout_manifest(
+                drive_manifest_path=self.drive_path,
+                target_manifest_path=self.target_path,
+                calibration_manifest_path=bad_calib,
+                ocr_crops_manifest_path=self.crops_path,
+                queue_path=self.queue_path,
+            )
+
+        # 4. drive_doc vod_assignments and sibling vods.manifest.json overlap are rejected
+        drive_assign_doc = _manifest("holdout-sealed", [_entry(60, "CleanDriveVod")])
+        drive_assign_doc["vod_assignments"] = [{"video_id": "CalibVod001", "sha256": f"{61:064x}"}]
+        self.drive_path.write_text(json.dumps(drive_assign_doc), encoding="utf-8")
+        with self.assertRaises(syncer.HoldoutSyncError):
+            syncer.sync_holdout_manifest(
+                drive_manifest_path=self.drive_path,
+                target_manifest_path=self.target_path,
+                calibration_manifest_path=self.calib_path,
+                ocr_crops_manifest_path=self.crops_path,
+                queue_path=self.queue_path,
+            )
+
+        sibling_vods = self.root / "vods.manifest.json"
+        sibling_vods.write_text(json.dumps(_manifest("vods", [_entry(62, "SiblingVod62", split="vods")])), encoding="utf-8")
+        self.drive_path.write_text(json.dumps(_manifest("holdout-sealed", [_entry(62, "SiblingVod62")])), encoding="utf-8")
+        with self.assertRaises(syncer.HoldoutSyncError):
+            syncer.sync_holdout_manifest(
+                drive_manifest_path=self.drive_path,
+                target_manifest_path=self.target_path,
+                calibration_manifest_path=self.calib_path,
+                ocr_crops_manifest_path=self.crops_path,
+                queue_path=self.queue_path,
+            )
+
 
 if __name__ == "__main__":
     unittest.main()
