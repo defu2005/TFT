@@ -106,14 +106,72 @@ class ApplyCalibratedThresholdTests(unittest.TestCase):
 
         cfg = json.loads(out_cfg.read_text(encoding="utf-8"))
         self.assertEqual(cfg["source"], "checkpoint")
+        self.assertEqual(cfg["evidence_kind"], "real")
         self.assertEqual(cfg["threshold"], 75)
 
         res = wiring.load_set19_confidence_threshold(self.ckpt_dir)
         self.assertTrue(wiring.accept_ocr_prediction(res.threshold, res))
         self.assertFalse(wiring.accept_ocr_prediction(res.threshold - 0.1, res))
+        self.assertFalse(wiring.accept_ocr_prediction(101, res))
+        self.assertFalse(wiring.accept_ocr_prediction(10**400, res))
         self.assertFalse(wiring.accept_ocr_prediction(None, res))
         self.assertFalse(wiring.accept_ocr_prediction(math.nan, res))
+        self.assertFalse(wiring.accept_ocr_prediction(math.inf, res))
         self.assertFalse(wiring.accept_ocr_prediction(True, res))
+
+    def test_newer_subdir_beats_older_direct_checkpoint_and_rejects_synthetic_or_oob(self):
+        import os
+
+        old_direct = self._write_ckpt(
+            self.ckpt_dir, 99,
+            {"total_entries": 20, "processed_entries": 20, "labeled_entries": 20, "confidence_threshold": 55},
+        )
+        os.utime(old_direct, ns=(1_000_000_000, 1_000_000_000))
+
+        newer_run = self.ckpt_dir / "set19-latest"
+        newer_run.mkdir()
+        new_ckpt = self._write_ckpt(
+            newer_run, 2,
+            {"total_entries": 20, "processed_entries": 20, "labeled_entries": 18, "confidence_threshold": 82, "balanced_accuracy": 0.91},
+        )
+        os.utime(new_ckpt, ns=(2_000_000_000, 2_000_000_000))
+        os.utime(newer_run, ns=(2_000_000_000, 2_000_000_000))
+
+        latest = wiring.load_set19_confidence_threshold(self.ckpt_dir)
+        self.assertEqual(latest.source, "checkpoint")
+        self.assertEqual(latest.threshold, 82)
+        self.assertEqual(latest.checkpoint_path, new_ckpt)
+
+        syn_ckpt = self.root / "syn.json"
+        syn_ckpt.write_text(json.dumps({
+            "evidence_kind": "synthetic",
+            "metrics": {"total_entries": 10, "processed_entries": 10, "labeled_entries": 10, "confidence_threshold": 88},
+        }), encoding="utf-8")
+        syn_res = wiring.load_set19_confidence_threshold(checkpoint_file=syn_ckpt, default_threshold=64)
+        self.assertEqual(syn_res.source, "default_fallback")
+        self.assertEqual(syn_res.fallback_reason, "synthetic_or_non_real_rejected")
+        self.assertEqual(syn_res.threshold, 64)
+
+        fallback_cfg_path = self.root / "fallback.json"
+        fallback_doc = wiring.export_runtime_threshold_config(syn_res, fallback_cfg_path)
+        self.assertIsNone(fallback_doc["evidence_kind"])
+
+        oob_bal = self.root / "oob_bal.json"
+        oob_bal.write_text(json.dumps({
+            "metrics": {"total_entries": 10, "processed_entries": 10, "labeled_entries": 10, "confidence_threshold": 70, "balanced_accuracy": 1.2},
+        }), encoding="utf-8")
+        self.assertEqual(wiring.load_set19_confidence_threshold(checkpoint_file=oob_bal).fallback_reason, "schema_invalid")
+
+        huge_bal = self.root / "huge_bal.json"
+        huge_bal.write_text(json.dumps({
+            "metrics": {"total_entries": 10, "processed_entries": 10, "labeled_entries": 10, "confidence_threshold": 70, "balanced_accuracy": 10**400},
+        }), encoding="utf-8")
+        self.assertEqual(wiring.load_set19_confidence_threshold(checkpoint_file=huge_bal).fallback_reason, "schema_invalid")
+
+        with self.assertRaises(ValueError):
+            wiring.load_set19_confidence_threshold(self.ckpt_dir, checkpoint_file=new_ckpt)
+        with self.assertRaises(ValueError):
+            wiring.export_runtime_threshold_config(latest, Path(""))
 
 
 if __name__ == "__main__":

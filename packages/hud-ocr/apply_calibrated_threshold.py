@@ -44,31 +44,27 @@ def _checkpoint_batch_number(path: Path) -> int | None:
 
 
 def discover_latest_checkpoint(checkpoint_dir: Path) -> Path | None:
-    """Find highest ckpt-batch-<N>.json directly under checkpoint_dir or in set19-* run dirs."""
+    """Find the most recent/highest ckpt-batch-<N>.json across root and set19-* subdirs."""
     if not checkpoint_dir.is_dir():
         return None
 
-    direct = [
-        (batch, child)
-        for child in checkpoint_dir.iterdir()
-        if (batch := _checkpoint_batch_number(child)) is not None
-    ]
-    if direct:
-        return max(direct, key=lambda pair: (pair[0], pair[1].name))[1]
-
     candidates: list[tuple[int, int, str, Path]] = []
-    for subdir in sorted(checkpoint_dir.iterdir()):
-        if not subdir.is_dir() or not subdir.name.startswith("set19-"):
+    for entry in sorted(checkpoint_dir.iterdir()):
+        if (batch := _checkpoint_batch_number(entry)) is not None:
+            candidates.append((entry.stat().st_mtime_ns, batch, entry.name, entry))
+            continue
+        if not entry.is_dir() or not entry.name.startswith("set19-"):
             continue
         run_files = [
-            (batch, child)
-            for child in subdir.iterdir()
-            if (batch := _checkpoint_batch_number(child)) is not None
+            (sub_batch, child)
+            for child in entry.iterdir()
+            if (sub_batch := _checkpoint_batch_number(child)) is not None
         ]
         if not run_files:
             continue
         best_batch, best_file = max(run_files, key=lambda pair: (pair[0], pair[1].name))
-        candidates.append((subdir.stat().st_mtime_ns, best_batch, best_file.name, best_file))
+        latest_mtime = max(entry.stat().st_mtime_ns, best_file.stat().st_mtime_ns)
+        candidates.append((latest_mtime, best_batch, best_file.name, best_file))
     if not candidates:
         return None
     return max(candidates)[3]
@@ -87,6 +83,10 @@ def validate_checkpoint_payload(
     if not isinstance(metrics, dict):
         return None, "schema_invalid", {}
 
+    for kind_source in (payload.get("evidence_kind"), metrics.get("evidence_kind")):
+        if kind_source is not None and kind_source != "real":
+            return None, "synthetic_or_non_real_rejected", {}
+
     total_entries = metrics.get("total_entries")
     processed_entries = metrics.get("processed_entries")
     labeled_entries = metrics.get("labeled_entries")
@@ -102,9 +102,14 @@ def validate_checkpoint_payload(
 
     bal_acc = metrics.get("balanced_accuracy")
     if bal_acc is not None:
-        if type(bal_acc) not in (int, float) or isinstance(bal_acc, bool) or not math.isfinite(bal_acc):
+        if type(bal_acc) not in (int, float) or isinstance(bal_acc, bool):
             return None, "schema_invalid", {}
-        bal_acc = float(bal_acc)
+        try:
+            bal_acc = float(bal_acc)
+        except OverflowError:
+            return None, "schema_invalid", {}
+        if not math.isfinite(bal_acc) or not 0.0 <= bal_acc <= 1.0:
+            return None, "schema_invalid", {}
 
     meta = {
         "processed_entries": processed_entries,
@@ -203,20 +208,24 @@ def load_set19_confidence_threshold(
 
 
 def accept_ocr_prediction(confidence: float | int | None, resolution: ThresholdResolution) -> bool:
-    """Return True only when confidence is finite numeric and >= active threshold."""
+    """Return True only when confidence is finite in [0, 100] and >= active threshold."""
     if isinstance(confidence, bool) or type(confidence) not in (int, float):
         return False
-    if not math.isfinite(confidence):
+    if isinstance(confidence, float) and not math.isfinite(confidence):
+        return False
+    if not 0 <= confidence <= 100:
         return False
     return confidence >= resolution.threshold
 
 
 def export_runtime_threshold_config(resolution: ThresholdResolution, out_path: Path) -> dict[str, Any]:
     """Atomically write validated runtime OCR confidence threshold config JSON."""
+    if not out_path.name:
+        raise ValueError("out_path must reference a file path.")
     out_path.parent.mkdir(parents=True, exist_ok=True)
     doc = {
         "schema": THRESHOLD_SCHEMA,
-        "evidence_kind": "real",
+        "evidence_kind": "real" if resolution.source == "checkpoint" else None,
         "unknown_policy": "unknown != 0",
         "threshold": resolution.threshold,
         "source": resolution.source,
@@ -229,7 +238,7 @@ def export_runtime_threshold_config(resolution: ThresholdResolution, out_path: P
     }
     with TemporaryDirectory(dir=out_path.parent) as tmp_dir:
         tmp_file = Path(tmp_dir) / out_path.name
-        tmp_file.write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
+        tmp_file.write_text(json.dumps(doc, indent=2, allow_nan=False) + "\n", encoding="utf-8")
         os.replace(tmp_file, out_path)
     return doc
 
