@@ -26,27 +26,42 @@ METADATA_KEYS = {
 }
 
 
-def _flatten(row: dict[str, Any]) -> dict[str, Any]:
+def _flatten_with_sources(row: dict[str, Any]) -> tuple[dict[str, Any], dict[str, str]]:
     out = dict(row)
-    queue: list[Any] = [row.get("fields"), *(row.get(container) for container in CONTAINERS)]
+    sources = {k: "row" for k in row}
+    queue: list[tuple[Any, str]] = [
+        (row.get("fields"), "fields"),
+        *((row.get(container), container) for container in CONTAINERS),
+    ]
     seen: set[int] = set()
     while queue:
-        nested = queue.pop(0)
+        nested, src_tag = queue.pop(0)
         if not isinstance(nested, dict) or id(nested) in seen:
             continue
         seen.add(id(nested))
         for key, val in nested.items():
-            if str(key).casefold() in CONTAINERS or key == "fields":
+            kl = str(key).casefold()
+            if kl in CONTAINERS or key == "fields":
                 if isinstance(val, dict):
-                    queue.append(val)
+                    child_tag = "self" if (kl == "self" or src_tag == "self") else kl
+                    queue.append((val, child_tag))
             if isinstance(val, dict) and "value" in val:
-                out.setdefault(key, val["value"])
+                if key not in out:
+                    out[key] = val["value"]
+                    sources[key] = src_tag
                 if "status" in val:
                     out.setdefault(f"{key}_status", val["status"])
                 if isinstance(val.get("candidates"), list):
                     out.setdefault(f"{key}_candidates", val["candidates"])
             else:
-                out.setdefault(key, val)
+                if key not in out:
+                    out[key] = val
+                    sources[key] = src_tag
+    return out, sources
+
+
+def _flatten(row: dict[str, Any]) -> dict[str, Any]:
+    out, _ = _flatten_with_sources(row)
     return out
 
 
@@ -200,32 +215,21 @@ PROVENANCE_KEYS = {
 PROSE_KEYS = {"limitations", "notes", "description", "reason", "comments", "comment", "summary", "text"}
 
 
-def _row_player_key(row: dict[str, Any]) -> str:
+def _row_player_key(row: dict[str, Any], row_idx: int) -> str:
     for key in ("observed_player_id", "player_id", "target_player", "scouted_player", "owner_id"):
         val = row.get(key)
         if isinstance(val, str) and val.strip() and val.strip().casefold() not in UNKNOWN_LITERALS:
             return val.strip()
     view = str(row.get("view_mode") or row.get("view") or "").strip().casefold()
     if view == "scout":
-        return "scout:unknown"
+        return f"scout:unknown:{row_idx}"
     return "self"
 
 
-def _field_player_key(raw_row: dict[str, Any], flat_row: dict[str, Any], field: str) -> str:
-    self_dicts: list[dict[str, Any]] = []
-    if isinstance(raw_row.get("self"), dict):
-        self_dicts.append(raw_row["self"])
-    state = raw_row.get("state")
-    if isinstance(state, dict) and isinstance(state.get("self"), dict):
-        self_dicts.append(state["self"])
-    flat_val = flat_row.get(field)
-    if field not in raw_row:
-        for sd in self_dicts:
-            entry = sd.get(field)
-            sd_val = entry.get("value") if isinstance(entry, dict) and "value" in entry else entry
-            if field in sd and sd_val == flat_val:
-                return "self"
-    return _row_player_key(flat_row)
+def _field_player_key(flat_row: dict[str, Any], field_sources: dict[str, str], field: str, row_idx: int) -> str:
+    if field_sources.get(field) == "self":
+        return "self"
+    return _row_player_key(flat_row, row_idx)
 
 
 def _has_fixture_marker(doc: dict[str, Any]) -> bool:
@@ -235,7 +239,7 @@ def _has_fixture_marker(doc: dict[str, Any]) -> bool:
         if isinstance(node, dict):
             for k, v in node.items():
                 kl = str(k).casefold()
-                if kl in PROSE_KEYS:
+                if kl in PROSE_KEYS and not in_provenance:
                     continue
                 is_prov = in_provenance or kl in PROVENANCE_KEYS
                 if kl in ("is_synthetic", "synthetic") and v is True:
@@ -255,8 +259,10 @@ def _has_fixture_marker(doc: dict[str, Any]) -> bool:
             if in_provenance:
                 if "illustrative" in low:
                     return True
-                if "synthetic" in low and not any(neg in low for neg in ("no synthetic", "not synthetic", "non-synthetic")):
-                    return True
+                for match in re.finditer(r"synthetic", low):
+                    prefix = low[max(0, match.start() - 12):match.start()]
+                    if not any(neg in prefix for neg in ("no ", "not ", "non-", "non ", "without ")):
+                        return True
         return False
 
     return walk(doc)
@@ -283,22 +289,23 @@ def validate_document(doc: dict[str, Any], lexicon_path: pathlib.Path = DEFAULT_
     )
     if section is None or not isinstance(raw_rows, list) or (not raw_rows and not events_only):
         return {"valid": False, "errors": [{"code": "invalid_timeline", "message": "timeline/snapshots must be a non-empty array"}], "warnings": []}
-    rows_pairs: list[tuple[dict[str, Any], dict[str, Any]]] = []
+    rows_triples: list[tuple[dict[str, Any], dict[str, Any], dict[str, str]]] = []
     for idx, raw_row in enumerate(raw_rows):
         if not isinstance(raw_row, dict):
             error("invalid_timeline_row", "timeline row must be an object", row=idx)
         else:
-            rows_pairs.append((raw_row, _flatten(raw_row)))
-    if len(rows_pairs) != len(raw_rows):
+            flat_row, field_sources = _flatten_with_sources(raw_row)
+            rows_triples.append((raw_row, flat_row, field_sources))
+    if len(rows_triples) != len(raw_rows):
         return {"valid": False, "errors": errors, "warnings": warnings}
 
-    def sort_key(pair):
-        _, row = pair
+    def sort_key(triple):
+        _, row, _ = triple
         ts = row.get("vod_ns") if row.get("vod_ns") is not None else row.get("pts_ns")
         frame = row.get("frame")
         return (ts if type(ts) is int else 0, frame if type(frame) is int else 0)
-    rows_pairs.sort(key=sort_key)
-    rows = [flat for _, flat in rows_pairs]
+    rows_triples.sort(key=sort_key)
+    rows = [flat for _, flat, _ in rows_triples]
     try:
         champion_names, trait_names = _lexicon_names(lexicon_path)
     except (OSError, json.JSONDecodeError, TypeError, AttributeError, UnicodeError) as exc:
@@ -333,7 +340,7 @@ def validate_document(doc: dict[str, Any], lexicon_path: pathlib.Path = DEFAULT_
                     error("implausible_gold_delta", "gold transition exceeds plausible range", row=row_idx, delta=val - prev_gold[pkey], player=pkey)
                 prev_gold[pkey] = val
 
-    for i, (raw_row, row) in enumerate(rows_pairs):
+    for i, (raw_row, row, field_sources) in enumerate(rows_triples):
         stage = _stage_order(row.get("stage"))
         if stage is not None and _status_readable(row.get("stage_status", row.get("status"))):
             if prev_stage is not None and stage < prev_stage:
@@ -344,7 +351,7 @@ def validate_document(doc: dict[str, Any], lexicon_path: pathlib.Path = DEFAULT_
         for metric in ("level", "hp", "gold"):
             val = row.get(metric)
             m_status = row.get(f"{metric}_status", row.get("status"))
-            pkey = _field_player_key(raw_row, row, metric)
+            pkey = _field_player_key(row, field_sources, metric, i)
             _check_hud_metric(metric, val, m_status, pkey, i)
             if type(val) in (int, float):
                 seen_player_metrics.add((pkey, metric))
