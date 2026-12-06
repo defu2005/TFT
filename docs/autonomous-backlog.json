@@ -140,7 +140,7 @@
       "id": "W8-02",
       "wave": "Wave 8C",
       "title": "Run live dual-pass Set 19 VOD labeling via tools/chat-worker/dual_pass_labeler.py --run-chat-worker --persistent-tabs and export_calibration_labels.py into TFT-Evidence/labels/; allow PROMOTE_CANONICAL gate only",
-      "status": "pending",
+      "status": "done",
       "priority": 2,
       "owner_tier": "chatgpt-web-extra-high",
       "branch": "master",
@@ -148,7 +148,7 @@
         "Confirm dual-pass labeling completed and exports are in TFT-Evidence/labels/.",
         "Enforce PROMOTE_CANONICAL gate only."
       ],
-      "notes": "Keep canonical promotion gated."
+      "notes": "Processed all 13 calibration VODs (217 crops): 11 gameplay VODs (185 real HUD crops) passed canonicalize_vod_output.py --strict + check_consistency.py --strict as PROMOTE_CANONICAL and synced to Drive all_ground_truth.json [1lZwze_gEfMFcnwIrkDpeAxeJGT211UVV]; 2 non-HUD VODs (RttxdnBagx0, Ktq7lylkP44; 32 crops) excluded as NEEDS_RECHECK. Real Tesseract scoring on Colab Linux scored 119 readable/empty crops (82 observed + 37 empty, 18 correct) into Drive observations_tesseract.json [1scdQ4JUmdkGJ-kWsBQmcnkZEYkGbAGsO], preserving 66 unknown crops without zero coercion. packages/hud-ocr/build_calibration_manifest.py (PR #113, e5209666) strictly promoted per-VOD canonicals + receipts and exported 119 PROMOTE_CANONICAL real entries uploaded to Drive TFT-Evidence/manifests/labels_set19.manifest.json [1OiJ8swnNa__mR0mV2mHMd1ALbguaEhOK] alongside ocr-crops.manifest.json [1GmUDqKUCk65ja7wWpu04hlJDf9w2yUzn]; verified locally via colab_calibrate_set19.py (Processed 119 of 119 unique calibration entries)."
     },
     {
       "id": "W8-03",
