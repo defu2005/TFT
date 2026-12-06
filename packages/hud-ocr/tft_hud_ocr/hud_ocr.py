@@ -79,6 +79,13 @@ def crop(im, box):
     return im.crop(pixel_box(box, im.size))
 
 
+def padded_price_box(box, image_height):
+    """Extend a shop_price crop box down by 15% (clipped to viewport) for curved option cards."""
+    x1, y1, x2, y2 = box
+    padding = max(1, round((y2 - y1) * .15))
+    return (x1, y1, x2, min(image_height, y2 + padding))
+
+
 def text_row(region, threshold=170, height=48):
     gray = region if region.mode == "L" else ImageOps.grayscale(region)
     if min(gray.size) < 2:
@@ -422,9 +429,7 @@ class HudReader:
             price = prices[i]
             if price is None and len(boxes) > 7:
                 # The curved option card can place the price below the champion price band.
-                x1, y1, x2, y2 = boxes[7 + i]
-                padding = max(1, round((y2 - y1) * .15))
-                region = image.crop((x1, y1, x2, min(image.height, y2 + padding)))
+                region = image.crop(padded_price_box(boxes[7 + i], image.height))
                 price = self.read_prices([region])[0]
             options[i + 1] = dict(option, price=price)
         return options

@@ -185,6 +185,26 @@ def disambiguate_champion(
 ) -> ShopResolution:
     """Resolve noisy OCR shop text against Set 19 lexicon without guessing ambiguous aliases."""
     raw = str(ocr_text or "").strip()
+    norm_raw = normalize_lexicon_token(raw)
+    if norm_raw in lexicon.ambiguous_aliases:
+        return ShopResolution(
+            status="ambiguous",
+            champion_id=None,
+            display_name=None,
+            ambiguous_candidates=lexicon.ambiguous_aliases[norm_raw],
+            edit_distance=0,
+            reason="ambiguous_alias",
+        )
+    if norm_raw in lexicon.exact_tokens:
+        cid = lexicon.exact_tokens[norm_raw]
+        champ = lexicon.champions[cid]
+        return ShopResolution(
+            status="observed",
+            champion_id=cid,
+            display_name=champ.name,
+            edit_distance=0,
+        )
+
     cleaned = SHOP_EDGE_NOISE_RE.sub("", raw).strip()
     norm = normalize_lexicon_token(cleaned or raw)
     if not norm:
@@ -265,15 +285,28 @@ def disambiguate_champion(
     )
 
 
-def is_empty_crop(im: Any, *, max_stddev: float = 9.0, max_bright_mean: float = 48.0) -> bool:
-    """Detect visually empty/purchased shop slot crops using luminance contrast stats."""
+def is_empty_crop(
+    im: Any,
+    *,
+    max_stddev: float = 9.0,
+    max_bright_mean: float = 48.0,
+    max_range: int = 24,
+    max_luma_peak: int = 52,
+) -> bool:
+    """Detect visually uniform empty shop slots while rejecting sparse low-contrast occupied text."""
     if not HAS_PIL:
         raise RuntimeError("Pillow is required for is_empty_crop.")
     gray = ImageOps.grayscale(im)
     stat = ImageStat.Stat(gray)
     mean_luma = float(stat.mean[0])
     stddev_luma = float(stat.stddev[0])
-    return stddev_luma <= max_stddev and mean_luma <= max_bright_mean
+    min_luma, max_luma = gray.getextrema()
+    return (
+        stddev_luma <= max_stddev
+        and mean_luma <= max_bright_mean
+        and (int(max_luma) - int(min_luma)) <= max_range
+        and int(max_luma) <= max_luma_peak
+    )
 
 
 def preprocess_dark_crop(im: Any, field_kind: str) -> Any:
@@ -357,7 +390,7 @@ def postprocess_field(
                 reason="non_digit_gold",
             )
         val = int(match.group(1))
-        if val < 0 or val > 999:
+        if val < 0:
             return FieldPostprocessResult(
                 field_kind=norm_kind,
                 status="unknown",
@@ -500,8 +533,11 @@ def postprocess_field(
 
 
 def roi_digest(im: Any) -> bytes:
-    """Fast collision-resistant digest over exact ROI size, mode, and raw pixels."""
+    """Fast collision-resistant digest over exact ROI size, mode, optional P-mode palette, and pixels."""
     hasher = hashlib.blake2b(digest_size=16)
     hasher.update(f"{im.size[0]}x{im.size[1]}:{im.mode}:".encode("ascii"))
+    if im.mode == "P":
+        hasher.update(bytes(im.getpalette() or []))
+        hasher.update(b":")
     hasher.update(im.tobytes())
     return hasher.digest()

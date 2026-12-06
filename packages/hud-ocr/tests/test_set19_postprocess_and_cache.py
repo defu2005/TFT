@@ -252,6 +252,117 @@ class Set19PostprocessTests(unittest.TestCase):
         self.assertEqual(calls, 3)
         self.assertEqual(out4["gold"], 23)
 
+        # Transient OCR errors must NOT be cached across identical unchanged frames.
+        class ErrorThenRecoverReader(FakeReader):
+            def hud_boxes(self):
+                return super().hud_boxes() + list(self.profile["shop_price"])
+
+            def read_crops(self, viewport, boxes):
+                nonlocal calls
+                calls += 1
+                if calls == 4:
+                    return {"hudDetected": True, "gold": 10, "level": 6, "priceOcrError": "timeout"}
+                return {"hudDetected": True, "gold": 10, "level": 6, "shopOptions": {}}
+
+        err_cached = CachedHudReader(ErrorThenRecoverReader())
+        r_err = err_cached.read(frame3)
+        self.assertIn("priceOcrError", r_err)
+        r_rec = err_cached.read(frame3)
+        self.assertNotIn("priceOcrError", r_rec)
+        self.assertEqual(calls, 5)
+
+        # Price below-box 15% band change must invalidate cache!
+        r_hit = err_cached.read(frame3)
+        self.assertEqual(calls, 5)
+        self.assertEqual(r_hit["gold"], 10)
+        p0 = hud_ocr.pixel_box(hud_ocr.DESKTOP_PROFILE["shop_price"][0], (1280, 720))
+        ext = hud_ocr.padded_price_box(p0, 720)
+        frame4 = frame3.copy()
+        frame4.putpixel((ext[0] + 1, ext[3] - 1), (255, 255, 255))
+        err_cached.read(frame4)
+        self.assertEqual(calls, 6)
+
+    @unittest.skipUnless(HAS_PIL, "Pillow not installed")
+    def test_coderabbit_regressions_min_conf_palette_sparse_text_and_exact_alias(self) -> None:
+        from tft_hud_ocr.set19_postprocess import roi_digest
+
+        # 1. Gold >= 1000 aligned cleanly with default path
+        big_gold = postprocess_field("gold", "1000", 90, min_confidence=75)
+        self.assertEqual(big_gold.status, "observed")
+        self.assertEqual(big_gold.value, 1000)
+
+        # 2. Sparse low-contrast dark-mode crop (bg=20, 5% pixels at 60) must NOT be classified empty!
+        sparse = Image.new("L", (100, 20), 20)
+        for x in range(100):
+            sparse.putpixel((x, 10), 60)
+        self.assertFalse(is_empty_crop(sparse))
+
+        # 3. Palette change on P-mode image produces distinct roi_digest
+        p1 = Image.new("P", (16, 16), 0)
+        p1.putpalette([0, 0, 0] + [255, 255, 255] * 255)
+        p2 = Image.new("P", (16, 16), 0)
+        p2.putpalette([200, 10, 10] + [255, 255, 255] * 255)
+        self.assertNotEqual(roi_digest(p1), roi_digest(p2))
+
+        # 4. Exact alias ending in digit matches BEFORE edge-digit stripping
+        custom_lex = Set19Lexicon.from_json_dict({
+            "champions": [
+                {"id": "syndra", "name": "Syndra", "cost": 2},
+                {"id": "syndra-two", "name": "Syndra2", "cost": 3},
+            ]
+        })
+        self.assertEqual(disambiguate_champion("Syndra2", custom_lex).champion_id, "syndra-two")
+
+        # 5. --min-confidence applies consistently to stage and shop predictions
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            crops_dir = root / "crops"
+            crops_dir.mkdir()
+            s_bytes = b"stage-raw"
+            h_bytes = b"shop-raw"
+            ds = hashlib.sha256(s_bytes).hexdigest()
+            dh = hashlib.sha256(h_bytes).hexdigest()
+            fn_s = f"{ds}-stage-000001.png"
+            fn_h = f"{dh}-shop_slot_1-000001.png"
+            (crops_dir / fn_s).write_bytes(s_bytes)
+            (crops_dir / fn_h).write_bytes(h_bytes)
+            m_path = root / "m.json"
+            t_path = root / "t.json"
+            out_path = root / "obs.json"
+            m_path.write_text(json.dumps({
+                "split": "ocr-crops",
+                "evidence_kind": "real",
+                "entries": [
+                    {"file_name": fn_s, "sha256": ds, "split": "ocr-crops", "evidence_kind": "real"},
+                    {"file_name": fn_h, "sha256": dh, "split": "ocr-crops", "evidence_kind": "real"},
+                ],
+            }), encoding="utf-8")
+            t_path.write_text(json.dumps({
+                ds: {"field": "stage", "crop_status": "observed", "value": "2-3"},
+                dh: {"field": "shop_slot_1", "crop_status": "observed", "value": "Syndra"},
+            }), encoding="utf-8")
+
+            def fake_run(cmd, **_kwargs):
+                name = Path(cmd[1]).name
+                text = "2-3" if name == fn_s else "Syndra"
+                conf = "79.0" if name == fn_s else "80.0"
+                tsv = f"level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext\n5\t1\t1\t1\t1\t1\t1\t1\t10\t10\t{conf}\t{text}\n"
+                return subprocess.CompletedProcess(cmd, 0, stdout=tsv.encode("utf-8"))
+
+            with mock.patch.object(subprocess, "run", side_effect=fake_run):
+                rc = scorer.main([
+                    "--crops-manifest", str(m_path),
+                    "--crops-dir", str(crops_dir),
+                    "--ground-truth", str(t_path),
+                    "--out-observations", str(out_path),
+                    "--min-confidence", "80",
+                    "--lexicon", str(DEFAULT_LEXICON_PATH),
+                ])
+            self.assertEqual(rc, 0)
+            obs = json.loads(out_path.read_text(encoding="utf-8"))
+            self.assertEqual(obs[ds], {"confidence": 79, "correct": False})
+            self.assertEqual(obs[dh], {"confidence": 80, "correct": True})
+
 
 if __name__ == "__main__":
     unittest.main()

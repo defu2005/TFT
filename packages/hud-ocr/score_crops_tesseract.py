@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+from contextlib import nullcontext
 import csv
 import hashlib
 from io import StringIO
@@ -143,6 +144,8 @@ def _matches_truth(
         if checked_empty:
             return bool(is_empty and not ocr_text.strip())
         return ocr_text.strip() == ""
+    if min_confidence > 0 and confidence < min_confidence:
+        return False
     if field_kind in ("gold", "level"):
         if isinstance(truth_value, bool):
             raise ValueError(f"Boolean ground truth value is invalid for {field_kind}")
@@ -158,7 +161,7 @@ def _matches_truth(
             )
             return res.status == "observed" and res.value == expected_int
         m = re.fullmatch(r"\s*(\d+)\s*", ocr_text)
-        return bool(m and int(m.group(1)) == expected_int)
+        return bool(m and int(m.group(1)) == expected_int and expected_int >= 0)
     if field_kind == "stage":
         match = re.search(r"(\d+)\s*[-.:/_]\s*(\d+)", ocr_text)
         expected = re.fullmatch(r"\s*(\d+)\s*[-.]\s*(\d+)\s*", str(truth_value))
@@ -200,8 +203,9 @@ def score_crops(
 
     crops_root = crops_dir.resolve()
     observations: dict[str, dict[str, Any]] = {}
-    with TemporaryDirectory() as prep_dir:
-        prep_root = Path(prep_dir)
+    dir_ctx = TemporaryDirectory() if preprocess else nullcontext(None)
+    with dir_ctx as prep_dir:
+        prep_root = Path(prep_dir) if prep_dir is not None else None
         for crop in crops:
             digest = crop["sha256"].lower()
             truth = truth_by_sha.get(digest)
@@ -226,7 +230,7 @@ def score_crops(
             digits = field_kind in ("gold", "level")
             ocr_target_path = crop_path
             crop_is_empty = False
-            if preprocess:
+            if preprocess and prep_root is not None:
                 with Image.open(crop_path) as im:
                     im.load()
                     if field_kind.startswith("shop_slot_"):
