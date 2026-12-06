@@ -3,6 +3,7 @@
 import hashlib
 import json
 from pathlib import Path
+import subprocess
 import tempfile
 import unittest
 from unittest import mock
@@ -269,6 +270,76 @@ class ColabVodIngestTest(unittest.TestCase):
         doc = json.loads((self.manifests / "holdout-sealed.manifest.json").read_text(encoding="utf-8"))
         self.assertEqual(doc["schema"], "tft.evidence.manifest.v1")
         self.assertEqual(doc["entries"][1]["ruleset_id"], "set19:19.1b:live")
+
+    def test_notebook_bootstrap_reconciles_dirty_queue_on_retained_runtime(self):
+        nb_path = Path(__file__).with_name("colab_vod_ingest_set19.ipynb")
+        nb = json.loads(nb_path.read_text(encoding="utf-8"))
+        bootstrap_cell = next(cell for cell in nb["cells"] if cell["id"] == "bootstrap-repo")
+        source = "".join(bootstrap_cell["source"])
+
+        git_root = self.root / "git-test"
+        origin = git_root / "origin.git"
+        author = git_root / "author"
+        colab_clone = git_root / "colab"
+        origin.mkdir(parents=True)
+        subprocess.run(["git", "init", "--bare", str(origin)], check=True, capture_output=True)
+        subprocess.run(["git", "clone", str(origin), str(author)], check=True, capture_output=True)
+        for cmd in (
+            ["git", "-C", str(author), "config", "user.email", "ci@example.com"],
+            ["git", "-C", str(author), "config", "user.name", "CI"],
+        ):
+            subprocess.run(cmd, check=True, capture_output=True)
+
+        q_rel = Path("compute-queue/vod-intake/queue.json")
+        (author / q_rel).parent.mkdir(parents=True, exist_ok=True)
+        initial_queue = {
+            "schema": ingest.QUEUE_SCHEMA,
+            "items": [
+                {"video_id": "vidUploaded1", "status": "queued"},
+                {"video_id": "vidSkipped2", "status": "queued"},
+                {"video_id": "vidQueued3", "status": "queued"},
+            ],
+        }
+        (author / q_rel).write_text(json.dumps(initial_queue, indent=2), encoding="utf-8")
+        subprocess.run(["git", "-C", str(author), "add", "."], check=True, capture_output=True)
+        subprocess.run(["git", "-C", str(author), "commit", "-m", "init"], check=True, capture_output=True)
+        subprocess.run(["git", "-C", str(author), "push", "origin", "HEAD"], check=True, capture_output=True)
+        subprocess.run(["git", "clone", str(origin), str(colab_clone)], check=True, capture_output=True)
+
+        # Simulate prior Colab batch mutating queue.json locally while upstream also updates queue.json.
+        local_queue = json.loads((colab_clone / q_rel).read_text(encoding="utf-8"))
+        local_queue["items"][0]["status"] = "uploaded"
+        local_queue["items"][1]["status"] = "skipped_duplicate"
+        (colab_clone / q_rel).write_text(json.dumps(local_queue, indent=2), encoding="utf-8")
+
+        remote_queue = json.loads((author / q_rel).read_text(encoding="utf-8"))
+        remote_queue["items"].append({"video_id": "vidNewUpstream4", "status": "queued"})
+        (author / q_rel).write_text(json.dumps(remote_queue, indent=2), encoding="utf-8")
+        subprocess.run(["git", "-C", str(author), "add", str(q_rel)], check=True, capture_output=True)
+        subprocess.run(["git", "-C", str(author), "commit", "-m", "upstream queue"], check=True, capture_output=True)
+        subprocess.run(["git", "-C", str(author), "push"], check=True, capture_output=True)
+
+        patched_src = source.replace(
+            "REPO_ROOT = Path('/content/tft-coach-monorepo')",
+            f"REPO_ROOT = Path({repr(str(colab_clone))})",
+        )
+        # Skip pip install in unit test by intercepting only pip calls.
+        real_run = subprocess.run
+
+        def fake_run(cmd, *args, **kwargs):
+            if len(cmd) >= 4 and cmd[1:4] == ["-m", "pip", "install"]:
+                return subprocess.CompletedProcess(cmd, 0)
+            return real_run(cmd, *args, **kwargs)
+
+        with mock.patch("subprocess.run", side_effect=fake_run):
+            exec(compile(patched_src, str(nb_path), "exec"), {})
+
+        merged = json.loads((colab_clone / q_rel).read_text(encoding="utf-8"))
+        statuses = {row["video_id"]: row["status"] for row in merged["items"]}
+        self.assertEqual(statuses["vidUploaded1"], "uploaded")
+        self.assertEqual(statuses["vidSkipped2"], "skipped_duplicate")
+        self.assertEqual(statuses["vidQueued3"], "queued")
+        self.assertEqual(statuses["vidNewUpstream4"], "queued")
 
 
 if __name__ == "__main__":
