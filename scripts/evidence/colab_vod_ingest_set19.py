@@ -321,15 +321,22 @@ def ingest_batch(
                 if not destination.is_file() or destination.stat().st_size == 0:
                     raise RuntimeError(f"yt-dlp did not produce a non-empty video: {destination}")
             except (subprocess.SubprocessError, OSError, RuntimeError) as exc:
+                cleanup_error = None
                 if not had_complete_file:
-                    destination.unlink(missing_ok=True)
+                    try:
+                        destination.unlink(missing_ok=True)
+                    except OSError as unlink_exc:
+                        cleanup_error = str(unlink_exc)
                 if not continue_on_error:
+                    if cleanup_error:
+                        raise RuntimeError(f"{exc} (cleanup failed: {cleanup_error})") from exc
                     raise
+                error_detail = f"{exc} (cleanup failed: {cleanup_error})" if cleanup_error else str(exc)
                 results.append({
                     "video_id": video_id,
                     "canonical_url": canonical_url,
                     "status": "failed_download",
-                    "error": str(exc),
+                    "error": error_detail,
                 })
                 continue
             digest = sha256_file(destination)

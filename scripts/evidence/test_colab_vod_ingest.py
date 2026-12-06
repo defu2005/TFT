@@ -442,6 +442,51 @@ class ColabVodIngestTest(unittest.TestCase):
         self.assertEqual(queue_rows["abcDEF12345"]["status"], "uploaded")
         self.assertEqual(queue_rows["abcDEF12345"]["split"], "holdout-sealed")
 
+    def test_continue_on_error_records_unlink_cleanup_failure_without_aborting_batch(self):
+        bad_item = {
+            "platform": "youtube",
+            "video_id": "badUnlink12",
+            "canonical_url": "https://www.youtube.com/watch?v=badUnlink12",
+            "patch": "19.2",
+            "duration_sec": 600,
+            "status": "queued",
+        }
+        good_item = {**self.item}
+        self.write_queue(bad_item, good_item)
+        receipt = self.output / "ingest-receipt.json"
+        bad_dest = self.output / "youtube-badUnlink12.mp4"
+        orig_unlink = Path.unlink
+
+        def flaky_download(url, path):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            if "badUnlink12" in url:
+                path.write_bytes(b"corrupt")
+                raise subprocess.CalledProcessError(1, ["yt-dlp", url])
+            path.write_bytes(b"good-video-bytes")
+
+        def fail_bad_unlink(path_self, *args, **kwargs):
+            if path_self == bad_dest:
+                raise OSError("drive read-only unlink refused")
+            return orig_unlink(path_self, *args, **kwargs)
+
+        with mock.patch.object(ingest, "download_vod", side_effect=flaky_download), \
+                mock.patch.object(Path, "unlink", fail_bad_unlink):
+            rc = ingest.main([
+                "--queue", str(self.queue),
+                "--manifest-dir", str(self.manifests),
+                "--drive-output-dir", str(self.output),
+                "--split", "holdout-sealed",
+                "--batch-size", "2",
+                "--output-receipt", str(receipt),
+                "--continue-on-error",
+            ])
+        self.assertEqual(rc, 0)
+        receipt_doc = json.loads(receipt.read_text(encoding="utf-8"))
+        by_id = {r["video_id"]: r for r in receipt_doc["results"]}
+        self.assertEqual(by_id["badUnlink12"]["status"], "failed_download")
+        self.assertIn("cleanup failed: drive read-only unlink refused", by_id["badUnlink12"]["error"])
+        self.assertEqual(by_id["abcDEF12345"]["status"], "ingested")
+
 
 if __name__ == "__main__":
     unittest.main()
