@@ -337,6 +337,24 @@ class SkillV030Tests(unittest.TestCase):
                         self.assertEqual(seen[key], cid, f"Alias collision on {key!r}: {seen[key]} vs {cid}")
                     seen[key] = cid
 
+    def test_pack_skill_bundle_uses_version_json_by_default(self) -> None:
+        if str(SCRIPTS_DIR) not in sys.path:
+            sys.path.insert(0, str(SCRIPTS_DIR))
+        import pack_skill_bundle  # type: ignore
+
+        with tempfile.TemporaryDirectory() as tmp:
+            fake_root = pathlib.Path(tmp) / "skill"
+            fake_root.mkdir()
+            (fake_root / "SKILL.md").write_text("# skill\n", encoding="utf-8")
+            (fake_root / "version.json").write_text('{"version": "0.3.9"}', encoding="utf-8")
+            out_path, names = pack_skill_bundle.pack_skill_bundle(fake_root)
+            self.assertEqual(out_path.name, "tft-vod-vision-0.3.9.zip")
+            self.assertEqual(sorted(names), ["SKILL.md", "version.json"])
+
+            (fake_root / "version.json").write_text('{"version": ""}', encoding="utf-8")
+            with self.assertRaises(ValueError):
+                pack_skill_bundle.read_bundle_version(fake_root)
+
 
 if __name__ == "__main__":
     unittest.main()

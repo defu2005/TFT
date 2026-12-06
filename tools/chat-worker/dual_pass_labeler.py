@@ -28,9 +28,10 @@ if SCRIPTS not in sys.path:
 
 import canonicalize_vod_output
 import check_consistency
-from pack_skill_bundle import pack_skill_bundle
+from pack_skill_bundle import pack_skill_bundle, read_bundle_version
 
-DEFAULT_BUNDLE = SKILL_ROOT / "dist" / "tft-vod-vision-0.3.1.zip"
+BUNDLE_VERSION = read_bundle_version(SKILL_ROOT)
+DEFAULT_BUNDLE = SKILL_ROOT / "dist" / f"tft-vod-vision-{BUNDLE_VERSION}.zip"
 DEFAULT_LEXICON = canonicalize_vod_output.DEFAULT_LEXICON
 PASS_NAMES = ("pass_1", "pass_2")
 PROMOTE = "PROMOTE_CANONICAL"
@@ -316,9 +317,9 @@ async def label_with_chat_worker(
                 bundle, _ = pack_skill_bundle(out_zip=root / "skill" / DEFAULT_BUNDLE.name)
         with zipfile.ZipFile(bundle) as packed:
             version = json.loads(packed.read("version.json"))
-            if (not isinstance(version, dict) or version.get("version") != "0.3.1"
+            if (not isinstance(version, dict) or version.get("version") != BUNDLE_VERSION
                     or "SKILL.md" not in packed.namelist()):
-                raise ValueError("expected a packed tft-vod-vision 0.3.1 skill bundle")
+                raise ValueError(f"expected a packed tft-vod-vision {BUNDLE_VERSION} skill bundle")
             if any(PurePosixPath(name).parts[:1] == ("input",) for name in packed.namelist()):
                 raise ValueError("skill bundle already contains input/ entries")
 
