@@ -454,7 +454,8 @@ class ColabVodIngestTest(unittest.TestCase):
         good_item = {**self.item}
         self.write_queue(bad_item, good_item)
         receipt = self.output / "ingest-receipt.json"
-        bad_dest = self.output / "youtube-badUnlink12.mp4"
+        bad_dest = self.output / ".downloading-youtube-badUnlink12.mp4"
+        final_bad = self.output / "youtube-badUnlink12.mp4"
         orig_unlink = Path.unlink
 
         def flaky_download(url, path):
@@ -481,11 +482,58 @@ class ColabVodIngestTest(unittest.TestCase):
                 "--continue-on-error",
             ])
         self.assertEqual(rc, 0)
+        self.assertFalse(final_bad.exists())
         receipt_doc = json.loads(receipt.read_text(encoding="utf-8"))
         by_id = {r["video_id"]: r for r in receipt_doc["results"]}
         self.assertEqual(by_id["badUnlink12"]["status"], "failed_download")
+        self.assertIn("returned non-zero exit status 1", by_id["badUnlink12"]["error"])
         self.assertIn("cleanup failed: drive read-only unlink refused", by_id["badUnlink12"]["error"])
         self.assertEqual(by_id["abcDEF12345"]["status"], "ingested")
+
+    def test_incremental_receipt_persists_earlier_outcomes_before_fatal_split_conflict(self):
+        payload = b"same-calibration-video"
+        self.write_manifest("calibration", "calibration", source="https://youtu.be/otherCalib1",
+                            digest=hashlib.sha256(payload).hexdigest())
+        first_fail = {
+            "platform": "youtube",
+            "video_id": "firstFail12",
+            "canonical_url": "https://www.youtube.com/watch?v=firstFail12",
+            "patch": "19.2",
+            "duration_sec": 600,
+            "status": "queued",
+        }
+        conflict_item = {
+            "platform": "youtube",
+            "video_id": "conflict234",
+            "canonical_url": "https://www.youtube.com/watch?v=conflict234",
+            "patch": "19.2",
+            "duration_sec": 600,
+            "status": "queued",
+        }
+        self.write_queue(first_fail, conflict_item)
+        receipt = self.output / "ingest-receipt.json"
+
+        def scripted_download(url, path):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            if "firstFail12" in url:
+                raise RuntimeError("transient 503")
+            path.write_bytes(payload)
+
+        with mock.patch.object(ingest, "download_vod", side_effect=scripted_download):
+            rc = ingest.main([
+                "--queue", str(self.queue),
+                "--manifest-dir", str(self.manifests),
+                "--drive-output-dir", str(self.output),
+                "--split", "holdout-sealed",
+                "--batch-size", "2",
+                "--output-receipt", str(receipt),
+                "--continue-on-error",
+            ])
+        self.assertEqual(rc, 1)
+        self.assertFalse((self.output / "youtube-conflict234.mp4").exists())
+        receipt_doc = json.loads(receipt.read_text(encoding="utf-8"))
+        self.assertEqual([r["video_id"] for r in receipt_doc["results"]], ["firstFail12"])
+        self.assertEqual(receipt_doc["results"][0]["status"], "failed_download")
 
 
 if __name__ == "__main__":
