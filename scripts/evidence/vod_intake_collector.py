@@ -37,7 +37,11 @@ SET19_CONTEXT_RE = re.compile(
     rf"\b(?:set\s*19|(?:patch|tft)\s+19\.\d+[a-z]?|(?P<prismatic_tour>{PRISMATIC_TOUR_PATTERN}))\b",
     re.IGNORECASE,
 )
-OTHER_SET_TITLE_RE = re.compile(r"\bset\s*1[0-8](?:\.\d+)?\b", re.IGNORECASE)
+OTHER_SET_TITLE_RE = re.compile(r"\bset\s*(?!19\b)\d+(?:\.\d+)?\b", re.IGNORECASE)
+FETCH_TRANSIENT_RE = re.compile(
+    r"\b(?:429|5\d\d|timed?\s*out|timeout|connection(?:\s+was)?\s+reset|temporar(?:y|ily))\b",
+    re.IGNORECASE,
+)
 SIDE_MODE_TITLE_RE = re.compile(r"\b(?:revival|hyper[\s-]+roll|double[\s-]+up|choncc)\b", re.IGNORECASE)
 TFT_TOKEN_RE = re.compile(r"\btft\b|\bteamfight\s+tactics\b", re.IGNORECASE)
 PATCH19_RE = re.compile(r"^19(?:\.[0-9a-zA-Z]+)?$")
@@ -196,9 +200,15 @@ def parse_duration_sec(raw_entry: dict[str, Any]) -> int | None:
     return None
 
 
-def has_conflicting_set_metadata(raw_entry: dict[str, Any]) -> bool:
+def _normalized_set_value(raw_entry: dict[str, Any]) -> str:
     explicit_set = raw_entry.get("set")
-    set_value = str(explicit_set).strip() if explicit_set is not None else ""
+    if explicit_set is None:
+        return ""
+    return re.sub(r"^set\s+", "", str(explicit_set).strip(), flags=re.IGNORECASE)
+
+
+def has_conflicting_set_metadata(raw_entry: dict[str, Any]) -> bool:
+    set_value = _normalized_set_value(raw_entry)
     patch = str(raw_entry.get("patch") or "").strip()
     title = str(raw_entry.get("title") or "")
     return bool(
@@ -213,7 +223,7 @@ def is_set19_eligible(raw_entry: dict[str, Any]) -> bool:
     """Verify TFT Set 19 eligibility using supplied metadata."""
     if has_conflicting_set_metadata(raw_entry):
         return False
-    if str(raw_entry.get("set")).strip() == "19" or PATCH19_RE.fullmatch(
+    if _normalized_set_value(raw_entry) == "19" or PATCH19_RE.fullmatch(
         str(raw_entry.get("patch") or "").strip()
     ):
         return True
@@ -229,6 +239,9 @@ def is_set19_eligible(raw_entry: dict[str, Any]) -> bool:
             if not (SIDE_MODE_TITLE_RE.search(combined) or OTHER_SET_TITLE_RE.search(combined)):
                 return True
         elif has_tft_context:
+            return True
+    if has_tft_context and TITLE_PATCH19_RE.search(combined):
+        if not (SIDE_MODE_TITLE_RE.search(combined) or OTHER_SET_TITLE_RE.search(combined)):
             return True
     return False
 
@@ -276,9 +289,23 @@ def fetch_channel_entries(channel_url: str, *, max_items: int | None = None) -> 
     if max_items is not None:
         cmd.extend(["--playlist-end", str(max_items)])
     cmd.append(channel_url)
-    proc = subprocess.run(cmd, text=True, capture_output=True, encoding="utf-8", errors="replace")
-    if proc.returncode != 0:
-        raise RuntimeError(f"yt-dlp metadata fetch failed for {channel_url}: {proc.stderr.strip()}")
+    proc = None
+    for attempt in range(3):
+        try:
+            proc = subprocess.run(
+                cmd, text=True, capture_output=True, encoding="utf-8", errors="replace", timeout=60,
+            )
+            if proc.returncode == 0:
+                break
+            detail = proc.stderr.strip()
+        except subprocess.TimeoutExpired:
+            proc = None
+            detail = "timeout"
+        if attempt < 2 and (proc is None or FETCH_TRANSIENT_RE.search(detail)):
+            time.sleep(2 ** attempt)
+            continue
+        raise RuntimeError(f"yt-dlp metadata fetch failed for {channel_url}: {detail}")
+    assert proc is not None
     payload = json.loads(proc.stdout)
     entries = payload.get("entries") if isinstance(payload, dict) else None
     if not isinstance(entries, list):
@@ -593,10 +620,12 @@ def main(argv: list[str] | None = None) -> int:
         )
         out_path = pathlib.Path(args.output)
         with queue_lock(out_path):
-            if args.merge_shards or args.existing_queue:
+            existing_path = args.existing_queue or (out_path if out_path.exists() else None)
+            if args.merge_shards or existing_path:
                 existing = (
-                    _read_queue(args.existing_queue)
-                    if args.existing_queue and args.existing_queue.exists() else None
+                    _read_queue(existing_path)
+                    if existing_path and existing_path.exists() and existing_path.stat().st_size > 0
+                    else None
                 )
                 shards = _load_shard_queues(args.merge_shards)
                 if raw_entries:

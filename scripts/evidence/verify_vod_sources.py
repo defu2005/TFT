@@ -19,8 +19,9 @@ else:
 DEFAULT_SOURCES_FILE = REPO_ROOT / "contracts" / "vod-intake-sources.json"
 STATES = ("ALIVE", "WRONG_TAB", "TRANSIENT_ERROR", "DEAD_CONFIRMED")
 TRANSIENT_RE = re.compile(
-    r"\b(?:(?:http(?:\s+error)?|status(?:\s+code)?|response\s+code)\s*:?\s*(?:429|5\d\d)"
-    r"|429\s+too many requests|timed?\s*out|timeout|connection(?:\s+was)?\s+reset|proxy\w*)\b",
+    r"\b(?:(?:http(?:\s+error)?|status(?:\s+code)?|response\s+code)\s*:?\s*(?:403|429|5\d\d)"
+    r"|403\s+forbidden|429\s+too many requests|timed?\s*out|timeout|connection(?:\s+was)?\s+reset|proxy\w*"
+    r"|not a bot|captcha|consent|sign in|login|geo[- ]?block\w*|not available in your country)\b",
     re.IGNORECASE,
 )
 NOT_FOUND_RE = re.compile(
@@ -55,7 +56,7 @@ def _probe(url: str) -> tuple[str, int, str]:
         if isinstance(entries, list):
             if entries:
                 return "ALIVE", len(entries), ""
-            if not TRANSIENT_RE.search(detail):
+            if not TRANSIENT_RE.search(detail) and "ERROR:" not in detail:
                 return "EMPTY_TAB", 0, detail
 
     # Transient evidence takes precedence over any not-found or missing-tab message.
@@ -79,8 +80,9 @@ def verify_channel(source: dict[str, Any]) -> dict[str, Any]:
         return report
 
     parsed = urlsplit(url)
+    host = (parsed.hostname or "").lower()
     base, _, tab = parsed.path.rstrip("/").rpartition("/")
-    if tab not in {"videos", "streams"}:
+    if not (host == "youtube.com" or host.endswith(".youtube.com")) or tab not in {"videos", "streams"}:
         report.update(status="TRANSIENT_ERROR", detail="No alternate videos or streams tab to verify")
         return report
 
@@ -91,6 +93,11 @@ def verify_channel(source: dict[str, Any]) -> dict[str, Any]:
         report.update(status="WRONG_TAB", entry_count=count, suggested_url=alternate_url)
     elif status == "EMPTY_TAB":
         report.update(status="DEAD_CONFIRMED", detail="Both videos and streams tabs are empty or unavailable")
+    elif status == "DEAD_CONFIRMED":
+        report.update(
+            status="TRANSIENT_ERROR",
+            detail=detail or "Alternate tab unavailable; cannot confirm channel is dead",
+        )
     else:
         report.update(status=status, detail=detail)
     return report

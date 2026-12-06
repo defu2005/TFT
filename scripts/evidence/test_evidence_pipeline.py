@@ -199,6 +199,37 @@ class DriveManifestTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Unsafe characters"):
                 drive_manifest.upload_to_drive(clip, "1FolderId1234567890")
 
+    def test_upload_to_drive_retries_rate_limit_and_fails_fast_on_non_transient(self) -> None:
+        clip = self.root / "clip.mp4"
+        clip.write_bytes(b"clip")
+        rate_limited = subprocess.CompletedProcess(
+            args=[], returncode=1, stdout="", stderr="googleapi: Error 403: RATE_LIMIT_EXCEEDED",
+        )
+        uploaded = subprocess.CompletedProcess(
+            args=[], returncode=0, stdout='{"id": "1AbCdEfGhIjKlMnOpQr"}\n', stderr="",
+        )
+        with (
+            mock.patch.object(drive_manifest.shutil, "which", return_value="gdrive"),
+            mock.patch.object(drive_manifest.subprocess, "run", side_effect=[rate_limited, uploaded]) as run,
+            mock.patch.object(drive_manifest.time, "sleep") as sleeper,
+        ):
+            self.assertEqual(drive_manifest.upload_to_drive(clip, "1FolderId1234567890"), "1AbCdEfGhIjKlMnOpQr")
+        self.assertEqual(run.call_count, 2)
+        sleeper.assert_called_once_with(drive_manifest._UPLOAD_BACKOFFS[0])
+
+        fatal = subprocess.CompletedProcess(
+            args=[], returncode=1, stdout="", stderr="invalid_grant: Token has been expired or revoked.",
+        )
+        with (
+            mock.patch.object(drive_manifest.shutil, "which", return_value="gdrive"),
+            mock.patch.object(drive_manifest.subprocess, "run", return_value=fatal) as run,
+            mock.patch.object(drive_manifest.time, "sleep") as sleeper,
+        ):
+            with self.assertRaisesRegex(RuntimeError, "invalid_grant"):
+                drive_manifest.upload_to_drive(clip, "1FolderId1234567890")
+        run.assert_called_once()
+        sleeper.assert_not_called()
+
 
 class VodIntakeCollectorTests(unittest.TestCase):
     def test_trusted_registered_source_accepted_and_blocked_source_rejected(self) -> None:
@@ -477,6 +508,62 @@ class VodIntakeCollectorTests(unittest.TestCase):
                 self.assertEqual(vod_intake_collector.main(args), 1)
                 run.assert_called_once()
 
+    def test_preserves_existing_queue_broadens_set_filter_and_retries_transient_fetch(self) -> None:
+        self.assertTrue(vod_intake_collector.is_set19_eligible({"title": "[19.1] TFT Ranked Guide"}))
+        self.assertTrue(vod_intake_collector.is_set19_eligible({"set": "Set 19", "title": "Climbing"}))
+        self.assertFalse(vod_intake_collector.is_set19_eligible({"title": "TFT Set 9 Throwback"}))
+        self.assertFalse(vod_intake_collector.is_set19_eligible({"title": "TFT Set 20 Preview"}))
+
+        good = subprocess.CompletedProcess(
+            args=[], returncode=0, stderr="",
+            stdout=json.dumps({"entries": [{"url": "EruDldVOOO4", "ie_key": "Youtube", "title": "[19.1] TFT VOD"}]}),
+        )
+        with (
+            mock.patch.object(
+                vod_intake_collector.subprocess,
+                "run",
+                side_effect=[subprocess.TimeoutExpired("yt-dlp", 60), good],
+            ) as run,
+            mock.patch.object(vod_intake_collector.time, "sleep") as sleeper,
+        ):
+            entries = vod_intake_collector.fetch_channel_entries("https://www.youtube.com/@working/videos")
+        self.assertEqual(len(entries), 1)
+        self.assertEqual(run.call_count, 2)
+        self.assertEqual(run.call_args.kwargs["timeout"], 60)
+        sleeper.assert_called_once_with(1)
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = pathlib.Path(temp)
+            existing_out = root / "queue.json"
+            existing_out.write_text(json.dumps({
+                "schema": "tft.vod.intake.queue.v1",
+                "target_drive_folder_id": "1BHFN3MkupcMjVL0eozyrxn2ylX6c7hOF",
+                "items": [{
+                    "platform": "youtube",
+                    "video_id": "0CseJ-zAMdw",
+                    "canonical_url": "https://www.youtube.com/watch?v=0CseJ-zAMdw",
+                    "title": "Existing VOD",
+                    "channel": "Kiyoon",
+                    "patch": "19.1",
+                    "duration_sec": 700,
+                    "published_at": "20261201",
+                    "status": "uploaded",
+                }],
+            }), encoding="utf-8")
+            new_json = root / "new.json"
+            new_json.write_text(json.dumps({"entries": [
+                {"url": "https://youtu.be/EruDldVOOO4", "title": "[19.1] TFT Game", "duration": 900},
+            ]}), encoding="utf-8")
+            self.assertEqual(
+                vod_intake_collector.main(["--input-json", str(new_json), "--output", str(existing_out)]),
+                0,
+            )
+            merged = json.loads(existing_out.read_text(encoding="utf-8"))["items"]
+            self.assertEqual(
+                [(item["video_id"], item["status"]) for item in merged],
+                [("0CseJ-zAMdw", "uploaded"), ("EruDldVOOO4", "queued")],
+            )
+
 
 class VerifyVodSourcesTests(unittest.TestCase):
     videos_url = "https://www.youtube.com/@test-channel/videos"
@@ -587,6 +674,39 @@ class VerifyVodSourcesTests(unittest.TestCase):
 
                     self.assertEqual(result, expected_code)
                     self.assertEqual(run.call_count, 2 + len(extra_responses))
+
+    def test_non_youtube_empty_tab_and_bot_403_geo_remain_transient(self) -> None:
+        twitch_channel = {"id": "twitch-live", "url": "https://www.twitch.tv/soju/videos", "kind": "channel"}
+        with mock.patch.object(
+            verify_vod_sources.subprocess, "run", return_value=self.playlist(),
+        ) as run:
+            result = verify_vod_sources.verify_channel(twitch_channel)
+        self.assertEqual(result["status"], "TRANSIENT_ERROR")
+        run.assert_called_once()
+
+        not_found = subprocess.CompletedProcess(args=[], returncode=1, stderr="HTTP Error 404: Not Found")
+        with mock.patch.object(
+            verify_vod_sources.subprocess, "run", side_effect=[self.playlist(), not_found],
+        ) as run:
+            result = verify_vod_sources.verify_channel(self.channel)
+        self.assertEqual(result["status"], "TRANSIENT_ERROR")
+        self.assertEqual(run.call_count, 2)
+
+        for detail in (
+            "HTTP Error 403: Forbidden",
+            "ERROR: Sign in to confirm you're not a bot",
+            "This video is not available in your country",
+        ):
+            with self.subTest(detail=detail):
+                blocked = subprocess.CompletedProcess(
+                    args=[], returncode=0, stdout=json.dumps({"entries": []}), stderr=detail,
+                )
+                with mock.patch.object(
+                    verify_vod_sources.subprocess, "run", return_value=blocked,
+                ) as run:
+                    result = verify_vod_sources.verify_channel(self.channel)
+                self.assertEqual(result["status"], "TRANSIENT_ERROR")
+                run.assert_called_once()
 
 
 class GdriveUploaderBridgeTests(unittest.TestCase):
