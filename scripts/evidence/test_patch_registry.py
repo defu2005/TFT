@@ -29,7 +29,51 @@ class PatchRegistryTests(unittest.TestCase):
         self.assertEqual(validate_registry(self.registry, ROOT), [])
         self.assertTrue({f"set{i}" for i in range(10, 20)}.issubset(self.registry["sets"]))
         ids = {p["patch_id"] for p in self.registry["patches"]}
-        self.assertTrue({"19.1", "19.1b", "19.1b-hf1", "19.2-pbe"}.issubset(ids))
+        self.assertTrue({"19.1-pbe", "19.1", "19.1b", "19.1b-hf1", "19.1c", "19.2-pbe"}.issubset(ids))
+
+    def test_set19_sourced_intervals_and_unsourced_future_placeholders(self):
+        by_id = {p["patch_id"]: p for p in self.registry["patches"] if p["set_id"] == "set19"}
+        self.assertEqual(
+            (by_id["19.1-pbe"]["effective_from_utc"], by_id["19.1-pbe"]["effective_to_utc"],
+             by_id["19.1-pbe"]["environment"], by_id["19.1-pbe"]["interval_status"]),
+            ("2026-11-17T18:00:00Z", "2026-12-02T00:00:00Z", "pbe", "sourced"),
+        )
+        self.assertEqual(
+            (by_id["19.1"]["effective_from_utc"], by_id["19.1"]["effective_to_utc"],
+             by_id["19.1"]["environment"], by_id["19.1"]["interval_status"]),
+            ("2026-12-02T00:00:00Z", "2026-12-03T00:00:00Z", "live", "sourced"),
+        )
+        self.assertEqual(
+            (by_id["19.1b"]["effective_from_utc"], by_id["19.1b"]["effective_to_utc"],
+             by_id["19.1b"]["environment"], by_id["19.1b"]["interval_status"]),
+            ("2026-12-03T00:00:00Z", None, "live", "sourced"),
+        )
+        for patch_id in ("19.1b-hf1", "19.1c", "19.2-pbe"):
+            with self.subTest(patch_id=patch_id):
+                placeholder = by_id[patch_id]
+                self.assertEqual(placeholder["interval_status"], "unsourced")
+                self.assertIsNone(placeholder["source"])
+                self.assertIsNone(placeholder["retrieved_at_utc"])
+        self.assertEqual(validate_registry(self.registry, ROOT), [])
+        modified = copy.deepcopy(self.registry)
+        next(p for p in modified["patches"] if p["patch_id"] == "19.1c").update(
+            effective_from_utc="2026-12-04T00:00:00Z", effective_to_utc="2026-12-05T00:00:00Z")
+        self.assertEqual(validate_registry(modified, ROOT), [])
+
+    def test_set19_timestamp_resolution_follows_sourced_intervals(self):
+        cases = [
+            ("2026-11-18T12:00:00Z", "19.1-pbe", True),
+            ("2026-12-02T12:00:00Z", "19.1", False),
+            ("2026-12-03T12:00:00Z", "19.1b", False),
+        ]
+        for timestamp, expected, allow_pbe in cases:
+            with self.subTest(timestamp=timestamp):
+                result = resolve_patch_metadata({"set_id": "set19", "published_at_utc": timestamp},
+                                                self.registry, allow_pbe=allow_pbe)
+                self.assertEqual((result.patch_status, result.patch_id), ("resolved", expected))
+        future_hotfix = resolve_patch_metadata(
+            {"title": "TFT Patch 19.1", "published_at_utc": "2026-12-04T12:00:00Z"}, self.registry)
+        self.assertEqual(future_hotfix.patch_id, "19.1b")
 
     def test_validation_detects_duplicate_ids_overlap_and_digest_errors(self):
         invalid = copy.deepcopy(self.registry)
@@ -60,9 +104,9 @@ class PatchRegistryTests(unittest.TestCase):
 
     def test_explicit_micro_hotfix_and_pbe_resolution(self):
         cases = [
-            ({"title": "TFT patch 19.1b", "published_at_utc": "2026-11-28T12:00:00Z"}, "19.1b"),
+            ({"title": "TFT patch 19.1b", "published_at_utc": "2026-12-03T12:00:00Z"}, "19.1b"),
             ({"title": "TFT 19.1b hf1", "published_at_utc": "2026-12-04T12:00:00Z"}, "19.1b-hf1"),
-            ({"title": "[PBE] Set 19 patch 19.2", "published_at_utc": "2026-12-03T12:00:00Z"}, "19.2-pbe"),
+            ({"patch": "19.2-pbe", "title": "[PBE] Set 19 patch 19.2", "published_at_utc": "2026-12-03T12:00:00Z"}, "19.2-pbe"),
         ]
         for raw, patch in cases:
             with self.subTest(patch=patch):
@@ -78,18 +122,18 @@ class PatchRegistryTests(unittest.TestCase):
         self.assertNotIn("19.x", result.candidate_patch_ids)
 
     def test_major_only_timestamp_and_missing_or_date_window(self):
-        exact = resolve_patch_metadata({"title": "TFT Patch 19.1", "published_at_utc": "2026-11-28T12:00:00Z"}, self.registry)
+        exact = resolve_patch_metadata({"title": "TFT Patch 19.1", "published_at_utc": "2026-12-03T12:00:00Z"}, self.registry)
         self.assertEqual(exact.patch_id, "19.1b")
         missing = resolve_patch_metadata({"title": "TFT Patch 19.1"}, self.registry)
         self.assertEqual(missing.patch_status, "ambiguous")
-        dated = resolve_patch_metadata({"title": "TFT Patch 19.1", "upload_date": "20261125"}, self.registry)
+        dated = resolve_patch_metadata({"title": "TFT Patch 19.1", "upload_date": "20261203"}, self.registry)
         self.assertEqual(dated.patch_status, "ambiguous")
 
     def test_timestamp_boundary_delayed_upload_conflicts_and_side_modes(self):
-        boundary = resolve_patch_metadata({"set": "19", "published_at_utc": "2026-11-25T17:59:00Z"}, self.registry)
+        boundary = resolve_patch_metadata({"set": "19", "published_at_utc": "2026-12-02T23:59:00Z"}, self.registry)
         self.assertEqual(boundary.patch_status, "ambiguous")
         delayed = resolve_patch_metadata({"title": "TFT patch 19.1b", "published_at_utc": "2026-12-10T12:00:00Z"}, self.registry)
-        self.assertEqual(delayed.patch_status, "ambiguous")
+        self.assertEqual((delayed.patch_status, delayed.patch_id), ("resolved", "19.1b"))
         conflict = resolve_patch_metadata({"set": "16", "title": "TFT set 19 patch 19.1b"}, self.registry)
         self.assertEqual(conflict.patch_status, "conflict")
         side = resolve_patch_metadata({"set": "19", "title": "TFT Double Up Set 19 19.1"}, self.registry)
@@ -138,7 +182,7 @@ class PatchRegistryTests(unittest.TestCase):
 
     def test_backfill_is_idempotent_and_preserves_protected_fields(self):
         manifest = json.loads((ROOT / "manifests/evidence/calibration.manifest.json").read_text(encoding="utf-8"))
-        cache = {e["video_id"]: {"title": "TFT Set 19 ranked", "published_at_utc": "2026-11-28T12:00:00Z"} for e in manifest["entries"]}
+        cache = {e["video_id"]: {"title": "TFT Set 19 ranked", "published_at_utc": "2026-12-03T12:00:00Z"} for e in manifest["entries"]}
         with tempfile.TemporaryDirectory() as td:
             path = Path(td) / "manifest.json"
             path.write_text(json.dumps(manifest), encoding="utf-8")
@@ -167,7 +211,7 @@ class PatchRegistryTests(unittest.TestCase):
     def test_allow_pbe_false_rejects_explicit_and_timestamp_inferred_pbe(self):
         for raw in (
             {"title": "TFT Patch 19.2", "published_at_utc": "2026-12-03T12:00:00Z"},
-            {"published_at_utc": "2026-12-03T12:00:00Z"},
+            {"published_at_utc": "2026-11-28T12:00:00Z"},
             {"patch": "19.2-pbe"},
             {"environment": "pbe", "patch": "19.2"},
         ):
@@ -183,7 +227,7 @@ class PatchRegistryTests(unittest.TestCase):
                 self.assertIn(result.patch_status, ("unresolved", "ambiguous"))
 
     def test_release_day_date_window_can_resolve_b_patch(self):
-        result = resolve_patch_metadata({"title": "TFT Patch 19.1b", "upload_date": "20261125"}, self.registry)
+        result = resolve_patch_metadata({"title": "TFT Patch 19.1b", "upload_date": "20261203"}, self.registry)
         self.assertEqual((result.patch_status, result.patch_id), ("resolved", "19.1b"))
 
     def test_patch_parser_ignores_percent_stats_whitespace_micro_and_set_number(self):
@@ -208,11 +252,11 @@ class PatchRegistryTests(unittest.TestCase):
                 self.assertEqual(resolve_patch_metadata(raw, self.registry, allow_pbe=True).patch_status, "conflict")
 
     def test_token_restricts_live_pbe_overlap_and_set_id_is_honored(self):
-        token = resolve_patch_metadata({"title": "TFT Patch 19.2", "published_at_utc": "2026-12-03T12:00:00Z"}, self.registry, allow_pbe=True)
-        self.assertEqual(token.patch_id, "19.2-pbe")
+        token = resolve_patch_metadata({"patch": "19.1-pbe", "published_at_utc": "2026-11-18T12:00:00Z"}, self.registry, allow_pbe=True)
+        self.assertEqual(token.patch_id, "19.1-pbe")
         live_token = resolve_patch_metadata({"title": "TFT Patch 19.1", "published_at_utc": "2026-12-03T12:00:00Z"}, self.registry, allow_pbe=True)
-        self.assertEqual(live_token.patch_id, "19.1b-hf1")
-        selected = resolve_patch_metadata({"set_id": "set19", "published_at_utc": "2026-11-28T12:00:00Z"}, self.registry)
+        self.assertEqual(live_token.patch_id, "19.1b")
+        selected = resolve_patch_metadata({"set_id": "set19", "published_at_utc": "2026-12-03T12:00:00Z"}, self.registry)
         self.assertEqual(selected.set_id, "set19")
 
     def test_unsourced_historical_intervals_never_resolve_by_timestamp(self):
@@ -227,7 +271,7 @@ class PatchRegistryTests(unittest.TestCase):
         self.assertEqual(title_only.patch_status, "ambiguous")
 
     def test_timestamp_only_resolution_populates_set_id(self):
-        result = resolve_patch_metadata({"published_at_utc": "2026-11-28T12:00:00Z"}, self.registry)
+        result = resolve_patch_metadata({"published_at_utc": "2026-12-03T12:00:00Z"}, self.registry)
         self.assertEqual(result.patch_status, "resolved")
         self.assertEqual(result.set_id, "set19")
 
@@ -289,8 +333,8 @@ class PatchRegistryTests(unittest.TestCase):
             {"video_id": "missing", "canonical_url": "url-key", "set_id": "set19"},
             {"video_id": "float", "set_id": "set19"},
         ]}
-        cache = {"videos": {"url-key": {"title": "TFT Patch 19.1b", "upload_date": "20261128"},
-                             "float": {"title": "TFT Patch 19.1b", "timestamp": 1795867200.5}}}
+        cache = {"videos": {"url-key": {"title": "TFT Patch 19.1b", "upload_date": "20261203"},
+                             "float": {"title": "TFT Patch 19.1b", "timestamp": 1796299200.5}}}
         with tempfile.TemporaryDirectory() as td:
             path = Path(td) / "manifest.json"
             path.write_text(json.dumps(doc), encoding="utf-8")
@@ -317,8 +361,8 @@ class PatchRegistryTests(unittest.TestCase):
             {"video_id": "no-match", "canonical_url": "url-key"},
             {"video_id": "also-no-match", "source": "source-key"},
         ]}
-        cache = {"url-key": {"title": "TFT Patch 19.1b", "upload_date": "20261128"},
-                 "source-key": {"title": "TFT Patch 19.1b", "upload_date": "20261128"}}
+        cache = {"url-key": {"title": "TFT Patch 19.1b", "upload_date": "20261203"},
+                 "source-key": {"title": "TFT Patch 19.1b", "upload_date": "20261203"}}
         with tempfile.TemporaryDirectory() as td:
             path = Path(td) / "manifest.json"
             path.write_text(json.dumps(doc), encoding="utf-8")
@@ -332,7 +376,7 @@ class PatchRegistryTests(unittest.TestCase):
             {"video_id": "v", "title": "TFT Patch 19.1b", "published_at_utc": "not-a-date"},
             {"video_id": "bad", "title": "TFT Patch 19.1c"},
         ]}
-        cache = {"videos": {"v": {"title": None, "timestamp": 1795867200.5},
+        cache = {"videos": {"v": {"title": None, "timestamp": 1796299200.5},
                              "bad": {"timestamp": "not-numeric"}}}
         with tempfile.TemporaryDirectory() as td:
             path = Path(td) / "manifest.json"
@@ -365,7 +409,7 @@ class PatchRegistryTests(unittest.TestCase):
             {"video_id": "date", "set_id": "set19"},
             {"video_id": "text", "title": "TFT Patch 19.1b", "set_id": "set19"},
         ]}
-        cache = {"date": {"title": "TFT Patch 19.1b", "upload_date": "20261128"},
+        cache = {"date": {"title": "TFT Patch 19.1b", "upload_date": "20261203"},
                  "text": {"title": "TFT Patch 19.1b"}}
         with tempfile.TemporaryDirectory() as td:
             path = Path(td) / "manifest.json"
@@ -375,7 +419,7 @@ class PatchRegistryTests(unittest.TestCase):
             backfill_manifest(path, REGISTRY_PATH, metadata_cache=cache_path)
             first = path.read_bytes()
             data = json.loads(first)
-            self.assertEqual(data["entries"][0]["published_at_utc"], "2026-11-28")
+            self.assertEqual(data["entries"][0]["published_at_utc"], "2026-12-03")
             self.assertNotIn("published_at_utc", data["entries"][1])
             backfill_manifest(path, REGISTRY_PATH, metadata_cache=cache_path)
             self.assertEqual(path.read_bytes(), first)
@@ -399,7 +443,7 @@ class PatchRegistryTests(unittest.TestCase):
         manifest = {"schema": "tft.evidence.manifest.v1", "entries": [
             {"patch": "19.x", "video_id": "cached-video"},
         ]}
-        cache = {"videos": {"cached-video": {"title": "TFT Patch 19.1b", "upload_date": "20261128"}}}
+        cache = {"videos": {"cached-video": {"title": "TFT Patch 19.1b", "upload_date": "20261203"}}}
         with tempfile.TemporaryDirectory() as td:
             path = Path(td) / "manifest.json"
             path.write_text(json.dumps(manifest), encoding="utf-8")
@@ -412,12 +456,12 @@ class PatchRegistryTests(unittest.TestCase):
         self.assertEqual(entry["patch"], "19.1b")
         self.assertEqual(entry["environment"], "live")
         self.assertEqual(entry["ruleset_id"], "set19:19.1b:live")
-        self.assertEqual(entry["published_at_utc"], "2026-11-28")
+        self.assertEqual(entry["published_at_utc"], "2026-12-03")
 
     def test_backfill_preserves_explicit_environment_over_cache(self):
         manifest = {"schema": "tft.evidence.manifest.v2", "entries": [
             {"video_id": "explicit-live", "set_id": "set19", "environment": "live",
-             "patch": "19.1b", "title": "TFT Patch 19.1b", "upload_date": "2026-11-28"},
+             "patch": "19.1b", "title": "TFT Patch 19.1b", "upload_date": "2026-12-03"},
             {"video_id": "cached-pbe", "set_id": "set19", "patch": "19.2-pbe",
              "title": "TFT Set 19 PBE Patch 19.2"},
         ]}
@@ -438,7 +482,7 @@ class PatchRegistryTests(unittest.TestCase):
 
     def test_boundary_day_backfill_is_ambiguous_on_repeated_runs(self):
         doc = {"schema": "tft.evidence.manifest.v2", "entries": [
-            {"video_id": "boundary", "upload_date": "2026-11-25", "environment": "live", "set_id": "set19"},
+            {"video_id": "boundary", "upload_date": "2026-12-02", "environment": "live", "set_id": "set19"},
         ]}
         with tempfile.TemporaryDirectory() as td:
             path = Path(td) / "manifest.json"
@@ -447,7 +491,7 @@ class PatchRegistryTests(unittest.TestCase):
                 backfill_manifest(path, REGISTRY_PATH)
                 entry = json.loads(path.read_text(encoding="utf-8"))["entries"][0]
                 self.assertEqual(entry["patch_status"], "ambiguous")
-                self.assertEqual(entry["published_at_utc"], "2026-11-25")
+                self.assertEqual(entry["published_at_utc"], "2026-12-02")
 
     def test_non_resolved_backfill_preserves_date_and_clears_stale_metadata(self):
         doc = {"schema": "tft.evidence.manifest.v2", "entries": [

@@ -85,6 +85,8 @@ def validate_registry(registry: dict[str, Any], repo_root: pathlib.Path | str | 
                 _dt(p.get("retrieved_at_utc"))
             except (ValueError, TypeError):
                 errors.append(f"{label}: sourced interval requires valid UTC retrieved_at_utc")
+        elif interval_status == "unsourced" and (p.get("source") is not None or p.get("retrieved_at_utc") is not None):
+            errors.append(f"{label}: unsourced interval provenance must be null")
         if not isinstance(ref,dict): errors.append(f"{label}: ruleset_ref must be an object"); ref={}
         if not re.fullmatch(r"set\d+(?:\.5)?",str(sid)): errors.append(f"{label}: invalid set_id")
         if sid not in sets: errors.append(f"{label}: unknown set_id {sid}")
@@ -107,7 +109,10 @@ def validate_registry(registry: dict[str, Any], repo_root: pathlib.Path | str | 
             if end and start>=end: errors.append(f"{label}: effective_from_utc must precede effective_to_utc")
         except (ValueError,KeyError,TypeError) as e: errors.append(f"{label}: invalid UTC interval ({e})"); continue
         if rid != f"{sid}:{pid}:{p.get('environment')}": errors.append(f"{label}: inconsistent ruleset_id")
-        grouped.setdefault((sid,p.get("environment")),[]).append((start,end,pid))
+        # Placeholder dates are non-authoritative. Only sourced intervals participate
+        # in overlap validation, matching timestamp resolution's sourced-only policy.
+        if interval_status == "sourced":
+            grouped.setdefault((sid,p.get("environment")),[]).append((start,end,pid))
         for field,path_field in (("lexicon_path","lexicon_sha256"),("ruleset_ref.ruleset_path",None)):
             path=p.get("lexicon_path") if field=="lexicon_path" else ref.get("ruleset_path")
             if not path: errors.append(f"{label}: missing {field}"); continue
