@@ -348,4 +348,24 @@ mod tests {
             .is_empty());
         assert_eq!(session.phase(), Phase::Closed);
     }
+
+    #[test]
+    fn parse_and_invalid_jsonrpc_errors_keep_session_alive() {
+        let mut session = session();
+        let parse_err = session.handle_line(r#"{"jsonrpc":"2.0","#);
+        assert_eq!(parse_err[0]["error"]["code"], PARSE_ERROR);
+        assert!(parse_err[0]["id"].is_null());
+
+        let wrong_version = session.handle_line(r#"{"jsonrpc":"1.0","id":11,"method":"ping"}"#);
+        assert_eq!(wrong_version[0]["error"]["code"], INVALID_REQUEST);
+        assert_eq!(wrong_version[0]["id"], 11);
+
+        let non_str_method = session.handle_line(r#"{"jsonrpc":"2.0","id":12,"method":42}"#);
+        assert_eq!(non_str_method[0]["error"]["code"], INVALID_REQUEST);
+        assert_eq!(non_str_method[0]["id"], 12);
+
+        let pong = session.handle_line(r#"{"jsonrpc":"2.0","id":13,"method":"ping"}"#);
+        assert_eq!(pong[0]["result"], json!({}));
+        assert_eq!(pong[0]["id"], 13);
+    }
 }
