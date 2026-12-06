@@ -432,16 +432,22 @@ class PatchRegistryTests(unittest.TestCase):
              "environment": "live", "published_at_utc": "2026-12-03T12:00:00Z",
              "major_patch": "19.2", "micro_patch": None, "hotfix_id": None,
              "ruleset_ref": {"ruleset_id": "stale"}, "lexicon_path": "stale.json"},
+            {"video_id": "set-conflict", "title": "TFT Set 16", "set_id": "set19"},
         ]}
         with tempfile.TemporaryDirectory() as td:
             path = Path(td) / "manifest.json"
             path.write_text(json.dumps(doc), encoding="utf-8")
-            backfill_manifest(path, REGISTRY_PATH)
-            entry = json.loads(path.read_text(encoding="utf-8"))["entries"][0]
-        self.assertEqual(entry["patch_status"], "conflict")
-        self.assertEqual(entry["published_at_utc"], "2026-12-03T12:00:00Z")
-        for field in ("major_patch", "micro_patch", "hotfix_id", "environment", "ruleset_ref", "lexicon_path"):
-            self.assertNotIn(field, entry)
+            for _ in range(2):
+                backfill_manifest(path, REGISTRY_PATH)
+                entries = json.loads(path.read_text(encoding="utf-8"))["entries"]
+                env_conflict, set_conflict = entries
+                self.assertEqual(env_conflict["patch_status"], "conflict")
+                self.assertEqual(env_conflict["environment"], "live")
+                self.assertEqual(env_conflict["published_at_utc"], "2026-12-03T12:00:00Z")
+                self.assertEqual(set_conflict["patch_status"], "conflict")
+                self.assertEqual(set_conflict["set_id"], "set19")
+            for field in ("major_patch", "micro_patch", "hotfix_id", "ruleset_ref", "lexicon_path"):
+                self.assertNotIn(field, env_conflict)
 
     def test_non_dry_run_backfill_uses_shared_evidence_lock(self):
         from contextlib import nullcontext

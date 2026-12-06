@@ -84,14 +84,15 @@ def _backfill_manifest(manifest_path, registry_path=DEFAULT_REGISTRY, *, metadat
         if legacy_hint and result.patch_status=="unresolved":
             sid=result.set_id or entry.get("set_id")
             candidates=[p["patch_id"] for p in registry.get("patches",[]) if p.get("set_id")==sid and p.get("environment")=="live"]
-        entry.update(set_id=result.set_id,patch_id=result.patch_id,patch_status=status,candidate_patch_ids=candidates or (entry.get("candidate_patch_ids",[]) if status=="ambiguous" else []),resolution_source=result.resolution_source)
+        preserved_set_id=result.set_id if result.patch_status=="resolved" else (result.set_id if result.set_id is not None else entry.get("set_id"))
+        entry.update(set_id=preserved_set_id,patch_id=result.patch_id,patch_status=status,candidate_patch_ids=candidates or (entry.get("candidate_patch_ids",[]) if status=="ambiguous" else []),resolution_source=result.resolution_source)
         if result.patch_status=="resolved":
             entry.update(major_patch=result.major_patch,micro_patch=result.micro_patch,hotfix_id=result.hotfix_id,environment=result.environment,ruleset_id=result.ruleset_id,ruleset_ref=result.ruleset_ref,lexicon_path=result.lexicon_path,patch=result.patch_id)
             if result.published_at_utc is not None: entry["published_at_utc"]=result.published_at_utc
             else: entry.pop("published_at_utc",None)
         else:
             entry.update(patch=None,ruleset_id=None)
-            for field in ("major_patch", "micro_patch", "hotfix_id", "environment", "ruleset_ref", "lexicon_path"):
+            for field in ("major_patch", "micro_patch", "hotfix_id", "ruleset_ref", "lexicon_path"):
                 entry.pop(field, None)
             if result.published_at_utc: entry["published_at_utc"]=result.published_at_utc
             # Preserve valid evidence dates when resolution cannot improve them.
