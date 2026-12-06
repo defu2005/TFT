@@ -329,7 +329,10 @@ class HudReader:
         except (OSError, subprocess.SubprocessError) as error:
             price_error = str(error)
         if gold is None and level is None and not any(slots):
-            return self.result(rows, gold, level, slots)
+            result = self.result(rows, gold, level, slots)
+            if price_error:
+                result["priceOcrError"] = price_error
+            return result
 
         gold_retry = text_retry = None
         corroborated_gold = level is not None and sum(slot is not None for slot in slots) >= 2

@@ -410,6 +410,36 @@ class Set19PostprocessTests(unittest.TestCase):
         self.assertEqual(calls, 4)
         self.assertEqual(forced["gold"], 34)
 
+    @unittest.skipUnless(HAS_PIL, "Pillow not installed")
+    def test_all_unknown_early_return_preserves_price_ocr_error_and_bypasses_cache(self) -> None:
+        reader = hud_ocr.HudReader()
+        self.addCleanup(reader.close)
+        cached = CachedHudReader(reader)
+        frame = Image.new("RGB", (1280, 720), "#101c2b")
+        all_unknown_rows = [("", 0)] * 8
+        price_calls = 0
+
+        def fail_once_then_ok(_crops):
+            nonlocal price_calls
+            price_calls += 1
+            if price_calls == 1:
+                raise OSError("transient tesseract failure")
+            return [2] * 5
+
+        with mock.patch.object(reader, "recognize", return_value=all_unknown_rows), \
+                mock.patch.object(reader, "read_prices", side_effect=fail_once_then_ok):
+            # Simulate active shop brightness so price_job launches and raises OSError.
+            bright_frame = frame.copy()
+            shop_box = hud_ocr.pixel_box(reader.profile["shop"][0], bright_frame.size)
+            for dx in range(10):
+                for dy in range(10):
+                    bright_frame.putpixel((shop_box[0] + dx, shop_box[1] + dy), (255, 255, 255))
+            first = cached.read(bright_frame)
+            self.assertIn("priceOcrError", first)
+            second = cached.read(bright_frame)
+            self.assertNotIn("priceOcrError", second)
+            self.assertEqual(price_calls, 2)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -396,6 +396,52 @@ class ColabVodIngestTest(unittest.TestCase):
         self.assertEqual(by_id["vidQueued3"]["status"], "uploaded")
         self.assertEqual(by_id["vidNewUpstream4"]["status"], "queued")
 
+    def test_continue_on_error_isolates_failed_download_and_completes_rest_of_batch(self):
+        bad_item = {
+            "platform": "youtube",
+            "video_id": "badVOD12345",
+            "canonical_url": "https://www.youtube.com/watch?v=badVOD12345",
+            "patch": "19.2",
+            "duration_sec": 600,
+            "status": "queued",
+        }
+        good_item = {**self.item}
+        self.write_queue(bad_item, good_item)
+        receipt = self.output / "ingest-receipt.json"
+
+        def flaky_download(url, path):
+            if "badVOD12345" in url:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(b"corrupt-partial")
+                raise subprocess.CalledProcessError(1, ["yt-dlp", url])
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b"good-video-bytes")
+
+        with mock.patch.object(ingest, "download_vod", side_effect=flaky_download):
+            rc = ingest.main([
+                "--queue", str(self.queue),
+                "--manifest-dir", str(self.manifests),
+                "--drive-output-dir", str(self.output),
+                "--split", "holdout-sealed",
+                "--batch-size", "2",
+                "--output-receipt", str(receipt),
+                "--continue-on-error",
+            ])
+        self.assertEqual(rc, 0)
+        self.assertFalse((self.output / "youtube-badVOD12345.mp4").exists())
+        self.assertTrue((self.output / "youtube-abcDEF12345.mp4").is_file())
+        receipt_doc = json.loads(receipt.read_text(encoding="utf-8"))
+        statuses = {r["video_id"]: r["status"] for r in receipt_doc["results"]}
+        self.assertEqual(statuses, {"badVOD12345": "failed_download", "abcDEF12345": "ingested"})
+        manifest = json.loads((self.manifests / "holdout-sealed.manifest.json").read_text(encoding="utf-8"))
+        self.assertEqual(len(manifest["entries"]), 1)
+        self.assertEqual(manifest["entries"][0]["video_id"], "abcDEF12345")
+        queue_rows = {row["video_id"]: row for row in json.loads(self.queue.read_text(encoding="utf-8"))["items"]}
+        self.assertEqual(queue_rows["badVOD12345"]["status"], "queued")
+        self.assertIsNone(queue_rows["badVOD12345"].get("split"))
+        self.assertEqual(queue_rows["abcDEF12345"]["status"], "uploaded")
+        self.assertEqual(queue_rows["abcDEF12345"]["split"], "holdout-sealed")
+
 
 if __name__ == "__main__":
     unittest.main()

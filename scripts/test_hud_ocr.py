@@ -325,6 +325,33 @@ class HudReaderCacheTests(unittest.TestCase):
                 hud_reader_cli.main()
             self.assertFalse(mock_build.call_args.kwargs["use_roi_cache"])
 
+    def test_all_unknown_early_return_preserves_price_ocr_error_and_bypasses_cache(self):
+        hud_reader_cli = _load_hud_reader_module()
+        cached_reader = hud_reader_cli.build_reader(None, "eng", "tesseract", use_roi_cache=True)
+        self.addCleanup(cached_reader.close)
+        frame = Image.new("RGB", (1280, 720), "#101c2b")
+        shop_box = tuple(round(c * d) for c, d in zip(cached_reader.profile["shop"][0], frame.size * 2))
+        for dx in range(10):
+            for dy in range(10):
+                frame.putpixel((shop_box[0] + dx, shop_box[1] + dy), (255, 255, 255))
+
+        price_calls = 0
+
+        def fail_once_then_ok(_crops):
+            nonlocal price_calls
+            price_calls += 1
+            if price_calls == 1:
+                raise OSError("transient tesseract failure")
+            return [2] * 5
+
+        with patch.object(cached_reader.reader, "recognize", return_value=[("", 0)] * 8), \
+                patch.object(cached_reader.reader, "read_prices", side_effect=fail_once_then_ok):
+            first = cached_reader.read(frame)
+            self.assertIn("priceOcrError", first)
+            second = cached_reader.read(frame)
+            self.assertNotIn("priceOcrError", second)
+            self.assertEqual(price_calls, 2)
+
 
 ART = os.environ.get("TFT_SET18_ART_ZIP")
 SHOP_A = ["Ornn", "Karma", "Varus", "Yunara", "Warwick"]

@@ -218,6 +218,7 @@ def ingest_batch(
     min_duration_sec: int | None = None, max_duration_sec: int | None = None,
     patch: str | None = None, output_receipt: Path | None = None,
     dry_run: bool = False, repo_manifest_dir: Path | None = None,
+    continue_on_error: bool = False,
 ) -> dict:
     """Ingest a bounded queue batch directly into the caller-provided Drive folder."""
     if split not in SPLITS:
@@ -313,10 +314,24 @@ def ingest_batch(
             if errors:
                 raise ValueError("Invalid evidence entry: " + "; ".join(errors))
 
-            if not destination.is_file() or destination.stat().st_size == 0:
-                download_vod(canonical_url, destination)
-            if not destination.is_file() or destination.stat().st_size == 0:
-                raise RuntimeError(f"yt-dlp did not produce a non-empty video: {destination}")
+            had_complete_file = destination.is_file() and destination.stat().st_size > 0
+            try:
+                if not had_complete_file:
+                    download_vod(canonical_url, destination)
+                if not destination.is_file() or destination.stat().st_size == 0:
+                    raise RuntimeError(f"yt-dlp did not produce a non-empty video: {destination}")
+            except (subprocess.SubprocessError, OSError, RuntimeError) as exc:
+                if not had_complete_file:
+                    destination.unlink(missing_ok=True)
+                if not continue_on_error:
+                    raise
+                results.append({
+                    "video_id": video_id,
+                    "canonical_url": canonical_url,
+                    "status": "failed_download",
+                    "error": str(exc),
+                })
+                continue
             digest = sha256_file(destination)
             if digest in known_hashes:
                 if digest in opposite_hashes:
@@ -376,6 +391,11 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--patch")
     parser.add_argument("--output-receipt", type=Path)
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument(
+        "--continue-on-error",
+        action="store_true",
+        help="Record failed per-VOD downloads in the receipt and continue remaining items in the batch.",
+    )
     return parser
 
 
@@ -388,6 +408,7 @@ def main(argv: list[str] | None = None) -> int:
             batch_size=args.batch_size, min_duration_sec=args.min_duration_sec,
             max_duration_sec=args.max_duration_sec, patch=args.patch,
             output_receipt=args.output_receipt, dry_run=args.dry_run,
+            continue_on_error=args.continue_on_error,
         )
     except (ValueError, OSError, RuntimeError, subprocess.SubprocessError, json.JSONDecodeError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
