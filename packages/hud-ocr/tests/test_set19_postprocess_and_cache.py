@@ -363,6 +363,53 @@ class Set19PostprocessTests(unittest.TestCase):
             self.assertEqual(obs[ds], {"confidence": 79, "correct": False})
             self.assertEqual(obs[dh], {"confidence": 80, "correct": True})
 
+    @unittest.skipUnless(HAS_PIL, "Pillow not installed")
+    def test_cached_hud_reader_read_crops_caching(self) -> None:
+        calls = 0
+
+        class CropReader:
+            profile = hud_ocr.DESKTOP_PROFILE
+
+            def hud_boxes(self):
+                return [
+                    self.profile["gold"],
+                    self.profile["level"],
+                    *self.profile["shop"],
+                    *self.profile["shop_price"],
+                ]
+
+            def read_crops(self, im, boxes):
+                nonlocal calls
+                calls += 1
+                if calls == 2:
+                    return {"hudDetected": True, "gold": None, "level": 6, "shopOptionOcrError": "transient"}
+                return {"hudDetected": True, "gold": 30 + calls, "level": 6, "shop": None, "shopSlots": [None] * 5}
+
+        raw = CropReader()
+        cached = CachedHudReader(raw)
+        frame = Image.new("RGB", (1280, 720), (15, 18, 26))
+        boxes = [hud_ocr.pixel_box(b, frame.size) for b in raw.hud_boxes()]
+
+        out1 = cached.read_crops(frame, boxes)
+        out2 = cached.read_crops(frame, boxes)
+        self.assertEqual(calls, 1)
+        self.assertEqual(out1, out2)
+        self.assertEqual(cached.stats()["hits"], 1)
+
+        # Mutate gold box -> triggers transient error (call 2), which must NOT be cached.
+        frame_err = frame.copy()
+        frame_err.putpixel((boxes[0][0] + 1, boxes[0][1] + 1), (200, 180, 20))
+        err_out = cached.read_crops(frame_err, boxes)
+        self.assertIn("shopOptionOcrError", err_out)
+        rec_out = cached.read_crops(frame_err, boxes)
+        self.assertNotIn("shopOptionOcrError", rec_out)
+        self.assertEqual(calls, 3)
+
+        # Force refresh bypasses cached crops result.
+        forced = cached.read_crops(frame_err, boxes, force_refresh=True)
+        self.assertEqual(calls, 4)
+        self.assertEqual(forced["gold"], 34)
+
 
 if __name__ == "__main__":
     unittest.main()

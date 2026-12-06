@@ -1,6 +1,7 @@
 """OCR regression tests. Set TFT_SET18_ART_ZIP to the asset archive in docs/hud-reader.md."""
 
 from io import BytesIO
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -220,6 +221,109 @@ class HudParsingTests(unittest.TestCase):
         tiles, wide = price_tiles(price)
         self.assertTrue(tiles)
         self.assertTrue(wide)
+
+
+def _load_hud_reader_module():
+    spec = importlib.util.spec_from_file_location("hud_reader_cli", Path(__file__).resolve().parent / "hud-reader.py")
+    module = importlib.util.module_from_spec(spec)
+    assert spec.loader is not None
+    spec.loader.exec_module(module)
+    return module
+
+
+class HudReaderCacheTests(unittest.TestCase):
+    def test_build_reader_caches_unchanged_frames_and_respects_no_roi_cache(self):
+        hud_reader_cli = _load_hud_reader_module()
+        cached_reader = hud_reader_cli.build_reader(None, "eng", "tesseract", use_roi_cache=True)
+        self.addCleanup(cached_reader.close)
+
+        calls = 0
+
+        def fake_read_crops(_im, _boxes):
+            nonlocal calls
+            calls += 1
+            return {
+                "hudDetected": True,
+                "gold": 10 + calls,
+                "level": 5,
+                "shop": None,
+                "shopSlots": [None] * 5,
+            }
+
+        frame = Image.new("RGB", (1280, 720), "#101c2b")
+        boxes = [
+            tuple(round(c * d) for c, d in zip(box, frame.size * 2))
+            for box in cached_reader.hud_boxes()
+        ]
+        with patch.object(cached_reader.reader, "read_crops", side_effect=fake_read_crops):
+            # (a) Pixel-identical consecutive frames trigger 0 redundant OCR calls across read() and read_crops().
+            first = cached_reader.read(frame)
+            second = cached_reader.read(frame.copy())
+            third = cached_reader.read_crops(frame, boxes)
+            self.assertEqual(calls, 1)
+            self.assertEqual((first["gold"], second["gold"], third["gold"]), (11, 11, 11))
+            self.assertEqual(cached_reader.stats()["hits"], 2)
+
+            # (b) Single-ROI pixel change invalidates cache, triggers 1 re-read, and tracks partial_unchanged_rois.
+            changed = frame.copy()
+            gold_x1, gold_y1 = boxes[0][0], boxes[0][1]
+            changed.putpixel((gold_x1 + 1, gold_y1 + 1), (255, 215, 0))
+            updated = cached_reader.read(changed)
+            self.assertEqual(calls, 2)
+            self.assertEqual(updated["gold"], 12)
+            self.assertEqual(cached_reader.stats()["partial_unchanged_rois"], len(boxes) + 4)
+
+        # (c) Transient OCR errors and raised OSErrors must never be cached.
+        err_calls = 0
+
+        def failing_then_ok(_im, _boxes):
+            nonlocal err_calls
+            err_calls += 1
+            if err_calls == 1:
+                raise OSError("temporary ocr failure")
+            if err_calls == 2:
+                return {"hudDetected": True, "gold": None, "level": 5, "priceOcrError": "timeout"}
+            return {"hudDetected": True, "gold": 25, "level": 5, "shop": None, "shopSlots": [None] * 5}
+
+        cached_reader.reset()
+        with patch.object(cached_reader.reader, "read_crops", side_effect=failing_then_ok):
+            with self.assertRaises(OSError):
+                cached_reader.read(frame)
+            err_res = cached_reader.read(frame)
+            self.assertIn("priceOcrError", err_res)
+            ok_res = cached_reader.read(frame)
+            self.assertEqual(ok_res["gold"], 25)
+            self.assertEqual(err_calls, 3)
+
+        # (d) --no-roi-cache disables wrapping cleanly.
+        uncached_reader = hud_reader_cli.build_reader(None, "eng", "tesseract", use_roi_cache=False)
+        self.addCleanup(uncached_reader.close)
+        self.assertIsInstance(uncached_reader, HudReader)
+        raw_calls = 0
+
+        def fake_raw(_im, _boxes):
+            nonlocal raw_calls
+            raw_calls += 1
+            return {"hudDetected": True, "gold": raw_calls, "level": 4, "shop": None, "shopSlots": [None] * 5}
+
+        with patch.object(uncached_reader, "read_crops", side_effect=fake_raw):
+            self.assertEqual(uncached_reader.read(frame)["gold"], 1)
+            self.assertEqual(uncached_reader.read(frame)["gold"], 2)
+        self.assertEqual(raw_calls, 2)
+
+    def test_cli_no_roi_cache_flag_wires_into_build_reader(self):
+        hud_reader_cli = _load_hud_reader_module()
+        with tempfile.TemporaryDirectory() as directory:
+            img_path = Path(directory) / "frame.png"
+            Image.new("RGB", (64, 64), "#101c2b").save(img_path)
+            fake_reader = HudReader()
+            self.addCleanup(fake_reader.close)
+            with patch.object(shutil, "which", return_value="tesseract"), \
+                    patch.object(hud_reader_cli, "build_reader", return_value=fake_reader) as mock_build, \
+                    patch.object(hud_reader_cli, "sample", return_value={"hudDetected": False, "gold": None, "level": None, "shop": None, "shopSlots": [None] * 5}), \
+                    patch.object(sys, "argv", ["hud-reader.py", "--image", str(img_path), "--once", "--no-roi-cache"]):
+                hud_reader_cli.main()
+            self.assertFalse(mock_build.call_args.kwargs["use_roi_cache"])
 
 
 ART = os.environ.get("TFT_SET18_ART_ZIP")
