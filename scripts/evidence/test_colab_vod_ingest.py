@@ -348,6 +348,14 @@ class ColabVodIngestTest(unittest.TestCase):
         restored_statuses = {row["video_id"]: row["status"] for row in restored["items"]}
         self.assertEqual(restored_statuses["vidUploaded1"], "uploaded")
         self.assertEqual(restored_statuses["vidSkipped2"], "skipped_duplicate")
+        self.assertFalse((colab_clone / q_rel).with_name("queue.json.prepull.bak").exists())
+
+        # Simulate newer live queue progress plus a stale backup left from an interrupted run.
+        restored["items"][2]["status"] = "uploaded"
+        (colab_clone / q_rel).write_text(json.dumps(restored, indent=2), encoding="utf-8")
+        stale_bak = json.loads(json.dumps(initial_queue))
+        stale_bak["items"][0]["status"] = "uploaded"
+        (colab_clone / q_rel).with_name("queue.json.prepull.bak").write_text(json.dumps(stale_bak), encoding="utf-8")
 
         def fake_run(cmd, *args, **kwargs):
             if len(cmd) >= 4 and cmd[1:4] == ["-m", "pip", "install"]:
@@ -363,7 +371,7 @@ class ColabVodIngestTest(unittest.TestCase):
         self.assertEqual(by_id["vidUploaded1"]["split"], "holdout-sealed")
         self.assertEqual(by_id["vidUploaded1"]["patch"], "19.2")
         self.assertEqual(by_id["vidSkipped2"]["status"], "skipped_duplicate")
-        self.assertEqual(by_id["vidQueued3"]["status"], "queued")
+        self.assertEqual(by_id["vidQueued3"]["status"], "uploaded")
         self.assertEqual(by_id["vidNewUpstream4"]["status"], "queued")
 
 
