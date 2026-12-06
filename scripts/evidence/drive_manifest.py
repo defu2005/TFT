@@ -18,6 +18,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 from typing import Any
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
@@ -62,6 +63,13 @@ def load_folder_config(config_path: pathlib.Path) -> dict[str, Any]:
     return json.loads(config_path.read_text(encoding="utf-8"))
 
 
+UPLOAD_TRANSIENT_RE = re.compile(
+    r"\b(?:429|rateLimitExceeded|RATE_LIMIT_EXCEEDED|userRateLimitExceeded|backendError)\b",
+    re.IGNORECASE,
+)
+_UPLOAD_BACKOFFS = (5.0, 65.0)
+
+
 def upload_to_drive(local_file: pathlib.Path, folder_id: str) -> str:
     """Upload local_file into folder_id via bare `gdrive` CLI and return its file ID."""
     folder_id = str(folder_id).strip()
@@ -75,11 +83,17 @@ def upload_to_drive(local_file: pathlib.Path, folder_id: str) -> str:
         cmd = [os.environ.get("COMSPEC") or "cmd.exe", "/d", "/c", gdrive_bin, *args]
     else:
         cmd = [gdrive_bin, *args]
-    proc = subprocess.run(cmd, text=True, capture_output=True, encoding="utf-8", errors="replace")
-    if proc.returncode != 0:
-        raise RuntimeError(
-            f"gdrive upload failed (exit {proc.returncode}): {(proc.stdout + proc.stderr).strip()}"
-        )
+    proc = None
+    for attempt in range(len(_UPLOAD_BACKOFFS) + 1):
+        proc = subprocess.run(cmd, text=True, capture_output=True, encoding="utf-8", errors="replace")
+        if proc.returncode == 0:
+            break
+        err_text = (proc.stdout + proc.stderr).strip()
+        if attempt < len(_UPLOAD_BACKOFFS) and UPLOAD_TRANSIENT_RE.search(err_text):
+            time.sleep(_UPLOAD_BACKOFFS[attempt])
+            continue
+        raise RuntimeError(f"gdrive upload failed (exit {proc.returncode}): {err_text}")
+    assert proc is not None
     stdout_text = proc.stdout.strip()
     if stdout_text:
         for line in reversed(stdout_text.splitlines()):
