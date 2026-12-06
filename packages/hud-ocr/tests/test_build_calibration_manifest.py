@@ -197,14 +197,14 @@ class BuildCalibrationManifestTests(unittest.TestCase):
         }), encoding="utf-8")
         work_dir = self.root / "work"
         work_dir.mkdir()
-        (work_dir / builder._safe_dir_token("0CseJ-zAMdw")).write_text("collision", encoding="utf-8")
+        (work_dir / builder._safe_dir_token("youtube/0CseJ-zAMdw")).write_text("collision", encoding="utf-8")
         with self.assertRaises(PolicyViolationError):
             builder.build_calibration_manifest(
                 self.crops_manifest, self.truth_path, self.obs_path, self.out_path, work_dir=work_dir,
             )
 
         dir_work = self.root / "dir_work"
-        existing_dir = dir_work / builder._safe_dir_token("0CseJ-zAMdw")
+        existing_dir = dir_work / builder._safe_dir_token("youtube/0CseJ-zAMdw")
         existing_dir.mkdir(parents=True)
         (existing_dir / "stale.json").write_text("{}", encoding="utf-8")
         with self.assertRaises(PolicyViolationError):
@@ -240,6 +240,66 @@ class BuildCalibrationManifestTests(unittest.TestCase):
         shas = {entry["crop_sha256"] for entry in manifest["entries"]}
         self.assertEqual(shas, {d_dash, d_ytnum})
 
+    def test_groups_bare_and_url_equivalent_vods_and_supports_prefixed_crop_video_id(self):
+        d_bare, e_bare = self._crop_entry("0CseJ-zAMdw", "gold-000001", "bare")
+        d_both, e_both = self._crop_entry("0CseJ-zAMdw", "level-000001", "bare-and-url")
+        e_both["canonical_url"] = "https://www.youtube.com/watch?v=0CseJ-zAMdw"
+        d_pref, e_pref = self._crop_entry("youtube/0CseJ-zAMdw", "stage-000001", "prefixed")
+
+        self.crops_manifest.write_text(json.dumps({
+            "split": "ocr-crops",
+            "evidence_kind": "real",
+            "entries": [e_bare, e_both, e_pref],
+        }), encoding="utf-8")
+        self.truth_path.write_text(json.dumps({
+            "crop_ground_truth": {
+                d_bare: {"field": "gold", "crop_status": "observed", "value": 10},
+                d_both: {"field": "level", "crop_status": "observed", "value": 5},
+                d_pref: {"field": "stage", "crop_status": "observed", "value": "3-2"},
+            }
+        }), encoding="utf-8")
+        self.obs_path.write_text(json.dumps({
+            d_bare: {"confidence": 90, "correct": True},
+            d_both: {"confidence": 88, "correct": True},
+            d_pref: {"confidence": 86, "correct": True},
+        }), encoding="utf-8")
+
+        manifest = builder.build_calibration_manifest(
+            self.crops_manifest, self.truth_path, self.obs_path, self.out_path,
+        )
+        self.assertEqual({e["crop_sha256"] for e in manifest["entries"]}, {d_bare, d_both, d_pref})
+
+        # Same SHA repeated with and without canonical_url resolves to one grouping identity cleanly.
+        e_dup_no_url = dict(e_bare)
+        e_dup_with_url = {**e_bare, "canonical_url": "https://www.youtube.com/watch?v=0CseJ-zAMdw"}
+        self.crops_manifest.write_text(json.dumps({
+            "split": "ocr-crops",
+            "evidence_kind": "real",
+            "entries": [e_dup_no_url, e_dup_with_url],
+        }), encoding="utf-8")
+        deduped = builder.build_calibration_manifest(
+            self.crops_manifest, self.truth_path, self.obs_path, self.out_path,
+        )
+        self.assertEqual(len(deduped["entries"]), 1)
+
+        # Prefixed Twitch video_id conflicting with promoted YouTube VOD fails closed.
+        _, e_mismatch = self._crop_entry("twitch/0CseJ-zAMdw", "gold-000001", "mismatch-plat")
+        e_mismatch["sha256"] = d_bare
+        e_mismatch["file_name"] = e_bare["file_name"]
+        e_mismatch["canonical_url"] = "https://www.youtube.com/watch?v=0CseJ-zAMdw"
+        self.crops_manifest.write_text(json.dumps({
+            "split": "ocr-crops",
+            "evidence_kind": "real",
+            "entries": [e_mismatch],
+        }), encoding="utf-8")
+        with self.assertRaises(PolicyViolationError):
+            builder.build_calibration_manifest(
+                self.crops_manifest, self.truth_path, self.obs_path, self.out_path,
+            )
+        from export_calibration_labels import verify_crop_vod
+        with self.assertRaises(PolicyViolationError):
+            verify_crop_vod(e_mismatch, d_bare, "0CseJ-zAMdw", ["https://www.youtube.com/watch?v=0CseJ-zAMdw"])
+
     def test_rejects_empty_existing_vod_dir_and_malformed_slashed_vod_id(self):
         digest, entry = self._crop_entry("0CseJ-zAMdw", "gold-000001", "atomic-dir")
         self.crops_manifest.write_text(json.dumps({
@@ -253,7 +313,7 @@ class BuildCalibrationManifestTests(unittest.TestCase):
         self.obs_path.write_text(json.dumps({digest: {"confidence": 91, "correct": True}}), encoding="utf-8")
 
         work_dir = self.root / "atomic_work"
-        (work_dir / builder._safe_dir_token("0CseJ-zAMdw")).mkdir(parents=True)
+        (work_dir / builder._safe_dir_token("youtube/0CseJ-zAMdw")).mkdir(parents=True)
         with self.assertRaises(PolicyViolationError):
             builder.build_calibration_manifest(
                 self.crops_manifest, self.truth_path, self.obs_path, self.out_path, work_dir=work_dir,
