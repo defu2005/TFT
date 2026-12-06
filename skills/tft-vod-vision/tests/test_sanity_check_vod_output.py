@@ -360,6 +360,57 @@ class SanityChecks(unittest.TestCase):
         }))
         self.assertIn("suspected_fixture_copy", codes(mixed_neg))
 
+    def test_ocr_crops_scope_allows_partial_crop_fields_and_rejects_all_unreadable(self):
+        crop_doc = {
+            "scope": {
+                "timeline_mode": "ocr-crops",
+                "requested_fields": ["match.stage", "self.gold", "self.level", "self.shop"],
+            },
+            "timeline": [
+                {"pts_ns": 0, "status": "observed", "gold": None, "gold_status": "obscured",
+                 "level": None, "level_status": "obscured", "stage": None, "stage_status": "obscured",
+                 "shop": ["unknown"] * 5, "shop_status": "obscured"},
+                {"pts_ns": 1_000_000_000, "status": "observed", "gold": None, "gold_status": "obscured",
+                 "level": None, "level_status": "obscured", "stage": "2-3", "stage_status": "observed",
+                 "shop": ["syndra", "unknown", "empty", "renataglasc", "empty"], "shop_status": "obscured"},
+            ],
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            lex = pathlib.Path(tmp) / "lex.json"
+            lex.write_text(json.dumps({"champions": ["Syndra", "Renata Glasc"], "traits": []}), encoding="utf-8")
+            ok_res = sanity.validate_document(crop_doc, lex)
+            self.assertTrue(ok_res["valid"], ok_res)
+
+            all_dark = json.loads(json.dumps(crop_doc))
+            all_dark["timeline"][1]["stage"] = None
+            all_dark["timeline"][1]["stage_status"] = "obscured"
+            all_dark["timeline"][1]["shop"] = ["unknown"] * 5
+            fail_res = sanity.validate_document(all_dark, lex)
+            self.assertIn("high_unknown_ratio", codes(fail_res))
+
+            zero_unknown = json.loads(json.dumps(crop_doc))
+            zero_unknown["timeline"][0]["gold"] = 0
+            zero_res = sanity.validate_document(zero_unknown, lex)
+            self.assertIn("unknown_zero", codes(zero_res))
+
+            structured_shop = {
+                "scope": {"timeline_mode": "ocr-crops", "requested_fields": ["self.shop"]},
+                "timeline": [
+                    {"pts_ns": 0, "shop": [{"champion": "Syndra"}], "shop_status": "observed"},
+                ],
+            }
+            struct_ok = sanity.validate_document(structured_shop, lex)
+            self.assertTrue(struct_ok["valid"], struct_ok)
+
+            structured_unknown = {
+                "scope": {"timeline_mode": "ocr-crops", "requested_fields": ["self.shop"]},
+                "timeline": [
+                    {"pts_ns": 0, "shop": [{"champion": {"value": "Syndra", "status": "unknown"}}, {"champion": "unknown"}], "shop_status": "observed"},
+                ],
+            }
+            struct_fail = sanity.validate_document(structured_unknown, lex)
+            self.assertIn("high_unknown_ratio", codes(struct_fail))
+
 
 if __name__ == "__main__":
     unittest.main()

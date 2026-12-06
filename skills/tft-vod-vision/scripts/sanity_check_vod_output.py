@@ -439,16 +439,69 @@ def validate_document(doc: dict[str, Any], lexicon_path: pathlib.Path = DEFAULT_
                     error("frozen_timeline", "identical non-trivial state across at least five consecutive frames")
                     break
 
-    hud_fields = ("hp", "gold", "level", "stage", "xp")
+    scope = doc.get("scope")
+    is_crop_scope = isinstance(scope, dict) and scope.get("timeline_mode") == "ocr-crops"
+    if is_crop_scope:
+        scope_field_map = {
+            "self.gold": "gold",
+            "self.level": "level",
+            "match.stage": "stage",
+            "self.shop": "shop",
+            "self.hp": "hp",
+            "self.xp": "xp",
+            "gold": "gold",
+            "level": "level",
+            "stage": "stage",
+            "shop": "shop",
+            "hp": "hp",
+            "xp": "xp",
+        }
+        raw_requested = scope.get("requested_fields") if isinstance(scope.get("requested_fields"), list) else []
+        hud_fields = tuple(dict.fromkeys(
+            scope_field_map[f] for f in raw_requested if isinstance(f, str) and f in scope_field_map
+        )) or ("gold", "level", "stage", "shop")
+    else:
+        hud_fields = ("hp", "gold", "level", "stage", "xp")
+
+    def _shop_slot_readable(slot: Any) -> bool:
+        if isinstance(slot, str):
+            return not _is_unknown_value(slot)
+        if not isinstance(slot, dict) or not _status_readable(slot.get("status")):
+            return False
+        if slot.get("kind") == "empty" or slot.get("empty") is True:
+            return True
+        saw_name_key = False
+        for key, item in slot.items():
+            kl = str(key).casefold()
+            if kl in NAME_KEYS or kl == "name":
+                saw_name_key = True
+                if isinstance(item, dict) and "value" in item:
+                    if _status_readable(item.get("status")) and not _is_unknown_value(item.get("value")):
+                        return True
+                elif _status_readable(slot.get(f"{key}_status")) and not _is_unknown_value(item):
+                    return True
+        if saw_name_key:
+            return False
+        return any(not _is_unknown_value(cand) for _, _, cand in _iter_named_values(slot, under_collection=True))
+
     unreadable = total = 0
     for row in rows:
         for field in hud_fields:
             total += 1
             status = row.get(f"{field}_status", row.get("status"))
-            if _is_unknown_value(row.get(field)) or not _status_readable(status):
+            val = row.get(field)
+            if field == "shop" and is_crop_scope:
+                has_readable_slot = isinstance(val, list) and any(_shop_slot_readable(slot) for slot in val)
+                if not has_readable_slot or not _status_readable(status):
+                    unreadable += 1
+            elif _is_unknown_value(val) or not _status_readable(status):
                 unreadable += 1
-    if total and unreadable / total > 0.8:
-        error("high_unknown_ratio", "more than 80% of HUD observations are unreadable", ratio=unreadable/total)
+    if total and (unreadable == total if is_crop_scope else unreadable / total > 0.8):
+        error(
+            "high_unknown_ratio",
+            "no requested HUD crop observations are readable" if is_crop_scope else "more than 80% of HUD observations are unreadable",
+            ratio=unreadable / total,
+        )
 
     if _has_fixture_marker(doc):
         error("suspected_fixture_copy", "output contains an example/fixture marker")
