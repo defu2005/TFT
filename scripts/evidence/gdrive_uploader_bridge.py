@@ -43,12 +43,12 @@ def find_staged_file(staging_dir: pathlib.Path, platform: str, video_id: str) ->
     return None
 
 
-def load_manifest_index(manifest_path: pathlib.Path) -> tuple[set[str], set[str]]:
+def load_manifest_index(manifest_path: pathlib.Path, *, registry_path=drive_manifest.patch_registry.DEFAULT_REGISTRY) -> tuple[set[str], set[str]]:
     """Return (known_sha256s, known_sources) from an existing split manifest if present."""
     if not manifest_path.is_file():
         return set(), set()
     doc = json.loads(manifest_path.read_text(encoding="utf-8"))
-    errors = drive_manifest.validate_manifest_doc(doc)
+    errors = drive_manifest.validate_manifest_doc(doc, registry_path=registry_path)
     if errors:
         raise ValueError(f"Existing manifest {manifest_path} is invalid: {'; '.join(errors)}")
     hashes = {str(e["sha256"]).lower() for e in doc.get("entries", []) if e.get("sha256")}
@@ -64,6 +64,7 @@ def process_intake_queue(
     manifest_dir: pathlib.Path = drive_manifest.DEFAULT_MANIFEST_DIR,
     config_path: pathlib.Path = drive_manifest.DEFAULT_FOLDERS_CONFIG,
     dry_run: bool = False,
+    patch_registry_path=drive_manifest.patch_registry.DEFAULT_REGISTRY,
 ) -> dict[str, Any]:
     if split not in BRIDGE_SPLITS:
         raise ValueError(f"Invalid bridge split '{split}'. Expected one of {BRIDGE_SPLITS}.")
@@ -83,7 +84,7 @@ def process_intake_queue(
             raise ValueError(f"Queue file {queue_path} must contain an 'items' list.")
 
         manifest_path = manifest_dir / f"{split}.manifest.json"
-        known_hashes, known_sources = load_manifest_index(manifest_path)
+        known_hashes, known_sources = load_manifest_index(manifest_path, registry_path=patch_registry_path)
 
         counts = {
             "uploaded": 0,
@@ -100,6 +101,9 @@ def process_intake_queue(
             video_id = str(item.get("video_id") or "").strip()
             canonical_url = str(item.get("canonical_url") or "").strip()
             patch = str(item.get("patch") or "19.x").strip() or "19.x"
+            patch_metadata = {key: item[key] for key in (
+                "set_id", "patch_id", "patch_status", "ruleset_id",
+            ) if item.get(key) is not None}
 
             staged_file = find_staged_file(staging_dir, platform, video_id)
             if staged_file is None:
@@ -131,6 +135,29 @@ def process_intake_queue(
                 known_sources.add(canonical_url)
                 continue
 
+            if patch_metadata or (
+                manifest_path.is_file()
+                and json.loads(manifest_path.read_text(encoding="utf-8")).get("schema") == "tft.evidence.manifest.v2"
+            ):
+                existing_doc = json.loads(manifest_path.read_text(encoding="utf-8")) if manifest_path.is_file() else {
+                    "schema": "tft.evidence.manifest.v2", "split": split, "evidence_kind": "real", "entries": [],
+                }
+                proposed = {
+                    "file_name": staged_file.name, "sha256": sha256,
+                    "size_bytes": staged_file.stat().st_size, "split": split,
+                    "evidence_kind": "real", "patch": patch,
+                    "source": canonical_url, "drive_file_id": "PreflightDriveFileId000000000000",
+                    "recorded_at": "2000-01-01T00:00:00Z", **patch_metadata,
+                }
+                if patch_metadata:
+                    existing_doc["schema"] = "tft.evidence.manifest.v2"
+                    if not proposed.get("patch_id"):
+                        proposed["patch_id"] = patch
+                proposed_doc = {**existing_doc, "entries": [*existing_doc.get("entries", []), proposed]}
+                errors = drive_manifest.validate_manifest_doc(proposed_doc, registry_path=patch_registry_path)
+                if errors:
+                    raise ValueError(f"Invalid manifest entry before Drive upload: {'; '.join(errors)}")
+
             drive_id = drive_manifest.upload_to_drive(staged_file, str(folder_id))
             rc = drive_manifest.cmd_record(
                 argparse.Namespace(
@@ -143,6 +170,9 @@ def process_intake_queue(
                     evidence_kind="real",
                     config=str(config_path),
                     manifest_dir=str(manifest_dir),
+                    patch_registry=str(patch_registry_path),
+                    set_id=item.get("set_id"), patch_id=item.get("patch_id"),
+                    patch_status=item.get("patch_status"), ruleset_id=item.get("ruleset_id"),
                 )
             )
             if rc != 0:
@@ -181,6 +211,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--split", default="vods", choices=BRIDGE_SPLITS)
     parser.add_argument("--manifest-dir", default=str(drive_manifest.DEFAULT_MANIFEST_DIR))
     parser.add_argument("--config", default=str(drive_manifest.DEFAULT_FOLDERS_CONFIG))
+    parser.add_argument("--patch-registry", default=str(drive_manifest.patch_registry.DEFAULT_REGISTRY))
     parser.add_argument("--dry-run", action="store_true")
     return parser
 
@@ -195,6 +226,7 @@ def main(argv: list[str] | None = None) -> int:
             split=args.split,
             manifest_dir=pathlib.Path(args.manifest_dir),
             config_path=pathlib.Path(args.config),
+            patch_registry_path=pathlib.Path(args.patch_registry),
             dry_run=args.dry_run,
         )
         print(json.dumps(summary, indent=2, ensure_ascii=False))

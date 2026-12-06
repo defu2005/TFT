@@ -23,6 +23,8 @@ import time
 import urllib.parse
 from typing import Any
 
+import patch_registry
+
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
 DEFAULT_FOLDERS_CONFIG = REPO_ROOT / "contracts" / "evidence-drive-folders.json"
 DEFAULT_OUTPUT_PATH = REPO_ROOT / "compute-queue" / "vod-intake" / "queue.json"
@@ -44,7 +46,7 @@ FETCH_TRANSIENT_RE = re.compile(
 )
 SIDE_MODE_TITLE_RE = re.compile(r"\b(?:revival|hyper[\s-]+roll|double[\s-]+up|choncc)\b", re.IGNORECASE)
 TFT_TOKEN_RE = re.compile(r"\btft\b|\bteamfight\s+tactics\b", re.IGNORECASE)
-PATCH19_RE = re.compile(r"^19(?:\.[0-9a-zA-Z]+)?$")
+PATCH19_RE = re.compile(r"^19(?:\.[0-9a-zA-Z]+)?(?:-[a-zA-Z0-9]+)*$")
 TITLE_PATCH19_RE = re.compile(r"(?<![\w.])19\.\d+[a-z]?\b", re.IGNORECASE)
 REJECTED_LIVE_STATUSES = {"is_live", "is_upcoming", "post_live"}
 REJECTED_AVAILABILITIES = {"private", "subscriber_only", "needs_auth", "premium_only"}
@@ -65,6 +67,9 @@ ALLOWLISTED_ITEM_KEYS = (
     "duration_sec",
     "published_at",
     "status",
+    "set_id", "patch_id", "patch_status", "major_patch", "micro_patch", "hotfix_id",
+    "environment", "ruleset_id", "candidate_patch_ids", "published_at_utc", "resolution_source",
+    "lexicon_path", "lexicon_sha256",
 )
 
 
@@ -355,7 +360,19 @@ def collect_intake_queue(
     min_duration_sec: int = 600,
     default_patch: str = "19.x",
     trust_registered_sources: bool = False,
+    patch_registry_path: pathlib.Path | str = patch_registry.DEFAULT_REGISTRY,
+    set_filter: str = "set19",
+    allow_pbe: bool = False,
 ) -> dict[str, Any]:
+    registry = patch_registry.load_patch_registry(patch_registry_path)
+    filters = None if str(set_filter).strip().lower() == "all" else {
+        token.strip().lower().replace(" ", "") for token in str(set_filter).split(",") if token.strip()
+    }
+    if filters is not None:
+        filters = {token if token.startswith("set") else f"set{token}" for token in filters}
+        unknown = filters - set(registry.get("sets", {}))
+        if unknown:
+            raise ValueError(f"Unknown set filter(s): {', '.join(sorted(unknown))}")
     known_urls = set(existing_sources or set())
     seen_keys: set[tuple[str, str]] = set()
     accepted: list[dict[str, Any]] = []
@@ -366,6 +383,8 @@ def collect_intake_queue(
         "rejected_invalid": 0,
         "rejected_live_or_unavailable": 0,
     }
+    if filters is None or filters != {"set19"}:
+        stats["rejected_mode"] = 0
 
     for entry in raw_entries:
         if (
@@ -387,9 +406,64 @@ def collect_intake_queue(
 
         source_status = str(entry.get("status") or "").strip().lower()
         trusted = trust_registered_sources and source_status == "registered"
-        if source_status == "blocked" or not (
-            is_set19_eligible(entry) or (trusted and not has_conflicting_set_metadata(entry))
-        ):
+        resolution = patch_registry.resolve_patch_metadata(entry, registry, allow_pbe=allow_pbe)
+        selected_patch = next((p for p in registry.get("patches", [])
+                               if p.get("patch_id") == resolution.patch_id and p.get("set_id") == resolution.set_id), None)
+        if resolution.patch_status == "rejected_mode":
+            if "rejected_mode" in stats: stats["rejected_mode"] += 1
+            else: stats["rejected_non_set19"] += 1
+            continue
+        resolved_set = resolution.set_id
+        explicit_set = _normalized_set_value(entry)
+        explicit_set_id = f"set{explicit_set}" if explicit_set.isdecimal() else None
+        patch_major = re.match(r"^(\d+)\.", str(entry.get("patch") or "").strip())
+        patch_set_id = f"set{patch_major.group(1)}" if patch_major else None
+        contradictory_set_metadata = (
+            explicit_set_id is not None and (
+                (resolved_set is not None and explicit_set_id != resolved_set)
+                or (patch_set_id is not None and explicit_set_id != patch_set_id)
+            )
+        )
+        conflicting_set_metadata = (
+            has_conflicting_set_metadata(entry) if filters == {"set19"} else False
+        )
+        if contradictory_set_metadata or conflicting_set_metadata:
+            stats["rejected_non_set19"] += 1
+            continue
+        if filters is not None and resolved_set and resolved_set not in filters:
+            stats["rejected_non_set19"] += 1
+            continue
+        legacy_eligible = filters == {"set19"} and is_set19_eligible(entry)
+        raw_tags = entry.get("tags") or ""
+        if isinstance(raw_tags, (list, tuple, set)):
+            tags_text = " ".join(str(tag or "") for tag in raw_tags)
+        else:
+            tags_text = str(raw_tags)
+        searchable_pbe_text = " ".join(str(entry.get(k) or "") for k in ("title", "description")) + " " + tags_text
+        explicit_pbe = str(entry.get("environment") or "").strip().lower() == "pbe" or bool(re.search(r"\bpbe\b", searchable_pbe_text, re.I)) or str(entry.get("patch") or "").lower().endswith("-pbe")
+        legacy_patch_compat = legacy_eligible and resolution.reason == "PBE metadata is disabled" and not explicit_pbe
+        if filters == {"set19"}:
+            admitted = (
+                legacy_eligible
+                or (resolution.patch_status in {"resolved", "pinned"} and resolved_set == "set19")
+                or (trusted and not conflicting_set_metadata)
+            )
+        elif filters is None:
+            admitted = (
+                resolution.patch_status in {"resolved", "pinned"}
+                and resolved_set in registry.get("sets", {})
+                and not conflicting_set_metadata
+            )
+        else:
+            admitted = (
+                resolution.patch_status in {"resolved", "pinned"}
+                and resolved_set in filters
+                and not conflicting_set_metadata
+            )
+        if source_status == "blocked" or (resolution.patch_status == "conflict" and not legacy_patch_compat) or not admitted:
+            stats["rejected_non_set19"] += 1
+            continue
+        if (resolution.environment == "pbe" or explicit_pbe) and not allow_pbe:
             stats["rejected_non_set19"] += 1
             continue
 
@@ -420,10 +494,23 @@ def collect_intake_queue(
             "canonical_url": canonical_url,
             "title": title_val,
             "channel": channel_val,
-            "patch": patch_val,
+            "patch": resolution.patch_id if resolution.patch_status == "resolved" else patch_val,
             "duration_sec": duration_sec,
             "published_at": published_val,
             "status": "queued",
+            "set_id": resolution.set_id,
+            "patch_id": resolution.patch_id,
+            "patch_status": resolution.patch_status,
+            "major_patch": resolution.major_patch,
+            "micro_patch": resolution.micro_patch,
+            "hotfix_id": resolution.hotfix_id,
+            "environment": resolution.environment,
+            "ruleset_id": resolution.ruleset_id,
+            "candidate_patch_ids": list(resolution.candidate_patch_ids),
+            "published_at_utc": resolution.published_at_utc,
+            "resolution_source": resolution.resolution_source,
+            "lexicon_path": resolution.lexicon_path,
+            "lexicon_sha256": selected_patch.get("lexicon_sha256") if selected_patch else None,
         }
         # Guarantee strictly allowlisted keys only
         accepted.append({k: item[k] for k in ALLOWLISTED_ITEM_KEYS})
@@ -450,6 +537,15 @@ def _merge_item_metadata(item: dict[str, Any], other: dict[str, Any]) -> None:
             continue
         if value is not None:
             item[key] = value
+    if (other.get("patch_status") in {"resolved", "pinned"}
+            and other.get("patch_id") and other.get("ruleset_id")):
+        resolution_bundle = (
+            "patch", "patch_id", "patch_status", "set_id", "major_patch", "micro_patch",
+            "hotfix_id", "environment", "ruleset_id", "candidate_patch_ids", "published_at_utc",
+            "resolution_source", "lexicon_path", "lexicon_sha256",
+        )
+        for key in resolution_bundle:
+            item[key] = other.get(key)
 
 
 def merge_intake_queues(
@@ -557,6 +653,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--min-duration-sec", type=int, default=600)
     parser.add_argument("--patch", default="19.x")
+    parser.add_argument("--patch-registry", type=pathlib.Path, default=patch_registry.DEFAULT_REGISTRY)
+    parser.add_argument("--set-filter", default="set19", help='Set id(s), comma separated, or "all"')
+    parser.add_argument("--allow-pbe", action="store_true")
     parser.add_argument("--config", default=str(DEFAULT_FOLDERS_CONFIG))
     parser.add_argument(
         "--trust-registered-sources",
@@ -617,6 +716,7 @@ def main(argv: list[str] | None = None) -> int:
             min_duration_sec=args.min_duration_sec,
             default_patch=args.patch,
             trust_registered_sources=args.trust_registered_sources,
+            patch_registry_path=args.patch_registry, set_filter=args.set_filter, allow_pbe=args.allow_pbe,
         )
         out_path = pathlib.Path(args.output)
         with queue_lock(out_path):

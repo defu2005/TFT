@@ -4,12 +4,16 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import pathlib
+import sys
 from typing import Any
 
 SKILL_ROOT = pathlib.Path(__file__).resolve().parents[1]
 DEFAULT_LEXICON = SKILL_ROOT / "references" / "set19-lexicon.json"
+DEFAULT_PATCH_REGISTRY = SKILL_ROOT.parents[1] / "contracts" / "tft-patch-registry.json"
+EVIDENCE_SCRIPTS = SKILL_ROOT.parents[1] / "scripts" / "evidence"
 
 UNKNOWN_NEVER_ZERO_FIELDS = ("gold", "level", "price")
 SORTABLE_ARRAYS = ("timeline", "events", "boundary_candidates", "snapshots")
@@ -317,7 +321,35 @@ def canonicalize_document(
     *,
     lexicon_path: pathlib.Path = DEFAULT_LEXICON,
     require_complete: bool = False,
+    patch_registry_path: pathlib.Path | None = None,
+    ruleset_id: str | None = None,
+    patch_id: str | None = None,
+    set_id: str | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
+    metadata = {}
+    if ruleset_id or patch_id or set_id:
+        if str(EVIDENCE_SCRIPTS) not in sys.path:
+            sys.path.insert(0, str(EVIDENCE_SCRIPTS))
+        import patch_registry
+
+        registry = patch_registry.load_patch_registry(patch_registry_path or DEFAULT_PATCH_REGISTRY)
+        matches = [p for p in registry.get("patches", [])
+                   if (not ruleset_id or (p.get("ruleset_ref") or {}).get("ruleset_id") == ruleset_id)
+                   and (not patch_id or p.get("patch_id") == patch_id)
+                   and (not set_id or p.get("set_id") == set_id)]
+        if len(matches) != 1:
+            raise ValueError("Patch selector must resolve to exactly one registered ruleset")
+        selected = matches[0]
+        reg_resolved = pathlib.Path(patch_registry_path or DEFAULT_PATCH_REGISTRY).resolve()
+        asset_root = reg_resolved.parent.parent if reg_resolved.parent.name == "contracts" else reg_resolved.parent
+        lexicon_path = (asset_root / selected["lexicon_path"]).resolve()
+        actual_sha = hashlib.sha256(lexicon_path.read_bytes().replace(b"\r\n", b"\n")).hexdigest().lower()
+        expected_sha = str(selected.get("lexicon_sha256") or "").lower()
+        if not expected_sha or actual_sha != expected_sha:
+            raise ValueError(f"Lexicon sha256 mismatch for {lexicon_path}")
+        metadata = {"ruleset_id": (selected.get("ruleset_ref") or {}).get("ruleset_id"),
+                    "patch_id": selected.get("patch_id"), "set_id": selected.get("set_id"),
+                    "lexicon_sha256": selected.get("lexicon_sha256")}
     lexicon = json.loads(lexicon_path.read_text(encoding="utf-8"))
     aliases = _champion_aliases(lexicon)
     ambiguous_aliases = _ambiguous_keys(lexicon)
@@ -368,6 +400,7 @@ def canonicalize_document(
         "valid": not (
             unknown_champions or ambiguous_champions or invariant_errors or invalid_enums or missing_keys
         ),
+        "canonicalization_meta": metadata,
     }
     return out, report
 
@@ -377,6 +410,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("input_json", help="Input raw JSON path")
     p.add_argument("--out", required=True, help="Output canonicalized JSON path")
     p.add_argument("--lexicon", default=str(DEFAULT_LEXICON))
+    p.add_argument("--patch-registry", type=pathlib.Path, default=DEFAULT_PATCH_REGISTRY)
+    p.add_argument("--ruleset-id")
+    p.add_argument("--patch-id")
+    p.add_argument("--set-id")
     p.add_argument("--require-complete", action="store_true", help="Require all long-VOD output sections")
     p.add_argument("--strict", action="store_true", help="Exit non-zero when validation fails")
     return p
@@ -387,7 +424,9 @@ def main(argv: list[str] | None = None) -> int:
     src = pathlib.Path(args.input_json)
     doc = json.loads(src.read_text(encoding="utf-8"))
     canonical, report = canonicalize_document(
-        doc, lexicon_path=pathlib.Path(args.lexicon), require_complete=args.require_complete
+        doc, lexicon_path=pathlib.Path(args.lexicon), require_complete=args.require_complete,
+        patch_registry_path=args.patch_registry, ruleset_id=args.ruleset_id,
+        patch_id=args.patch_id, set_id=args.set_id,
     )
     canonical["_canonicalization_audit"] = report
 

@@ -14,6 +14,7 @@ from patch_registry import (
     load_patch_registry, normalize_manifest_v1_compat, resolve_patch_metadata, validate_registry,
 )
 from backfill_manifest_patches import backfill_manifest
+import backfill_manifest_patches
 
 ROOT = Path(__file__).resolve().parents[2]
 REGISTRY_PATH = ROOT / "contracts" / "tft-patch-registry.json"
@@ -412,6 +413,28 @@ class PatchRegistryTests(unittest.TestCase):
         self.assertEqual(entry["environment"], "live")
         self.assertEqual(entry["ruleset_id"], "set19:19.1b:live")
         self.assertEqual(entry["published_at_utc"], "2026-11-28")
+
+    def test_backfill_preserves_explicit_environment_over_cache(self):
+        manifest = {"schema": "tft.evidence.manifest.v2", "entries": [
+            {"video_id": "explicit-live", "set_id": "set19", "environment": "live",
+             "patch": "19.1b", "title": "TFT Patch 19.1b", "upload_date": "2026-11-28"},
+            {"video_id": "cached-pbe", "set_id": "set19", "patch": "19.2-pbe",
+             "title": "TFT Set 19 PBE Patch 19.2"},
+        ]}
+        cache = {"explicit-live": {"environment": "pbe", "title": "TFT Patch 19.1b"},
+                 "cached-pbe": {"environment": "pbe", "title": "TFT Set 19 PBE Patch 19.2"}}
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td) / "manifest.json"
+            cache_path = Path(td) / "cache.json"
+            path.write_text(json.dumps(manifest), encoding="utf-8")
+            cache_path.write_text(json.dumps(cache), encoding="utf-8")
+            backfill_manifest(path, REGISTRY_PATH, metadata_cache=cache_path)
+            entries = json.loads(path.read_text(encoding="utf-8"))["entries"]
+            entry, cached_entry = entries
+        self.assertEqual(entry["patch_status"], "resolved")
+        self.assertEqual(entry["environment"], "live")
+        self.assertEqual(entry["ruleset_id"], "set19:19.1b:live")
+        self.assertEqual(cached_entry["environment"], "pbe")
 
     def test_boundary_day_backfill_is_ambiguous_on_repeated_runs(self):
         doc = {"schema": "tft.evidence.manifest.v2", "entries": [

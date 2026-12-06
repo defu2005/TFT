@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 from contextlib import nullcontext
 from datetime import datetime, timezone
+import hashlib
 import json
 from pathlib import Path
 import re
@@ -38,7 +39,7 @@ def evidence_lock(manifest_dir: Path):
     return file_lock(manifest_dir / ".vod-evidence.lock")
 
 
-def read_manifest(path: Path, split: str) -> dict:
+def read_manifest(path: Path, split: str, *, registry_path=drive_manifest.patch_registry.DEFAULT_REGISTRY) -> dict:
     if not path.exists():
         return {
             "schema": "tft.evidence.manifest.v1",
@@ -47,7 +48,7 @@ def read_manifest(path: Path, split: str) -> dict:
             "entries": [],
         }
     doc = json.loads(path.read_text(encoding="utf-8"))
-    errors = drive_manifest.validate_manifest_doc(doc)
+    errors = drive_manifest.validate_manifest_doc(doc, registry_path=registry_path)
     if not errors and (declared_split := doc.get("split", split)) != split:
         errors.append(f"expected split {split!r}, found {declared_split!r}")
     if errors:
@@ -104,13 +105,17 @@ def evidence_entry(
     }
 
 
-def append_entry(path: Path, doc: dict, entry: dict) -> None:
+def append_entry(path: Path, doc: dict, entry: dict, *, registry_path=drive_manifest.patch_registry.DEFAULT_REGISTRY) -> None:
     updated = {**doc, "entries": [*doc["entries"], entry]}
-    errors = drive_manifest.validate_manifest_doc(updated)
+    if any(entry.get(key) is not None for key in ("patch_status", "ruleset_id", "set_id", "patch_id")):
+        updated["schema"] = "tft.evidence.manifest.v2"
+    errors = drive_manifest.validate_manifest_doc(updated, registry_path=registry_path)
     if errors:
         raise ValueError(f"Invalid evidence entry for {path}: {', '.join(errors)}")
     write_json_atomic(path, updated)
     doc["entries"] = updated["entries"]
+    if "schema" in updated:
+        doc["schema"] = updated["schema"]
 
 
 def run_ffmpeg_crop(video_path: Path, out_dir: Path, *, interval_seconds: float = 10) -> None:
@@ -172,8 +177,16 @@ def extract_hud_crops(
     canonical_url: str,
     video_id: str | None = None,
     patch: str = "19.x",
+    set_id: str | None = None,
+    patch_id: str | None = None,
+    patch_status: str | None = None,
+    ruleset_id: str | None = None,
+    lexicon_path: str | None = None,
+    lexicon_sha256: str | None = None,
+    legacy_patch_hint: str | None = None,
     manifest_dir: Path = drive_manifest.DEFAULT_MANIFEST_DIR,
     config_path: Path = drive_manifest.DEFAULT_FOLDERS_CONFIG,
+    patch_registry_path=drive_manifest.patch_registry.DEFAULT_REGISTRY,
     dry_run: bool = False,
     interval_seconds: float = 10,
     max_crops: int | None = None,
@@ -183,6 +196,24 @@ def extract_hud_crops(
         raise ValueError("interval_seconds must be finite and positive")
     if max_crops is not None and (isinstance(max_crops, bool) or not isinstance(max_crops, int) or max_crops < 1):
         raise ValueError("max_crops must be a positive integer")
+    if patch_status in {"ambiguous", "unresolved", "conflict", "rejected_mode"}:
+        raise ValueError(f"Cannot extract HUD crops with patch_status={patch_status!r}")
+    resolved_patch = patch_id or patch
+    if re.fullmatch(r"\d+\.(?:x|\*)", str(resolved_patch or "").strip(), re.I):
+        raise ValueError("Cannot extract HUD crops from a legacy wildcard patch hint")
+    if any(value is not None for value in (patch_status, set_id, patch_id, ruleset_id, lexicon_path, lexicon_sha256)):
+        if patch_status not in {"resolved", "pinned"} or not all(str(value or "").strip() for value in (set_id, patch_id, ruleset_id, lexicon_path, lexicon_sha256)):
+            raise ValueError("Patch metadata requires resolved or pinned status and non-empty set_id, patch_id, ruleset_id, lexicon_path, and lexicon_sha256")
+        lexicon_file = Path(lexicon_path)
+        if not lexicon_file.is_absolute() and not lexicon_file.is_file():
+            repo_relative = drive_manifest.REPO_ROOT / lexicon_file
+            if repo_relative.is_file():
+                lexicon_file = repo_relative
+        if not lexicon_file.is_file():
+            raise ValueError(f"Lexicon file is missing: {lexicon_file}")
+        actual_sha = hashlib.sha256(lexicon_file.read_bytes().replace(b"\r\n", b"\n")).hexdigest().lower()
+        if actual_sha != str(lexicon_sha256).lower():
+            raise ValueError(f"Lexicon sha256 mismatch for {lexicon_file}")
     canonical_url = canonical_url.strip()
     canonical = canonicalize_vod_url(canonical_url, reject_shorts=False)
     if canonical is None:
@@ -192,7 +223,7 @@ def extract_hud_crops(
     result = {"dry_run": dry_run, "recorded": 0, "duplicates": 0}
 
     def check_holdout():
-        held_out = read_manifest(manifest_dir / "holdout-sealed.manifest.json", "holdout-sealed")
+        held_out = read_manifest(manifest_dir / "holdout-sealed.manifest.json", "holdout-sealed", registry_path=patch_registry_path)
         aliases = vod_aliases({**provenance, "file_name": video_path.name})
         for entry in held_out["entries"] + held_out.get("vod_assignments", []):
             if video_digest == str(entry.get("sha256", "")).lower() or aliases & vod_aliases(entry):
@@ -205,7 +236,7 @@ def extract_hud_crops(
         manifest_path = manifest_dir / "ocr-crops.manifest.json"
         with nullcontext() if dry_run else evidence_lock(manifest_dir):
             check_holdout()
-            require_real_manifest(read_manifest(manifest_path, "ocr-crops"))
+            require_real_manifest(read_manifest(manifest_path, "ocr-crops", registry_path=patch_registry_path))
 
         try:
             folder_id = _crop_folder_id(config_path)
@@ -234,7 +265,7 @@ def extract_hud_crops(
             ]
             with evidence_lock(manifest_dir):
                 check_holdout()
-                doc = read_manifest(manifest_path, "ocr-crops")
+                doc = read_manifest(manifest_path, "ocr-crops", registry_path=patch_registry_path)
                 require_real_manifest(doc)
                 seen = {entry["sha256"].lower() for entry in doc["entries"]}
                 journal_path = manifest_dir / ".pending-crop-uploads.json"
@@ -272,12 +303,16 @@ def extract_hud_crops(
                         pending[digest] = {"drive_id": drive_id, "folder_id": str(folder_id)}
                         write_json_atomic(journal_path, pending)
                     entry = evidence_entry(
-                        staged, split="ocr-crops", patch=patch, source=canonical_url,
-                        digest=digest, drive_id=drive_id, source_sha256=video_digest, **provenance,
+                        staged, split="ocr-crops", patch=resolved_patch, source=canonical_url,
+                        digest=digest, drive_id=drive_id, source_sha256=video_digest,
+                        **{k: v for k, v in {"set_id": set_id, "patch_id": patch_id,
+                            "ruleset_id": ruleset_id, "lexicon_path": lexicon_path,
+                            "lexicon_sha256": lexicon_sha256, "patch_status": patch_status}.items() if v is not None},
+                        **provenance,
                     )
                     destination = staged.replace(out_dir / name)
                     try:
-                        append_entry(manifest_path, doc, entry)
+                        append_entry(manifest_path, doc, entry, registry_path=patch_registry_path)
                     except BaseException:
                         destination.unlink(missing_ok=True)
                         raise
@@ -294,6 +329,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--canonical-url", required=True)
     parser.add_argument("--video-id")
     parser.add_argument("--patch", default="19.x")
+    parser.add_argument("--set-id")
+    parser.add_argument("--patch-id")
+    parser.add_argument("--patch-status")
+    parser.add_argument("--ruleset-id")
+    parser.add_argument("--lexicon-path")
+    parser.add_argument("--lexicon-sha256")
+    parser.add_argument("--legacy-patch-hint")
     parser.add_argument("--crops-dir", type=Path, default=DEFAULT_CROPS_DIR)
     parser.add_argument("--manifest-dir", type=Path, default=drive_manifest.DEFAULT_MANIFEST_DIR)
     parser.add_argument("--config", type=Path, default=drive_manifest.DEFAULT_FOLDERS_CONFIG)
@@ -304,7 +346,10 @@ def main(argv: list[str] | None = None) -> int:
     try:
         result = extract_hud_crops(
             args.video_path, args.crops_dir, canonical_url=args.canonical_url,
-            video_id=args.video_id, patch=args.patch, manifest_dir=args.manifest_dir,
+            video_id=args.video_id, patch=args.patch, set_id=args.set_id, patch_id=args.patch_id,
+            patch_status=args.patch_status, ruleset_id=args.ruleset_id, lexicon_path=args.lexicon_path,
+            lexicon_sha256=args.lexicon_sha256, legacy_patch_hint=args.legacy_patch_hint,
+            manifest_dir=args.manifest_dir,
             config_path=args.config, dry_run=args.dry_run,
             interval_seconds=args.interval_seconds, max_crops=args.max_crops,
         )

@@ -106,6 +106,7 @@ def process_batch(
     video_ids: str | list[str] | tuple[str, ...] | set[str] | None = None,
     crop_interval_sec: float = 10,
     max_crops_per_vod: int | None = None,
+    patch_registry_path=drive_manifest.patch_registry.DEFAULT_REGISTRY,
 ) -> dict:
     """Process eligible queue items in queue order and persist progress after each step."""
     if split not in SPLIT_FOLDERS:
@@ -143,11 +144,12 @@ def process_batch(
     results = []
     crop_jobs = []
     crop_errors = []
+    deferred_error: ValueError | None = None
     with nullcontext() if dry_run else crops.evidence_lock(manifest_dir):
         with nullcontext() if dry_run else queue_lock(queue_path):
             items = read_queue(queue_path)
         manifests = {
-            name: crops.read_manifest(manifest_dir / f"{name}.manifest.json", name)
+            name: crops.read_manifest(manifest_dir / f"{name}.manifest.json", name, registry_path=patch_registry_path)
             for name in (*SPLIT_FOLDERS, "vods", "ocr-crops")
         }
         for manifest in manifests.values():
@@ -284,19 +286,46 @@ def process_batch(
                 results.append({"video_id": video_id, "status": "already_recorded"})
                 continue
             if not already_recorded:
+                patch_metadata = {key: item.get(key) for key in (
+                    "set_id", "patch_id", "patch_status", "ruleset_id",
+                ) if item.get(key) is not None}
+                if doc.get("schema") == "tft.evidence.manifest.v2" or patch_metadata:
+                    proposed_entry = crops.evidence_entry(
+                        video, split=split, patch=patch, source=canonical_url, digest=digest,
+                        drive_id="preflight", video_id=video_id, canonical_url=canonical_url,
+                        **patch_metadata,
+                    )
+                    proposed_doc = {**doc, "entries": [*doc["entries"], proposed_entry]}
+                    if patch_metadata:
+                        proposed_doc["schema"] = "tft.evidence.manifest.v2"
+                    errors = drive_manifest.validate_manifest_doc(proposed_doc, registry_path=patch_registry_path)
+                    if errors:
+                        deferred_error = ValueError(
+                            f"Invalid v2 {split} entry before Drive upload: {', '.join(errors)}"
+                        )
+                        break
+                    if extract_crops and patch_metadata:
+                        patch_status = patch_metadata.get("patch_status")
+                        if patch_status not in {"resolved", "pinned"}:
+                            deferred_error = ValueError(
+                                f"Invalid {split} entry for crop extraction before Drive upload: "
+                                f"patch_status={patch_status!r} must be resolved or pinned"
+                            )
+                            break
                 drive_id = drive_manifest.upload_to_drive(video, folder_id)
                 entry = crops.evidence_entry(
                     video, split=split, patch=patch, source=canonical_url, digest=digest,
                     drive_id=drive_id, video_id=video_id, canonical_url=canonical_url,
+                    **patch_metadata,
                 )
-                crops.append_entry(manifest_path, doc, entry)
+                crops.append_entry(manifest_path, doc, entry, registry_path=patch_registry_path)
                 known_hashes.add(digest)
 
             known_aliases.update(aliases)
             advance_queue(queue_path, item, split, "uploaded")
             results.append({"video_id": video_id, "status": "uploaded"})
             if extract_crops:
-                crop_jobs.append((video, canonical_url, video_id, patch))
+                crop_jobs.append((video, canonical_url, video_id, patch, item))
 
     # The extractor takes the same writer lock and checks sealed provenance again.
     crop_kwargs: dict = {}
@@ -304,22 +333,28 @@ def process_batch(
         crop_kwargs["interval_seconds"] = crop_interval_sec
     if max_crops_per_vod is not None:
         crop_kwargs["max_crops"] = max_crops_per_vod
-    for video, canonical_url, video_id, patch in crop_jobs:
+    for video, canonical_url, video_id, patch, source_metadata in crop_jobs:
         try:
+            patch_metadata = {key: source_metadata[key] for key in (
+                "set_id", "patch_id", "patch_status", "ruleset_id", "lexicon_path", "lexicon_sha256",
+            ) if source_metadata.get(key) is not None}
             crops.extract_hud_crops(
                 video, crops_dir, canonical_url=canonical_url, video_id=video_id, patch=patch,
-                manifest_dir=manifest_dir, config_path=config_path, **crop_kwargs,
+                manifest_dir=manifest_dir, config_path=config_path, patch_registry_path=patch_registry_path,
+                **patch_metadata, **crop_kwargs,
             )
         except Exception as exc:
             crop_errors.append({"video_id": video_id, "canonical_url": canonical_url, "error": str(exc)})
             continue
         with crops.evidence_lock(manifest_dir):
-            doc = crops.read_manifest(manifest_path, split)
+            doc = crops.read_manifest(manifest_path, split, registry_path=patch_registry_path)
             for assignment in doc.get("vod_assignments", []):
                 if assignment["canonical_url"] == canonical_url:
                     assignment.pop("crops_pending", None)
                     crops.write_json_atomic(manifest_path, doc)
                     break
+    if deferred_error is not None:
+        raise deferred_error
     return {"split": split, "dry_run": False, "results": results, "crop_errors": crop_errors}
 
 
@@ -340,6 +375,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--video-ids", type=str, default=None)
     parser.add_argument("--crop-interval-sec", type=float, default=10.0)
     parser.add_argument("--max-crops-per-vod", type=int, default=None)
+    parser.add_argument("--patch-registry", type=Path, default=drive_manifest.patch_registry.DEFAULT_REGISTRY)
     args = parser.parse_args(argv)
     try:
         result = process_batch(
@@ -349,6 +385,7 @@ def main(argv: list[str] | None = None) -> int:
             platform=args.platform, min_duration_sec=args.min_duration_sec,
             max_duration_sec=args.max_duration_sec, video_ids=args.video_ids,
             crop_interval_sec=args.crop_interval_sec, max_crops_per_vod=args.max_crops_per_vod,
+            patch_registry_path=args.patch_registry,
         )
     except (ValueError, OSError, RuntimeError, subprocess.SubprocessError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
