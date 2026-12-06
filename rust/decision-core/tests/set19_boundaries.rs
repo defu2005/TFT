@@ -164,7 +164,7 @@ fn validates_level_one_to_ten_xp_boundaries() {
         .iter()
         .find(|cand| cand["action"] == "xp")
         .unwrap();
-    assert_eq!(xp_lvl10["score"], 0);
+    assert_eq!(xp_lvl10["score"], 0.0);
 }
 
 #[test]
