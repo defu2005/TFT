@@ -289,6 +289,9 @@ def ingest_batch(
             if output_receipt:
                 crops.write_json_atomic(output_receipt, _build_receipt())
 
+        if results:
+            _persist_receipt()
+
         for item, video_id, canonical_url in selected:
             destination = drive_output_dir / f"youtube-{video_id}.mp4"
             staging_path = destination.with_name(f".downloading-{destination.name}")
