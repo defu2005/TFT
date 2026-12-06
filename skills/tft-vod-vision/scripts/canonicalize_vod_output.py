@@ -30,6 +30,126 @@ CHAMPION_STRING_KEYS = ("champion", "champion_id", "unit", "unit_id", "championN
 UNSET_STATUS = object()
 
 
+def _normalize_statuses(value: Any) -> Any:
+    """Copy a document while normalizing status and visibility enum values only."""
+    if isinstance(value, dict):
+        out = {}
+        for key, item in value.items():
+            status_field = str(key).casefold() in ("status", "visibility") or str(key).casefold().endswith("_status")
+            if status_field and isinstance(item, str) and item.strip().casefold() == "occluded":
+                item = "obscured"
+            out[key] = _normalize_statuses(item)
+        return out
+    if isinstance(value, list):
+        return [_normalize_statuses(item) for item in value]
+    return value
+
+
+def _normalization_pass(doc: dict[str, Any], enums: dict[str, list[str]]) -> tuple[dict[str, Any], list[str]]:
+    """Normalize supported draft aliases without changing prose or caller data."""
+    out = _normalize_statuses(doc)
+    errors: list[str] = []
+
+    def normalize_xp(value: Any, context: str = "") -> Any:
+        if isinstance(value, dict):
+            normalized = {}
+            for key, item in value.items():
+                path = f"{context}.{key}" if context else str(key)
+                if key == "xp" and isinstance(item, list):
+                    if len(item) != 2 or any(
+                        part is None or isinstance(part, (bool, dict, list)) or (isinstance(part, str) and not part.strip())
+                        for part in item
+                    ):
+                        errors.append(f"{path}: expected [current, cap]")
+                    else:
+                        cur = item[0].strip() if isinstance(item[0], str) else item[0]
+                        cap = item[1].strip() if isinstance(item[1], str) else item[1]
+                        item = f"{cur}/{cap}"
+                normalized[key] = normalize_xp(item, path)
+            return normalized
+        if isinstance(value, list):
+            return [normalize_xp(item, f"{context}[{index}]") for index, item in enumerate(value)]
+        return value
+
+    out = normalize_xp(out)
+
+    coverage = out.get("coverage")
+    if isinstance(coverage, dict) and "fields" in coverage and isinstance(coverage["fields"], list):
+        fields: dict[str, Any] = {}
+        for index, item in enumerate(coverage["fields"]):
+            if isinstance(item, str):
+                name = item.strip()
+                value: Any = {"status": "observed"}
+                if not name:
+                    errors.append(f"coverage.fields[{index}]: field name must be non-empty")
+                    continue
+            elif isinstance(item, dict):
+                name_key = next((key for key in ("field", "name", "key") if key in item), None)
+                name = item.get(name_key) if name_key else None
+                if not isinstance(name, str) or not name.strip():
+                    errors.append(f"coverage.fields[{index}]: expected non-empty field/name/key")
+                    continue
+                name = name.strip()
+                value = {key: val for key, val in item.items() if key != name_key}
+                if not value:
+                    value = {"status": "observed"}
+            else:
+                errors.append(f"coverage.fields[{index}]: expected string or object")
+                continue
+            if name in fields and fields[name] != value:
+                errors.append(f"coverage.fields[{index}]: conflicting duplicate field '{name}'")
+            else:
+                fields[name] = value
+        coverage["fields"] = fields
+    elif isinstance(coverage, dict) and "fields" in coverage and not isinstance(coverage["fields"], dict):
+        errors.append("coverage.fields: expected object or array")
+
+    timeline = out.get("timeline")
+    if isinstance(timeline, list):
+        for index, row in enumerate(timeline):
+            if not isinstance(row, dict):
+                continue
+            if "frame" in row and "frame_index" in row:
+                if row["frame"] != row["frame_index"]:
+                    errors.append(f"timeline[{index}]: conflicting frame/frame_index values")
+                row.pop("frame_index", None)
+            elif "frame_index" in row:
+                row["frame"] = row.pop("frame_index")
+            if "view_mode" in row and "view" in row:
+                if row["view_mode"] != row["view"]:
+                    errors.append(f"timeline[{index}]: conflicting view_mode/view values")
+                row.pop("view", None)
+            elif "view" in row:
+                row["view_mode"] = row.pop("view")
+
+    for section in SORTABLE_ARRAYS:
+        rows = out.get(section)
+        if not isinstance(rows, list):
+            continue
+        for index, row in enumerate(rows):
+            if not isinstance(row, dict):
+                continue
+            if section == "events":
+                aliases = [key for key in ("event_type", "type") if key in row]
+                values = [row[key] for key in aliases]
+                if len(values) == 2 and values[0] != values[1]:
+                    errors.append(f"events[{index}]: conflicting event_type/type values")
+                if "kind" in row:
+                    for key in aliases:
+                        if row[key] != row["kind"]:
+                            errors.append(f"events[{index}]: conflicting kind/{key} values")
+                elif aliases:
+                    alias_key = "event_type" if "event_type" in row else "type"
+                    alias_value = row[alias_key]
+                    # Preserve the established invalid-enum diagnostic path for bad `type` values.
+                    if alias_key == "event_type" or alias_value in enums.get("event_kind", []):
+                        row["kind"] = alias_value
+                for key in aliases:
+                    if "kind" in row:
+                        row.pop(key, None)
+    return out, errors
+
+
 def load_champion_aliases(lexicon_path: pathlib.Path = DEFAULT_LEXICON) -> dict[str, str]:
     doc = json.loads(lexicon_path.read_text(encoding="utf-8"))
     return _champion_aliases(doc)
@@ -219,9 +339,10 @@ def canonicalize_document(
                 missing_keys.append(key)
             elif not isinstance(doc[key], expected_type):
                 invariant_errors.append(f"{key}: expected {expected_type.__name__}")
-    out = dict(doc)
+    out, normalization_errors = _normalization_pass(doc, enums)
+    invariant_errors.extend(normalization_errors)
     _validate_values(
-        {key: value for key, value in doc.items() if key != "_canonicalization_audit"},
+        {key: value for key, value in out.items() if key != "_canonicalization_audit"},
         enums,
         invalid_enums,
         invariant_errors,

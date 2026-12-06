@@ -28,6 +28,7 @@ if SCRIPTS not in sys.path:
 
 import canonicalize_vod_output
 import check_consistency
+import sanity_check_vod_output
 from pack_skill_bundle import pack_skill_bundle, read_bundle_version
 
 BUNDLE_VERSION = read_bundle_version(SKILL_ROOT)
@@ -73,6 +74,10 @@ def _inspect_draft(
                 if not isinstance(row, dict):
                     audit["invariant_errors"].append(f"boundary_candidates[{index}]: expected object")
             audit["valid"] = not audit["invariant_errors"]
+        if audit["valid"]:
+            sanity = sanity_check_vod_output.validate_document(canonical, lexicon_path=lexicon_path)
+            details["sanity_check"] = sanity
+            audit["valid"] = bool(sanity["valid"])
         if audit["valid"]:
             return details, (raw, _json_bytes(canonical))
         return details, None

@@ -11,6 +11,7 @@ from itertools import combinations
 from typing import Any
 
 from canonicalize_vod_output import DEFAULT_LEXICON, canonicalize_document
+import sanity_check_vod_output
 
 TIMELINE_FIELDS = ("gold", "level", "stage", "shop")
 TIMELINE_CONTAINERS = ("hud", "economy", "player", "state")
@@ -124,6 +125,10 @@ def check_consistency(paths: list[pathlib.Path], tolerance_ns: int, lexicon: pat
                 return report
             if not audit["valid"]:
                 report["errors"].append({"run": str(path), "canonicalization": audit})
+                return report
+            sanity = sanity_check_vod_output.validate_document(canonical, lexicon_path=lexicon)
+            if not sanity["valid"]:
+                report["errors"].append({"run": str(path), "sanity_check": sanity})
                 return report
             rows = {section: _rows(canonical, section) for section in ("events", "timeline")}
         except (OSError, ValueError) as error:

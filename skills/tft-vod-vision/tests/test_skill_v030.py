@@ -82,6 +82,68 @@ class SkillV030Tests(unittest.TestCase):
         ])
         self.assertFalse(report["valid"])
 
+    def test_canonicalize_normalizes_cross_session_shapes_without_rewriting_prose(self) -> None:
+        raw = {
+            "coverage": {"fields": ["gold", {"field": "shop", "status": "occluded", "count": 2}]},
+            "timeline": [{"pts_ns": 1, "frame_index": 7, "view": "self", "visibility": "occluded",
+                          "status": "occluded", "xp": [2, 10], "description": "occluded text stays"}],
+            "events": [{"pts_ns": 1, "event_type": "augment_reveal"},
+                       {"pts_ns": 2, "type": "augment_reroll"},
+                       {"pts_ns": 3, "event_type": "augment_pick"}],
+            "boundary_candidates": [],
+        }
+        canonical, report = canonicalize_vod_output.canonicalize_document(raw, require_complete=True)
+        self.assertTrue(report["valid"], report)
+        self.assertEqual(canonical["coverage"]["fields"], {
+            "gold": {"status": "observed"}, "shop": {"status": "obscured", "count": 2},
+        })
+        row = canonical["timeline"][0]
+        self.assertEqual((row["frame"], row["view_mode"], row["visibility"], row["status"], row["xp"]),
+                         (7, "self", "obscured", "obscured", "2/10"))
+        self.assertEqual(row["description"], "occluded text stays")
+        self.assertEqual([event["kind"] for event in canonical["events"]],
+                         ["augment_reveal", "augment_reroll", "augment_pick"])
+        self.assertEqual(raw["timeline"][0]["status"], "occluded")
+
+    def test_canonicalize_coverage_fields_dict_list_and_empty_list(self) -> None:
+        for coverage, expected in (
+            ({"fields": ["gold", {"name": "shop", "value": ["Elise"]}]},
+             {"gold": {"status": "observed"}, "shop": {"value": ["Elise"]}}),
+            ({"fields": []}, {}),
+        ):
+            canonical, report = canonicalize_vod_output.canonicalize_document({"coverage": coverage})
+            self.assertTrue(report["valid"], report)
+            self.assertEqual(canonical["coverage"]["fields"], expected)
+
+    def test_canonicalize_coverage_fields_malformed_and_conflicting_duplicates_fail_closed(self) -> None:
+        for fields in ([42], ["gold", " "], [{"status": "observed"}],
+                       [{"field": "gold", "status": "observed"}, {"field": "gold", "status": "obscured"}],
+                       "gold", None, 4):
+            with self.subTest(fields=fields):
+                canonical, report = canonicalize_vod_output.canonicalize_document({"coverage": {"fields": fields}})
+                self.assertFalse(report["valid"], report)
+                self.assertTrue(report["invariant_errors"])
+                self.assertIsInstance(canonical["coverage"], dict)
+
+    def test_consistency_blocks_correlated_and_single_pass_sanity_failures(self) -> None:
+        good = {
+            "coverage": {}, "boundary_candidates": [], "events": [],
+            "timeline": [{"pts_ns": 0, "stage": "3-1", "gold": 12, "level": 4},
+                         {"pts_ns": 1_000_000_000, "stage": "2-1", "gold": 12, "level": 4}],
+        }
+        code, correlated = self._check_runs(good, good)
+        self.assertEqual(code, 1)
+        self.assertEqual(correlated["verdict"], "NEEDS_RECHECK")
+        self.assertIsNone(correlated["agreement_rate"])
+        self.assertIn("stage_regression", {item["code"] for item in correlated["errors"][0]["sanity_check"]["errors"]})
+
+        healthy = {**good, "timeline": [{**good["timeline"][0], "stage": "2-1"},
+                                         {**good["timeline"][1], "stage": "2-2"}]}
+        code, single = self._check_runs(healthy, good)
+        self.assertEqual(code, 1)
+        self.assertEqual(single["verdict"], "NEEDS_RECHECK")
+        self.assertTrue(any("sanity_check" in item for item in single["errors"]))
+
     def test_canonicalize_cli_require_complete(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             src = pathlib.Path(tmp) / "raw.json"
@@ -185,7 +247,7 @@ class SkillV030Tests(unittest.TestCase):
             return {
                 "coverage": {},
                 "boundary_candidates": [],
-                "timeline": [],
+                "timeline": [{"pts_ns": 0, "gold": 10, "level": 4, "stage": "2-1"}],
                 "events": [{"pts_ns": pts, "kind": "buy"} for pts in timestamps],
             }
 
@@ -193,12 +255,12 @@ class SkillV030Tests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertEqual([pair["conflict_count"] for pair in report["pairs"]], [0, 0, 2])
         self.assertEqual([conflict["pair"] for conflict in report["conflicts"]], [[1, 2], [1, 2]])
-        self.assertEqual(report["agreement_rate"], 0.5)
+        self.assertEqual(report["agreement_rate"], 11 / 13)
 
         code, report = self._check_runs(run(100, 200), run(150))
         self.assertEqual(code, 1)
         self.assertEqual(len(report["conflicts"]), 1)
-        self.assertEqual(report["agreement_rate"], 0.5)
+        self.assertEqual(report["agreement_rate"], 4 / 5)
 
     def test_consistency_requires_complete_runs(self) -> None:
         incomplete = {"events": [{"pts_ns": 100, "kind": "buy"}]}
@@ -211,7 +273,10 @@ class SkillV030Tests(unittest.TestCase):
         )
 
     def test_consistency_stops_on_invalid_canonicalization(self) -> None:
-        sections = {"coverage": {}, "boundary_candidates": [], "timeline": []}
+        sections = {
+            "coverage": {}, "boundary_candidates": [],
+            "timeline": [{"pts_ns": 100, "gold": 10, "level": 4, "stage": "2-1"}],
+        }
         good = {**sections, "events": [{"pts_ns": 100, "kind": "buy"}]}
         bad = {**sections, "events": [{"pts_ns": 100, "kind": "bad"}]}
         code, report = self._check_runs(good, bad)
