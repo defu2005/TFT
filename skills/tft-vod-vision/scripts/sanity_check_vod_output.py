@@ -311,6 +311,9 @@ def validate_document(doc: dict[str, Any], lexicon_path: pathlib.Path = DEFAULT_
     except (OSError, json.JSONDecodeError, TypeError, AttributeError, UnicodeError) as exc:
         return {"valid": False, "errors": [{"code": "lexicon_error", "message": str(exc)}], "warnings": []}
 
+    scope = doc.get("scope")
+    is_crop_scope = isinstance(scope, dict) and scope.get("timeline_mode") == "ocr-crops"
+
     prev_stage = None
     prev_level: dict[str, int | float] = {}
     prev_hp: dict[str, int | float] = {}
@@ -322,28 +325,28 @@ def validate_document(doc: dict[str, Any], lexicon_path: pathlib.Path = DEFAULT_
             if (isinstance(val, float) and (not math.isfinite(val) or not val.is_integer())) or val < 1 or val > 11:
                 error("invalid_level", "level must be an integer between 1 and 11", row=row_idx, level=val)
             elif _status_readable(m_status):
-                if pkey in prev_level and val < prev_level[pkey]:
+                if not is_crop_scope and pkey in prev_level and val < prev_level[pkey]:
                     error("level_regression", "player level decreases", row=row_idx, level=val, player=pkey)
                 prev_level[pkey] = val
         elif metric == "hp":
             if (isinstance(val, float) and not math.isfinite(val)) or val < 0 or val > 100:
                 error("invalid_hp", "HP must be between 0 and 100", row=row_idx, hp=val)
             elif _status_readable(m_status):
-                if pkey in prev_hp and (val - prev_hp[pkey] > 10 or prev_hp[pkey] - val > 50):
+                if not is_crop_scope and pkey in prev_hp and (val - prev_hp[pkey] > 10 or prev_hp[pkey] - val > 50):
                     error("implausible_hp_delta", "HP transition exceeds plausible range", row=row_idx, delta=val - prev_hp[pkey], player=pkey)
                 prev_hp[pkey] = val
         elif metric == "gold":
             if (isinstance(val, float) and not math.isfinite(val)) or val < 0 or val > 300:
                 error("invalid_gold", "gold must be between 0 and 300", row=row_idx, gold=val)
             elif _status_readable(m_status):
-                if pkey in prev_gold and abs(val - prev_gold[pkey]) > 80:
+                if not is_crop_scope and pkey in prev_gold and abs(val - prev_gold[pkey]) > 80:
                     error("implausible_gold_delta", "gold transition exceeds plausible range", row=row_idx, delta=val - prev_gold[pkey], player=pkey)
                 prev_gold[pkey] = val
 
     for i, (raw_row, row, field_sources) in enumerate(rows_triples):
         stage = _stage_order(row.get("stage"))
         if stage is not None and _status_readable(row.get("stage_status", row.get("status"))):
-            if prev_stage is not None and stage < prev_stage:
+            if not is_crop_scope and prev_stage is not None and stage < prev_stage:
                 error("stage_regression", "stage progression regresses", row=i, stage=row.get("stage"))
             prev_stage = stage
 
@@ -439,8 +442,6 @@ def validate_document(doc: dict[str, Any], lexicon_path: pathlib.Path = DEFAULT_
                     error("frozen_timeline", "identical non-trivial state across at least five consecutive frames")
                     break
 
-    scope = doc.get("scope")
-    is_crop_scope = isinstance(scope, dict) and scope.get("timeline_mode") == "ocr-crops"
     if is_crop_scope:
         scope_field_map = {
             "self.gold": "gold",

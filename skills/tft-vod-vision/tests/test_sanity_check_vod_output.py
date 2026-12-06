@@ -411,6 +411,44 @@ class SanityChecks(unittest.TestCase):
             struct_fail = sanity.validate_document(structured_unknown, lex)
             self.assertIn("high_unknown_ratio", codes(struct_fail))
 
+    def test_ocr_crops_scope_allows_nonmonotonic_samples_while_preserving_bounds_and_full_vod_checks(self):
+        nonmonotonic_crops = {
+            "scope": {
+                "timeline_mode": "ocr-crops",
+                "requested_fields": ["match.stage", "self.gold", "self.level", "self.shop"],
+            },
+            "timeline": [
+                {"pts_ns": 0, "status": "observed", "stage": "6-3", "stage_status": "observed",
+                 "level": 8, "level_status": "observed", "gold": 60, "gold_status": "observed",
+                 "hp": 45, "hp_status": "observed", "shop": ["Syndra"]},
+                {"pts_ns": 1_000_000_000, "status": "observed", "stage": "2-2", "stage_status": "observed",
+                 "level": 4, "level_status": "observed", "gold": 4, "gold_status": "observed",
+                 "hp": 96, "hp_status": "observed", "shop": ["Renata Glasc"]},
+            ],
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            lex = pathlib.Path(tmp) / "lex.json"
+            lex.write_text(json.dumps({"champions": ["Syndra", "Renata Glasc"], "traits": []}), encoding="utf-8")
+            ok_res = sanity.validate_document(nonmonotonic_crops, lex)
+            self.assertTrue(ok_res["valid"], ok_res)
+
+            out_of_bounds = json.loads(json.dumps(nonmonotonic_crops))
+            out_of_bounds["timeline"][1]["level"] = 12
+            out_of_bounds["timeline"][1]["gold"] = 301
+            out_of_bounds["timeline"][0]["gold"] = 0
+            out_of_bounds["timeline"][0]["gold_status"] = "unknown"
+            oob_res = sanity.validate_document(out_of_bounds, lex)
+            self.assertTrue({"invalid_level", "invalid_gold", "unknown_zero"} <= codes(oob_res), oob_res)
+
+            full_vod = {
+                "timeline": nonmonotonic_crops["timeline"],
+            }
+            full_res = sanity.validate_document(full_vod, lex)
+            self.assertTrue(
+                {"stage_regression", "level_regression", "implausible_hp_delta"} <= codes(full_res),
+                full_res,
+            )
+
 
 if __name__ == "__main__":
     unittest.main()
