@@ -463,7 +463,7 @@ def collect_intake_queue(
         if source_status == "blocked" or (resolution.patch_status == "conflict" and not legacy_patch_compat) or not admitted:
             stats["rejected_non_set19"] += 1
             continue
-        if resolution.environment == "pbe" and not allow_pbe:
+        if (resolution.environment == "pbe" or explicit_pbe) and not allow_pbe:
             stats["rejected_non_set19"] += 1
             continue
 

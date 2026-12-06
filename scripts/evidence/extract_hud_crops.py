@@ -114,6 +114,8 @@ def append_entry(path: Path, doc: dict, entry: dict, *, registry_path=drive_mani
         raise ValueError(f"Invalid evidence entry for {path}: {', '.join(errors)}")
     write_json_atomic(path, updated)
     doc["entries"] = updated["entries"]
+    if "schema" in updated:
+        doc["schema"] = updated["schema"]
 
 
 def run_ffmpeg_crop(video_path: Path, out_dir: Path, *, interval_seconds: float = 10) -> None:

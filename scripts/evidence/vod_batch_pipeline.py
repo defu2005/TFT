@@ -300,6 +300,13 @@ def process_batch(
                     errors = drive_manifest.validate_manifest_doc(proposed_doc, registry_path=patch_registry_path)
                     if errors:
                         raise ValueError(f"Invalid v2 {split} entry before Drive upload: {', '.join(errors)}")
+                    if extract_crops and patch_metadata:
+                        patch_status = patch_metadata.get("patch_status")
+                        if patch_status not in {"resolved", "pinned"}:
+                            raise ValueError(
+                                f"Invalid {split} entry for crop extraction before Drive upload: "
+                                f"patch_status={patch_status!r} must be resolved or pinned"
+                            )
                 drive_id = drive_manifest.upload_to_drive(video, folder_id)
                 entry = crops.evidence_entry(
                     video, split=split, patch=patch, source=canonical_url, digest=digest,

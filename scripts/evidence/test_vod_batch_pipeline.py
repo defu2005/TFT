@@ -801,6 +801,50 @@ class VodBatchTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "split_conflict"):
             self.process(split="calibration", platform="youtube", video_ids=["realGame001"], dry_run=True)
 
+    def test_batch_syncs_promoted_v2_schema_and_blocks_subsequent_untagged_holdout(self):
+        holdout_path = self.manifests / "holdout-sealed.manifest.json"
+        self.manifests.mkdir(exist_ok=True)
+        holdout_path.write_text(json.dumps({
+            "split": "holdout-sealed", "evidence_kind": "real", "entries": [],
+        }), encoding="utf-8")
+        tagged = {
+            **self.item(81),
+            "patch": "19.1b",
+            "set_id": "set19",
+            "patch_id": "19.1b",
+            "patch_status": "resolved",
+            "ruleset_id": "set19:19.1b:live",
+        }
+        untagged = self.item(82)
+        self.write_queue(tagged, untagged)
+
+        with mock.patch.object(batch, "download_vod", side_effect=self.download), \
+             mock.patch.object(drive_manifest, "upload_to_drive", return_value="drive-81") as upload:
+            with self.assertRaisesRegex(ValueError, "before Drive upload"):
+                self.process(split="holdout-sealed")
+
+        upload.assert_called_once()
+        manifest = json.loads(holdout_path.read_text(encoding="utf-8"))
+        self.assertEqual(manifest.get("schema"), "tft.evidence.manifest.v2")
+        self.assertEqual(len(manifest["entries"]), 1)
+        self.assertEqual(manifest["entries"][0]["video_id"], "81")
+
+    def test_calibration_unresolved_patch_rejected_before_upload_when_extract_crops(self):
+        item = {
+            **self.item(83),
+            "patch": "19.1b",
+            "set_id": "set19",
+            "patch_id": "19.1b",
+            "patch_status": "unresolved",
+            "ruleset_id": "set19:19.1b:live",
+        }
+        self.write_queue(item)
+        with mock.patch.object(batch, "download_vod", side_effect=self.download), \
+             mock.patch.object(drive_manifest, "upload_to_drive") as upload:
+            with self.assertRaisesRegex(ValueError, "patch_status='unresolved'"):
+                self.process(extract_crops=True, crops_dir=self.crops)
+        upload.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()

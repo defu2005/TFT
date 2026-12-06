@@ -569,6 +569,15 @@ class VodIntakeCollectorTests(unittest.TestCase):
             [uppercase_pbe], target_drive_folder_id="folder", set_filter="set19", allow_pbe=False
         )["items"], [])
 
+        unparsed_pbe = {"url": "https://www.twitch.tv/videos/20000022", "set": 19,
+                        "patch": "19.1b-hotfix1", "environment": "pbe",
+                        "title": "TFT Set 19 PBE", "duration": 1200}
+        rejected_pbe = vod_intake_collector.collect_intake_queue(
+            [unparsed_pbe], target_drive_folder_id="folder", set_filter="set19", allow_pbe=False
+        )
+        self.assertEqual(rejected_pbe["items"], [])
+        self.assertEqual(rejected_pbe["stats"]["rejected_non_set19"], 1)
+
     def test_prismatic_tour_titles_are_set19_eligible(self) -> None:
         for title in ("TFT Prismatic Tour full game", "Prismatic Tour Rank 1 lobby"):
             with self.subTest(title=title):
