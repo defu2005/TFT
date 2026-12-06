@@ -393,6 +393,24 @@ class SanityChecks(unittest.TestCase):
             zero_res = sanity.validate_document(zero_unknown, lex)
             self.assertIn("unknown_zero", codes(zero_res))
 
+            structured_shop = {
+                "scope": {"timeline_mode": "ocr-crops", "requested_fields": ["self.shop"]},
+                "timeline": [
+                    {"pts_ns": 0, "shop": [{"champion": "Syndra"}], "shop_status": "observed"},
+                ],
+            }
+            struct_ok = sanity.validate_document(structured_shop, lex)
+            self.assertTrue(struct_ok["valid"], struct_ok)
+
+            structured_unknown = {
+                "scope": {"timeline_mode": "ocr-crops", "requested_fields": ["self.shop"]},
+                "timeline": [
+                    {"pts_ns": 0, "shop": [{"champion": {"value": "Syndra", "status": "unknown"}}, {"champion": "unknown"}], "shop_status": "observed"},
+                ],
+            }
+            struct_fail = sanity.validate_document(structured_unknown, lex)
+            self.assertIn("high_unknown_ratio", codes(struct_fail))
+
 
 if __name__ == "__main__":
     unittest.main()

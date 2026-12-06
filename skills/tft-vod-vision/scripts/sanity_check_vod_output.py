@@ -463,6 +463,27 @@ def validate_document(doc: dict[str, Any], lexicon_path: pathlib.Path = DEFAULT_
     else:
         hud_fields = ("hp", "gold", "level", "stage", "xp")
 
+    def _shop_slot_readable(slot: Any) -> bool:
+        if isinstance(slot, str):
+            return not _is_unknown_value(slot)
+        if not isinstance(slot, dict) or not _status_readable(slot.get("status")):
+            return False
+        if slot.get("kind") == "empty" or slot.get("empty") is True:
+            return True
+        saw_name_key = False
+        for key, item in slot.items():
+            kl = str(key).casefold()
+            if kl in NAME_KEYS or kl == "name":
+                saw_name_key = True
+                if isinstance(item, dict) and "value" in item:
+                    if _status_readable(item.get("status")) and not _is_unknown_value(item.get("value")):
+                        return True
+                elif _status_readable(slot.get(f"{key}_status")) and not _is_unknown_value(item):
+                    return True
+        if saw_name_key:
+            return False
+        return any(not _is_unknown_value(cand) for _, _, cand in _iter_named_values(slot, under_collection=True))
+
     unreadable = total = 0
     for row in rows:
         for field in hud_fields:
@@ -470,19 +491,12 @@ def validate_document(doc: dict[str, Any], lexicon_path: pathlib.Path = DEFAULT_
             status = row.get(f"{field}_status", row.get("status"))
             val = row.get(field)
             if field == "shop" and is_crop_scope:
-                has_readable_slot = (
-                    isinstance(val, list)
-                    and any(
-                        isinstance(slot, str) and slot.strip() and slot.strip().casefold() not in UNKNOWN_LITERALS
-                        for slot in val
-                    )
-                )
+                has_readable_slot = isinstance(val, list) and any(_shop_slot_readable(slot) for slot in val)
                 if not has_readable_slot or not _status_readable(status):
                     unreadable += 1
             elif _is_unknown_value(val) or not _status_readable(status):
                 unreadable += 1
-    threshold = 1.0 if is_crop_scope else 0.8
-    if total and (unreadable == total if is_crop_scope else unreadable / total > threshold):
+    if total and (unreadable == total if is_crop_scope else unreadable / total > 0.8):
         error(
             "high_unknown_ratio",
             "no requested HUD crop observations are readable" if is_crop_scope else "more than 80% of HUD observations are unreadable",
