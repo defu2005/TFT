@@ -137,6 +137,61 @@ class BuildCalibrationManifestTests(unittest.TestCase):
                 self.crops_manifest, self.truth_path, self.obs_path, self.out_path,
             )
 
+    def test_rejects_malformed_observed_truth_and_unicode_digits(self):
+        bad_cases = [
+            ("gold-000001", {"field": "gold", "crop_status": "observed", "value": -1}),
+            ("gold-000002", {"field": "gold", "crop_status": "observed", "value": "١٢"}),
+            ("level-000001", {"field": "level", "crop_status": "observed", "value": 0}),
+            ("stage-000001", {"field": "stage", "crop_status": "observed", "value": "bad"}),
+        ]
+        for suffix, truth in bad_cases:
+            digest, entry = self._crop_entry("0CseJ-zAMdw", suffix, suffix)
+            self.crops_manifest.write_text(json.dumps({
+                "split": "ocr-crops",
+                "evidence_kind": "real",
+                "entries": [entry],
+            }), encoding="utf-8")
+            self.truth_path.write_text(json.dumps({"crop_ground_truth": {digest: truth}}), encoding="utf-8")
+            self.obs_path.write_text(json.dumps({digest: {"confidence": 80, "correct": True}}), encoding="utf-8")
+            with self.assertRaises(PolicyViolationError):
+                builder.build_calibration_manifest(
+                    self.crops_manifest, self.truth_path, self.obs_path, self.out_path,
+                )
+
+    def test_rejects_conflicting_vod_url_and_non_fresh_workdir_and_bounds_token(self):
+        digest, entry = self._crop_entry("0CseJ-zAMdw", "gold-000001", "conflict")
+        entry["canonical_url"] = "https://www.youtube.com/watch?v=DIFFERENTID"
+        self.crops_manifest.write_text(json.dumps({
+            "split": "ocr-crops",
+            "evidence_kind": "real",
+            "entries": [entry],
+        }), encoding="utf-8")
+        self.truth_path.write_text(json.dumps({
+            "crop_ground_truth": {digest: {"field": "gold", "crop_status": "observed", "value": 5}}
+        }), encoding="utf-8")
+        self.obs_path.write_text(json.dumps({digest: {"confidence": 90, "correct": True}}), encoding="utf-8")
+        with self.assertRaises(PolicyViolationError):
+            builder.build_calibration_manifest(
+                self.crops_manifest, self.truth_path, self.obs_path, self.out_path,
+            )
+
+        long_token = builder._safe_dir_token("v" * 200)
+        self.assertLessEqual(len(long_token), 57)
+
+        del entry["canonical_url"]
+        self.crops_manifest.write_text(json.dumps({
+            "split": "ocr-crops",
+            "evidence_kind": "real",
+            "entries": [entry],
+        }), encoding="utf-8")
+        work_dir = self.root / "work"
+        work_dir.mkdir()
+        (work_dir / builder._safe_dir_token("0CseJ-zAMdw")).write_text("collision", encoding="utf-8")
+        with self.assertRaises(PolicyViolationError):
+            builder.build_calibration_manifest(
+                self.crops_manifest, self.truth_path, self.obs_path, self.out_path, work_dir=work_dir,
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

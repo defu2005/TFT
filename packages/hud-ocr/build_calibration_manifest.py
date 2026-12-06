@@ -23,9 +23,20 @@ from score_crops_tesseract import infer_field_kind, is_unknown_truth, parse_grou
 from tft_hud_ocr.colab_budget import PolicyViolationError  # noqa: E402
 
 STAGE_RE = re.compile(r"^\d+-\d+$")
+ASCII_INT_RE = re.compile(r"^[0-9]+$")
 SHOP_SLOT_RE = re.compile(r"^shop_slot_([1-5])$")
 DEFAULT_LABELER_SCRIPT = REPO_ROOT / "tools" / "chat-worker" / "dual_pass_labeler.py"
 DEFAULT_EXPORTER_SCRIPT = PACKAGE_ROOT / "export_calibration_labels.py"
+
+
+def _parse_ascii_int(value: Any, field_kind: str) -> int:
+    if isinstance(value, bool):
+        raise PolicyViolationError(f"Invalid boolean {field_kind} value {value!r} for observed crop.")
+    if isinstance(value, int):
+        return value
+    if isinstance(value, str) and ASCII_INT_RE.fullmatch(value.strip()):
+        return int(value.strip())
+    raise PolicyViolationError(f"Invalid observed {field_kind} value {value!r}.")
 
 
 def build_telemetry_payload(field_kind: str, truth: dict[str, Any]) -> dict[str, Any] | None:
@@ -34,57 +45,56 @@ def build_telemetry_payload(field_kind: str, truth: dict[str, Any]) -> dict[str,
         return None
     value = truth.get("value")
     if field_kind == "gold":
-        if isinstance(value, bool):
-            return None
-        if isinstance(value, int):
-            gold = value
-        elif isinstance(value, str) and value.strip().isdecimal():
-            gold = int(value.strip())
-        else:
-            return None
-        return {"gold": gold} if gold >= 0 else None
+        gold = _parse_ascii_int(value, field_kind)
+        if gold < 0:
+            raise PolicyViolationError(f"Observed gold cannot be negative: {gold}.")
+        return {"gold": gold}
 
     if field_kind == "level":
-        if isinstance(value, bool):
-            return None
-        if isinstance(value, int):
-            level = value
-        elif isinstance(value, str) and value.strip().isdecimal():
-            level = int(value.strip())
-        else:
-            return None
-        return {"level": level} if 1 <= level <= 10 else None
+        level = _parse_ascii_int(value, field_kind)
+        if not 1 <= level <= 10:
+            raise PolicyViolationError(f"Observed level must be 1..10, got {level}.")
+        return {"level": level}
 
     if field_kind == "stage":
-        if isinstance(value, str) and STAGE_RE.fullmatch(value.strip()):
-            return {"stage": value.strip()}
-        return None
+        if not isinstance(value, str) or not STAGE_RE.fullmatch(value.strip()):
+            raise PolicyViolationError(f"Observed stage must match N-N, got {value!r}.")
+        return {"stage": value.strip()}
 
     if match := SHOP_SLOT_RE.fullmatch(field_kind):
         if not isinstance(value, str) or not value.strip():
-            return None
+            raise PolicyViolationError(f"Observed {field_kind} must be a non-empty string, got {value!r}.")
         champ = value.strip()
         slot = int(match.group(1))
         if champ.casefold() == "empty":
             return {"shop": [{"slot": slot, "state": "empty"}]}
         return {"shop": [{"slot": slot, "champion": champ, "state": "available"}]}
 
-    return None
+    raise PolicyViolationError(f"Unsupported HUD field kind {field_kind!r} for observed crop.")
 
 
 def _crop_vod_id(crop: dict[str, Any], digest: str) -> str:
     video_id = crop.get("video_id")
-    if isinstance(video_id, str) and video_id.strip():
-        return video_id.strip()
+    if "video_id" in crop and (not isinstance(video_id, str) or not video_id.strip()):
+        raise PolicyViolationError(f"Crop {digest} video_id must be a non-empty string.")
+    resolved = video_id.strip() if isinstance(video_id, str) else ""
     for field in ("canonical_url", "source"):
-        identity = vod_url_identity(crop.get(field))
-        if identity is not None:
-            return identity[1]
-    raise PolicyViolationError(f"Crop {digest} is missing VOD identity.")
+        if field not in crop:
+            continue
+        identity = vod_url_identity(crop[field])
+        if identity is None:
+            raise PolicyViolationError(f"Crop {digest} {field} must be a supported VOD URL.")
+        url_vod = identity[1]
+        if resolved and resolved != url_vod:
+            raise PolicyViolationError(f"Crop {digest} {field} conflicts with video_id ({url_vod} != {resolved}).")
+        resolved = url_vod
+    if not resolved:
+        raise PolicyViolationError(f"Crop {digest} is missing VOD identity.")
+    return resolved
 
 
 def _safe_dir_token(vod_id: str) -> str:
-    slug = re.sub(r"[^A-Za-z0-9_-]+", "_", vod_id).strip("_") or "vod"
+    slug = (re.sub(r"[^A-Za-z0-9_-]+", "_", vod_id).strip("_") or "vod")[:48]
     short_hash = hashlib.sha256(vod_id.encode("utf-8")).hexdigest()[:8]
     return f"{slug}-{short_hash}"
 
@@ -179,7 +189,7 @@ def build_calibration_manifest(
         for vod_id in sorted(by_vod):
             items = sorted(by_vod[vod_id], key=lambda item: item["digest"])
             vod_dir = workspace / _safe_dir_token(vod_id)
-            if vod_dir.exists() and any(vod_dir.iterdir()):
+            if vod_dir.exists() and (not vod_dir.is_dir() or any(vod_dir.iterdir())):
                 raise PolicyViolationError(f"Per-VOD promotion workspace is not fresh: {vod_dir}")
             vod_dir.mkdir(parents=True, exist_ok=True)
 
@@ -231,8 +241,9 @@ def build_calibration_manifest(
                 f"dual_pass_labeler ({vod_id})",
             )
             report = json.loads(promote_out)
-            if report.get("verdict") != "PROMOTE_CANONICAL":
-                raise PolicyViolationError(f"Unexpected promotion verdict for {vod_id}: {report.get('verdict')!r}")
+            if not isinstance(report, dict) or report.get("verdict") != "PROMOTE_CANONICAL":
+                verdict = report.get("verdict") if isinstance(report, dict) else type(report).__name__
+                raise PolicyViolationError(f"Unexpected promotion verdict for {vod_id}: {verdict!r}")
 
             vod_obs_path = vod_dir / "vod_observations.json"
             vod_obs_path.write_text(
@@ -257,9 +268,9 @@ def build_calibration_manifest(
                 ],
                 f"export_calibration_labels ({vod_id})",
             )
-            vod_manifest = json.loads(vod_labels_path.read_text(encoding="utf-8"))
-            for entry in vod_manifest.get("entries", []):
-                sha = str(entry.get("crop_sha256") or entry.get("sha256") or "").lower()
+            vod_entries = read_join_manifest(vod_labels_path, "labels")
+            for entry in vod_entries:
+                sha = manifest_sha256(entry.get("crop_sha256", entry.get("sha256")), "crop_sha256")
                 if sha in exported_shas:
                     raise PolicyViolationError(f"Duplicate exported crop entry {sha}.")
                 exported_shas.add(sha)
@@ -267,6 +278,9 @@ def build_calibration_manifest(
     finally:
         if temp_ctx is not None:
             temp_ctx.cleanup()
+
+    if not merged_entries:
+        raise PolicyViolationError("Calibration manifest export produced zero real entries.")
 
     merged_manifest = {
         "split": "labels",
