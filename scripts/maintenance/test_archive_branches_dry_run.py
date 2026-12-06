@@ -173,6 +173,8 @@ class ArchiveBranchesIntegrationTests(unittest.TestCase):
         work = tmp_path / "work"
         wt = tmp_path / "wt-ram"
         self._git(tmp_path, "init", "--bare", str(bare))
+        self._git(bare, "config", "user.email", "test@example.com")
+        self._git(bare, "config", "user.name", "Test User")
         self._git(tmp_path, "clone", str(bare), str(work))
         self._git(work, "config", "user.email", "test@example.com")
         self._git(work, "config", "user.name", "Test User")
