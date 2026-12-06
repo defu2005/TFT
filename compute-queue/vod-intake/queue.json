@@ -398,7 +398,8 @@
       "patch": "19.x",
       "duration_sec": 732,
       "published_at": null,
-      "status": "queued"
+      "status": "uploaded",
+      "split": "calibration"
     },
     {
       "platform": "youtube",
@@ -673,7 +674,8 @@
       "patch": "19.x",
       "duration_sec": 882,
       "published_at": null,
-      "status": "queued"
+      "status": "uploaded",
+      "split": "holdout-sealed"
     },
     {
       "platform": "youtube",
@@ -684,7 +686,8 @@
       "patch": "19.x",
       "duration_sec": 884,
       "published_at": null,
-      "status": "queued"
+      "status": "uploaded",
+      "split": "holdout-sealed"
     },
     {
       "platform": "youtube",
@@ -959,7 +962,8 @@
       "patch": "19.1b",
       "duration_sec": 693,
       "published_at": null,
-      "status": "queued"
+      "status": "uploaded",
+      "split": "calibration"
     },
     {
       "platform": "youtube",
