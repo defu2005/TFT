@@ -45,11 +45,11 @@ def _time_window(raw: dict[str, Any]):
             if re.fullmatch(r"\d{8}", text):
                 d=date(int(text[:4]),int(text[4:6]),int(text[6:8]))
                 start=datetime.combine(d,time.min,tzinfo=timezone.utc)
-                return start, datetime.combine(d,time.max,tzinfo=timezone.utc), start.isoformat().replace("+00:00","Z")
+                return start, datetime.combine(d,time.max,tzinfo=timezone.utc), d.isoformat()
             if re.fullmatch(r"\d{4}-\d{2}-\d{2}", text):
                 d=date.fromisoformat(text)
                 start=datetime.combine(d,time.min,tzinfo=timezone.utc)
-                return start, datetime.combine(d,time.max,tzinfo=timezone.utc), start.isoformat().replace("+00:00","Z")
+                return start, datetime.combine(d,time.max,tzinfo=timezone.utc), d.isoformat()
             dt=_dt(text); return dt,dt,dt.isoformat().replace("+00:00","Z")
         except (ValueError, TypeError): pass
     return None,None,None
@@ -71,6 +71,16 @@ def validate_registry(registry: dict[str, Any], repo_root: pathlib.Path | str | 
     for i,p in enumerate(patches):
         if not isinstance(p,dict): errors.append(f"patches[{i}]: entry must be an object"); continue
         label=f"patches[{i}]"; sid=p.get("set_id"); pid=p.get("patch_id"); ref=p.get("ruleset_ref") or {}
+        interval_status=p.get("interval_status")
+        if interval_status not in ("sourced", "unsourced"):
+            errors.append(f"{label}: invalid interval_status")
+        if interval_status == "sourced":
+            if not isinstance(p.get("source"), str) or not p["source"].strip():
+                errors.append(f"{label}: sourced interval requires a non-empty source")
+            try:
+                _dt(p.get("retrieved_at_utc"))
+            except (ValueError, TypeError):
+                errors.append(f"{label}: sourced interval requires valid UTC retrieved_at_utc")
         if not isinstance(ref,dict): errors.append(f"{label}: ruleset_ref must be an object"); ref={}
         if not re.fullmatch(r"set\d+(?:\.5)?",str(sid)): errors.append(f"{label}: invalid set_id")
         if sid not in sets: errors.append(f"{label}: unknown set_id {sid}")
@@ -131,7 +141,8 @@ def _text(raw):
     return " ".join(str(raw.get(k) or "") for k in ("title","description"))+" "+str(tags)
 
 def _resolution(status, source, reason, *, set_id=None, patch=None, candidates=(), published=None):
-    return PatchResolution(set_id, patch.get("patch_id") if patch and status=="resolved" else None, patch.get("major_patch") if patch and status=="resolved" else None, patch.get("micro_patch") if patch and status=="resolved" else None, patch.get("hotfix_id") if patch and status=="resolved" else None, patch.get("environment") if patch and status=="resolved" else None, (patch.get("ruleset_ref") or {}).get("ruleset_id") if patch and status=="resolved" else None, patch.get("ruleset_ref") if patch and status=="resolved" else None, patch.get("lexicon_path") if patch and status=="resolved" else None, status,source,tuple(candidates),published,reason)
+    resolved = bool(patch and status == "resolved")
+    return PatchResolution(patch.get("set_id") if resolved else set_id, patch.get("patch_id") if resolved else None, patch.get("major_patch") if resolved else None, patch.get("micro_patch") if resolved else None, patch.get("hotfix_id") if resolved else None, patch.get("environment") if resolved else None, (patch.get("ruleset_ref") or {}).get("ruleset_id") if resolved else None, patch.get("ruleset_ref") if resolved else None, patch.get("lexicon_path") if resolved else None, status,source,tuple(candidates),published,reason)
 
 def resolve_patch_metadata(raw_entry: dict[str, Any], registry: dict[str, Any], *, boundary_grace_sec: int=21600, allow_pbe: bool=False) -> PatchResolution:
     raw=raw_entry or {}; text=_text(raw); low=text.lower(); sets=registry.get("sets",{}); patches=registry.get("patches",[])
@@ -189,7 +200,7 @@ def resolve_patch_metadata(raw_entry: dict[str, Any], registry: dict[str, Any], 
             env=next(iter(token_envs)); candidates=[p for p in candidates if p["environment"]==env]
         if env=="pbe" and not allow_pbe: return _resolution("conflict","explicit_metadata","PBE metadata is disabled",set_id=set_id,published=published)
     if not env and start:
-        window_candidates=[p for p in candidates if not token or (p["major_patch"]==token[0] and (token[1] is None or p.get("micro_patch")==token[1]) and (token[2] is None or p.get("hotfix_id")==token[2]))]
+        window_candidates=[p for p in candidates if p.get("interval_status") == "sourced" and (not token or (p["major_patch"]==token[0] and (token[1] is None or p.get("micro_patch")==token[1]) and (token[2] is None or p.get("hotfix_id")==token[2])))]
         pbes=[p for p in window_candidates if p["environment"]=="pbe" and _dt(p["effective_from_utc"])<=end and (not p.get("effective_to_utc") or start<_dt(p["effective_to_utc"]))]
         live=[p for p in window_candidates if p["environment"]=="live" and _dt(p["effective_from_utc"])<=end and (not p.get("effective_to_utc") or start<_dt(p["effective_to_utc"]))]
         if pbes and not live and not allow_pbe: return _resolution("conflict","timestamp_only","PBE metadata is disabled",set_id=set_id,published=published)
@@ -205,20 +216,25 @@ def resolve_patch_metadata(raw_entry: dict[str, Any], registry: dict[str, Any], 
         if start is None:
             if len(matches)==1 and (micro is not None or hf is not None): return _resolution("resolved","text_only","unique exact patch token",set_id=set_id,patch=matches[0])
             return _resolution("ambiguous","text_only","patch token spans multiple registry entries or lacks date",set_id=set_id,candidates=[p["patch_id"] for p in matches],published=published)
+        sourced_matches=[p for p in matches if p.get("interval_status") == "sourced"]
+        if not sourced_matches:
+            if len(matches)==1 and (micro is not None or hf is not None or (explicit_patch and explicit_patch.lower()==matches[0]["patch_id"].lower())):
+                return _resolution("resolved","text_only","explicit patch token matched (interval dates unsourced)",set_id=set_id,patch=matches[0],published=published)
+            return _resolution("ambiguous","text_only","patch interval lacks sourced date provenance",set_id=set_id,candidates=[p["patch_id"] for p in matches],published=published)
         grace=timedelta(seconds=max(0,boundary_grace_sec) if micro is None and hf is None else 0)
         lo,hi=start-grace,end+grace
-        hits=[p for p in matches if _dt(p["effective_from_utc"])<=hi and (not p.get("effective_to_utc") or lo<_dt(p["effective_to_utc"]))]
-        if (micro is not None or hf is not None) and not hits and all(end < _dt(m["effective_from_utc"]) for m in matches):
-            return _resolution("conflict","text_and_timestamp","published before named patch existed",set_id=set_id,candidates=[m["patch_id"] for m in matches],published=published)
+        hits=[p for p in sourced_matches if _dt(p["effective_from_utc"])<=hi and (not p.get("effective_to_utc") or lo<_dt(p["effective_to_utc"]))]
+        if (micro is not None or hf is not None) and not hits and all(end < _dt(m["effective_from_utc"]) for m in sourced_matches):
+            return _resolution("conflict","text_and_timestamp","published before named patch existed",set_id=set_id,candidates=[m["patch_id"] for m in sourced_matches],published=published)
         if len(hits)==1:
             p=hits[0]
             return _resolution("resolved","text_and_timestamp","patch token and publication window agree",set_id=set_id,patch=p,published=published)
-        return _resolution("ambiguous","text_and_timestamp","publication window does not identify one named patch",set_id=set_id,candidates=[p["patch_id"] for p in matches],published=published)
+        return _resolution("ambiguous","text_and_timestamp","publication window does not identify one named patch",set_id=set_id,candidates=[p["patch_id"] for p in sourced_matches],published=published)
     if wildcard:
         return _resolution("ambiguous","none","legacy wildcard patch cannot identify a patch",set_id=set_id,candidates=[p["patch_id"] for p in candidates],published=published)
     if start is None: return _resolution("unresolved","none","no patch token or publication timestamp",set_id=set_id,published=published)
     grace=timedelta(seconds=max(0,boundary_grace_sec)); lo,hi=start-grace,end+grace
-    hits=[p for p in candidates if _dt(p["effective_from_utc"])<=hi and (not p.get("effective_to_utc") or lo<_dt(p["effective_to_utc"]))]
+    hits=[p for p in candidates if p.get("interval_status") == "sourced" and _dt(p["effective_from_utc"])<=hi and (not p.get("effective_to_utc") or lo<_dt(p["effective_to_utc"]))]
     if len(hits)==1: return _resolution("resolved","timestamp_only","publication window identifies one patch",set_id=set_id,patch=hits[0],published=published)
     if len(hits)>1: return _resolution("ambiguous","timestamp_only","publication window intersects multiple patches",set_id=set_id,candidates=[p["patch_id"] for p in hits],published=published)
     return _resolution("unresolved","timestamp_only","publication window is outside known patches",set_id=set_id,published=published)

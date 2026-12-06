@@ -224,7 +224,10 @@
       "aliases": [
         "10.1",
         "10.1"
-      ]
+      ],
+      "interval_status": "unsourced",
+      "source": null,
+      "retrieved_at_utc": null
     },
     {
       "set_id": "set11",
@@ -246,7 +249,10 @@
       "aliases": [
         "11.1",
         "11.1"
-      ]
+      ],
+      "interval_status": "unsourced",
+      "source": null,
+      "retrieved_at_utc": null
     },
     {
       "set_id": "set12",
@@ -268,7 +274,10 @@
       "aliases": [
         "12.1",
         "12.1"
-      ]
+      ],
+      "interval_status": "unsourced",
+      "source": null,
+      "retrieved_at_utc": null
     },
     {
       "set_id": "set13",
@@ -290,7 +299,10 @@
       "aliases": [
         "13.1",
         "13.1"
-      ]
+      ],
+      "interval_status": "unsourced",
+      "source": null,
+      "retrieved_at_utc": null
     },
     {
       "set_id": "set14",
@@ -312,7 +324,10 @@
       "aliases": [
         "14.1",
         "14.1"
-      ]
+      ],
+      "interval_status": "unsourced",
+      "source": null,
+      "retrieved_at_utc": null
     },
     {
       "set_id": "set15",
@@ -334,7 +349,10 @@
       "aliases": [
         "15.1",
         "15.1"
-      ]
+      ],
+      "interval_status": "unsourced",
+      "source": null,
+      "retrieved_at_utc": null
     },
     {
       "set_id": "set16",
@@ -356,7 +374,10 @@
       "aliases": [
         "16.1",
         "16.1"
-      ]
+      ],
+      "interval_status": "unsourced",
+      "source": null,
+      "retrieved_at_utc": null
     },
     {
       "set_id": "set17",
@@ -378,7 +399,10 @@
       "aliases": [
         "17.1",
         "17.1"
-      ]
+      ],
+      "interval_status": "unsourced",
+      "source": null,
+      "retrieved_at_utc": null
     },
     {
       "set_id": "set18",
@@ -400,7 +424,10 @@
       "aliases": [
         "18.1",
         "18.1"
-      ]
+      ],
+      "interval_status": "unsourced",
+      "source": null,
+      "retrieved_at_utc": null
     },
     {
       "set_id": "set19",
@@ -422,7 +449,10 @@
       "aliases": [
         "19.1",
         "19.1"
-      ]
+      ],
+      "interval_status": "sourced",
+      "source": "repo:manifests/evidence/calibration.manifest.json + live Set 19 verification",
+      "retrieved_at_utc": "2026-12-06T00:00:00Z"
     },
     {
       "set_id": "set19",
@@ -444,7 +474,10 @@
       "aliases": [
         "19.1b",
         "19.1b"
-      ]
+      ],
+      "interval_status": "sourced",
+      "source": "repo:manifests/evidence/calibration.manifest.json + live Set 19 verification",
+      "retrieved_at_utc": "2026-12-06T00:00:00Z"
     },
     {
       "set_id": "set19",
@@ -466,7 +499,10 @@
       "aliases": [
         "19.1b-hf1",
         "19.1b hf1"
-      ]
+      ],
+      "interval_status": "sourced",
+      "source": "repo:manifests/evidence/calibration.manifest.json + live Set 19 verification",
+      "retrieved_at_utc": "2026-12-06T00:00:00Z"
     },
     {
       "set_id": "set19",
@@ -488,7 +524,10 @@
       "aliases": [
         "19.1c",
         "19.1c"
-      ]
+      ],
+      "interval_status": "sourced",
+      "source": "repo:manifests/evidence/calibration.manifest.json + live Set 19 verification",
+      "retrieved_at_utc": "2026-12-06T00:00:00Z"
     },
     {
       "set_id": "set19",
@@ -510,7 +549,10 @@
       "aliases": [
         "19.2-pbe",
         "19.2 pbe"
-      ]
+      ],
+      "interval_status": "sourced",
+      "source": "repo:manifests/evidence/calibration.manifest.json + live Set 19 verification",
+      "retrieved_at_utc": "2026-12-06T00:00:00Z"
     },
     {
       "set_id": "set20",
@@ -532,7 +574,10 @@
       "aliases": [
         "20.1-pbe",
         "20.1 pbe"
-      ]
+      ],
+      "interval_status": "unsourced",
+      "source": null,
+      "retrieved_at_utc": null
     }
   ]
 }

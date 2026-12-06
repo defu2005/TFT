@@ -4,6 +4,7 @@ import argparse, json, math, os, pathlib, tempfile
 from datetime import datetime, timezone
 from typing import Any
 from patch_registry import DEFAULT_REGISTRY, REPO_ROOT, _time_window, load_patch_registry, normalize_manifest_v1_compat, resolve_patch_metadata
+from vod_intake_collector import file_lock
 
 
 def _cache_rows(cache_doc):
@@ -24,7 +25,8 @@ def _cache_rows(cache_doc):
 
 def _atomic_write(path, payload):
     path=pathlib.Path(path)
-    fd=None; temp_path=None
+    fd = None
+    temp_path = None
     try:
         with tempfile.NamedTemporaryFile("w",encoding="utf-8",newline="\n",dir=path.parent,prefix=f".{path.name}.",suffix=".tmp",delete=False) as handle:
             temp_path=pathlib.Path(handle.name)
@@ -38,9 +40,11 @@ def _atomic_write(path, payload):
             try: temp_path.unlink()
             except FileNotFoundError: pass
 
-def backfill_manifest(manifest_path, registry_path=DEFAULT_REGISTRY, *, metadata_cache=None, dry_run=False):
-    path=pathlib.Path(manifest_path); registry=load_patch_registry(registry_path)
-    original=json.loads(path.read_text(encoding="utf-8")); cache={}
+def _backfill_manifest(manifest_path, registry_path=DEFAULT_REGISTRY, *, metadata_cache=None, dry_run=False):
+    path = pathlib.Path(manifest_path)
+    registry = load_patch_registry(registry_path)
+    original = json.loads(path.read_text(encoding="utf-8"))
+    cache = {}
     if metadata_cache:
         cache_doc=json.loads(pathlib.Path(metadata_cache).read_text(encoding="utf-8"))
         cache=_cache_rows(cache_doc)
@@ -80,21 +84,30 @@ def backfill_manifest(manifest_path, registry_path=DEFAULT_REGISTRY, *, metadata
         if legacy_hint and result.patch_status=="unresolved":
             sid=result.set_id or entry.get("set_id")
             candidates=[p["patch_id"] for p in registry.get("patches",[]) if p.get("set_id")==sid and p.get("environment")=="live"]
-        entry.update(set_id=result.set_id or entry.get("set_id"),patch_id=result.patch_id,patch_status=status,candidate_patch_ids=candidates or (entry.get("candidate_patch_ids",[]) if status=="ambiguous" else []),resolution_source=result.resolution_source)
+        entry.update(set_id=result.set_id,patch_id=result.patch_id,patch_status=status,candidate_patch_ids=candidates or (entry.get("candidate_patch_ids",[]) if status=="ambiguous" else []),resolution_source=result.resolution_source)
         if result.patch_status=="resolved":
             entry.update(major_patch=result.major_patch,micro_patch=result.micro_patch,hotfix_id=result.hotfix_id,environment=result.environment,ruleset_id=result.ruleset_id,ruleset_ref=result.ruleset_ref,lexicon_path=result.lexicon_path,patch=result.patch_id)
             if result.published_at_utc is not None: entry["published_at_utc"]=result.published_at_utc
             else: entry.pop("published_at_utc",None)
         else:
             entry.update(patch=None,ruleset_id=None)
+            for field in ("major_patch", "micro_patch", "hotfix_id", "environment", "ruleset_ref", "lexicon_path"):
+                entry.pop(field, None)
             if result.published_at_utc: entry["published_at_utc"]=result.published_at_utc
-            else: entry.pop("published_at_utc",None)
+            # Preserve valid evidence dates when resolution cannot improve them.
     doc["schema"]="tft.evidence.manifest.v2"
     summary={"counts":counts,"entries":len(doc.get("entries",[])),"dry_run":bool(dry_run)}
     if not dry_run:
         payload=json.dumps(doc,indent=2,ensure_ascii=False)+"\n"
         _atomic_write(path,payload)
     return summary
+
+def backfill_manifest(manifest_path, registry_path=DEFAULT_REGISTRY, *, metadata_cache=None, dry_run=False):
+    path = pathlib.Path(manifest_path)
+    if dry_run:
+        return _backfill_manifest(path, registry_path, metadata_cache=metadata_cache, dry_run=True)
+    with file_lock(path.parent / ".vod-evidence.lock"):
+        return _backfill_manifest(path, registry_path, metadata_cache=metadata_cache, dry_run=False)
 
 def main(argv=None):
     parser=argparse.ArgumentParser(description=__doc__)

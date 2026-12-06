@@ -96,6 +96,9 @@ class PatchRegistryTests(unittest.TestCase):
 
     def test_prerelease_micro_and_hotfix_before_effective_date_conflict(self):
         prerelease_registry = copy.deepcopy(self.registry)
+        for patch in prerelease_registry["patches"]:
+            if patch["set_id"] == "set16":
+                patch.update(interval_status="sourced", source="test:fixture", retrieved_at_utc="2026-12-06T00:00:00Z")
         template = next(p for p in prerelease_registry["patches"] if p["set_id"] == "set16")
         additions = []
         for patch_id, micro, hotfix in (("16.6b", "b", None), ("16.6-hf1", None, "hf1")):
@@ -211,10 +214,26 @@ class PatchRegistryTests(unittest.TestCase):
         selected = resolve_patch_metadata({"set_id": "set19", "published_at_utc": "2026-11-28T12:00:00Z"}, self.registry)
         self.assertEqual(selected.set_id, "set19")
 
+    def test_unsourced_historical_intervals_never_resolve_by_timestamp(self):
+        result = resolve_patch_metadata({"upload_date": "2024-01-20"}, self.registry)
+        self.assertEqual((result.patch_status, result.patch_id), ("unresolved", None))
+        self.assertNotEqual(result.ruleset_id, "set11:11.1:live")
+
+    def test_unsourced_date_does_not_hide_explicit_patch_or_confirm_title_token(self):
+        explicit = resolve_patch_metadata({"patch": "14.1", "upload_date": "2026-11-28"}, self.registry)
+        self.assertEqual((explicit.patch_status, explicit.patch_id, explicit.set_id), ("resolved", "14.1", "set14"))
+        title_only = resolve_patch_metadata({"title": "TFT Patch 14.1", "upload_date": "2026-11-28"}, self.registry)
+        self.assertEqual(title_only.patch_status, "ambiguous")
+
+    def test_timestamp_only_resolution_populates_set_id(self):
+        result = resolve_patch_metadata({"published_at_utc": "2026-11-28T12:00:00Z"}, self.registry)
+        self.assertEqual(result.patch_status, "resolved")
+        self.assertEqual(result.set_id, "set19")
+
     def test_same_patch_token_with_overlapping_live_and_pbe_windows_is_ambiguous(self):
         overlap=copy.deepcopy(self.registry)
         pbe=copy.deepcopy(next(p for p in overlap["patches"] if p["patch_id"]=="20.1-pbe"))
-        pbe.update(set_id="set19",patch_id="19.1-pbe",major_patch="19.1",effective_from_utc="2026-12-03T00:00:00Z",effective_to_utc="2026-12-04T00:00:00Z")
+        pbe.update(set_id="set19",patch_id="19.1-pbe",major_patch="19.1",effective_from_utc="2026-12-03T00:00:00Z",effective_to_utc="2026-12-04T00:00:00Z",interval_status="sourced",source="test:fixture",retrieved_at_utc="2026-12-06T00:00:00Z")
         overlap["patches"].append(pbe)
         result=resolve_patch_metadata({"title":"TFT Patch 19.1","published_at_utc":"2026-12-03T12:00:00Z"},overlap,allow_pbe=True)
         self.assertEqual(result.patch_status,"ambiguous")
@@ -355,7 +374,7 @@ class PatchRegistryTests(unittest.TestCase):
             backfill_manifest(path, REGISTRY_PATH, metadata_cache=cache_path)
             first = path.read_bytes()
             data = json.loads(first)
-            self.assertEqual(data["entries"][0]["published_at_utc"], "2026-11-28T00:00:00Z")
+            self.assertEqual(data["entries"][0]["published_at_utc"], "2026-11-28")
             self.assertNotIn("published_at_utc", data["entries"][1])
             backfill_manifest(path, REGISTRY_PATH, metadata_cache=cache_path)
             self.assertEqual(path.read_bytes(), first)
@@ -392,7 +411,50 @@ class PatchRegistryTests(unittest.TestCase):
         self.assertEqual(entry["patch"], "19.1b")
         self.assertEqual(entry["environment"], "live")
         self.assertEqual(entry["ruleset_id"], "set19:19.1b:live")
-        self.assertEqual(entry["published_at_utc"], "2026-11-28T00:00:00Z")
+        self.assertEqual(entry["published_at_utc"], "2026-11-28")
+
+    def test_boundary_day_backfill_is_ambiguous_on_repeated_runs(self):
+        doc = {"schema": "tft.evidence.manifest.v2", "entries": [
+            {"video_id": "boundary", "upload_date": "2026-11-25", "environment": "live", "set_id": "set19"},
+        ]}
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td) / "manifest.json"
+            path.write_text(json.dumps(doc), encoding="utf-8")
+            for _ in range(2):
+                backfill_manifest(path, REGISTRY_PATH)
+                entry = json.loads(path.read_text(encoding="utf-8"))["entries"][0]
+                self.assertEqual(entry["patch_status"], "ambiguous")
+                self.assertEqual(entry["published_at_utc"], "2026-11-25")
+
+    def test_non_resolved_backfill_preserves_date_and_clears_stale_metadata(self):
+        doc = {"schema": "tft.evidence.manifest.v2", "entries": [
+            {"video_id": "conflict", "title": "TFT Patch 19.2 PBE", "set_id": "set19",
+             "environment": "live", "published_at_utc": "2026-12-03T12:00:00Z",
+             "major_patch": "19.2", "micro_patch": None, "hotfix_id": None,
+             "ruleset_ref": {"ruleset_id": "stale"}, "lexicon_path": "stale.json"},
+        ]}
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td) / "manifest.json"
+            path.write_text(json.dumps(doc), encoding="utf-8")
+            backfill_manifest(path, REGISTRY_PATH)
+            entry = json.loads(path.read_text(encoding="utf-8"))["entries"][0]
+        self.assertEqual(entry["patch_status"], "conflict")
+        self.assertEqual(entry["published_at_utc"], "2026-12-03T12:00:00Z")
+        for field in ("major_patch", "micro_patch", "hotfix_id", "environment", "ruleset_ref", "lexicon_path"):
+            self.assertNotIn(field, entry)
+
+    def test_non_dry_run_backfill_uses_shared_evidence_lock(self):
+        from contextlib import nullcontext
+        doc = {"schema": "tft.evidence.manifest.v2", "entries": []}
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td) / "manifest.json"
+            path.write_text(json.dumps(doc), encoding="utf-8")
+            with mock_patch("backfill_manifest_patches.file_lock", return_value=nullcontext()) as lock:
+                backfill_manifest(path, REGISTRY_PATH)
+                lock.assert_called_once_with(path.parent / ".vod-evidence.lock")
+            with mock_patch("backfill_manifest_patches.file_lock") as lock:
+                backfill_manifest(path, REGISTRY_PATH, dry_run=True)
+                lock.assert_not_called()
 
     def test_boundary_grace_is_clamped_and_hotfix_can_resolve_by_text(self):
         hotfix = resolve_patch_metadata({"patch": "19.1b-hf1"}, self.registry)

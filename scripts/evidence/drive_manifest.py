@@ -145,6 +145,8 @@ def validate_manifest_doc(doc: dict[str, Any]) -> list[str]:
 
         for field in REQUIRED_ENTRY_FIELDS:
             val = entry.get(field)
+            if field == "patch" and val is None and doc.get("schema") == "tft.evidence.manifest.v2" and entry.get("patch_status") in {"ambiguous", "unresolved", "conflict", "rejected_mode"}:
+                continue
             if val is None or (isinstance(val, str) and not val.strip()):
                 errors.append(f"{prefix}: missing required field '{field}'")
 
@@ -268,7 +270,7 @@ def cmd_record(args: argparse.Namespace) -> int:
 
     entries = [e for e in doc.get("entries", []) if e.get("sha256") != sha256]
     entries.append(entry)
-    entries.sort(key=lambda e: (e["patch"], e["file_name"], e["sha256"]))
+    entries.sort(key=lambda e: (str(e.get("patch") or ""), str(e.get("file_name") or ""), str(e.get("sha256") or "")))
     doc["entries"] = entries
 
     errors = validate_manifest_doc(doc)
