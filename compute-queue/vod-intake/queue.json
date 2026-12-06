@@ -103,6 +103,17 @@
     },
     {
       "platform": "youtube",
+      "video_id": "-oPZMVBNyYI",
+      "canonical_url": "https://www.youtube.com/watch?v=-oPZMVBNyYI",
+      "title": "Reading Applications and Gameplay | Set 19 Prismatic Tour",
+      "channel": "Broseph VODS",
+      "patch": "19.x",
+      "duration_sec": 10867,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
       "video_id": "02iTn3toEfA",
       "canonical_url": "https://www.youtube.com/watch?v=02iTn3toEfA",
       "title": "🔴SET 19 PBE HYPE🔴This Set is too cool | Set 19 | 11/17/2026",
@@ -186,6 +197,17 @@
       "channel": "Opesanec | TFT Games Challenger",
       "patch": "19.x",
       "duration_sec": 12150,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
+      "video_id": "3RyUVtr2ZOQ",
+      "canonical_url": "https://www.youtube.com/watch?v=3RyUVtr2ZOQ",
+      "title": "Set 19 Meta comps | Teamfight Tactics Patch 19.1B",
+      "channel": "ExTIRIA",
+      "patch": "19.1b",
+      "duration_sec": 1117,
       "published_at": null,
       "status": "queued"
     },
@@ -297,8 +319,7 @@
       "patch": "19.x",
       "duration_sec": 1374,
       "published_at": null,
-      "status": "uploaded",
-      "split": "calibration"
+      "status": "uploaded"
     },
     {
       "platform": "youtube",
@@ -390,12 +411,34 @@
     },
     {
       "platform": "youtube",
+      "video_id": "8B9QfGL4QtE",
+      "canonical_url": "https://www.youtube.com/watch?v=8B9QfGL4QtE",
+      "title": "DIG ON THIS... JAZZ AUGMENT TFT SET 19 PBE",
+      "channel": null,
+      "patch": "19.x",
+      "duration_sec": 1906,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
       "video_id": "8wpeeI_m2hE",
       "canonical_url": "https://www.youtube.com/watch?v=8wpeeI_m2hE",
       "title": "USANDO COLLAB PRA RUSHAR 10  - TFT SET 19",
       "channel": "bio1uc",
       "patch": "19.x",
       "duration_sec": 2041,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
+      "video_id": "965Fq_EaSnI",
+      "canonical_url": "https://www.youtube.com/watch?v=965Fq_EaSnI",
+      "title": "TFT Jeopardy + Promoting to Tier 1 Project PBE + Huge Coaching Discount (info in desc)",
+      "channel": "Subzeroark",
+      "patch": "19.x",
+      "duration_sec": 27595,
       "published_at": null,
       "status": "queued"
     },
@@ -467,6 +510,17 @@
     },
     {
       "platform": "youtube",
+      "video_id": "AIWeQwUr_WU",
+      "canonical_url": "https://www.youtube.com/watch?v=AIWeQwUr_WU",
+      "title": "New Set EDM Jax Reroll is INSANELY Busted!",
+      "channel": "FrodanTV",
+      "patch": "19.x",
+      "duration_sec": 1964,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
       "video_id": "AJP_5lQ_xas",
       "canonical_url": "https://www.youtube.com/watch?v=AJP_5lQ_xas",
       "title": "Twisted Fated saved me from homelessness this game | TFT Patch 19.1b",
@@ -484,6 +538,17 @@
       "channel": "CammyTFT VODs",
       "patch": "19.x",
       "duration_sec": 12801,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
+      "video_id": "B1xNnEyXY2g",
+      "canonical_url": "https://www.youtube.com/watch?v=B1xNnEyXY2g",
+      "title": "SET 19 PRISMATIC TOUR  !handbook",
+      "channel": "robinsongz - TFT",
+      "patch": "19.x",
+      "duration_sec": 42899,
       "published_at": null,
       "status": "queued"
     },
@@ -650,8 +715,7 @@
       "patch": "19.x",
       "duration_sec": 1366,
       "published_at": null,
-      "status": "uploaded",
-      "split": "holdout-sealed"
+      "status": "uploaded"
     },
     {
       "platform": "youtube",
@@ -743,6 +807,17 @@
     },
     {
       "platform": "youtube",
+      "video_id": "H8bHsP86aPQ",
+      "canonical_url": "https://www.youtube.com/watch?v=H8bHsP86aPQ",
+      "title": "TFT Set 19 | boxbox PRO | RR Qiyana/Evelynn",
+      "channel": "Bastida TFT",
+      "patch": "19.x",
+      "duration_sec": 2156,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
       "video_id": "HO64pfBjPGY",
       "canonical_url": "https://www.youtube.com/watch?v=HO64pfBjPGY",
       "title": "A TFT Pro Just Created The Best Re-Roll Comp In Set 19!",
@@ -771,6 +846,28 @@
       "channel": "Scarra VODs",
       "patch": "19.x",
       "duration_sec": 25077,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
+      "video_id": "J1vx9Qyf-aM",
+      "canonical_url": "https://www.youtube.com/watch?v=J1vx9Qyf-aM",
+      "title": "Usually you shouldn't get baited by a Shop like this. Here, it ended up working really well.",
+      "channel": "shurkou",
+      "patch": "19.x",
+      "duration_sec": 2015,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
+      "video_id": "Jvt448V9704",
+      "canonical_url": "https://www.youtube.com/watch?v=Jvt448V9704",
+      "title": "When you cap the 6 Classical board with SMEECH it can beat Sona 2. Just watch | TFT Set 19",
+      "channel": "schnekec",
+      "patch": "19.x",
+      "duration_sec": 2043,
       "published_at": null,
       "status": "queued"
     },
@@ -816,8 +913,7 @@
       "patch": "19.x",
       "duration_sec": 1537,
       "published_at": null,
-      "status": "uploaded",
-      "split": "calibration"
+      "status": "uploaded"
     },
     {
       "platform": "youtube",
@@ -894,8 +990,7 @@
       "patch": "19.x",
       "duration_sec": 1602,
       "published_at": null,
-      "status": "uploaded",
-      "split": "holdout-sealed"
+      "status": "uploaded"
     },
     {
       "platform": "youtube",
@@ -916,6 +1011,17 @@
       "channel": "Green Ghostly TFT",
       "patch": "19.1b",
       "duration_sec": 14885,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
+      "video_id": "Ot-G3IDrNs4",
+      "canonical_url": "https://www.youtube.com/watch?v=Ot-G3IDrNs4",
+      "title": "I Found 3 Copies Of The Hardest Unit To Unlock In Set 19!",
+      "channel": "Send TFT",
+      "patch": "19.x",
+      "duration_sec": 1935,
       "published_at": null,
       "status": "queued"
     },
@@ -1038,8 +1144,7 @@
       "patch": "19.x",
       "duration_sec": 1685,
       "published_at": null,
-      "status": "uploaded",
-      "split": "holdout-sealed"
+      "status": "uploaded"
     },
     {
       "platform": "youtube",
@@ -1061,8 +1166,7 @@
       "patch": "19.x",
       "duration_sec": 1724,
       "published_at": null,
-      "status": "uploaded",
-      "split": "calibration"
+      "status": "uploaded"
     },
     {
       "platform": "youtube",
@@ -1128,8 +1232,7 @@
       "patch": "19.x",
       "duration_sec": 1608,
       "published_at": null,
-      "status": "uploaded",
-      "split": "calibration"
+      "status": "uploaded"
     },
     {
       "platform": "youtube",
@@ -1232,12 +1335,34 @@
     },
     {
       "platform": "youtube",
+      "video_id": "XRQgELlJDG4",
+      "canonical_url": "https://www.youtube.com/watch?v=XRQgELlJDG4",
+      "title": "Renekton Hero is the chillest Top 4 Augment in the game. It's insanely easy!",
+      "channel": "leduckVODs",
+      "patch": "19.x",
+      "duration_sec": 2004,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
       "video_id": "Y0vndYv_I4o",
       "canonical_url": "https://www.youtube.com/watch?v=Y0vndYv_I4o",
       "title": "🔴SET 19 PBE🔴Back to Basics !disciples | Set 19 | 11/26/2026",
       "channel": "dpei",
       "patch": "19.x",
       "duration_sec": 18188,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
+      "video_id": "YCuNCtcswsU",
+      "canonical_url": "https://www.youtube.com/watch?v=YCuNCtcswsU",
+      "title": "BOXBOX BOOTCAMP DAY 3 | Arkheron with Sneaky & Pobelter | TFT Set 19 Patch 19.1",
+      "channel": "BoxBox VODs",
+      "patch": "19.1",
+      "duration_sec": 39879,
       "published_at": null,
       "status": "queued"
     },
@@ -1250,8 +1375,7 @@
       "patch": "19.x",
       "duration_sec": 1723,
       "published_at": null,
-      "status": "uploaded",
-      "split": "calibration"
+      "status": "uploaded"
     },
     {
       "platform": "youtube",
@@ -1351,6 +1475,17 @@
       "duration_sec": 809,
       "published_at": null,
       "status": "uploaded"
+    },
+    {
+      "platform": "youtube",
+      "video_id": "_y6_LPhCeV0",
+      "canonical_url": "https://www.youtube.com/watch?v=_y6_LPhCeV0",
+      "title": "No End Until Diamond",
+      "channel": "Subzeroark",
+      "patch": "19.x",
+      "duration_sec": 18125,
+      "published_at": null,
+      "status": "queued"
     },
     {
       "platform": "youtube",
@@ -1570,8 +1705,7 @@
       "patch": "19.x",
       "duration_sec": 1527,
       "published_at": null,
-      "status": "uploaded",
-      "split": "holdout-sealed"
+      "status": "uploaded"
     },
     {
       "platform": "youtube",
@@ -1615,8 +1749,7 @@
       "patch": "19.x",
       "duration_sec": 1672,
       "published_at": null,
-      "status": "uploaded",
-      "split": "calibration"
+      "status": "uploaded"
     },
     {
       "platform": "youtube",
@@ -1763,6 +1896,17 @@
     },
     {
       "platform": "youtube",
+      "video_id": "jqM04UgseoE",
+      "canonical_url": "https://www.youtube.com/watch?v=jqM04UgseoE",
+      "title": "SET 19 PRISMATIC TOUR  !handbook",
+      "channel": "robinsongz - TFT",
+      "patch": "19.x",
+      "duration_sec": 30265,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
       "video_id": "k2vIGAldDOE",
       "canonical_url": "https://www.youtube.com/watch?v=k2vIGAldDOE",
       "title": "My First Reactions Playing New SET - [11/18/2026] - VOD - SET 19 PBE",
@@ -1884,6 +2028,17 @@
     },
     {
       "platform": "youtube",
+      "video_id": "m7Qo9bzDrPk",
+      "canonical_url": "https://www.youtube.com/watch?v=m7Qo9bzDrPk",
+      "title": "TFT LIVE 🔴 NEW SET IS HERE! Prismatic Tour First Impressions & Ranked Grind !!",
+      "channel": "GeezusTempest",
+      "patch": "19.x",
+      "duration_sec": 23566,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
       "video_id": "n1aonDxfYmc",
       "canonical_url": "https://www.youtube.com/watch?v=n1aonDxfYmc",
       "title": "🔴 [TFT Set 19] Road to My First-Time Challenger! Start Gold IV 50LP🔥 Day 2 #TFTPartner",
@@ -1906,12 +2061,45 @@
     },
     {
       "platform": "youtube",
+      "video_id": "nNyc9IiR1hU",
+      "canonical_url": "https://www.youtube.com/watch?v=nNyc9IiR1hU",
+      "title": "Masters Today!? | Prismatic Tour Patch 19.1b VOD | December 4th, 2026",
+      "channel": "Wasianiverson VODs",
+      "patch": "19.1b",
+      "duration_sec": 23891,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
+      "video_id": "o4KXaiG5AlU",
+      "canonical_url": "https://www.youtube.com/watch?v=o4KXaiG5AlU",
+      "title": "TFT Set 19 | boxbox PRO | Kayle Jazz Fast8",
+      "channel": "Bastida TFT",
+      "patch": "19.x",
+      "duration_sec": 2007,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
       "video_id": "oNoCe_r-yFY",
       "canonical_url": "https://www.youtube.com/watch?v=oNoCe_r-yFY",
       "title": "Project PBE Major Finals | Prismatic Tour 19.1 PBE VOD | November 29th, 2026",
       "channel": "Wasianiverson VODs",
       "patch": "19.1",
       "duration_sec": 13751,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
+      "video_id": "ooIDuVOomNU",
+      "canonical_url": "https://www.youtube.com/watch?v=ooIDuVOomNU",
+      "title": "Remember when RFC Mordekaiser was OP? Now his AOE Autoattack TURNS INTO A PASSIVE.",
+      "channel": "shurkou",
+      "patch": "19.x",
+      "duration_sec": 2023,
       "published_at": null,
       "status": "queued"
     },
@@ -2016,6 +2204,17 @@
     },
     {
       "platform": "youtube",
+      "video_id": "qzSNLWDUCxM",
+      "canonical_url": "https://www.youtube.com/watch?v=qzSNLWDUCxM",
+      "title": "CHEAT CODE IS THE BEST AUGMENT WE'VE HAD IN YEARS! TFT SET 19",
+      "channel": "Sunhide TFT",
+      "patch": "19.x",
+      "duration_sec": 1827,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
       "video_id": "r3oCjVF9nIc",
       "canonical_url": "https://www.youtube.com/watch?v=r3oCjVF9nIc",
       "title": "TFT Set 19 Prismatic Tour PBE Rundown",
@@ -2078,8 +2277,7 @@
       "patch": "19.x",
       "duration_sec": 1803,
       "published_at": null,
-      "status": "uploaded",
-      "split": "holdout-sealed"
+      "status": "uploaded"
     },
     {
       "platform": "youtube",
@@ -2127,6 +2325,17 @@
     },
     {
       "platform": "youtube",
+      "video_id": "tgDlrH7cBuo",
+      "canonical_url": "https://www.youtube.com/watch?v=tgDlrH7cBuo",
+      "title": "SET 19 PRISMATIC TOUR  !handbook",
+      "channel": "robinsongz - TFT",
+      "patch": "19.x",
+      "duration_sec": 28917,
+      "published_at": null,
+      "status": "queued"
+    },
+    {
+      "platform": "youtube",
       "video_id": "uIDJyvNcKnA",
       "canonical_url": "https://www.youtube.com/watch?v=uIDJyvNcKnA",
       "title": "my Vayne Juggs for the first time | TFT Patch 19.1b",
@@ -2145,8 +2354,7 @@
       "patch": "19.x",
       "duration_sec": 1793,
       "published_at": null,
-      "status": "uploaded",
-      "split": "holdout-sealed"
+      "status": "uploaded"
     },
     {
       "platform": "youtube",
@@ -2249,7 +2457,7 @@
     }
   ],
   "stats": {
-    "accepted": 203,
+    "accepted": 223,
     "rejected_non_set19": 2,
     "rejected_duplicate": 0,
     "rejected_invalid": 0
