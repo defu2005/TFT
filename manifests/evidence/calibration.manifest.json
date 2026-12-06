@@ -41,6 +41,32 @@
       "recorded_at": "2026-12-06T00:07:20Z",
       "video_id": "RttxdnBagx0",
       "canonical_url": "https://www.youtube.com/watch?v=RttxdnBagx0"
+    },
+    {
+      "file_name": "youtube-GslQdjzU0Rk.mp4",
+      "sha256": "15e237ad678beed0f4b1806e9b49fc059d81897843eea157511c5e5218cb1760",
+      "size_bytes": 258279201,
+      "split": "calibration",
+      "evidence_kind": "real",
+      "patch": "19.x",
+      "source": "https://www.youtube.com/watch?v=GslQdjzU0Rk",
+      "drive_file_id": "1ZM59AIJr6J0I3G95JBJNdHou0Tfy-Xcb",
+      "recorded_at": "2026-12-06T00:32:34Z",
+      "video_id": "GslQdjzU0Rk",
+      "canonical_url": "https://www.youtube.com/watch?v=GslQdjzU0Rk"
+    },
+    {
+      "file_name": "youtube-Ktq7lylkP44.mp4",
+      "sha256": "53f0d9a7e2a91f434d8eaf73e337eec4d6ea1b8e2db3d4254bf8ecbc4ef28a9f",
+      "size_bytes": 119678739,
+      "split": "calibration",
+      "evidence_kind": "real",
+      "patch": "19.x",
+      "source": "https://www.youtube.com/watch?v=Ktq7lylkP44",
+      "drive_file_id": "1C-rRkB-SFqH4-e8AfZXoRwcUZLi1KCAK",
+      "recorded_at": "2026-12-06T00:34:41Z",
+      "video_id": "Ktq7lylkP44",
+      "canonical_url": "https://www.youtube.com/watch?v=Ktq7lylkP44"
     }
   ],
   "vod_assignments": [
@@ -58,6 +84,16 @@
       "canonical_url": "https://www.youtube.com/watch?v=RttxdnBagx0",
       "video_id": "RttxdnBagx0",
       "sha256": "1a0a287fe97590506eaa216e29798f8f4a9effb90387aafd3ef81f193de3fecd"
+    },
+    {
+      "canonical_url": "https://www.youtube.com/watch?v=GslQdjzU0Rk",
+      "video_id": "GslQdjzU0Rk",
+      "sha256": "15e237ad678beed0f4b1806e9b49fc059d81897843eea157511c5e5218cb1760"
+    },
+    {
+      "canonical_url": "https://www.youtube.com/watch?v=Ktq7lylkP44",
+      "video_id": "Ktq7lylkP44",
+      "sha256": "53f0d9a7e2a91f434d8eaf73e337eec4d6ea1b8e2db3d4254bf8ecbc4ef28a9f"
     }
   ]
 }
