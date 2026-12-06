@@ -1,0 +1,142 @@
+"""Tests for strict per-VOD promotion and merged calibration manifest export."""
+
+import hashlib
+import json
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+
+PACKAGE_ROOT = Path(__file__).resolve().parents[1]
+if str(PACKAGE_ROOT) not in sys.path:
+    sys.path.insert(0, str(PACKAGE_ROOT))
+
+import build_calibration_manifest as builder  # noqa: E402
+from colab_calibrate_set19 import load_joined_entries, read_join_manifest  # noqa: E402
+from tft_hud_ocr.colab_budget import PolicyViolationError  # noqa: E402
+
+
+class BuildCalibrationManifestTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.crops_manifest = self.root / "ocr-crops.manifest.json"
+        self.truth_path = self.root / "all_ground_truth.json"
+        self.obs_path = self.root / "observations.json"
+        self.out_path = self.root / "labels_set19.manifest.json"
+
+    def _crop_entry(self, video_id: str, suffix: str, tag: str) -> tuple[str, dict]:
+        digest = hashlib.sha256(f"{video_id}:{suffix}:{tag}".encode("utf-8")).hexdigest()
+        return digest, {
+            "file_name": f"{digest}-{suffix}.png",
+            "sha256": digest,
+            "size_bytes": 128,
+            "split": "ocr-crops",
+            "evidence_kind": "real",
+            "patch": "19.1",
+            "video_id": video_id,
+        }
+
+    def test_promotes_and_exports_multi_vod_while_filtering_unknown_crops(self):
+        d_gold0, e_gold0 = self._crop_entry("0CseJ-zAMdw", "gold-000001", "g0")
+        d_lvl, e_lvl = self._crop_entry("0CseJ-zAMdw", "level-000001", "lvl")
+        d_stage, e_stage = self._crop_entry("0CseJ-zAMdw", "stage-000001", "stg")
+        d_unk, e_unk = self._crop_entry("0CseJ-zAMdw", "gold-000002", "unk")
+        d_shop, e_shop = self._crop_entry("CAaL9bik3wM", "shop_slot_1-000001", "gnar")
+        d_empty, e_empty = self._crop_entry("CAaL9bik3wM", "shop_slot_3-000001", "empty")
+
+        self.crops_manifest.write_text(json.dumps({
+            "split": "ocr-crops",
+            "evidence_kind": "real",
+            "entries": [e_gold0, e_lvl, e_stage, e_unk, e_shop, e_empty],
+        }), encoding="utf-8")
+        self.truth_path.write_text(json.dumps({
+            "crop_ground_truth": {
+                d_gold0: {"field": "gold", "crop_status": "observed", "value": 0},
+                d_lvl: {"field": "level", "crop_status": "observed", "value": 4},
+                d_stage: {"field": "stage", "crop_status": "observed", "value": "3-2"},
+                d_unk: {"field": "gold", "crop_status": "unknown", "value": None},
+                d_shop: {"field": "shop_slot_1", "crop_status": "observed", "value": "Gnar"},
+                d_empty: {"field": "shop_slot_3", "crop_status": "observed", "value": "empty"},
+            }
+        }), encoding="utf-8")
+        self.obs_path.write_text(json.dumps({
+            d_gold0: {"confidence": 91, "correct": True},
+            d_lvl: {"confidence": 85, "correct": True},
+            d_stage: {"confidence": 72, "correct": False},
+            # Even if observations contains an extra unknown entry, shared filtering skips both sides.
+            d_unk: {"confidence": 40, "correct": False},
+            d_shop: {"confidence": 88, "correct": True},
+            d_empty: {"confidence": 65, "correct": False},
+        }), encoding="utf-8")
+
+        rc = builder.main([
+            "--crops-manifest", str(self.crops_manifest),
+            "--ground-truth", str(self.truth_path),
+            "--observations", str(self.obs_path),
+            "--out", str(self.out_path),
+        ])
+        self.assertEqual(rc, 0)
+
+        merged = json.loads(self.out_path.read_text(encoding="utf-8"))
+        self.assertEqual(merged["split"], "labels")
+        self.assertEqual(merged["evidence_kind"], "real")
+        shas = {entry["crop_sha256"] for entry in merged["entries"]}
+        self.assertEqual(shas, {d_gold0, d_lvl, d_stage, d_shop, d_empty})
+
+        labels = read_join_manifest(self.out_path, "labels")
+        self.assertEqual(len(labels), 5)
+        joined = load_joined_entries(self.crops_manifest, self.out_path)
+        self.assertEqual(len(joined), 5)
+
+    def test_six_identical_hud_rows_avoid_false_frozen_timeline_error(self):
+        crops = [
+            self._crop_entry("9Fp0ANW4xhk", f"stage-00000{i + 1}", f"identical-{i}")
+            for i in range(6)
+        ]
+        self.crops_manifest.write_text(json.dumps({
+            "split": "ocr-crops",
+            "evidence_kind": "real",
+            "entries": [entry for _, entry in crops],
+        }), encoding="utf-8")
+        self.truth_path.write_text(json.dumps({
+            "crop_ground_truth": {
+                digest: {"field": "stage", "crop_status": "observed", "value": "2-1"}
+                for digest, _ in crops
+            }
+        }), encoding="utf-8")
+        self.obs_path.write_text(json.dumps({
+            digest: {"confidence": 80 + idx, "correct": True}
+            for idx, (digest, _) in enumerate(crops)
+        }), encoding="utf-8")
+
+        manifest = builder.build_calibration_manifest(
+            self.crops_manifest, self.truth_path, self.obs_path, self.out_path,
+        )
+        self.assertEqual(len(manifest["entries"]), 6)
+
+    def test_all_unknown_or_empty_fails_policy_check(self):
+        d_unk, e_unk = self._crop_entry("0CseJ-zAMdw", "gold-000001", "only-unknown")
+        self.crops_manifest.write_text(json.dumps({
+            "split": "ocr-crops",
+            "evidence_kind": "real",
+            "entries": [e_unk],
+        }), encoding="utf-8")
+        self.truth_path.write_text(json.dumps({
+            "crop_ground_truth": {
+                d_unk: {"field": "gold", "crop_status": "unknown", "value": None},
+            }
+        }), encoding="utf-8")
+        self.obs_path.write_text(json.dumps({
+            d_unk: {"confidence": 10, "correct": False},
+        }), encoding="utf-8")
+
+        with self.assertRaises(PolicyViolationError):
+            builder.build_calibration_manifest(
+                self.crops_manifest, self.truth_path, self.obs_path, self.out_path,
+            )
+
+
+if __name__ == "__main__":
+    unittest.main()
