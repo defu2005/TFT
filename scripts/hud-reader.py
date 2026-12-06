@@ -11,6 +11,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 
@@ -252,6 +253,27 @@ def video_records(reader, filename, interval):
                 decoder.terminate()
 
 
+def _load_cached_hud_reader():
+    hud_ocr_pkg = Path(__file__).resolve().parents[1] / "packages" / "hud-ocr"
+    if hud_ocr_pkg.is_dir() and str(hud_ocr_pkg) not in sys.path:
+        sys.path.insert(0, str(hud_ocr_pkg))
+    try:
+        from tft_hud_ocr.roi_cache import CachedHudReader
+    except ImportError:
+        return None
+    return CachedHudReader
+
+
+def build_reader(profile, language, tesseract, *, use_roi_cache=True):
+    """Instantiate HudReader, wrapping with CachedHudReader when enabled and available."""
+    reader = HudReader(profile, language, tesseract)
+    if use_roi_cache:
+        cache_cls = _load_cached_hud_reader()
+        if cache_cls is not None:
+            return cache_cls(reader)
+    return reader
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     media = parser.add_mutually_exclusive_group()
@@ -264,6 +286,8 @@ def main():
                         help="Windows capture backend; screen requires TFT in foreground")
     parser.add_argument("--interval", type=float, default=0.25, help="seconds between samples")
     parser.add_argument("--once", action="store_true")
+    parser.add_argument("--no-roi-cache", action="store_true",
+                        help="disable per-ROI pixel-diff caching across consecutive frames")
     parser.add_argument("--output", type=Path, help="write the latest HUD atomically")
     args = parser.parse_args()
     if not math.isfinite(args.interval) or args.interval <= 0:
@@ -276,7 +300,12 @@ def main():
         parser.error("--capture screen is only for a live window")
     reader = None
     try:
-        reader = HudReader(args.profile, args.language, args.tesseract)
+        reader = build_reader(
+            args.profile,
+            args.language,
+            args.tesseract,
+            use_roi_cache=not args.no_roi_cache,
+        )
         if args.image:
             with Image.open(args.image) as image:
                 records = [sample(reader.read, image.copy, "image", 0, time.perf_counter(), args.interval, 0)]

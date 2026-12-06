@@ -33,13 +33,11 @@ class CachedHudReader:
             "partial_unchanged_rois": self.partial_unchanged_rois,
         }
 
-    def read(self, im: Any, *, force_refresh: bool = False) -> dict[str, Any]:
-        viewport = crop(im, self.reader.profile["viewport"])
-        boxes = [pixel_box(box, viewport.size) for box in self.reader.hud_boxes()]
+    def read_crops(self, im: Any, boxes: Any, *, force_refresh: bool = False) -> dict[str, Any]:
         digest_boxes = list(boxes)
         if len(boxes) > 7:
-            digest_boxes.extend(padded_price_box(box, viewport.height) for box in boxes[7:])
-        digests = tuple(roi_digest(viewport.crop(box)) for box in digest_boxes)
+            digest_boxes.extend(padded_price_box(box, im.height) for box in boxes[7:])
+        digests = tuple(roi_digest(im.crop(box)) for box in digest_boxes)
 
         if not force_refresh and self._last_digests == digests and self._last_result is not None:
             self.hits += 1
@@ -50,7 +48,7 @@ class CachedHudReader:
                 prev == curr for prev, curr in zip(self._last_digests, digests)
             )
         self.misses += 1
-        result = self.reader.read_crops(viewport, boxes)
+        result = self.reader.read_crops(im, boxes)
         has_transient_error = bool(
             isinstance(result, dict)
             and (result.get("priceOcrError") or result.get("shopOptionOcrError"))
@@ -62,6 +60,11 @@ class CachedHudReader:
             self._last_digests = digests
             self._last_result = copy.deepcopy(result)
         return result
+
+    def read(self, im: Any, *, force_refresh: bool = False) -> dict[str, Any]:
+        viewport = crop(im, self.reader.profile["viewport"])
+        boxes = [pixel_box(box, viewport.size) for box in self.reader.hud_boxes()]
+        return self.read_crops(viewport, boxes, force_refresh=force_refresh)
 
     def __getattr__(self, name: str) -> Any:
         return getattr(self.reader, name)
