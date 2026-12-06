@@ -39,6 +39,10 @@ FPS danh nghĩa để đoán frame. Nếu không đọc được video, ghi rõ 
 và để các mảng trống. Báo phạm vi thực sự đã xem, không tự nhận đã xem mọi frame."""
 
 
+class QuotaLimitError(RuntimeError):
+    """Raised when a ChatGPT Web tab reports a session/tool/upload rate limit."""
+
+
 @dataclass
 class SessionSlot:
     slot_id: str
@@ -46,6 +50,7 @@ class SessionSlot:
     turns_used: int = 0
     cooldown_until: float = 0.0
     last_reason: str | None = None
+    busy: bool = False
     extra: dict[str, Any] = field(default_factory=dict)
 
 
@@ -76,7 +81,17 @@ class SessionPool:
 
     def has_available_session(self, now: float | None = None) -> bool:
         cur = time.monotonic() if now is None else now
-        return any(s.cooldown_until <= cur for s in self.slots)
+        return any(s.cooldown_until <= cur and not s.busy for s in self.slots)
+
+    def next_available_delay(self, now: float | None = None) -> float | None:
+        cur = time.monotonic() if now is None else now
+        idle = [s for s in self.slots if not s.busy]
+        if not idle:
+            return None
+        ready = [s for s in idle if s.cooldown_until <= cur]
+        if ready:
+            return 0.0
+        return max(0.0, min(s.cooldown_until for s in idle) - cur)
 
     def _get(self, slot_id: str) -> SessionSlot:
         for slot in self.slots:
@@ -99,11 +114,11 @@ class SessionPool:
         for offset in range(len(self.slots)):
             idx = (self._active_idx + offset) % len(self.slots)
             slot = self.slots[idx]
-            if slot.cooldown_until <= cur and slot.turns_used < self.max_turns_per_session:
+            if slot.cooldown_until <= cur and not slot.busy and slot.turns_used < self.max_turns_per_session:
                 self._active_idx = idx
                 return slot
         # If all active sessions hit soft max_turns_per_session (not cooldown), reset turn counters on non-cooled slots
-        available = [i for i, s in enumerate(self.slots) if s.cooldown_until <= cur]
+        available = [i for i, s in enumerate(self.slots) if s.cooldown_until <= cur and not s.busy]
         if available:
             for i in available:
                 self.slots[i].turns_used = 0
@@ -112,6 +127,15 @@ class SessionPool:
             self._active_idx = available[0]
             return self.slots[self._active_idx]
         return None
+
+    def acquire_session(self, now: float | None = None) -> SessionSlot | None:
+        slot = self.pick_session(now=now)
+        if slot is not None:
+            slot.busy = True
+        return slot
+
+    def release_session(self, slot_id: str) -> None:
+        self._get(slot_id).busy = False
 
     def mark_turn(self, slot_id: str) -> SessionSlot:
         slot = self._get(slot_id)
@@ -202,14 +226,23 @@ def response_json(text: str) -> dict[str, Any] | None:
         parsed = json.loads(text)
         return parsed if isinstance(parsed, dict) else None
     except json.JSONDecodeError:
-        for block in re.findall(r"```(?:json)?[ \t]*\n(.*?)```", text, re.S | re.I):
+        for block in reversed(re.findall(r"```(?:json)?[ \t]*\n(.*?)```", text, re.S | re.I)):
             try:
                 parsed = json.loads(block)
                 if isinstance(parsed, dict):
                     return parsed
             except json.JSONDecodeError:
                 continue
-        return None
+        decoder = json.JSONDecoder()
+        pos, last = 0, None
+        while (idx := text.find("{", pos)) != -1:
+            try:
+                obj, pos = decoder.raw_decode(text, idx)
+                if isinstance(obj, dict):
+                    last = obj
+            except json.JSONDecodeError:
+                pos = idx + 1
+        return last
 
 
 def output_dir(out: Path, job: tuple[Path, Path | None, dict[str, Any] | None, str], prompt: str) -> Path:
@@ -255,7 +288,7 @@ async def quota_message(page: Any) -> str | None:
 
 async def add_files(page: Any, paths: list[Path], timeout_ms: int) -> None:
     inputs = page.locator('input[type="file"]')
-    if await inputs.count() == 1:
+    if await inputs.count() == 1 and (len(paths) == 1 or await inputs.get_attribute("multiple") is not None):
         await inputs.set_input_files(paths, timeout=timeout_ms)
     else:
         attach = page.locator('[data-testid="composer-plus-btn"], #composer-plus-btn')
@@ -272,7 +305,9 @@ async def add_files(page: Any, paths: list[Path], timeout_ms: int) -> None:
         await label.first.wait_for(state="visible", timeout=timeout_ms)
 
 
-async def wait_for_reply(page: Any, directory: Path, state: dict[str, Any], timeout: int) -> tuple[str, dict[str, Any] | None]:
+async def wait_for_reply(
+    page: Any, directory: Path, state: dict[str, Any], timeout: int, *, prior_turns: int = 0,
+) -> tuple[str, dict[str, Any] | None]:
     end = time.monotonic() + timeout
     previous_text = ""
     stable_since = time.monotonic()
@@ -281,8 +316,12 @@ async def wait_for_reply(page: Any, directory: Path, state: dict[str, Any], time
             state["url"] = page.url
             save_json(directory / "state.json", state)
         if message := await quota_message(page):
-            raise RuntimeError(message)
-        assistant = page.locator(ASSISTANT).last
+            raise QuotaLimitError(message)
+        turns = page.locator(ASSISTANT)
+        if await turns.count() <= prior_turns:
+            await asyncio.sleep(0.75)
+            continue
+        assistant = turns.last
         if await assistant.is_visible():
             reply = (await assistant.inner_text(timeout=3000)).strip()
             if reply != previous_text:
@@ -297,7 +336,7 @@ async def wait_for_reply(page: Any, directory: Path, state: dict[str, Any], time
                 if time.monotonic() - stable_since >= 2:
                     parsed = response_json(reply)
                     if not isinstance(parsed, dict):
-                        for block in await assistant.locator("pre code").all_text_contents():
+                        for block in reversed(await assistant.locator("pre code").all_text_contents()):
                             parsed = response_json(block)
                             if isinstance(parsed, dict):
                                 break
@@ -306,6 +345,16 @@ async def wait_for_reply(page: Any, directory: Path, state: dict[str, Any], time
                 stable_since = time.monotonic()
         await asyncio.sleep(0.75)
     raise RuntimeError("Hết thời gian chờ. Xem URL và bản phản hồi đang nhận trong thư mục job.")
+
+
+async def _acquire_slot(pool: SessionPool, halt: asyncio.Event) -> SessionSlot | None:
+    while not halt.is_set():
+        slot = pool.acquire_session()
+        if slot is not None:
+            return slot
+        delay = pool.next_available_delay()
+        await asyncio.sleep(0.25 if delay is None else min(max(delay, 0.05), 5.0))
+    return None
 
 
 async def run_job(
@@ -326,19 +375,21 @@ async def run_job(
         print(f"Đã có kết quả, bỏ qua {clip.name}", flush=True)
         return
 
-    slot = pool.pick_session()
+    slot = await _acquire_slot(pool, halt)
     if slot is None:
-        raise RuntimeError("Tất cả phiên ChatGPT Web đều đang trong thời gian chờ limit.")
+        return
 
     persistent = bool(getattr(args, "persistent_tabs", False))
-    page = pages_by_slot.get(slot.slot_id) if persistent else None
-    created_new = page is None or page.is_closed()
-    if created_new:
-        page = await context.new_page()
-        if persistent:
-            pages_by_slot[slot.slot_id] = page
-
+    page: Any = None
+    prior_turns = 0
     try:
+        page = pages_by_slot.get(slot.slot_id) if persistent else None
+        created_new = page is None or page.is_closed()
+        if created_new:
+            page = await context.new_page()
+            if persistent:
+                pages_by_slot[slot.slot_id] = page
+
         if state:
             url = state.get("url", "")
             if not re.fullmatch(r"https://chatgpt\.com/(?:[^/?#]+/)*c/[^/?#]+/?", url):
@@ -346,7 +397,8 @@ async def run_job(
             if page.url.rstrip("/") != url.rstrip("/"):
                 await page.goto(url, wait_until="domcontentloaded", timeout=60_000)
         else:
-            reset_context = slot.last_reason == "rotated_fresh_context"
+            dirty = bool(slot.extra.pop("dirty", False))
+            reset_context = (slot.last_reason == "rotated_fresh_context") or dirty
             target_url = str(slot.extra.get("base_url") or HOME_URL) if reset_context else slot.url
             if reset_context:
                 slot.last_reason = None
@@ -354,7 +406,7 @@ async def run_job(
                 await page.goto(target_url, wait_until="domcontentloaded", timeout=60_000)
             if message := await quota_message(page):
                 pool.mark_limited(slot.slot_id, reason=message)
-                raise RuntimeError(message)
+                raise QuotaLimitError(message)
             composer = page.locator(COMPOSER)
             await composer.wait_for(state="visible", timeout=30_000)
             if await page.locator('[data-testid="login-button"]').first.is_visible():
@@ -367,10 +419,18 @@ async def run_job(
                 await add_files(page, paths, args.upload_timeout * 1000)
             send = page.locator(SEND).first
             await send.wait_for(state="visible", timeout=30_000)
-            await send.click(trial=True, timeout=args.upload_timeout * 1000)
-            if message := await quota_message(page):
-                pool.mark_limited(slot.slot_id, reason=message)
-                raise RuntimeError(message)
+            upload_deadline = time.monotonic() + args.upload_timeout
+            while True:
+                if halt.is_set():
+                    return
+                if message := await quota_message(page):
+                    pool.mark_limited(slot.slot_id, reason=message)
+                    raise QuotaLimitError(message)
+                if await send.is_enabled():
+                    break
+                if time.monotonic() >= upload_deadline:
+                    raise RuntimeError("Hết thời gian chờ nút gửi sau khi đính kèm tệp.")
+                await asyncio.sleep(1.0)
             if halt.is_set():
                 return
             state = {
@@ -387,13 +447,14 @@ async def run_job(
                 state.update(clip=clip.name, media_sha256=sha)
             save(directory / "prompt.txt", full_prompt)
             save_json(state_path, state)
+            prior_turns = await page.locator(ASSISTANT).count()
             await send.click(timeout=10_000)
             pool.mark_turn(slot.slot_id)
             state.update(status="sent", url=page.url)
             save_json(state_path, state)
             print(f"Đã gửi {clip.name} qua {slot.slot_id}", flush=True)
 
-        reply, parsed = await wait_for_reply(page, directory, state, args.timeout)
+        reply, parsed = await wait_for_reply(page, directory, state, args.timeout, prior_turns=prior_turns)
         slot.url = page.url or slot.url
         save(directory / "response.txt", reply)
         if isinstance(parsed, dict):
@@ -402,8 +463,15 @@ async def run_job(
         state.update(status="complete", url=page.url, parsed_json=isinstance(parsed, dict))
         save_json(state_path, state)
         print(f"Đã lưu {directory}", flush=True)
+    except Exception as error:
+        slot.extra["dirty"] = True
+        if isinstance(error, QuotaLimitError) or LIMIT.search(str(error)):
+            pool.mark_limited(slot.slot_id, reason=str(error))
+            state_path.unlink(missing_ok=True)
+        raise
     finally:
-        if not persistent:
+        pool.release_session(slot.slot_id)
+        if not persistent and page is not None:
             await page.close()
 
 
@@ -439,7 +507,11 @@ async def run_batch(
             except Exception as error:
                 job_key = job[3]
                 attempts = retry_counts.get(job_key, 0)
-                if pool.has_available_session() and LIMIT.search(str(error)) and attempts < len(pool.slots):
+                if (
+                    (isinstance(error, QuotaLimitError) or LIMIT.search(str(error)))
+                    and attempts < len(pool.slots) * 2
+                    and (pool.has_available_session() or pool.next_available_delay() is not None)
+                ):
                     retry_counts[job_key] = attempts + 1
                     print(f"{job[0].name}: chuyển sang phiên ChatGPT khác do giới hạn ({error})", file=sys.stderr, flush=True)
                     queue.put_nowait(job)
