@@ -97,8 +97,10 @@ class GpuBudgetGuard:
         batch_idx: int,
         checkpoint_dir: pathlib.Path | str,
         metrics: dict[str, Any],
+        *,
+        force: bool = False,
     ) -> pathlib.Path | None:
-        if batch_idx % self.checkpoint_every_batches != 0 and not self.should_stop():
+        if not force and batch_idx % self.checkpoint_every_batches != 0 and not self.should_stop():
             return None
         ckpt_root = pathlib.Path(checkpoint_dir)
         ckpt_root.mkdir(parents=True, exist_ok=True)

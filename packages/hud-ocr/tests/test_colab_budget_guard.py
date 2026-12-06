@@ -15,7 +15,7 @@ PKG_ROOT = pathlib.Path(__file__).resolve().parents[1]
 if str(PKG_ROOT) not in sys.path:
     sys.path.insert(0, str(PKG_ROOT))
 
-from colab_calibrate_set19 import load_entries, load_joined_entries  # noqa: E402
+from colab_calibrate_set19 import load_entries, load_joined_entries, run_calibration  # noqa: E402
 from export_calibration_labels import export_calibration_labels  # noqa: E402
 from tft_hud_ocr.colab_budget import GpuBudgetGuard, PolicyViolationError, auto_disconnect_colab  # noqa: E402
 
@@ -531,6 +531,46 @@ class ExportCalibrationLabelsTests(unittest.TestCase):
         with self.assertRaisesRegex(PolicyViolationError, "canonical_sha256.*match"):
             export_calibration_labels(*inputs)
         self.assertEqual(self.output.read_bytes(), published)
+
+    def test_run_calibration_final_checkpoint_flush_and_resume(self) -> None:
+        observations = [(40, False), (85, True), None, (70, True), (30, False)]
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            empty_dir = root / "empty"
+            empty_guard = GpuBudgetGuard(max_gpu_minutes=5.0, checkpoint_every_batches=4)
+            self.assertEqual(run_calibration([], empty_guard, 2, empty_dir), 0)
+            empty_ckpt = json.loads((empty_dir / "ckpt-batch-0.json").read_text(encoding="utf-8"))
+            self.assertEqual(empty_ckpt["metrics"]["processed_entries"], 0)
+            self.assertEqual(empty_ckpt["metrics"]["total_entries"], 0)
+
+            ticks = iter([0.0, 0.0, 0.0, 0.0, 360.0, 360.0])
+            guard_stop = GpuBudgetGuard(
+                max_gpu_minutes=5.0,
+                checkpoint_every_batches=10,
+                clock=lambda: next(ticks, 360.0),
+            )
+            resume_dir = root / "resume"
+            processed = run_calibration(observations, guard_stop, 2, resume_dir)
+            self.assertEqual(processed, 2)
+            ckpt1 = json.loads((resume_dir / "ckpt-batch-1.json").read_text(encoding="utf-8"))
+            self.assertTrue(ckpt1["stopped_on_budget"])
+            self.assertEqual(ckpt1["metrics"]["processed_entries"], 2)
+
+            guard_finish = GpuBudgetGuard(max_gpu_minutes=5.0, checkpoint_every_batches=10)
+            resumed_total = run_calibration(observations, guard_finish, 2, resume_dir, resume=True)
+            self.assertEqual(resumed_total, 5)
+            ckpt_final = json.loads((resume_dir / "ckpt-batch-3.json").read_text(encoding="utf-8"))
+            self.assertEqual(ckpt_final["metrics"]["processed_entries"], 5)
+            self.assertEqual(ckpt_final["metrics"]["labeled_entries"], 4)
+
+            baseline_dir = root / "baseline"
+            baseline_guard = GpuBudgetGuard(max_gpu_minutes=5.0, checkpoint_every_batches=10)
+            self.assertEqual(run_calibration(observations, baseline_guard, 2, baseline_dir), 5)
+            baseline_ckpt = json.loads((baseline_dir / "ckpt-batch-3.json").read_text(encoding="utf-8"))
+            self.assertEqual(
+                ckpt_final["metrics"],
+                baseline_ckpt["metrics"],
+            )
 
 
 if __name__ == "__main__":

@@ -37,13 +37,12 @@ class UnknownCoercionError(PolicyViolationError):
 
 def is_numeric(value):
     if type(value) in (int, float):
-        return True
+        return math.isfinite(value)
     if isinstance(value, str):
         try:
-            float(value)
+            return math.isfinite(float(value))
         except ValueError:
             return False
-        return True
     return False
 
 
@@ -112,6 +111,25 @@ def unknown_flag_field(key):
     return {"hudGoldUnknown": "gold", "hudLevelUnknown": "level"}.get(key)
 
 
+def telemetry_status(row, key):
+    top_status = row.get("status")
+    if top_status is not None and top_status not in STATUSES:
+        raise ValueError(f"{key}: invalid status {top_status!r}.")
+    telemetry = row.get(key)
+    nested_status = None
+    if isinstance(telemetry, dict) and "status" in telemetry:
+        raw_nested = telemetry["status"]
+        if not isinstance(raw_nested, dict):
+            if raw_nested not in STATUSES:
+                raise ValueError(f"{key}.status: invalid status {raw_nested!r}.")
+            nested_status = raw_nested
+    if top_status is not None and nested_status is not None and top_status != nested_status:
+        raise PolicyViolationError(
+            f"{key}: conflicting status metadata {top_status!r} vs {nested_status!r}."
+        )
+    return top_status if top_status is not None else nested_status
+
+
 def telemetry_fields(row, key):
     telemetry = row.get(key)
     if not isinstance(telemetry, dict):
@@ -133,6 +151,7 @@ def telemetry_fields(row, key):
                            defer_numeric_coercion=key == "prediction")
         for field, value in telemetry.items()
         if unknown_flag_field(field) is None
+        and not (field == "status" and not isinstance(value, dict))
     }
     for field, flag in unknown_flags.items():
         if flag:
@@ -188,16 +207,18 @@ def evaluate(holdout_manifest, predictions, *, min_accuracy=0.90, max_unknown_co
     unknown_coercion = 0
     first_coercion = None
     for digest, row in holdout.items():
+        row_status = telemetry_status({"expected": {}, **row}, "expected")
         expected = telemetry_fields({"expected": {}, **row}, "expected")
         if count >= min_samples and not expected:
             raise ValueError(f"Holdout sample {digest} requires expected telemetry for scoring.")
         if digest in predicted_rows:
             prediction = predicted_rows[digest]
             predicted = telemetry_fields(prediction, "prediction")
+            prediction_status = telemetry_status(prediction, "prediction")
             try:
                 correct += score_sample(
-                    expected, predicted, row_status=row.get("status"),
-                    prediction_status=prediction.get("status"),
+                    expected, predicted, row_status=row_status,
+                    prediction_status=prediction_status,
                 )
             except UnknownCoercionError as exc:
                 unknown_coercion += exc.count
