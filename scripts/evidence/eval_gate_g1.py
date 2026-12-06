@@ -198,10 +198,29 @@ def evaluate(holdout_manifest, predictions, *, min_accuracy=0.90, max_unknown_co
 
     holdout_doc = json.loads(holdout_manifest.read_text(encoding="utf-8"))
     prediction_doc = json.loads(predictions.read_text(encoding="utf-8"))
+    holdout_v2 = isinstance(holdout_doc, dict) and holdout_doc.get("schema") == "tft.evidence.manifest.v2"
+    for label, document in (("holdout", holdout_doc), ("prediction", prediction_doc)):
+        if not isinstance(document, dict):
+            continue
+        if document.get("evidence_kind") == "synthetic":
+            raise PolicyViolationError(f"Gate G1 rejects synthetic {label} documents.")
+        declared_split = document.get("split")
+        if declared_split is not None and declared_split != SPLIT:
+            raise PolicyViolationError(f"Gate G1 requires {label} document split={SPLIT!r}, got {declared_split!r}.")
     holdout_rows = holdout_doc.get("entries") if isinstance(holdout_doc, dict) else holdout_doc
     prediction_rows = prediction_doc.get("predictions") if isinstance(prediction_doc, dict) else prediction_doc
     if not isinstance(holdout_rows, list) or not isinstance(prediction_rows, list):
         raise ValueError("Expected entries and predictions lists")
+    if any(not isinstance(row, dict) for row in holdout_rows):
+        raise ValueError("Every holdout row must be a JSON object.")
+    if any(not isinstance(row, dict) for row in prediction_rows):
+        raise ValueError("Every prediction row must be a JSON object.")
+    if holdout_v2:
+        for row in holdout_rows:
+            if row.get("patch_status") not in {"resolved", "pinned"}:
+                raise PolicyViolationError(
+                    f"tft.evidence.manifest.v2 holdout requires patch_status='resolved' or 'pinned', got {row.get('patch_status')!r}."
+                )
     holdout = index_rows(holdout_rows, holdout=True)
     predicted_rows = index_rows(prediction_rows, holdout=False)
     isolation = require_ruleset_isolation or (isinstance(holdout_doc, dict) and holdout_doc.get("schema") == "tft.evidence.manifest.v2") or any(

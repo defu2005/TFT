@@ -340,8 +340,9 @@ def canonicalize_document(
         if len(matches) != 1:
             raise ValueError("Patch selector must resolve to exactly one registered ruleset")
         selected = matches[0]
-        lexicon_path = (pathlib.Path(patch_registry_path or DEFAULT_PATCH_REGISTRY).resolve().parent.parent
-                        / selected["lexicon_path"]).resolve()
+        reg_resolved = pathlib.Path(patch_registry_path or DEFAULT_PATCH_REGISTRY).resolve()
+        asset_root = reg_resolved.parent.parent if reg_resolved.parent.name == "contracts" else reg_resolved.parent
+        lexicon_path = (asset_root / selected["lexicon_path"]).resolve()
         actual_sha = hashlib.sha256(lexicon_path.read_bytes().replace(b"\r\n", b"\n")).hexdigest().lower()
         expected_sha = str(selected.get("lexicon_sha256") or "").lower()
         if not expected_sha or actual_sha != expected_sha:

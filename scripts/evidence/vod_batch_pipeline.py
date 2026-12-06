@@ -284,10 +284,24 @@ def process_batch(
                 results.append({"video_id": video_id, "status": "already_recorded"})
                 continue
             if not already_recorded:
+                patch_metadata = {key: item.get(key) for key in (
+                    "set_id", "patch_id", "patch_status", "ruleset_id",
+                ) if item.get(key) is not None}
+                if doc.get("schema") == "tft.evidence.manifest.v2":
+                    proposed_entry = crops.evidence_entry(
+                        video, split=split, patch=patch, source=canonical_url, digest=digest,
+                        drive_id="preflight", video_id=video_id, canonical_url=canonical_url,
+                        **patch_metadata,
+                    )
+                    proposed_doc = {**doc, "entries": [*doc["entries"], proposed_entry]}
+                    errors = drive_manifest.validate_manifest_doc(proposed_doc)
+                    if errors:
+                        raise ValueError(f"Invalid v2 {split} entry before Drive upload: {', '.join(errors)}")
                 drive_id = drive_manifest.upload_to_drive(video, folder_id)
                 entry = crops.evidence_entry(
                     video, split=split, patch=patch, source=canonical_url, digest=digest,
                     drive_id=drive_id, video_id=video_id, canonical_url=canonical_url,
+                    **patch_metadata,
                 )
                 crops.append_entry(manifest_path, doc, entry)
                 known_hashes.add(digest)

@@ -64,6 +64,8 @@ def _backfill_manifest(manifest_path, registry_path=DEFAULT_REGISTRY, *, metadat
                 metadata=candidate
                 break
         raw={**entry,**{k:v for k,v in metadata.items() if v is not None and k != "environment"}}
+        if entry.get("environment") in (None, "") and metadata.get("environment") is not None:
+            raw["environment"] = metadata["environment"]
         if entry.get("legacy_patch_hint") and not str(entry["legacy_patch_hint"]).lower().endswith((".x",".*")) and not raw.get("patch"):
             raw["patch"]=entry["legacy_patch_hint"]
         if _time_window(raw)[0] is None:
@@ -92,6 +94,8 @@ def _backfill_manifest(manifest_path, registry_path=DEFAULT_REGISTRY, *, metadat
             else: entry.pop("published_at_utc",None)
         else:
             entry.update(patch=None,ruleset_id=None)
+            if raw.get("environment") is not None:
+                entry["environment"] = raw["environment"]
             for field in ("major_patch", "micro_patch", "hotfix_id", "ruleset_ref", "lexicon_path"):
                 entry.pop(field, None)
             if result.published_at_utc: entry["published_at_utc"]=result.published_at_utc

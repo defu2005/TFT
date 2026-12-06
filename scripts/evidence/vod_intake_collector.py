@@ -414,6 +414,22 @@ def collect_intake_queue(
             else: stats["rejected_non_set19"] += 1
             continue
         resolved_set = resolution.set_id
+        explicit_set = _normalized_set_value(entry)
+        explicit_set_id = f"set{explicit_set}" if explicit_set.isdecimal() else None
+        patch_major = re.match(r"^(\d+)\.", str(entry.get("patch") or "").strip())
+        patch_set_id = f"set{patch_major.group(1)}" if patch_major else None
+        contradictory_set_metadata = (
+            explicit_set_id is not None and (
+                (resolved_set is not None and explicit_set_id != resolved_set)
+                or (patch_set_id is not None and explicit_set_id != patch_set_id)
+            )
+        )
+        conflicting_set_metadata = (
+            has_conflicting_set_metadata(entry) if filters == {"set19"} else False
+        )
+        if contradictory_set_metadata or conflicting_set_metadata:
+            stats["rejected_non_set19"] += 1
+            continue
         if filters is not None and resolved_set and resolved_set not in filters:
             stats["rejected_non_set19"] += 1
             continue
@@ -424,14 +440,27 @@ def collect_intake_queue(
         else:
             tags_text = str(raw_tags)
         searchable_pbe_text = " ".join(str(entry.get(k) or "") for k in ("title", "description")) + " " + tags_text
-        explicit_pbe = str(entry.get("environment") or "").lower() == "pbe" or bool(re.search(r"\bpbe\b", searchable_pbe_text, re.I)) or str(entry.get("patch") or "").lower().endswith("-pbe")
+        explicit_pbe = str(entry.get("environment") or "").strip().lower() == "pbe" or bool(re.search(r"\bpbe\b", searchable_pbe_text, re.I)) or str(entry.get("patch") or "").lower().endswith("-pbe")
         legacy_patch_compat = legacy_eligible and resolution.reason == "PBE metadata is disabled" and not explicit_pbe
-        if source_status == "blocked" or (resolution.patch_status == "conflict" and not legacy_patch_compat) or not (
-            legacy_eligible
-            or (filters is None and resolved_set in registry.get("sets", {}))
-            or (filters is not None and resolved_set in filters)
-            or (trusted and not has_conflicting_set_metadata(entry) and filters == {"set19"})
-        ):
+        if filters == {"set19"}:
+            admitted = (
+                legacy_eligible
+                or (resolution.patch_status in {"resolved", "pinned"} and resolved_set == "set19")
+                or (trusted and not conflicting_set_metadata)
+            )
+        elif filters is None:
+            admitted = (
+                resolution.patch_status in {"resolved", "pinned"}
+                and resolved_set in registry.get("sets", {})
+                and not conflicting_set_metadata
+            )
+        else:
+            admitted = (
+                resolution.patch_status in {"resolved", "pinned"}
+                and resolved_set in filters
+                and not conflicting_set_metadata
+            )
+        if source_status == "blocked" or (resolution.patch_status == "conflict" and not legacy_patch_compat) or not admitted:
             stats["rejected_non_set19"] += 1
             continue
         if resolution.environment == "pbe" and not allow_pbe:
@@ -508,6 +537,15 @@ def _merge_item_metadata(item: dict[str, Any], other: dict[str, Any]) -> None:
             continue
         if value is not None:
             item[key] = value
+    if (other.get("patch_status") in {"resolved", "pinned"}
+            and other.get("patch_id") and other.get("ruleset_id")):
+        resolution_bundle = (
+            "patch", "patch_id", "patch_status", "set_id", "major_patch", "micro_patch",
+            "hotfix_id", "environment", "ruleset_id", "candidate_patch_ids", "published_at_utc",
+            "resolution_source", "lexicon_path", "lexicon_sha256",
+        )
+        for key in resolution_bundle:
+            item[key] = other.get(key)
 
 
 def merge_intake_queues(

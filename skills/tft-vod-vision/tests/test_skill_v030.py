@@ -59,6 +59,31 @@ class SkillV030Tests(unittest.TestCase):
                     ruleset_id=one["ruleset_ref"]["ruleset_id"],
                 )
 
+    def test_canonicalize_resolves_lexicon_from_relocated_registry_asset_root(self) -> None:
+        evidence_scripts = str(REPO_ROOT / "scripts" / "evidence")
+        if evidence_scripts not in sys.path:
+            sys.path.insert(0, evidence_scripts)
+        import patch_registry
+        registry = patch_registry.load_patch_registry()
+        selected = next(p for p in registry["patches"]
+                        if p["set_id"] == "set19" and p["environment"] == "live")
+        with tempfile.TemporaryDirectory() as temp:
+            root = pathlib.Path(temp)
+            asset = root / "assets" / "set19.json"
+            asset.parent.mkdir()
+            shutil.copyfile(patch_registry.REPO_ROOT / selected["lexicon_path"], asset)
+            relocated = dict(selected, lexicon_path="assets/set19.json")
+            custom_registry = dict(registry, patches=[relocated])
+            registry_path = root / "registry.json"
+            registry_path.write_text(json.dumps(custom_registry), encoding="utf-8")
+            with mock.patch.object(patch_registry, "load_patch_registry", return_value=custom_registry):
+                canonical, report = canonicalize_vod_output.canonicalize_document(
+                    {}, patch_registry_path=registry_path,
+                    ruleset_id=relocated["ruleset_ref"]["ruleset_id"],
+                )
+        self.assertTrue(report["valid"], report)
+        self.assertEqual(report["canonicalization_meta"]["lexicon_sha256"], selected["lexicon_sha256"])
+
     def test_default_canonicalization_does_not_import_patch_registry(self) -> None:
         sys.modules.pop("patch_registry", None)
         evidence_scripts = str(REPO_ROOT / "scripts" / "evidence")

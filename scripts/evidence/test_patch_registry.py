@@ -418,18 +418,23 @@ class PatchRegistryTests(unittest.TestCase):
         manifest = {"schema": "tft.evidence.manifest.v2", "entries": [
             {"video_id": "explicit-live", "set_id": "set19", "environment": "live",
              "patch": "19.1b", "title": "TFT Patch 19.1b", "upload_date": "2026-11-28"},
+            {"video_id": "cached-pbe", "set_id": "set19", "patch": "19.2-pbe",
+             "title": "TFT Set 19 PBE Patch 19.2"},
         ]}
-        cache = {"explicit-live": {"environment": "pbe", "title": "TFT Patch 19.1b"}}
+        cache = {"explicit-live": {"environment": "pbe", "title": "TFT Patch 19.1b"},
+                 "cached-pbe": {"environment": "pbe", "title": "TFT Set 19 PBE Patch 19.2"}}
         with tempfile.TemporaryDirectory() as td:
             path = Path(td) / "manifest.json"
             cache_path = Path(td) / "cache.json"
             path.write_text(json.dumps(manifest), encoding="utf-8")
             cache_path.write_text(json.dumps(cache), encoding="utf-8")
             backfill_manifest(path, REGISTRY_PATH, metadata_cache=cache_path)
-            entry = json.loads(path.read_text(encoding="utf-8"))["entries"][0]
+            entries = json.loads(path.read_text(encoding="utf-8"))["entries"]
+            entry, cached_entry = entries
         self.assertEqual(entry["patch_status"], "resolved")
         self.assertEqual(entry["environment"], "live")
         self.assertEqual(entry["ruleset_id"], "set19:19.1b:live")
+        self.assertEqual(cached_entry["environment"], "pbe")
 
     def test_boundary_day_backfill_is_ambiguous_on_repeated_runs(self):
         doc = {"schema": "tft.evidence.manifest.v2", "entries": [

@@ -326,7 +326,9 @@ def cmd_verify(args: argparse.Namespace) -> int:
         print(f"Manifest not found: {manifest_path}", file=sys.stderr)
         return 1
     doc = json.loads(manifest_path.read_text(encoding="utf-8"))
-    errors = validate_manifest_doc(doc)
+    errors = validate_manifest_doc(
+        doc, registry_path=getattr(args, "patch_registry", patch_registry.DEFAULT_REGISTRY)
+    )
     if errors:
         print(f"INVALID manifest ({manifest_path}):", file=sys.stderr)
         for err in errors:
@@ -370,6 +372,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_ver = sub.add_parser("verify", help="Verify manifest schema and evidence invariants")
     p_ver.add_argument("manifest_path", help="Path to manifest JSON file")
+    p_ver.add_argument("--patch-registry", default=str(patch_registry.DEFAULT_REGISTRY))
     p_ver.set_defaults(func=cmd_verify)
 
     return parser

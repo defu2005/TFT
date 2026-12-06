@@ -200,6 +200,10 @@ def extract_hud_crops(
         if patch_status not in {"resolved", "pinned"} or not all(str(value or "").strip() for value in (set_id, patch_id, ruleset_id, lexicon_path, lexicon_sha256)):
             raise ValueError("Patch metadata requires resolved or pinned status and non-empty set_id, patch_id, ruleset_id, lexicon_path, and lexicon_sha256")
         lexicon_file = Path(lexicon_path)
+        if not lexicon_file.is_absolute() and not lexicon_file.is_file():
+            repo_relative = drive_manifest.REPO_ROOT / lexicon_file
+            if repo_relative.is_file():
+                lexicon_file = repo_relative
         if not lexicon_file.is_file():
             raise ValueError(f"Lexicon file is missing: {lexicon_file}")
         actual_sha = hashlib.sha256(lexicon_file.read_bytes().replace(b"\r\n", b"\n")).hexdigest().lower()

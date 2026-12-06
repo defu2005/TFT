@@ -10,6 +10,7 @@ import pathlib
 import subprocess
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest import mock
 
@@ -69,6 +70,18 @@ class DriveManifestTests(unittest.TestCase):
         self.assertEqual(drive_manifest.main(["verify", str(manifest_file)]), 0)
         doc = json.loads(manifest_file.read_text(encoding="utf-8"))
         self.assertEqual(doc["entries"][0]["sha256"], hashlib.sha256(b"real-set19-bytes").hexdigest())
+
+    def test_verify_accepts_and_forwards_custom_patch_registry(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            manifest_file = pathlib.Path(temp) / "manifest.json"
+            registry_file = pathlib.Path(temp) / "registry.json"
+            manifest_file.write_text(json.dumps({"entries": []}), encoding="utf-8")
+            registry_file.write_text("{}", encoding="utf-8")
+            with mock.patch.object(drive_manifest, "validate_manifest_doc", return_value=[]) as validate:
+                self.assertEqual(drive_manifest.main([
+                    "verify", str(manifest_file), "--patch-registry", str(registry_file),
+                ]), 0)
+            self.assertEqual(validate.call_args.kwargs["registry_path"], str(registry_file))
 
     def test_v2_null_patch_status_compatibility_and_safe_record_sort(self) -> None:
         entry = {
@@ -283,6 +296,54 @@ class DriveManifestTests(unittest.TestCase):
 
 
 class VodIntakeCollectorTests(unittest.TestCase):
+    def test_intake_rejects_unresolved_set_only_title_without_tft_context(self) -> None:
+        queue = vod_intake_collector.collect_intake_queue(
+            [{"url": "https://www.twitch.tv/videos/19190003", "title": "Set 19 of another game"}],
+            target_drive_folder_id="folder",
+        )
+        self.assertEqual(queue["items"], [])
+
+    def test_intake_rejects_contradictory_set_and_patch_even_when_unresolved(self) -> None:
+        unresolved = SimpleNamespace(
+            patch_id=None, set_id="set18", patch_status="unresolved", reason="unresolved",
+            major_patch=None, micro_patch=None, hotfix_id=None, environment=None, ruleset_id=None,
+            candidate_patch_ids=(), published_at_utc=None, resolution_source="none", lexicon_path=None,
+        )
+        with mock.patch.object(vod_intake_collector.patch_registry, "resolve_patch_metadata", return_value=unresolved):
+            queue = vod_intake_collector.collect_intake_queue(
+                [{"url": "https://www.twitch.tv/videos/19190004", "set": 18,
+                  "patch": "19.2", "title": "TFT Set 19 match"}],
+                target_drive_folder_id="folder", set_filter="all",
+            )
+        self.assertEqual(queue["items"], [])
+
+    def test_intake_rejects_whitespace_padded_pbe_environment(self) -> None:
+        queue = vod_intake_collector.collect_intake_queue(
+            [{"url": "https://www.twitch.tv/videos/19190005", "set": 19,
+              "title": "TFT Set 19 match", "environment": " pbe "}],
+            target_drive_folder_id="folder",
+        )
+        self.assertEqual(queue["items"], [])
+
+    def test_queue_merge_updates_resolution_bundle_without_changing_workflow_status(self) -> None:
+        url = "https://www.twitch.tv/videos/19190006"
+        base = {key: None for key in vod_intake_collector.ALLOWLISTED_ITEM_KEYS}
+        base.update(platform="twitch", video_id="19190006", canonical_url=url, status="uploaded",
+                    patch="19.x", patch_status="unresolved", candidate_patch_ids=[])
+        improved = dict(base, status="queued", patch="19.2", patch_id="19.2", patch_status="resolved",
+                        set_id="set19", major_patch=19, micro_patch=2, hotfix_id=None,
+                        environment="live", ruleset_id="set19:19.2:live",
+                        candidate_patch_ids=["19.2"], published_at_utc="2026-12-01T00:00:00Z",
+                        resolution_source="registry", lexicon_path="lexicon.json", lexicon_sha256="a" * 64)
+        merged = vod_intake_collector.merge_intake_queues(
+            {"items": [base]}, [{"items": [improved]}]
+        )["items"][0]
+        self.assertEqual(merged["status"], "uploaded")
+        for key in ("patch", "patch_id", "patch_status", "set_id", "major_patch", "micro_patch",
+                    "hotfix_id", "environment", "ruleset_id", "candidate_patch_ids",
+                    "published_at_utc", "resolution_source", "lexicon_path", "lexicon_sha256"):
+            self.assertEqual(merged[key], improved[key], key)
+
     def test_trusted_registered_source_accepted_and_blocked_source_rejected(self) -> None:
         sources = [
             {
