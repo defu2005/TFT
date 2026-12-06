@@ -587,6 +587,64 @@ class VodBatchTest(unittest.TestCase):
         self.assertEqual([e["file_name"].split("-", 1)[1] for e in crops_manifest["entries"]],
                          ["gold-000001.png", "level-000001.png"])
 
+    def test_min_duration_and_video_ids_filters_and_validation(self):
+        yt_short = {
+            "platform": "youtube", "video_id": "shortDev001",
+            "canonical_url": "https://www.youtube.com/watch?v=shortDev001",
+            "status": "queued", "patch": "19.1", "duration_sec": 700,
+        }
+        yt_dev = {
+            "platform": "youtube", "video_id": "devDrop1189",
+            "canonical_url": "https://www.youtube.com/watch?v=devDrop1189",
+            "status": "queued", "patch": "19.1", "duration_sec": 1189,
+        }
+        yt_real_1 = {
+            "platform": "youtube", "video_id": "realGame001",
+            "canonical_url": "https://www.youtube.com/watch?v=realGame001",
+            "status": "queued", "patch": "19.1", "duration_sec": 1374,
+        }
+        yt_real_2 = {
+            "platform": "youtube", "video_id": "realGame002",
+            "canonical_url": "https://www.youtube.com/watch?v=realGame002",
+            "status": "queued", "patch": "19.1", "duration_sec": 1537,
+        }
+        self.write_queue(yt_short, yt_dev, yt_real_1, yt_real_2)
+
+        r_min = self.process(platform="youtube", min_duration_sec=1300, max_duration_sec=1600, dry_run=True)
+        self.assertEqual([r["video_id"] for r in r_min["results"]], ["realGame001", "realGame002"])
+
+        r_ids = self.process(platform="youtube", video_ids="realGame002,shortDev001", dry_run=True)
+        self.assertEqual([r["video_id"] for r in r_ids["results"]], ["shortDev001", "realGame002"])
+
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            rc = batch.main([
+                "--queue", str(self.queue),
+                "--staging-dir", str(self.staging),
+                "--manifest-dir", str(self.manifests),
+                "--config", str(self.config),
+                "--platform", "youtube",
+                "--min-duration-sec", "1300",
+                "--video-ids", "realGame002",
+                "--dry-run",
+            ])
+        self.assertEqual(rc, 0)
+        cli_out = json.loads(buf.getvalue())
+        self.assertEqual([r["video_id"] for r in cli_out["results"]], ["realGame002"])
+
+        with self.assertRaisesRegex(ValueError, "min_duration_sec cannot exceed max_duration_sec"):
+            self.process(min_duration_sec=1500, max_duration_sec=1200, dry_run=True)
+        for bad_min in (True, 0, -1, 12.5):
+            with self.assertRaisesRegex(ValueError, "min_duration_sec must be a positive integer"):
+                self.process(min_duration_sec=bad_min, dry_run=True)
+        for bad_ids in (" , ", [], 123, b"abc", [None]):
+            with self.assertRaisesRegex(ValueError, "video_ids"):
+                self.process(video_ids=bad_ids, dry_run=True)
+
+        self.record("holdout-sealed", yt_real_1["canonical_url"], video_id="realGame001")
+        with self.assertRaisesRegex(ValueError, "split_conflict"):
+            self.process(split="calibration", platform="youtube", video_ids=["realGame001"], dry_run=True)
+
 
 if __name__ == "__main__":
     unittest.main()
