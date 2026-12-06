@@ -313,6 +313,29 @@ class SanityChecks(unittest.TestCase):
         result = sanity.validate_document(roi)
         self.assertFalse(result["valid"])
 
+    def test_events_only_player_scoped_scouting_and_benign_prose_limitations(self):
+        events_only = sanity.validate_document({
+            "coverage": {},
+            "boundary_candidates": [],
+            "timeline": [],
+            "events": [{"pts_ns": 1_000_000_000, "kind": "buy", "champion": "Ahri"}],
+            "limitations": ["No synthetic data were used."],
+        })
+        self.assertTrue(events_only["valid"], events_only)
+
+        scouting = sanity.validate_document(doc(
+            {"vod_ns": 0, "owner_id": "self", "view_mode": "self", "stage": "3-1", "hp": 96, "gold": 25, "level": 6, "xp": "0/20"},
+            {"vod_ns": 1_000_000_000, "owner_id": "opponent_2", "view_mode": "scout", "stage": "3-1", "hp": 32, "level": 4, "self": {"hp": 96, "level": 6}, "xp": "0/20"},
+            {"vod_ns": 2_000_000_000, "owner_id": "self", "view_mode": "self", "stage": "3-1", "hp": 96, "gold": 25, "level": 6, "xp": "0/20"},
+        ))
+        self.assertTrue(scouting["valid"], scouting)
+
+        self_regression = sanity.validate_document(doc(
+            {"vod_ns": 0, "owner_id": "self", "view_mode": "self", "stage": "3-1", "hp": 96, "gold": 25, "level": 6, "xp": "0/20"},
+            {"vod_ns": 1_000_000_000, "owner_id": "opponent_2", "view_mode": "scout", "stage": "3-1", "hp": 32, "level": 7, "self": {"hp": 96, "level": 5}, "xp": "0/20"},
+        ))
+        self.assertIn("level_regression", codes(self_regression))
+
 
 if __name__ == "__main__":
     unittest.main()

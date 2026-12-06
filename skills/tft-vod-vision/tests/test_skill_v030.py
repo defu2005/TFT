@@ -420,6 +420,17 @@ class SkillV030Tests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 pack_skill_bundle.read_bundle_version(fake_root)
 
+    def test_event_kind_conflict_with_event_type_is_rejected(self) -> None:
+        raw = {
+            "coverage": {},
+            "boundary_candidates": [],
+            "timeline": [],
+            "events": [{"pts_ns": 1000, "event_kind": "buy", "event_type": "sell"}],
+        }
+        _, report = canonicalize_vod_output.canonicalize_document(raw, require_complete=True)
+        self.assertFalse(report["valid"])
+        self.assertTrue(any("conflicting" in err for err in report["invariant_errors"]))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -130,23 +130,20 @@ def _normalization_pass(doc: dict[str, Any], enums: dict[str, list[str]]) -> tup
             if not isinstance(row, dict):
                 continue
             if section == "events":
-                aliases = [key for key in ("event_type", "type") if key in row]
-                values = [row[key] for key in aliases]
-                if len(values) == 2 and values[0] != values[1]:
-                    errors.append(f"events[{index}]: conflicting event_type/type values")
-                if "kind" in row:
-                    for key in aliases:
-                        if row[key] != row["kind"]:
-                            errors.append(f"events[{index}]: conflicting kind/{key} values")
-                elif aliases:
-                    alias_key = "event_type" if "event_type" in row else "type"
+                aliases = [key for key in ("event_kind", "event_type", "type") if key in row]
+                values = ([row["kind"]] if "kind" in row else []) + [row[key] for key in aliases]
+                if len(set(map(repr, values))) > 1:
+                    errors.append(f"events[{index}]: conflicting event kind/type aliases")
+                elif "kind" not in row and aliases:
+                    alias_key = next(key for key in ("event_kind", "event_type", "type") if key in row)
                     alias_value = row[alias_key]
-                    # Preserve the established invalid-enum diagnostic path for bad `type` values.
+                    # Preserve the established invalid-enum diagnostic path for bad `type` / `event_kind` values.
                     if alias_key == "event_type" or alias_value in enums.get("event_kind", []):
                         row["kind"] = alias_value
-                for key in aliases:
-                    if "kind" in row:
-                        row.pop(key, None)
+                if "kind" in row:
+                    for key in aliases:
+                        if row[key] == row["kind"]:
+                            row.pop(key, None)
     return out, errors
 
 
