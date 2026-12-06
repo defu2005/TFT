@@ -292,12 +292,18 @@ class ColabVodIngestTest(unittest.TestCase):
 
         q_rel = Path("compute-queue/vod-intake/queue.json")
         (author / q_rel).parent.mkdir(parents=True, exist_ok=True)
+        # Copy scripts/evidence modules needed by reconciled locked write if run standalone.
+        (author / "scripts" / "evidence").mkdir(parents=True, exist_ok=True)
+        for mod_name in ("extract_hud_crops.py", "vod_intake_collector.py", "drive_manifest.py", "patch_registry.py"):
+            src_mod = Path(__file__).with_name(mod_name)
+            if src_mod.exists():
+                (author / "scripts" / "evidence" / mod_name).write_text(src_mod.read_text(encoding="utf-8"), encoding="utf-8")
         initial_queue = {
             "schema": ingest.QUEUE_SCHEMA,
             "items": [
-                {"video_id": "vidUploaded1", "status": "queued"},
-                {"video_id": "vidSkipped2", "status": "queued"},
-                {"video_id": "vidQueued3", "status": "queued"},
+                {"platform": "youtube", "video_id": "vidUploaded1", "canonical_url": "https://www.youtube.com/watch?v=vidUploaded1", "patch": "19.1", "status": "queued"},
+                {"platform": "youtube", "video_id": "vidSkipped2", "canonical_url": "https://www.youtube.com/watch?v=vidSkipped2", "status": "queued"},
+                {"platform": "youtube", "video_id": "vidQueued3", "canonical_url": "https://www.youtube.com/watch?v=vidQueued3", "status": "queued"},
             ],
         }
         (author / q_rel).write_text(json.dumps(initial_queue, indent=2), encoding="utf-8")
@@ -306,14 +312,16 @@ class ColabVodIngestTest(unittest.TestCase):
         subprocess.run(["git", "-C", str(author), "push", "origin", "HEAD"], check=True, capture_output=True)
         subprocess.run(["git", "clone", str(origin), str(colab_clone)], check=True, capture_output=True)
 
-        # Simulate prior Colab batch mutating queue.json locally while upstream also updates queue.json.
+        # Simulate prior Colab batch mutating queue.json locally while upstream updates patch & adds rows.
         local_queue = json.loads((colab_clone / q_rel).read_text(encoding="utf-8"))
         local_queue["items"][0]["status"] = "uploaded"
+        local_queue["items"][0]["split"] = "holdout-sealed"
         local_queue["items"][1]["status"] = "skipped_duplicate"
         (colab_clone / q_rel).write_text(json.dumps(local_queue, indent=2), encoding="utf-8")
 
         remote_queue = json.loads((author / q_rel).read_text(encoding="utf-8"))
-        remote_queue["items"].append({"video_id": "vidNewUpstream4", "status": "queued"})
+        remote_queue["items"][0]["patch"] = "19.2"
+        remote_queue["items"].append({"platform": "youtube", "video_id": "vidNewUpstream4", "canonical_url": "https://www.youtube.com/watch?v=vidNewUpstream4", "status": "queued"})
         (author / q_rel).write_text(json.dumps(remote_queue, indent=2), encoding="utf-8")
         subprocess.run(["git", "-C", str(author), "add", str(q_rel)], check=True, capture_output=True)
         subprocess.run(["git", "-C", str(author), "commit", "-m", "upstream queue"], check=True, capture_output=True)
@@ -323,8 +331,23 @@ class ColabVodIngestTest(unittest.TestCase):
             "REPO_ROOT = Path('/content/tft-coach-monorepo')",
             f"REPO_ROOT = Path({repr(str(colab_clone))})",
         )
-        # Skip pip install in unit test by intercepting only pip calls.
+        # Skip pip install; first test that a failed git pull restores the local queue.
         real_run = subprocess.run
+
+        def fail_pull_run(cmd, *args, **kwargs):
+            if "pull" in cmd:
+                raise subprocess.CalledProcessError(1, cmd)
+            if len(cmd) >= 4 and cmd[1:4] == ["-m", "pip", "install"]:
+                return subprocess.CompletedProcess(cmd, 0)
+            return real_run(cmd, *args, **kwargs)
+
+        with mock.patch("subprocess.run", side_effect=fail_pull_run):
+            with self.assertRaises(subprocess.CalledProcessError):
+                exec(compile(patched_src, str(nb_path), "exec"), {})
+        restored = json.loads((colab_clone / q_rel).read_text(encoding="utf-8"))
+        restored_statuses = {row["video_id"]: row["status"] for row in restored["items"]}
+        self.assertEqual(restored_statuses["vidUploaded1"], "uploaded")
+        self.assertEqual(restored_statuses["vidSkipped2"], "skipped_duplicate")
 
         def fake_run(cmd, *args, **kwargs):
             if len(cmd) >= 4 and cmd[1:4] == ["-m", "pip", "install"]:
@@ -335,11 +358,13 @@ class ColabVodIngestTest(unittest.TestCase):
             exec(compile(patched_src, str(nb_path), "exec"), {})
 
         merged = json.loads((colab_clone / q_rel).read_text(encoding="utf-8"))
-        statuses = {row["video_id"]: row["status"] for row in merged["items"]}
-        self.assertEqual(statuses["vidUploaded1"], "uploaded")
-        self.assertEqual(statuses["vidSkipped2"], "skipped_duplicate")
-        self.assertEqual(statuses["vidQueued3"], "queued")
-        self.assertEqual(statuses["vidNewUpstream4"], "queued")
+        by_id = {row["video_id"]: row for row in merged["items"]}
+        self.assertEqual(by_id["vidUploaded1"]["status"], "uploaded")
+        self.assertEqual(by_id["vidUploaded1"]["split"], "holdout-sealed")
+        self.assertEqual(by_id["vidUploaded1"]["patch"], "19.2")
+        self.assertEqual(by_id["vidSkipped2"]["status"], "skipped_duplicate")
+        self.assertEqual(by_id["vidQueued3"]["status"], "queued")
+        self.assertEqual(by_id["vidNewUpstream4"]["status"], "queued")
 
 
 if __name__ == "__main__":
