@@ -39,7 +39,7 @@ def evidence_lock(manifest_dir: Path):
     return file_lock(manifest_dir / ".vod-evidence.lock")
 
 
-def read_manifest(path: Path, split: str) -> dict:
+def read_manifest(path: Path, split: str, *, registry_path=drive_manifest.patch_registry.DEFAULT_REGISTRY) -> dict:
     if not path.exists():
         return {
             "schema": "tft.evidence.manifest.v1",
@@ -48,7 +48,7 @@ def read_manifest(path: Path, split: str) -> dict:
             "entries": [],
         }
     doc = json.loads(path.read_text(encoding="utf-8"))
-    errors = drive_manifest.validate_manifest_doc(doc)
+    errors = drive_manifest.validate_manifest_doc(doc, registry_path=registry_path)
     if not errors and (declared_split := doc.get("split", split)) != split:
         errors.append(f"expected split {split!r}, found {declared_split!r}")
     if errors:
@@ -105,9 +105,11 @@ def evidence_entry(
     }
 
 
-def append_entry(path: Path, doc: dict, entry: dict) -> None:
+def append_entry(path: Path, doc: dict, entry: dict, *, registry_path=drive_manifest.patch_registry.DEFAULT_REGISTRY) -> None:
     updated = {**doc, "entries": [*doc["entries"], entry]}
-    errors = drive_manifest.validate_manifest_doc(updated)
+    if any(entry.get(key) is not None for key in ("patch_status", "ruleset_id", "set_id", "patch_id")):
+        updated["schema"] = "tft.evidence.manifest.v2"
+    errors = drive_manifest.validate_manifest_doc(updated, registry_path=registry_path)
     if errors:
         raise ValueError(f"Invalid evidence entry for {path}: {', '.join(errors)}")
     write_json_atomic(path, updated)
@@ -182,6 +184,7 @@ def extract_hud_crops(
     legacy_patch_hint: str | None = None,
     manifest_dir: Path = drive_manifest.DEFAULT_MANIFEST_DIR,
     config_path: Path = drive_manifest.DEFAULT_FOLDERS_CONFIG,
+    patch_registry_path=drive_manifest.patch_registry.DEFAULT_REGISTRY,
     dry_run: bool = False,
     interval_seconds: float = 10,
     max_crops: int | None = None,
@@ -218,7 +221,7 @@ def extract_hud_crops(
     result = {"dry_run": dry_run, "recorded": 0, "duplicates": 0}
 
     def check_holdout():
-        held_out = read_manifest(manifest_dir / "holdout-sealed.manifest.json", "holdout-sealed")
+        held_out = read_manifest(manifest_dir / "holdout-sealed.manifest.json", "holdout-sealed", registry_path=patch_registry_path)
         aliases = vod_aliases({**provenance, "file_name": video_path.name})
         for entry in held_out["entries"] + held_out.get("vod_assignments", []):
             if video_digest == str(entry.get("sha256", "")).lower() or aliases & vod_aliases(entry):
@@ -231,7 +234,7 @@ def extract_hud_crops(
         manifest_path = manifest_dir / "ocr-crops.manifest.json"
         with nullcontext() if dry_run else evidence_lock(manifest_dir):
             check_holdout()
-            require_real_manifest(read_manifest(manifest_path, "ocr-crops"))
+            require_real_manifest(read_manifest(manifest_path, "ocr-crops", registry_path=patch_registry_path))
 
         try:
             folder_id = _crop_folder_id(config_path)
@@ -260,7 +263,7 @@ def extract_hud_crops(
             ]
             with evidence_lock(manifest_dir):
                 check_holdout()
-                doc = read_manifest(manifest_path, "ocr-crops")
+                doc = read_manifest(manifest_path, "ocr-crops", registry_path=patch_registry_path)
                 require_real_manifest(doc)
                 seen = {entry["sha256"].lower() for entry in doc["entries"]}
                 journal_path = manifest_dir / ".pending-crop-uploads.json"
@@ -307,7 +310,7 @@ def extract_hud_crops(
                     )
                     destination = staged.replace(out_dir / name)
                     try:
-                        append_entry(manifest_path, doc, entry)
+                        append_entry(manifest_path, doc, entry, registry_path=patch_registry_path)
                     except BaseException:
                         destination.unlink(missing_ok=True)
                         raise

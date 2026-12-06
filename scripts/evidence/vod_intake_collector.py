@@ -46,7 +46,7 @@ FETCH_TRANSIENT_RE = re.compile(
 )
 SIDE_MODE_TITLE_RE = re.compile(r"\b(?:revival|hyper[\s-]+roll|double[\s-]+up|choncc)\b", re.IGNORECASE)
 TFT_TOKEN_RE = re.compile(r"\btft\b|\bteamfight\s+tactics\b", re.IGNORECASE)
-PATCH19_RE = re.compile(r"^19(?:\.[0-9a-zA-Z]+)?$")
+PATCH19_RE = re.compile(r"^19(?:\.[0-9a-zA-Z]+)?(?:-[a-zA-Z0-9]+)*$")
 TITLE_PATCH19_RE = re.compile(r"(?<![\w.])19\.\d+[a-z]?\b", re.IGNORECASE)
 REJECTED_LIVE_STATUSES = {"is_live", "is_upcoming", "post_live"}
 REJECTED_AVAILABILITIES = {"private", "subscriber_only", "needs_auth", "premium_only"}

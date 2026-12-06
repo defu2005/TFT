@@ -7,6 +7,7 @@ import io
 import json
 import os
 import pathlib
+import shutil
 import tempfile
 from threading import Event
 import unittest
@@ -85,6 +86,84 @@ class VodBatchTest(unittest.TestCase):
         self.assertEqual(drive_manifest.validate_manifest_doc(doc), [])
         self.assertEqual({entry["video_id"] for entry in doc["entries"]}, set("01234"))
         self.assertTrue(all(entry["evidence_kind"] == "real" for entry in doc["entries"]))
+
+    def test_tagged_holdout_v1_entry_is_preflighted_with_custom_registry(self):
+        self.write_queue({**self.item(77), "set_id": "set19", "patch_id": "19.2",
+                          "patch_status": "ambiguous", "ruleset_id": "set19:19.2:live"})
+        registry = self.root / "custom-registry.json"
+        registry.write_text(json.dumps({"schema": "tft.patch.registry.v1", "patches": []}), encoding="utf-8")
+        with mock.patch.object(batch, "download_vod", side_effect=self.download), \
+             mock.patch.object(drive_manifest, "upload_to_drive") as upload:
+            with self.assertRaisesRegex(ValueError, "before Drive upload"):
+                self.process(split="holdout-sealed", patch_registry_path=registry)
+        upload.assert_not_called()
+
+    def test_custom_registry_holdout_upload_and_append_use_same_registry(self):
+        import patch_registry
+
+        source_patch = next(
+            patch for patch in patch_registry.load_patch_registry()["patches"]
+            if patch["set_id"] == "set19" and patch["patch_id"] == "19.2-pbe" and patch["environment"] == "pbe"
+        )
+        custom_patch = json.loads(json.dumps(source_patch))
+        custom_patch.update(set_id="set190")
+        custom_patch["ruleset_ref"]["ruleset_id"] = "set190:19.2-pbe:pbe"
+        custom_patch["ruleset_ref"]["parent_patch_id"] = None
+        custom_patch["aliases"] = ["19.2-pbe"]
+        custom_registry_dir = self.root / "contracts"
+        custom_registry_dir.mkdir()
+        for relative in (custom_patch["lexicon_path"], custom_patch["ruleset_ref"]["ruleset_path"]):
+            target = custom_registry_dir / pathlib.Path(relative).relative_to("contracts")
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(drive_manifest.REPO_ROOT / relative, target)
+        custom_registry = custom_registry_dir / "custom-registry.json"
+        custom_registry.write_text(json.dumps({
+            "schema": "tft.patch_registry.v1",
+            "sets": {"set190": json.loads(json.dumps(
+                patch_registry.load_patch_registry()["sets"]["set19"]
+            ))},
+            "patches": [custom_patch],
+        }), encoding="utf-8")
+        item = self.item(78)
+        item.update(patch="19.2-pbe", set_id="set190", patch_id="19.2-pbe",
+                    patch_status="resolved", ruleset_id="set190:19.2-pbe:pbe")
+        self.write_queue(item)
+
+        with mock.patch.object(batch, "download_vod", side_effect=self.download), \
+             mock.patch.object(drive_manifest, "upload_to_drive", return_value="drive-custom") as upload:
+            result = self.process(split="holdout-sealed", patch_registry_path=custom_registry)
+
+        self.assertEqual(result["results"][0]["status"], "uploaded")
+        upload.assert_called_once()
+        manifest_path = self.manifests / "holdout-sealed.manifest.json"
+        doc = crops.read_manifest(manifest_path, "holdout-sealed", registry_path=custom_registry)
+        self.assertEqual(doc["schema"], "tft.evidence.manifest.v2")
+        self.assertEqual(doc["entries"][0]["drive_file_id"], "drive-custom")
+
+    def test_tagged_holdout_entry_upgrades_existing_v1_manifest(self):
+        import patch_registry
+
+        patch = next(patch for patch in patch_registry.load_patch_registry()["patches"]
+                     if patch["set_id"] == "set19" and patch["environment"] == "live"
+                     and patch["effective_to_utc"] is None)
+        item = self.item(79)
+        item.update(patch=patch["patch_id"], set_id=patch["set_id"], patch_id=patch["patch_id"],
+                    patch_status="resolved", ruleset_id=patch["ruleset_ref"]["ruleset_id"])
+        self.write_queue(item)
+        self.manifests.mkdir(exist_ok=True)
+        manifest_path = self.manifests / "holdout-sealed.manifest.json"
+        manifest_path.write_text(json.dumps({
+            "schema": "tft.evidence.manifest.v1", "split": "holdout-sealed",
+            "evidence_kind": "real", "entries": [],
+        }), encoding="utf-8")
+
+        with mock.patch.object(batch, "download_vod", side_effect=self.download), \
+             mock.patch.object(drive_manifest, "upload_to_drive", return_value="drive-v1"):
+            self.process(split="holdout-sealed")
+
+        doc = json.loads(manifest_path.read_text(encoding="utf-8"))
+        self.assertEqual(doc["schema"], "tft.evidence.manifest.v2")
+        self.assertEqual(doc["entries"][0]["ruleset_id"], item["ruleset_id"])
 
     def test_split_conflicts_use_id_and_canonical_url_in_all_manifests(self):
         cases = (
@@ -458,7 +537,7 @@ class VodBatchTest(unittest.TestCase):
         def write_png(_video, output):
             (output / "gold.png").write_bytes(b"crop bytes")
 
-        def fail_append(*_args):
+        def fail_append(*_args, **_kwargs):
             self.assertEqual(json.loads(journal.read_text(encoding="utf-8")), expected_pending)
             raise OSError("append failed")
 

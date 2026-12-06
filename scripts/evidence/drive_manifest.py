@@ -256,15 +256,14 @@ def cmd_record(args: argparse.Namespace) -> int:
         raise ValueError("Policy violation: 'holdout-sealed' strictly rejects non-real evidence.")
 
     drive_id = (args.drive_id or "").strip()
+    upload_folder_id = None
     if args.upload:
         cfg = load_folder_config(pathlib.Path(args.config))
         folder_key = cfg.get("split_to_folder", {}).get(args.split, args.split)
-        folder_id = cfg.get("folders", {}).get(folder_key)
-        if not folder_id:
+        upload_folder_id = cfg.get("folders", {}).get(folder_key)
+        if not upload_folder_id:
             raise ValueError(f"No Drive folder ID configured for split '{args.split}' (folder '{folder_key}').")
-        drive_id = upload_to_drive(local_file, folder_id)
-
-    if not drive_id:
+    if not drive_id and not args.upload:
         raise ValueError("Provide --drive-id <id> or pass --upload to upload via gdrive first.")
 
     manifest_path = pathlib.Path(args.manifest_dir) / f"{args.split}.manifest.json"
@@ -293,10 +292,10 @@ def cmd_record(args: argparse.Namespace) -> int:
         "evidence_kind": args.evidence_kind,
         "patch": args.patch,
         "source": args.source,
-        "drive_file_id": drive_id,
+        "drive_file_id": drive_id or "PreflightDriveFileId000000000000",
         "recorded_at": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
     }
-    tags = any(getattr(args, key, None) is not None for key in ("ruleset_id", "set_id", "patch_status"))
+    tags = any(getattr(args, key, None) is not None for key in ("ruleset_id", "set_id", "patch_status", "patch_id"))
     if tags:
         entry.update({key: getattr(args, key) for key in ("ruleset_id", "set_id", "patch_status") if getattr(args, key, None) is not None})
         entry["patch_id"] = getattr(args, "patch_id", None) or args.patch
@@ -312,6 +311,10 @@ def cmd_record(args: argparse.Namespace) -> int:
     errors = validate_manifest_doc(doc, registry_path=getattr(args, "patch_registry", patch_registry.DEFAULT_REGISTRY))
     if errors:
         raise ValueError("Manifest validation failed:\n- " + "\n- ".join(errors))
+
+    if args.upload:
+        drive_id = upload_to_drive(local_file, upload_folder_id)
+        entry["drive_file_id"] = drive_id
 
     manifest_path.parent.mkdir(parents=True, exist_ok=True)
     manifest_path.write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")

@@ -134,6 +134,20 @@ class DriveManifestTests(unittest.TestCase):
         self.assertTrue(drive_manifest.validate_manifest_doc({**doc, "entries": [{**entry, "evidence_kind": "synthetic"}]}))
         self.assertTrue(drive_manifest.validate_manifest_doc({**doc, "entries": [{**entry, "ruleset_id": "unknown"}]}))
 
+    def test_record_upload_preflights_invalid_v2_holdout(self) -> None:
+        sample = self.root / "invalid-holdout.mp4"
+        sample.write_bytes(b"holdout")
+        args = argparse.Namespace(
+            local_file=str(sample), split="holdout-sealed", evidence_kind="real", drive_id="",
+            upload=True, config=str(self.cfg_path), manifest_dir=str(self.manifest_dir), patch="19.1b",
+            source="https://twitch.tv/videos/123", set_id="set19", patch_id="19.1b",
+            patch_status="resolved", ruleset_id=None,
+        )
+        with mock.patch.object(drive_manifest, "upload_to_drive") as upload:
+            with self.assertRaisesRegex(ValueError, "Manifest validation failed"):
+                drive_manifest.cmd_record(args)
+        upload.assert_not_called()
+
     def test_reject_synthetic_in_holdout_sealed(self) -> None:
         sample = self.root / "synth.mp4"
         sample.write_bytes(b"synthetic")
@@ -507,6 +521,20 @@ class VodIntakeCollectorTests(unittest.TestCase):
             target_drive_folder_id="folder",
         )
         self.assertEqual(queue["items"][0]["patch"], "19.2")
+
+        hf = {"url": "https://www.twitch.tv/videos/20000030", "set": 19, "patch": "19.1b-hf1",
+              "title": "TFT Set 19", "upload_date": "20261202"}
+        hf_item = vod_intake_collector.collect_intake_queue([hf], target_drive_folder_id="folder")["items"][0]
+        self.assertEqual(hf_item["patch_status"], "resolved")
+        pbe_hyphen = {"url": "https://www.twitch.tv/videos/20000031", "set": 19, "patch": "19.2-pbe",
+                      "environment": "pbe", "title": "TFT Set 19 PBE", "upload_date": "20261202"}
+        self.assertEqual(vod_intake_collector.collect_intake_queue(
+            [pbe_hyphen], target_drive_folder_id="folder", allow_pbe=True
+        )["items"][0]["patch_status"], "resolved")
+        self.assertEqual(vod_intake_collector.collect_intake_queue(
+            [pbe_hyphen], target_drive_folder_id="folder")["items"], [])
+        self.assertEqual(vod_intake_collector.collect_intake_queue(
+            [{**hf, "set": 18}], target_drive_folder_id="folder")["items"], [])
 
     def test_registry_intake_multiset_side_modes_and_pbe_default(self) -> None:
         queue = vod_intake_collector.collect_intake_queue(
@@ -929,6 +957,46 @@ class GdriveUploaderBridgeTests(unittest.TestCase):
         self.assertEqual(summary["counts"]["dry_run_ready"], 1)
         self.assertEqual(summary["counts"]["missing_local_file"], 1)
         self.assertFalse((self.manifest_dir / "vods.manifest.json").exists())
+
+    def test_holdout_tagged_entry_preflights_and_forwards_v2_metadata(self) -> None:
+        item = {
+            "platform": "twitch", "video_id": "2940354550",
+            "canonical_url": "https://www.twitch.tv/videos/2940354550", "patch": "19.1b",
+            "set_id": "set19", "patch_id": "19.1b", "patch_status": "resolved",
+            "ruleset_id": "set19:19.1b:live", "status": "queued",
+        }
+        self.queue_path.write_text(json.dumps({"schema": "tft.vod.intake.queue.v1", "items": [item]}))
+        self.manifest_dir.mkdir()
+        (self.manifest_dir / "holdout-sealed.manifest.json").write_text(json.dumps({
+            "schema": "tft.evidence.manifest.v2", "split": "holdout-sealed",
+            "evidence_kind": "real", "entries": [],
+        }))
+        with mock.patch.object(drive_manifest, "upload_to_drive", return_value="1UploadedDriveFileId99") as upload:
+            result = gdrive_uploader_bridge.process_intake_queue(
+                queue_path=self.queue_path, staging_dir=self.staging, split="holdout-sealed",
+                manifest_dir=self.manifest_dir, config_path=self.cfg_path,
+            )
+        self.assertEqual(result["counts"]["uploaded"], 1)
+        recorded = json.loads((self.manifest_dir / "holdout-sealed.manifest.json").read_text())["entries"][0]
+        for key in ("set_id", "patch_id", "patch_status", "ruleset_id"):
+            self.assertEqual(recorded[key], item[key])
+        upload.assert_called_once()
+
+    def test_holdout_invalid_tagged_entry_fails_before_upload(self) -> None:
+        item = {
+            "platform": "twitch", "video_id": "2940354550",
+            "canonical_url": "https://www.twitch.tv/videos/2940354550", "patch": "19.1b",
+            "set_id": "set19", "patch_id": "19.1b", "patch_status": "ambiguous",
+            "ruleset_id": "set19:19.1b:live", "status": "queued",
+        }
+        self.queue_path.write_text(json.dumps({"schema": "tft.vod.intake.queue.v1", "items": [item]}))
+        with mock.patch.object(drive_manifest, "upload_to_drive") as upload:
+            with self.assertRaisesRegex(ValueError, "before Drive upload"):
+                gdrive_uploader_bridge.process_intake_queue(
+                    queue_path=self.queue_path, staging_dir=self.staging, split="holdout-sealed",
+                    manifest_dir=self.manifest_dir, config_path=self.cfg_path,
+                )
+        upload.assert_not_called()
 
     def test_upload_and_deduplicate_repeat(self) -> None:
         with mock.patch.object(drive_manifest, "upload_to_drive", return_value="1UploadedDriveFileId99") as mocked_upload:
