@@ -431,13 +431,38 @@
     },
     {
       "set_id": "set19",
+      "patch_id": "19.1-pbe",
+      "major_patch": "19.1",
+      "micro_patch": null,
+      "hotfix_id": null,
+      "environment": "pbe",
+      "effective_from_utc": "2026-11-17T18:00:00Z",
+      "effective_to_utc": "2026-12-02T00:00:00Z",
+      "lexicon_path": "contracts/lexicons/set19/19.1-pbe.json",
+      "lexicon_sha256": "61afb6ca68a13bd292cfbe11e791dba6d0bec6b33ccae4fe361d64051124f6f7",
+      "ruleset_ref": {
+        "ruleset_id": "set19:19.1-pbe:pbe",
+        "ruleset_path": "contracts/rulesets/set19/19.1-pbe-pbe.json",
+        "ruleset_sha256": "b64ff73edd3ae9013a83575438bcbf67530b7d50563be5c9e9d174229aa1f2fd",
+        "parent_patch_id": null
+      },
+      "aliases": [
+        "19.1-pbe",
+        "19.1 pbe"
+      ],
+      "interval_status": "sourced",
+      "source": "https://www.leagueoflegends.com/en-us/news/game-updates/",
+      "retrieved_at_utc": "2026-12-06T00:00:00Z"
+    },
+    {
+      "set_id": "set19",
       "patch_id": "19.1",
       "major_patch": "19.1",
       "micro_patch": null,
       "hotfix_id": null,
       "environment": "live",
-      "effective_from_utc": "2026-11-18T18:00:00Z",
-      "effective_to_utc": "2026-11-25T18:00:00Z",
+      "effective_from_utc": "2026-12-02T00:00:00Z",
+      "effective_to_utc": "2026-12-03T00:00:00Z",
       "lexicon_path": "contracts/lexicons/set19/19.1.json",
       "lexicon_sha256": "9a3f30a517ae665937089475a72702cbb8063be2a24ea4af8a2790e4e57e6c6c",
       "ruleset_ref": {
@@ -451,7 +476,7 @@
         "19.1"
       ],
       "interval_status": "sourced",
-      "source": "repo:manifests/evidence/calibration.manifest.json + live Set 19 verification",
+      "source": "https://www.leagueoflegends.com/en-us/news/game-updates/",
       "retrieved_at_utc": "2026-12-06T00:00:00Z"
     },
     {
@@ -461,8 +486,8 @@
       "micro_patch": "b",
       "hotfix_id": null,
       "environment": "live",
-      "effective_from_utc": "2026-11-25T18:00:00Z",
-      "effective_to_utc": "2026-12-02T18:00:00Z",
+      "effective_from_utc": "2026-12-03T00:00:00Z",
+      "effective_to_utc": null,
       "lexicon_path": "contracts/lexicons/set19/19.1b.json",
       "lexicon_sha256": "489aeb731098b7e58f90e2265698a8b653efa043e6c00a0d13e7c70d586ae0d0",
       "ruleset_ref": {
@@ -476,7 +501,7 @@
         "19.1b"
       ],
       "interval_status": "sourced",
-      "source": "repo:manifests/evidence/calibration.manifest.json + live Set 19 verification",
+      "source": "https://www.leagueoflegends.com/en-us/news/game-updates/",
       "retrieved_at_utc": "2026-12-06T00:00:00Z"
     },
     {
@@ -486,8 +511,8 @@
       "micro_patch": "b",
       "hotfix_id": "hf1",
       "environment": "live",
-      "effective_from_utc": "2026-12-02T18:00:00Z",
-      "effective_to_utc": "2026-12-09T18:00:00Z",
+      "effective_from_utc": "2026-12-03T00:00:00Z",
+      "effective_to_utc": null,
       "lexicon_path": "contracts/lexicons/set19/19.1b-hf1.json",
       "lexicon_sha256": "7de29bc4e806822619f0f27d174061c1f32dd582c2fbaccacbdbfa82dc27e4bb",
       "ruleset_ref": {
@@ -500,9 +525,9 @@
         "19.1b-hf1",
         "19.1b hf1"
       ],
-      "interval_status": "sourced",
-      "source": "repo:manifests/evidence/calibration.manifest.json + live Set 19 verification",
-      "retrieved_at_utc": "2026-12-06T00:00:00Z"
+      "interval_status": "unsourced",
+      "source": null,
+      "retrieved_at_utc": null
     },
     {
       "set_id": "set19",
@@ -511,7 +536,7 @@
       "micro_patch": "c",
       "hotfix_id": null,
       "environment": "live",
-      "effective_from_utc": "2026-12-09T18:00:00Z",
+      "effective_from_utc": "2026-12-03T00:00:00Z",
       "effective_to_utc": null,
       "lexicon_path": "contracts/lexicons/set19/19.1c.json",
       "lexicon_sha256": "eca3677bb5d1765a1cf8c3ddbee944086b4803f98b63c5305b944852be90462c",
@@ -525,9 +550,9 @@
         "19.1c",
         "19.1c"
       ],
-      "interval_status": "sourced",
-      "source": "repo:manifests/evidence/calibration.manifest.json + live Set 19 verification",
-      "retrieved_at_utc": "2026-12-06T00:00:00Z"
+      "interval_status": "unsourced",
+      "source": null,
+      "retrieved_at_utc": null
     },
     {
       "set_id": "set19",
@@ -536,7 +561,7 @@
       "micro_patch": null,
       "hotfix_id": null,
       "environment": "pbe",
-      "effective_from_utc": "2026-12-01T00:00:00Z",
+      "effective_from_utc": "2026-12-02T00:00:00Z",
       "effective_to_utc": null,
       "lexicon_path": "contracts/lexicons/set19/19.2-pbe.json",
       "lexicon_sha256": "de81a4d383d1241c8e6edfc66bfac4440448c1f2940f8342ff941f2ec013e797",
@@ -550,9 +575,9 @@
         "19.2-pbe",
         "19.2 pbe"
       ],
-      "interval_status": "sourced",
-      "source": "repo:manifests/evidence/calibration.manifest.json + live Set 19 verification",
-      "retrieved_at_utc": "2026-12-06T00:00:00Z"
+      "interval_status": "unsourced",
+      "source": null,
+      "retrieved_at_utc": null
     },
     {
       "set_id": "set20",

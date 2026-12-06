@@ -1,0 +1,10 @@
+{
+  "schema": "tft.ruleset.v1",
+  "set_id": "set19",
+  "patch_id": "19.1-pbe",
+  "ruleset_id": "set19:19.1-pbe:pbe",
+  "environment": "pbe",
+  "lexicon_path": "contracts/lexicons/set19/19.1-pbe.json",
+  "lexicon_sha256": "61afb6ca68a13bd292cfbe11e791dba6d0bec6b33ccae4fe361d64051124f6f7",
+  "parent_patch_id": null
+}
