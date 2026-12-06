@@ -162,7 +162,7 @@ def check_single_instance_lock(store_probe_dir: Path | None = None) -> dict[str,
             "detail": f"Unable to import SingleInstanceLock: {exc}",
         }
 
-    def _run_probe(target: Path) -> dict[str, Any]:
+    def _run_probe(target: Path, *, owns_probe_store: bool) -> dict[str, Any]:
         primary = SingleInstanceLock(target)
         contender = SingleInstanceLock(target)
         acquired = False
@@ -175,14 +175,15 @@ def check_single_instance_lock(store_probe_dir: Path | None = None) -> dict[str,
         finally:
             contender.release()
             primary.release()
-        # Re-acquire after release to prove zero stale mutex/lock handle leaks.
-        recheck = SingleInstanceLock(target)
-        try:
-            reacquired = bool(recheck.acquire())
-        finally:
-            recheck.release()
-            if os.name != "nt":
-                recheck.lock_path.unlink(missing_ok=True)
+        if acquired:
+            # Re-acquire after release to prove zero stale mutex/lock handle leaks.
+            recheck = SingleInstanceLock(target)
+            try:
+                reacquired = bool(recheck.acquire())
+            finally:
+                recheck.release()
+                if owns_probe_store and os.name != "nt" and reacquired:
+                    recheck.lock_path.unlink(missing_ok=True)
         ok = acquired and duplicate_blocked and reacquired
         return {
             "status": "ok" if ok else "error",
@@ -195,9 +196,9 @@ def check_single_instance_lock(store_probe_dir: Path | None = None) -> dict[str,
 
     try:
         if store_probe_dir is not None:
-            return _run_probe(store_probe_dir)
+            return _run_probe(store_probe_dir, owns_probe_store=False)
         with TemporaryDirectory(prefix="tft-diagnose-lock-") as tmp_dir:
-            return _run_probe(Path(tmp_dir) / "probe-store")
+            return _run_probe(Path(tmp_dir) / "probe-store", owns_probe_store=True)
     except OSError as exc:
         return {
             "status": "error",
@@ -214,8 +215,13 @@ def _boxes_bounded_non_overlapping(
     size: tuple[int, int],
 ) -> tuple[bool, dict[str, Any], str | None]:
     width, height = size
+    vx1, vy1, vx2, vy2 = pixel_box_fn(profile["viewport"], size)
+    if not (0 <= vx1 < vx2 <= width and 0 <= vy1 < vy2 <= height):
+        return False, {}, f"viewport out of {width}x{height} bounds: {(vx1, vy1, vx2, vy2)}"
+    vp_size = (vx2 - vx1, vy2 - vy1)
+    vp_w, vp_h = vp_size
+
     boxes_to_check: list[tuple[str, Any]] = [
-        ("viewport", profile["viewport"]),
         ("gold", profile["gold"]),
         ("level", profile["level"]),
     ]
@@ -225,11 +231,11 @@ def _boxes_bounded_non_overlapping(
         for idx, box in enumerate(profile["shop_price"], start=1):
             boxes_to_check.append((f"shop_price_{idx}", box))
 
-    rendered: dict[str, list[int]] = {}
+    rendered: dict[str, list[int]] = {"viewport": [vx1, vy1, vx2, vy2]}
     for name, norm_box in boxes_to_check:
-        x1, y1, x2, y2 = pixel_box_fn(norm_box, size)
-        if not (0 <= x1 < x2 <= width and 0 <= y1 < y2 <= height):
-            return False, {}, f"{name} out of {width}x{height} bounds: {(x1, y1, x2, y2)}"
+        x1, y1, x2, y2 = pixel_box_fn(norm_box, vp_size)
+        if not (0 <= x1 < x2 <= vp_w and 0 <= y1 < y2 <= vp_h):
+            return False, {}, f"{name} out of {vp_w}x{vp_h} viewport bounds: {(x1, y1, x2, y2)}"
         rendered[name] = [x1, y1, x2, y2]
 
     shop_boxes = [rendered[f"shop_{idx}"] for idx in range(1, len(profile["shop"]) + 1)]
@@ -284,6 +290,13 @@ def check_roi_profiles(roi_profile_path: Path | None = None) -> dict[str, Any]:
 
     try:
         profile = hud_ocr.load_profile(roi_profile_path)
+        raw_labels = profile.get("level_labels")
+        if (
+            not isinstance(raw_labels, list)
+            or not raw_labels
+            or not all(isinstance(label, str) and label.strip() for label in raw_labels)
+        ):
+            raise ValueError("HUD profile requires non-empty string list 'level_labels'")
     except (OSError, ValueError, TypeError, json.JSONDecodeError) as exc:
         return {
             "status": "error",
@@ -307,7 +320,7 @@ def check_roi_profiles(roi_profile_path: Path | None = None) -> dict[str, Any]:
     return {
         "status": "ok",
         "profile_source": str(roi_profile_path) if roi_profile_path else "desktop_default",
-        "level_labels": list(profile.get("level_labels", [])),
+        "level_labels": list(raw_labels),
         "resolutions": resolutions,
         "detail": None,
     }

@@ -108,21 +108,51 @@ class DiagnoseEnvTests(unittest.TestCase):
         self.assertIn("ROI profile load failed", roi_res["detail"])
 
     def test_skip_ffv1_wrong_codec_none_stdout_and_cli_exit_one(self) -> None:
-        with mock.patch("shutil.which", return_value="/fake/tool"):
+        with mock.patch("shutil.which", side_effect=lambda name, path=None: f"/fake/{name}" if name in ("ffmpeg", "ffprobe") else None):
             skipped = diagnose_env.check_media_tools(probe_ffv1=False)
             self.assertEqual(skipped["status"], "ok")
             self.assertIsNone(skipped["ffv1_ready"])
 
+            seen_cmds: list[str] = []
+
             def bad_codec_run(cmd: list[str], capture_output: bool = True, text: bool = True, timeout: int = 20):
-                if "ffmpeg" in cmd[0]:
+                seen_cmds.append(Path(cmd[0]).name)
+                if "ffmpeg" in Path(cmd[0]).name:
                     Path(cmd[-1]).write_bytes(b"fake-mkv")
                     return subprocess.CompletedProcess(cmd, 0, stdout=None, stderr="")
                 return subprocess.CompletedProcess(cmd, 0, stdout=None, stderr="")
 
             err_media = diagnose_env.check_media_tools(probe_ffv1=True, runner=bad_codec_run)
+            self.assertEqual(seen_cmds, ["ffmpeg", "ffprobe"])
             self.assertEqual(err_media["status"], "error")
             self.assertFalse(err_media["ffv1_ready"])
             self.assertIsNone(err_media["codec_detected"])
+            self.assertIn("codec=None", err_media["detail"])
+
+        bad_labels = self.root / "bad_labels.json"
+        bad_labels.write_text(json.dumps({"level_labels": 1}), encoding="utf-8")
+        labels_res = diagnose_env.check_roi_profiles(bad_labels)
+        self.assertEqual(labels_res["status"], "error")
+        self.assertIn("ROI profile load failed", labels_res["detail"])
+
+        narrow_vp = self.root / "narrow_vp.json"
+        narrow_vp.write_text(json.dumps({"viewport": [0, 0, 0.5, 1], "gold": [0.5, 0.5, 0.5004, 0.6]}), encoding="utf-8")
+        vp_res = diagnose_env.check_roi_profiles(narrow_vp)
+        self.assertEqual(vp_res["status"], "error")
+        self.assertIn("viewport bounds", vp_res["detail"])
+
+        # Caller-owned active lock failure must never unlink the live lock path on POSIX
+        with mock.patch.object(diagnose_env, "os") as mock_os:
+            mock_os.name = "posix"
+            mock_os.environ = {}
+            mock_os.pathsep = ":"
+            fake_lock = mock.MagicMock()
+            fake_lock.acquire.return_value = False
+            fake_lock.mutex_name = "Local\\Fake"
+            with mock.patch("operator_ui.SingleInstanceLock", return_value=fake_lock):
+                lock_res = diagnose_env.check_single_instance_lock(store_probe_dir=self.root / "live-store")
+            self.assertEqual(lock_res["status"], "error")
+            fake_lock.lock_path.unlink.assert_not_called()
 
         buf = io.StringIO()
         with mock.patch("shutil.which", return_value=None):
