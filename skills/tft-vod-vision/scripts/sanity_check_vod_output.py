@@ -28,12 +28,17 @@ METADATA_KEYS = {
 
 def _flatten(row: dict[str, Any]) -> dict[str, Any]:
     out = dict(row)
-    sources = [row.get("fields")]
-    sources.extend(row.get(container) for container in CONTAINERS)
-    for nested in sources:
-        if not isinstance(nested, dict):
+    queue: list[Any] = [row.get("fields"), *(row.get(container) for container in CONTAINERS)]
+    seen: set[int] = set()
+    while queue:
+        nested = queue.pop(0)
+        if not isinstance(nested, dict) or id(nested) in seen:
             continue
+        seen.add(id(nested))
         for key, val in nested.items():
+            if str(key).casefold() in CONTAINERS or key == "fields":
+                if isinstance(val, dict):
+                    queue.append(val)
             if isinstance(val, dict) and "value" in val:
                 out.setdefault(key, val["value"])
                 if "status" in val:
@@ -126,19 +131,23 @@ def _state_signature(row: dict[str, Any]) -> dict[str, Any]:
     return _metadata_free({key: value for key, value in row.items() if key.casefold() in state_keys})
 
 
-def _iter_named_values(value: Any, path: str = "", under_collection: bool = False):
+def _iter_named_values(value: Any, path: str = "", parent_key: str | None = None, under_collection: bool = False):
     if isinstance(value, dict):
         for key, item in value.items():
             key_lower = str(key).casefold()
             child_path = f"{path}.{key}" if path else str(key)
             collection = under_collection or key_lower in COLLECTION_KEYS
-            if key_lower in NAME_KEYS or key_lower == "name" and collection:
+            if key_lower in NAME_KEYS or (key_lower == "name" and collection):
                 candidate = item.get("value") if isinstance(item, dict) and "value" in item else item
                 yield child_path, key_lower, candidate
-            yield from _iter_named_values(item, child_path, collection)
+            yield from _iter_named_values(item, child_path, key_lower, collection)
     elif isinstance(value, list):
         for idx, item in enumerate(value):
-            yield from _iter_named_values(item, f"{path}[{idx}]", under_collection)
+            item_path = f"{path}[{idx}]"
+            if isinstance(item, str) and parent_key in ("shop", "board", "bench", "units", "traits"):
+                yield item_path, ("trait" if parent_key == "traits" else parent_key), item
+            else:
+                yield from _iter_named_values(item, item_path, parent_key, under_collection)
 
 
 def _iter_fields(value: Any, inherited_status: Any = None, path: str = ""):
@@ -165,6 +174,9 @@ def _candidate_value(candidate: Any) -> Any:
 def _iter_candidate_checks(value: Any, inherited_status: Any = None, path: str = ""):
     if isinstance(value, dict):
         status = value.get("status", inherited_status)
+        if "value" in value and isinstance(value.get("candidates"), list):
+            base = path.rsplit(".", 1)[-1] if path else "value"
+            yield base, value["value"], value["candidates"], status, path or "value"
         for key, candidates in value.items():
             if key.endswith("_candidates") and isinstance(candidates, list):
                 base = key[:-11]
@@ -174,7 +186,8 @@ def _iter_candidate_checks(value: Any, inherited_status: Any = None, path: str =
                     field_status = resolved.get("status", field_status)
                     resolved = resolved["value"]
                 yield base, resolved, candidates, field_status, f"{path}.{base}" if path else base
-            yield from _iter_candidate_checks(candidates, status, f"{path}.{key}" if path else key)
+            if not (key == "candidates" and "value" in value):
+                yield from _iter_candidate_checks(candidates, status, f"{path}.{key}" if path else key)
     elif isinstance(value, list):
         for idx, item in enumerate(value):
             yield from _iter_candidate_checks(item, inherited_status, f"{path}[{idx}]")
@@ -222,8 +235,8 @@ def validate_document(doc: dict[str, Any], lexicon_path: pathlib.Path = DEFAULT_
 
         level = row.get("level")
         level_status = row.get("level_status", row.get("status"))
-        if type(level) in (int, float) and math.isfinite(level):
-            if level < 1 or level > 11 or not float(level).is_integer():
+        if type(level) in (int, float):
+            if (isinstance(level, float) and (not math.isfinite(level) or not level.is_integer())) or level < 1 or level > 11:
                 error("invalid_level", "level must be an integer between 1 and 11", row=i, level=level)
             elif _status_readable(level_status):
                 if prev_level is not None and level < prev_level:
@@ -232,8 +245,8 @@ def validate_document(doc: dict[str, Any], lexicon_path: pathlib.Path = DEFAULT_
 
         hp = row.get("hp")
         hp_status = row.get("hp_status", row.get("status"))
-        if type(hp) in (int, float) and math.isfinite(hp):
-            if hp < 0 or hp > 100:
+        if type(hp) in (int, float):
+            if (isinstance(hp, float) and not math.isfinite(hp)) or hp < 0 or hp > 100:
                 error("invalid_hp", "HP must be between 0 and 100", row=i, hp=hp)
             elif _status_readable(hp_status):
                 if prev_hp is not None and (hp - prev_hp > 10 or prev_hp - hp > 50):
@@ -242,8 +255,8 @@ def validate_document(doc: dict[str, Any], lexicon_path: pathlib.Path = DEFAULT_
 
         gold = row.get("gold")
         gold_status = row.get("gold_status", row.get("status"))
-        if type(gold) in (int, float) and math.isfinite(gold):
-            if gold < 0 or gold > 300:
+        if type(gold) in (int, float):
+            if (isinstance(gold, float) and not math.isfinite(gold)) or gold < 0 or gold > 300:
                 error("invalid_gold", "gold must be between 0 and 300", row=i, gold=gold)
             elif _status_readable(gold_status):
                 if prev_gold is not None and abs(gold - prev_gold) > 80:
@@ -251,7 +264,7 @@ def validate_document(doc: dict[str, Any], lexicon_path: pathlib.Path = DEFAULT_
                 prev_gold = gold
 
         for field, value, status, field_path in _iter_fields(row):
-            if field == "level" and type(value) is int and value == 0:
+            if field == "level" and type(value) in (int, float) and value == 0:
                 continue
             if type(value) in (int, float) and value == 0 and isinstance(status, str) and status.casefold() in UNREADABLE_STATUSES:
                 error("unknown_zero", f"{field}=0 cannot encode unknown", row=i, field=field, path=field_path)
@@ -267,7 +280,7 @@ def validate_document(doc: dict[str, Any], lexicon_path: pathlib.Path = DEFAULT_
                 error("unknown_lexicon_name", "unit/trait name is absent from Set 19 lexicon", row=i, field=name_key, path=name_path, value=name)
 
         for base, resolved, candidates, status, candidate_path in _iter_candidate_checks(row):
-            if status in ("observed", "verified") and resolved is not None:
+            if isinstance(status, str) and status.casefold() in ("observed", "verified") and resolved is not None:
                 if any(_candidate_value(candidate) == resolved for candidate in candidates):
                     error("candidate_verified", "verified value must not remain in candidates", row=i, field=base, path=candidate_path)
 
@@ -275,11 +288,19 @@ def validate_document(doc: dict[str, Any], lexicon_path: pathlib.Path = DEFAULT_
     if len(rows) >= 5 and (duration is None or duration > 10_000_000_000):
         signatures = [_state_signature(row) for row in rows]
         streak = 1
-        for previous, current in zip(signatures, signatures[1:]):
-            streak = streak + 1 if current == previous and bool(current) else 1
+        streak_start = 0
+        for idx in range(1, len(signatures)):
+            if signatures[idx] and signatures[idx] == signatures[idx - 1]:
+                streak += 1
+            else:
+                streak = 1
+                streak_start = idx
             if streak >= 5:
-                error("frozen_timeline", "identical non-trivial state across at least five consecutive frames")
-                break
+                t0 = rows[streak_start].get("vod_ns") if rows[streak_start].get("vod_ns") is not None else rows[streak_start].get("pts_ns")
+                t1 = rows[idx].get("vod_ns") if rows[idx].get("vod_ns") is not None else rows[idx].get("pts_ns")
+                if type(t0) is not int or type(t1) is not int or abs(t1 - t0) >= 3_000_000_000:
+                    error("frozen_timeline", "identical non-trivial state across at least five consecutive frames")
+                    break
 
     hud_fields = ("hp", "gold", "level", "stage", "xp")
     unreadable = total = 0
@@ -296,7 +317,7 @@ def validate_document(doc: dict[str, Any], lexicon_path: pathlib.Path = DEFAULT_
     markers = ("roi-720p-example", "fixture_copy", "sample_output", "illustrative", "synthetic")
     if any(marker in serialized for marker in markers):
         error("suspected_fixture_copy", "output contains an example/fixture marker")
-    if len(rows) >= 5:
+    if len(rows) >= 5 and (duration is None or duration > 10_000_000_000):
         distinct = {json.dumps(_state_signature(r), sort_keys=True, ensure_ascii=False) for r in rows}
         if len(distinct) == 1 and len(next(iter(distinct), "")) > 2:
             error("suspected_fixture_copy", "all timeline rows repeat the same complete state")

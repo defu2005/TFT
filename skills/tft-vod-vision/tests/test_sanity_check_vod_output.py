@@ -178,8 +178,59 @@ class SanityChecks(unittest.TestCase):
         self.assertIn("frozen_timeline", codes(result))
 
     def test_frozen_timeline_not_reported_for_short_clip(self):
-        result = sanity.validate_document(doc(*[{"vod_ns": i * 1_000_000_000, "hp": 50} for i in range(5)], duration=5_000_000_000))
+        result = sanity.validate_document(doc(
+            *[{"vod_ns": i * 1_000_000_000, "hp": 50, "stage": "2-1", "gold": 10, "level": 4, "xp": "2/10"} for i in range(5)],
+            duration=5_000_000_000,
+        ))
+        self.assertTrue(result["valid"], result)
         self.assertNotIn("frozen_timeline", codes(result))
+        self.assertNotIn("suspected_fixture_copy", codes(result))
+
+    def test_coderabbit_fixes_nested_economy_strings_candidates_30fps_and_nonfinite(self):
+        nested = sanity.validate_document(doc({
+            "vod_ns": 0, "stage": "2-1", "hp": 100, "xp": "0/10",
+            "state": {"economy": {"gold": 301, "level": 12}},
+        }))
+        self.assertTrue({"invalid_gold", "invalid_level"} <= codes(nested))
+
+        str_shop = sanity.validate_document(doc({
+            "vod_ns": 0, "stage": "2-1", "hp": 100, "gold": 10, "level": 4, "xp": "0/10",
+            "shop": ["NotAChampion"],
+        }))
+        self.assertIn("unknown_lexicon_name", codes(str_shop))
+
+        inline_cand = sanity.validate_document(doc({
+            "vod_ns": 0,
+            "board": [{"champion": {"value": "Ahri", "status": "verified", "candidates": ["Ahri"]}}],
+        }))
+        self.assertIn("candidate_verified", codes(inline_cand))
+
+        thirty_fps = sanity.validate_document(doc(
+            *[
+                {
+                    "vod_ns": i * 33_333_333,
+                    "stage": "2-5", "view": "combat", "timer": 17, "hp": 96, "gold": 21, "level": 4, "xp": "2/10",
+                }
+                for i in range(6)
+            ],
+            {"vod_ns": 20_000_000_000, "stage": "2-6", "view": "self", "timer": 29, "hp": 93, "gold": 28, "level": 4, "xp": "4/10"},
+            duration=20_000_000_000,
+        ))
+        self.assertTrue(thirty_fps["valid"], thirty_fps)
+
+        huge_int_and_inf = sanity.validate_document(doc({
+            "vod_ns": 0, "stage": "2-1", "xp": "0/10", "level": 10**401, "hp": float("inf"), "gold": float("inf"),
+        }))
+        self.assertTrue({"invalid_level", "invalid_hp", "invalid_gold"} <= codes(huge_int_and_inf))
+
+        with tempfile.TemporaryDirectory() as tmp:
+            lex = pathlib.Path(tmp) / "lex.json"
+            lex.write_text(json.dumps({"champions": ["Ahri"], "traits": ["Arcanist"]}), encoding="utf-8")
+            str_trait = sanity.validate_document(doc({
+                "vod_ns": 0, "stage": "2-1", "hp": 100, "gold": 10, "level": 4, "xp": "0/10",
+                "traits": ["NotATrait"],
+            }), lex)
+        self.assertIn("unknown_lexicon_name", codes(str_trait))
 
     def test_frozen_timeline_allows_timer_countdown_and_flags_identical_timer(self):
         countdown = sanity.validate_document(doc(
