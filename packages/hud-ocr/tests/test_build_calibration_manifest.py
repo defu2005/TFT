@@ -137,12 +137,23 @@ class BuildCalibrationManifestTests(unittest.TestCase):
                 self.crops_manifest, self.truth_path, self.obs_path, self.out_path,
             )
 
+        self.crops_manifest.write_text(json.dumps({
+            "split": "ocr-crops",
+            "evidence_kind": "real",
+            "entries": [],
+        }), encoding="utf-8")
+        with self.assertRaises((PolicyViolationError, ValueError)):
+            builder.build_calibration_manifest(
+                self.crops_manifest, self.truth_path, self.obs_path, self.out_path,
+            )
+
     def test_rejects_malformed_observed_truth_and_unicode_digits(self):
         bad_cases = [
             ("gold-000001", {"field": "gold", "crop_status": "observed", "value": -1}),
             ("gold-000002", {"field": "gold", "crop_status": "observed", "value": "١٢"}),
             ("level-000001", {"field": "level", "crop_status": "observed", "value": 0}),
             ("stage-000001", {"field": "stage", "crop_status": "observed", "value": "bad"}),
+            ("stage-000002", {"field": "stage", "crop_status": "observed", "value": "٢-٣"}),
         ]
         for suffix, truth in bad_cases:
             digest, entry = self._crop_entry("0CseJ-zAMdw", suffix, suffix)
@@ -190,6 +201,15 @@ class BuildCalibrationManifestTests(unittest.TestCase):
         with self.assertRaises(PolicyViolationError):
             builder.build_calibration_manifest(
                 self.crops_manifest, self.truth_path, self.obs_path, self.out_path, work_dir=work_dir,
+            )
+
+        dir_work = self.root / "dir_work"
+        existing_dir = dir_work / builder._safe_dir_token("0CseJ-zAMdw")
+        existing_dir.mkdir(parents=True)
+        (existing_dir / "stale.json").write_text("{}", encoding="utf-8")
+        with self.assertRaises(PolicyViolationError):
+            builder.build_calibration_manifest(
+                self.crops_manifest, self.truth_path, self.obs_path, self.out_path, work_dir=dir_work,
             )
 
 

@@ -22,7 +22,7 @@ from export_calibration_labels import vod_url_identity  # noqa: E402
 from score_crops_tesseract import infer_field_kind, is_unknown_truth, parse_ground_truth  # noqa: E402
 from tft_hud_ocr.colab_budget import PolicyViolationError  # noqa: E402
 
-STAGE_RE = re.compile(r"^\d+-\d+$")
+STAGE_RE = re.compile(r"^[0-9]+-[0-9]+$")
 ASCII_INT_RE = re.compile(r"^[0-9]+$")
 SHOP_SLOT_RE = re.compile(r"^shop_slot_([1-5])$")
 DEFAULT_LABELER_SCRIPT = REPO_ROOT / "tools" / "chat-worker" / "dual_pass_labeler.py"
@@ -269,6 +269,10 @@ def build_calibration_manifest(
                 f"export_calibration_labels ({vod_id})",
             )
             vod_entries = read_join_manifest(vod_labels_path, "labels")
+            if not vod_entries or len(vod_entries) != len(items):
+                raise PolicyViolationError(
+                    f"Per-VOD calibration export count mismatch for {vod_id}: {len(vod_entries)} != {len(items)}."
+                )
             for entry in vod_entries:
                 sha = manifest_sha256(entry.get("crop_sha256", entry.get("sha256")), "crop_sha256")
                 if sha in exported_shas:
