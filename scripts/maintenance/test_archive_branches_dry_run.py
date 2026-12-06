@@ -44,6 +44,11 @@ class ArchiveBranchesDryRunTests(unittest.TestCase):
             refs = archive.read_refs(Path("repo"))
         self.assertEqual(refs, {"master": {"local_sha": "1" * 40}})
 
+        # Valid branch named release/HEAD must not be dropped by remote HEAD alias filtering.
+        head_branch_out = "refs/remotes/origin/HEAD\t" + "0" * 40 + "\nrefs/remotes/origin/release/HEAD\t" + "1" * 40
+        with mock.patch.object(archive.subprocess, "run", return_value=mock.Mock(stdout=head_branch_out)):
+            self.assertEqual(archive.read_refs(Path("repo")), {"release/HEAD": {"remote_sha": "1" * 40}})
+
     def test_plan_tables_and_branch_names_are_parsed_cleanly(self):
         names, protected = archive.parse_plan("""## Inventory
 `feature/one`
@@ -54,13 +59,16 @@ class ArchiveBranchesDryRunTests(unittest.TestCase):
 ## Protected / Active Branches
 - `master`
 - `123`
+| Branch | State |
+|---|---|
+| `name` | active |
 | `protected-row` | `cafebabe` |
 """)
-        self.assertTrue({"feature/one", "table-branch", "master", "123", "protected-row"}.issubset(names))
+        self.assertTrue({"feature/one", "table-branch", "master", "123", "name", "protected-row"}.issubset(names))
         self.assertNotIn("152", names)
         self.assertNotIn("deadbeef", names)
         self.assertNotIn("ignored-cell1", names)
-        self.assertEqual(protected, {"master", "123", "protected-row"})
+        self.assertEqual(protected, {"master", "123", "name", "protected-row"})
         self.assertNotIn("cafebabe", protected)
 
     def test_default_plan_exists_and_parses(self):
@@ -153,6 +161,14 @@ class ArchiveBranchesDryRunTests(unittest.TestCase):
         )
         self.assertTrue(root_conflict["conflicts"][0]["df_conflict"])
         self.assertEqual(root_conflict["dry_run_commands"], [])
+
+        # Allowlist preserves literal names (origin/topic stays origin/topic, never silently matches topic).
+        with tempfile.TemporaryDirectory() as tmp2:
+            al_path = Path(tmp2) / "allowlist.json"
+            al_path.write_text('["origin/topic", "feat/old-1"]', encoding="utf-8")
+            loaded = archive.read_delete_allowlist(al_path)
+            self.assertIn("origin/topic", loaded)
+            self.assertNotIn("topic", loaded)
 
 
 class ArchiveBranchesIntegrationTests(unittest.TestCase):

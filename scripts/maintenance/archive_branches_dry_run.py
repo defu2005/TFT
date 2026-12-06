@@ -72,12 +72,16 @@ def _table_first_cell(line: str) -> str:
 
 def _extract_names_from_lines(lines: Iterable[str], *, allow_numeric: bool) -> set[str]:
     extracted: set[str] = set()
-    for line in lines:
+    rows = list(lines)
+    for idx, line in enumerate(rows):
         if "|" in line:
             if re.search(r"^\s*\|?\s*:?-{2,}", line):
                 continue
+            next_line = rows[idx + 1] if idx + 1 < len(rows) else ""
+            if "|" in next_line and re.search(r"^\s*\|?\s*:?-{2,}", next_line):
+                continue
             cell0 = _table_first_cell(line)
-            if not cell0 or cell0.lower() in {"branch", "name", "ref", "branch name"}:
+            if not cell0:
                 continue
             name = _branch_name(cell0, allow_numeric=allow_numeric)
             if name:
@@ -119,7 +123,7 @@ def read_refs(cwd: Path = ROOT, remote: str = "origin") -> dict[str, dict[str, s
         if "\t" not in line:
             continue
         ref, sha = line.split("\t", 1)
-        if ref.endswith("/HEAD"):
+        if ref == f"refs/remotes/{remote}/HEAD":
             continue
         if ref.startswith(remote_prefix):
             is_remote = True
@@ -220,7 +224,7 @@ def is_ancestor(ancestor_sha: str, base_sha: str, *, cwd: Path = ROOT) -> bool:
 def _resolve_github_repo(cwd: Path, remote: str) -> str:
     res = _run_git(["remote", "get-url", remote], cwd=cwd, check=False)
     url = res.stdout.strip() if res.returncode == 0 else ""
-    match = re.search(r"github\.com[:/]([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+?)(?:\.git)?/?$", url)
+    match = re.search(r"(?:^|[@/])github\.com[:/]([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+?)(?:\.git)?/?$", url)
     if not match:
         raise RuntimeError(f"Remote {remote!r} does not point to a supported GitHub repository URL: {url!r}")
     return match.group(1)
@@ -233,7 +237,8 @@ def _extract_pr_branches(items: object) -> set[str]:
     for item in items:
         if not isinstance(item, dict):
             raise ValueError("open PR item must be a JSON object")
-        ref = item.get("headRefName") or (item.get("head") or {}).get("ref")
+        head = item.get("head")
+        ref = item.get("headRefName") or (head.get("ref") if isinstance(head, dict) else None)
         if not isinstance(ref, str) or not ref.strip():
             raise ValueError(f"open PR item missing usable headRefName/head.ref: {item!r}")
         branches.add(ref.strip())
@@ -305,10 +310,18 @@ def read_delete_allowlist(path: Path) -> set[str]:
         ]
     allowlist: set[str] = set()
     for item in candidates:
-        name = _branch_name(item, allow_numeric=True)
-        if not name:
+        if (
+            not item
+            or item.startswith(("refs/", "archive/"))
+            or ".." in item
+            or " " in item
+            or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._/-]*", item)
+            or item.endswith("/")
+            or "//" in item
+            or item.endswith(".lock")
+        ):
             raise ValueError(f"Invalid branch name in delete allowlist: {item!r}")
-        allowlist.add(name)
+        allowlist.add(item)
     if not allowlist:
         raise ValueError(f"No valid branches in delete allowlist file: {path}")
     return allowlist
@@ -387,7 +400,7 @@ def build_report(
             "unmerged": is_unmerged,
             "diverged": diverged,
             "in_plan": name in planned,
-            "tag_sha": sha if is_candidate else None,
+            "tag_sha": sha if eligible else None,
             "existing_tag_sha": existing_tag_sha,
             "tag_conflict": tag_conflict,
             "df_conflict": df_conflict,
