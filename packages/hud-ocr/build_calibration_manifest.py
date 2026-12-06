@@ -67,7 +67,7 @@ def build_telemetry_payload(field_kind: str, truth: dict[str, Any]) -> dict[str,
         champ = value.strip()
         slot = int(match.group(1))
         if champ.casefold() == "empty":
-            return {"shop": [{"slot": slot, "state": "empty"}]}
+            return {"shop": [{"slot": slot, "state": "empty", "empty": True}]}
         return {"shop": [{"slot": slot, "champion": champ, "state": "available"}]}
 
     raise PolicyViolationError(f"Unsupported HUD field kind {field_kind!r} for observed crop.")
@@ -77,20 +77,29 @@ def _crop_vod_id(crop: dict[str, Any], digest: str) -> str:
     video_id = crop.get("video_id")
     if "video_id" in crop and (not isinstance(video_id, str) or not video_id.strip()):
         raise PolicyViolationError(f"Crop {digest} video_id must be a non-empty string.")
-    resolved = video_id.strip() if isinstance(video_id, str) else ""
+    raw_vod = video_id.strip() if isinstance(video_id, str) else ""
+    raw_platform, _, bare_vod = raw_vod.rpartition("/")
+    resolved_platform = raw_platform
+    resolved_id = bare_vod
+
     for field in ("canonical_url", "source"):
         if field not in crop:
             continue
         identity = vod_url_identity(crop[field])
         if identity is None:
             raise PolicyViolationError(f"Crop {digest} {field} must be a supported VOD URL.")
-        url_vod = identity[1]
-        if resolved and resolved != url_vod:
-            raise PolicyViolationError(f"Crop {digest} {field} conflicts with video_id ({url_vod} != {resolved}).")
-        resolved = url_vod
-    if not resolved:
+        url_platform, url_vod = identity
+        if resolved_id and resolved_id != url_vod:
+            raise PolicyViolationError(f"Crop {digest} {field} conflicts with video_id ({url_vod} != {resolved_id}).")
+        if resolved_platform and resolved_platform != url_platform:
+            raise PolicyViolationError(
+                f"Crop {digest} {field} platform conflicts with video_id ({url_platform} != {resolved_platform})."
+            )
+        resolved_platform = url_platform
+        resolved_id = url_vod
+    if not resolved_id:
         raise PolicyViolationError(f"Crop {digest} is missing VOD identity.")
-    return resolved
+    return f"{resolved_platform}/{resolved_id}" if resolved_platform else resolved_id
 
 
 def _safe_dir_token(vod_id: str) -> str:
@@ -191,7 +200,11 @@ def build_calibration_manifest(
             vod_dir = workspace / _safe_dir_token(vod_id)
             if vod_dir.exists() and (not vod_dir.is_dir() or any(vod_dir.iterdir())):
                 raise PolicyViolationError(f"Per-VOD promotion workspace is not fresh: {vod_dir}")
-            vod_dir.mkdir(parents=True, exist_ok=True)
+            try:
+                vod_dir.mkdir(parents=True, exist_ok=False)
+            except FileExistsError as exc:
+                if not vod_dir.is_dir() or any(vod_dir.iterdir()):
+                    raise PolicyViolationError(f"Per-VOD promotion workspace is already claimed: {vod_dir}") from exc
 
             coverage_fields = {
                 key: {"status": "observed"}
@@ -228,8 +241,7 @@ def build_calibration_manifest(
                 [
                     sys.executable,
                     str(labeler_script),
-                    "--vod-id",
-                    vod_id,
+                    f"--vod-id={vod_id}",
                     "--pass1",
                     str(pass1_path),
                     "--pass2",

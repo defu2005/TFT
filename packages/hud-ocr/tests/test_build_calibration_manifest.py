@@ -212,6 +212,34 @@ class BuildCalibrationManifestTests(unittest.TestCase):
                 self.crops_manifest, self.truth_path, self.obs_path, self.out_path, work_dir=dir_work,
             )
 
+    def test_empty_shop_only_leading_dash_and_numeric_youtube_url_identity(self):
+        d_dash, e_dash = self._crop_entry("-abc1234567", "shop_slot_2-000001", "dash-empty")
+        d_ytnum, e_ytnum = self._crop_entry("12345678901", "gold-000001", "yt-numeric")
+        del e_ytnum["video_id"]
+        e_ytnum["canonical_url"] = "https://www.youtube.com/watch?v=12345678901"
+
+        self.crops_manifest.write_text(json.dumps({
+            "split": "ocr-crops",
+            "evidence_kind": "real",
+            "entries": [e_dash, e_ytnum],
+        }), encoding="utf-8")
+        self.truth_path.write_text(json.dumps({
+            "crop_ground_truth": {
+                d_dash: {"field": "shop_slot_2", "crop_status": "observed", "value": "empty"},
+                d_ytnum: {"field": "gold", "crop_status": "observed", "value": 10},
+            }
+        }), encoding="utf-8")
+        self.obs_path.write_text(json.dumps({
+            d_dash: {"confidence": 82, "correct": True},
+            d_ytnum: {"confidence": 93, "correct": True},
+        }), encoding="utf-8")
+
+        manifest = builder.build_calibration_manifest(
+            self.crops_manifest, self.truth_path, self.obs_path, self.out_path,
+        )
+        shas = {entry["crop_sha256"] for entry in manifest["entries"]}
+        self.assertEqual(shas, {d_dash, d_ytnum})
+
 
 if __name__ == "__main__":
     unittest.main()
