@@ -106,13 +106,15 @@ class ScoreCropsTesseractTests(unittest.TestCase):
         with self.assertRaisesRegex(PolicyViolationError, "SHA-256 mismatch"):
             scorer.score_crops(self.manifest_path, self.crops_dir, self.truth_path)
 
+        # Restore untampered crop bytes so synthetic rejection is proven independent of SHA-256 check.
+        (self.crops_dir / entry["file_name"]).write_bytes(b"real-gold")
         synthetic_manifest = self.root / "synthetic.manifest.json"
         synthetic_manifest.write_text(json.dumps({
             "split": "ocr-crops",
             "evidence_kind": "synthetic",
             "entries": [{**entry, "evidence_kind": "synthetic"}],
         }), encoding="utf-8")
-        with self.assertRaises(PolicyViolationError):
+        with self.assertRaisesRegex(PolicyViolationError, "real evidence"):
             scorer.score_crops(synthetic_manifest, self.crops_dir, self.truth_path)
 
     def test_case_normalization_field_mismatch_and_nan_confidence(self):
