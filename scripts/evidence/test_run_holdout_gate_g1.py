@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 import subprocess
@@ -55,6 +56,7 @@ class RunHoldoutGateG1Tests(unittest.TestCase):
 
         self.calib_path = self.root / "calibration.manifest.json"
         self.crops_path = self.root / "ocr-crops.manifest.json"
+        self.vods_path = self.root / "vods.manifest.json"
         self.holdout_path = self.root / "holdout.manifest.json"
         self.pred_path = self.root / "predictions.json"
         self.receipt_path = self.root / "gate_g1_receipt.json"
@@ -79,6 +81,15 @@ class RunHoldoutGateG1Tests(unittest.TestCase):
             }),
             encoding="utf-8",
         )
+        self.vods_path.write_text(
+            json.dumps({
+                "schema": "tft.evidence.manifest.v1",
+                "split": "vods",
+                "evidence_kind": "real",
+                "vod_assignments": [{"video_id": "VodsOnly001", "evidence_kind": "real"}],
+            }),
+            encoding="utf-8",
+        )
         (self.ckpt_dir / "ckpt-batch-4.json").write_text(
             json.dumps({
                 "evidence_kind": "real",
@@ -94,12 +105,16 @@ class RunHoldoutGateG1Tests(unittest.TestCase):
 
     def test_blind_predictor_passes_50_real_samples_and_strips_expected(self) -> None:
         holdout_rows = [
-            _manifest_entry(
-                100 + idx,
-                f"Holdout{idx:04d}",
-                split="holdout-sealed",
-                expected={"gold": 0 if idx == 0 else None, "level": 6},
-            )
+            {
+                **_manifest_entry(
+                    100 + idx,
+                    f"Holdout{idx:04d}",
+                    split="holdout-sealed",
+                    expected={"gold": 0 if idx == 0 else None, "level": 6},
+                ),
+                "gold_unknown": idx != 0,
+                "hudGoldUnknown": idx != 0,
+            }
             for idx in range(50)
         ]
         self.holdout_path.write_text(
@@ -116,7 +131,10 @@ class RunHoldoutGateG1Tests(unittest.TestCase):
 
         def fake_blind_predictor(blind_sample: dict, resolution) -> dict:
             seen_inputs.append(blind_sample)
-            for forbidden in ("expected", "ground_truth", "label", "labels", "truth"):
+            for forbidden in (
+                "expected", "ground_truth", "label", "labels", "truth",
+                "gold_unknown", "hudGoldUnknown", "level_unknown", "hudLevelUnknown",
+            ):
                 self.assertNotIn(forbidden, blind_sample)
             self.assertEqual(resolution.threshold, 80)
             is_first = blind_sample["video_id"] == "Holdout0000"
@@ -142,11 +160,13 @@ class RunHoldoutGateG1Tests(unittest.TestCase):
     def test_ephemeral_decoder_fails_closed_on_missing_or_low_confidence_and_unknown_flags(self) -> None:
         media_dir = self.root / "media"
         media_dir.mkdir()
-        (media_dir / "youtube-EphemVod1.mp4").write_bytes(b"stub-media")
+        stub_bytes = b"stub-media"
+        (media_dir / "youtube-EphemVod1.mp4").write_bytes(stub_bytes)
 
         blind_row = _manifest_entry(
             500, "EphemVod1", split="holdout-sealed", expected={"gold": 0, "level": None}
         )
+        blind_row["sha256"] = hashlib.sha256(stub_bytes).hexdigest()
         blind = runner._strip_blind_sample(blind_row, media_dir=media_dir)
         res = runner.threshold_cfg.load_set19_confidence_threshold(self.ckpt_dir)
 
@@ -167,6 +187,8 @@ class RunHoldoutGateG1Tests(unittest.TestCase):
                     "gold": 0,
                     "level": 7,
                     "ocr": [{"text": "0", "confidence": 92.0}, {"text": "Lvl 7", "confidence": 40.0}],
+                    # Unparseable high-confidence levelRetry must NOT raise level confidence!
+                    "levelRetry": {"text": "garbage", "confidence": 99.0},
                 }
 
         pred = runner.default_ephemeral_predictor(
@@ -176,6 +198,25 @@ class RunHoldoutGateG1Tests(unittest.TestCase):
         self.assertIsNone(pred["level"])
         self.assertTrue(pred["level_unknown"])
         self.assertTrue(temp_dirs and not temp_dirs[0].exists())
+
+        # Matching levelRetry >= 80 threshold MUST be accepted.
+        class MatchingRetryReader:
+            def __init__(self, _profile, _min_conf):
+                pass
+
+            def read(self, _frame_path: Path) -> dict:
+                return {
+                    "hudDetected": True,
+                    "gold": 0,
+                    "level": 7,
+                    "ocr": [{"text": "0", "confidence": 92.0}, {"text": "?", "confidence": 30.0}],
+                    "levelRetry": {"text": "Lvl 7", "confidence": 85.0},
+                }
+
+        retry_pred = runner.default_ephemeral_predictor(
+            blind, res, frame_extractor=fake_extract, hud_reader_factory=MatchingRetryReader
+        )
+        self.assertEqual(retry_pred["level"], 7)
 
         # Missing confidence and upstream unknown flags must fail closed to None
         class MissingConfReader:
@@ -193,8 +234,23 @@ class RunHoldoutGateG1Tests(unittest.TestCase):
         self.assertTrue(closed_pred["gold_unknown"])
         self.assertTrue(closed_pred["level_unknown"])
 
+        # Swapped/tampered media bytes must fail SHA-256 verification before decode/OCR runs.
+        (media_dir / "youtube-EphemVod1.mp4").write_bytes(b"swapped-calibration-media")
+        extract_called = False
+
+        def fail_if_called(media_p: Path, out_png: Path) -> Path:
+            nonlocal extract_called
+            extract_called = True
+            return out_png
+
+        with self.assertRaisesRegex(eval_gate_g1.PolicyViolationError, "SHA-256 mismatch"):
+            runner.default_ephemeral_predictor(
+                blind, res, frame_extractor=fail_if_called, hud_reader_factory=FakeOcrShapeReader
+            )
+        self.assertFalse(extract_called)
+
     def test_security_disjointness_traversal_synthetic_candidate_and_ffmpeg_failures(self) -> None:
-        # 1. Explicit missing --vods-manifest must raise FileNotFoundError
+        # 1. Explicit OR missing default vods.manifest.json must raise FileNotFoundError before inference
         clean_row = _manifest_entry(202, "CleanVod202", split="holdout-sealed", expected={"gold": None})
         self.holdout_path.write_text(json.dumps([clean_row]), encoding="utf-8")
         with self.assertRaises(FileNotFoundError):
@@ -206,6 +262,19 @@ class RunHoldoutGateG1Tests(unittest.TestCase):
                 ocr_crops_manifest_path=self.crops_path,
                 vods_manifest_path=self.root / "missing-vods.manifest.json",
             )
+        vods_backup = self.vods_path.read_text(encoding="utf-8")
+        self.vods_path.unlink()
+        try:
+            with self.assertRaises(FileNotFoundError):
+                runner.run_holdout_gate_g1(
+                    holdout_manifest_path=self.holdout_path,
+                    predictions_out_path=self.pred_path,
+                    receipt_out_path=self.receipt_path,
+                    calibration_manifest_path=self.calib_path,
+                    ocr_crops_manifest_path=self.crops_path,
+                )
+        finally:
+            self.vods_path.write_text(vods_backup, encoding="utf-8")
 
         # 2. Traversal in file_name must be rejected before resolution
         media_dir = self.root / "media"
@@ -264,7 +333,9 @@ class RunHoldoutGateG1Tests(unittest.TestCase):
             self.assertEqual(extracted.suffix, ".jpg")
 
         vid = media_dir / "youtube-CleanVod202.mp4"
-        vid.write_bytes(b"mp4-bytes")
+        mp4_bytes = b"mp4-bytes"
+        vid.write_bytes(mp4_bytes)
+        clean_row["sha256"] = hashlib.sha256(mp4_bytes).hexdigest()
         self.holdout_path.write_text(json.dumps([clean_row]), encoding="utf-8")
         with mock.patch("shutil.which", return_value="/fake/ffmpeg"), mock.patch(
             "subprocess.run", side_effect=subprocess.TimeoutExpired("ffmpeg", 30)

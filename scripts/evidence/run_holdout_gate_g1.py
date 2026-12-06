@@ -16,8 +16,10 @@ Enforces:
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -38,9 +40,33 @@ import extract_hud_crops as crops  # noqa: E402
 from vod_intake_collector import write_json_atomic  # noqa: E402
 
 SPLIT = "holdout-sealed"
-STRIPPED_GROUND_TRUTH_KEYS = frozenset(
-    {"expected", "ground_truth", "label", "labels", "status", "target", "truth"}
+BLIND_METADATA_KEYS = frozenset(
+    {
+        "canonical_url",
+        "drive_file_id",
+        "duration_sec",
+        "evidence_kind",
+        "file_name",
+        "fps",
+        "height",
+        "patch",
+        "patch_status",
+        "recorded_at",
+        "ruleset_id",
+        "sha256",
+        "size_bytes",
+        "source",
+        "source_sha256",
+        "source_url",
+        "split",
+        "storage_path",
+        "url",
+        "video_id",
+        "vod_id",
+        "width",
+    }
 )
+LEVEL_TEXT_RE = re.compile(r"^\s*(?:(?:lvl?|level)\s*[:.]?\s*)?([1-9][0-9]*)\s*$", re.IGNORECASE)
 IMAGE_SUFFIXES = frozenset({".png", ".jpg", ".jpeg", ".bmp", ".webp"})
 
 
@@ -125,16 +151,16 @@ def verify_holdout_disjointness(
     vods_manifest_path: Path | None = None,
 ) -> None:
     """Verify holdout rows have zero SHA or VOD alias overlap with calibration/crops/vods."""
+    resolved_vods = (
+        vods_manifest_path
+        if vods_manifest_path is not None
+        else (calibration_manifest_path.parent / "vods.manifest.json")
+    )
     refs: list[tuple[str, Path]] = [
         ("calibration.manifest.json", calibration_manifest_path),
         ("ocr-crops.manifest.json", ocr_crops_manifest_path),
+        ("vods.manifest.json", resolved_vods),
     ]
-    if vods_manifest_path is not None:
-        refs.append(("vods.manifest.json", vods_manifest_path))
-    else:
-        default_vods = calibration_manifest_path.parent / "vods.manifest.json"
-        if default_vods.is_file():
-            refs.append(("vods.manifest.json", default_vods))
 
     for label, ref_path in refs:
         ref_doc = _load_json(ref_path, label)
@@ -154,11 +180,11 @@ def verify_holdout_disjointness(
 
 
 def _strip_blind_sample(row: dict[str, Any], *, media_dir: Path | None) -> dict[str, Any]:
-    """Build a blind view with expected labels stripped and traversal-safe media path."""
+    """Build a blind view from an explicit metadata allowlist and traversal-safe media path."""
     blind = {
         key: value
         for key, value in row.items()
-        if key not in STRIPPED_GROUND_TRUTH_KEYS
+        if key in BLIND_METADATA_KEYS and eval_gate_g1.unknown_flag_field(key) is None
     }
     blind["sha256"] = str(row["sha256"]).strip().lower()
 
@@ -245,21 +271,71 @@ def _apply_confidence_gate(
     return value
 
 
+def _parse_level_token(text: object) -> int | None:
+    if not isinstance(text, str):
+        return None
+    match = LEVEL_TEXT_RE.fullmatch(text)
+    if not match:
+        return None
+    return int(match.group(1))
+
+
+def _valid_conf(val: object) -> float | int | None:
+    if isinstance(val, (int, float)) and not isinstance(val, bool):
+        return val
+    return None
+
+
 def _extract_reading_confidences(reading: dict[str, Any]) -> tuple[float | int | None, float | int | None]:
     confidences = reading.get("confidences")
     if isinstance(confidences, dict):
-        return confidences.get("gold"), confidences.get("level")
+        return _valid_conf(confidences.get("gold")), _valid_conf(confidences.get("level"))
     ocr_rows = reading.get("ocr")
+    returned_level = reading.get("level")
+    target_level = returned_level if isinstance(returned_level, int) and not isinstance(returned_level, bool) else None
     if isinstance(ocr_rows, list) and len(ocr_rows) >= 2:
-        gold_conf = ocr_rows[0].get("confidence") if isinstance(ocr_rows[0], dict) else None
-        level_conf = ocr_rows[1].get("confidence") if isinstance(ocr_rows[1], dict) else None
-        retry_row = reading.get("levelRetry")
-        if isinstance(retry_row, dict) and isinstance(retry_row.get("confidence"), (int, float)):
-            retry_conf = retry_row["confidence"]
-            if level_conf is None or retry_conf > level_conf:
-                level_conf = retry_conf
+        gold_conf = _valid_conf(ocr_rows[0].get("confidence")) if isinstance(ocr_rows[0], dict) else None
+        matching_level_confs: list[float | int] = []
+        candidate_level_rows: list[Any] = [ocr_rows[1]]
+        if "levelRetry" in reading:
+            candidate_level_rows.append(reading.get("levelRetry"))
+        if isinstance(reading.get("levelAlternatives"), list):
+            candidate_level_rows.extend(reading["levelAlternatives"])
+        for row in candidate_level_rows:
+            if not isinstance(row, dict):
+                continue
+            conf = _valid_conf(row.get("confidence"))
+            if conf is None:
+                continue
+            if target_level is None:
+                continue
+            parsed_lvl = _parse_level_token(row.get("text"))
+            if parsed_lvl == target_level:
+                matching_level_confs.append(conf)
+        level_conf = max(matching_level_confs) if matching_level_confs else None
         return gold_conf, level_conf
     return None, None
+
+
+def _snapshot_and_verify_media(media_path: Path, work_dir: Path, expected_sha256: str) -> Path:
+    """Copy holdout media into a private work_dir snapshot and verify its SHA-256 before decoding."""
+    if not media_path.is_file():
+        raise FileNotFoundError(f"Holdout media file not found: {media_path}")
+    snapshot = work_dir / f"verified_media{media_path.suffix.lower()}"
+    shutil.copyfile(media_path, snapshot)
+    hasher = hashlib.sha256()
+    with snapshot.open("rb") as fh:
+        while True:
+            chunk = fh.read(1024 * 1024)
+            if not chunk:
+                break
+            hasher.update(chunk)
+    actual_sha = hasher.hexdigest().lower()
+    if actual_sha != expected_sha256.strip().lower():
+        raise eval_gate_g1.PolicyViolationError(
+            f"Holdout media SHA-256 mismatch: expected {expected_sha256}, got {actual_sha}."
+        )
+    return snapshot
 
 
 def default_ephemeral_predictor(
@@ -271,7 +347,7 @@ def default_ephemeral_predictor(
     frame_extractor: Callable[[Path, Path], Path] | None = None,
     hud_reader_factory: Callable[[Path | None, int], Any] | None = None,
 ) -> dict[str, Any]:
-    """Decode a holdout frame in an ephemeral TemporaryDirectory and run gated HUD OCR."""
+    """Decode a verified holdout snapshot in an ephemeral TemporaryDirectory and run gated HUD OCR."""
     raw_media = blind_sample.get("resolved_media_path")
     if not raw_media:
         raise GateG1RunnerError(
@@ -281,10 +357,11 @@ def default_ephemeral_predictor(
 
     with TemporaryDirectory(prefix="tft-g1-ephemeral-") as tmp_dir:
         work_dir = Path(tmp_dir)
+        verified_media = _snapshot_and_verify_media(media_path, work_dir, blind_sample["sha256"])
         if frame_extractor is not None:
-            decoded_frame = Path(frame_extractor(media_path, work_dir / "frame.png"))
+            decoded_frame = Path(frame_extractor(verified_media, work_dir / "frame.png"))
         else:
-            decoded_frame = _extract_ephemeral_frame(media_path, work_dir, offset_sec=offset_sec)
+            decoded_frame = _extract_ephemeral_frame(verified_media, work_dir, offset_sec=offset_sec)
 
         reader = None
         image_input: Any = None
@@ -375,8 +452,7 @@ def run_holdout_gate_g1(
         ocr_crops_manifest_path.resolve(),
     }
     resolved_vods = vods_manifest_path or (calibration_manifest_path.parent / "vods.manifest.json")
-    if vods_manifest_path is not None or resolved_vods.is_file():
-        protected_inputs.add(resolved_vods.resolve())
+    protected_inputs.add(resolved_vods.resolve())
     pred_resolved = predictions_out_path.resolve()
     receipt_resolved = receipt_out_path.resolve()
     if pred_resolved == receipt_resolved or pred_resolved in protected_inputs or receipt_resolved in protected_inputs:
