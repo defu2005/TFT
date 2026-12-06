@@ -1,0 +1,10 @@
+{
+  "schema": "tft.ruleset.v1",
+  "set_id": "set16",
+  "patch_id": "16.1",
+  "ruleset_id": "set16:16.1:live",
+  "environment": "live",
+  "lexicon_path": "contracts/lexicons/set16/16.1.json",
+  "lexicon_sha256": "dd3facbed0d70adeee372a46914b8ce544dfaa5acd1dc9783ab85cff306321a5",
+  "parent_patch_id": null
+}

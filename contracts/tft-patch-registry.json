@@ -1,0 +1,538 @@
+{
+  "schema": "tft.patch_registry.v1",
+  "registry_version": "2026.12.06.1",
+  "generated_at_utc": "2026-12-06T06:00:00Z",
+  "sets": {
+    "set10": {
+      "set_number": "10",
+      "display_name": "Set 10",
+      "aliases": [
+        "set 10",
+        "s10"
+      ],
+      "supported_modes": [
+        "ranked",
+        "normal"
+      ],
+      "rejected_modes": [
+        "revival",
+        "hyper roll",
+        "double up",
+        "choncc"
+      ]
+    },
+    "set11": {
+      "set_number": "11",
+      "display_name": "Set 11",
+      "aliases": [
+        "set 11",
+        "s11"
+      ],
+      "supported_modes": [
+        "ranked",
+        "normal"
+      ],
+      "rejected_modes": [
+        "revival",
+        "hyper roll",
+        "double up",
+        "choncc"
+      ]
+    },
+    "set12": {
+      "set_number": "12",
+      "display_name": "Set 12",
+      "aliases": [
+        "set 12",
+        "s12"
+      ],
+      "supported_modes": [
+        "ranked",
+        "normal"
+      ],
+      "rejected_modes": [
+        "revival",
+        "hyper roll",
+        "double up",
+        "choncc"
+      ]
+    },
+    "set13": {
+      "set_number": "13",
+      "display_name": "Set 13",
+      "aliases": [
+        "set 13",
+        "s13"
+      ],
+      "supported_modes": [
+        "ranked",
+        "normal"
+      ],
+      "rejected_modes": [
+        "revival",
+        "hyper roll",
+        "double up",
+        "choncc"
+      ]
+    },
+    "set14": {
+      "set_number": "14",
+      "display_name": "Set 14",
+      "aliases": [
+        "set 14",
+        "s14"
+      ],
+      "supported_modes": [
+        "ranked",
+        "normal"
+      ],
+      "rejected_modes": [
+        "revival",
+        "hyper roll",
+        "double up",
+        "choncc"
+      ]
+    },
+    "set15": {
+      "set_number": "15",
+      "display_name": "Set 15",
+      "aliases": [
+        "set 15",
+        "s15"
+      ],
+      "supported_modes": [
+        "ranked",
+        "normal"
+      ],
+      "rejected_modes": [
+        "revival",
+        "hyper roll",
+        "double up",
+        "choncc"
+      ]
+    },
+    "set16": {
+      "set_number": "16",
+      "display_name": "Set 16",
+      "aliases": [
+        "set 16",
+        "s16"
+      ],
+      "supported_modes": [
+        "ranked",
+        "normal"
+      ],
+      "rejected_modes": [
+        "revival",
+        "hyper roll",
+        "double up",
+        "choncc"
+      ]
+    },
+    "set17": {
+      "set_number": "17",
+      "display_name": "Set 17",
+      "aliases": [
+        "set 17",
+        "s17"
+      ],
+      "supported_modes": [
+        "ranked",
+        "normal"
+      ],
+      "rejected_modes": [
+        "revival",
+        "hyper roll",
+        "double up",
+        "choncc"
+      ]
+    },
+    "set18": {
+      "set_number": "18",
+      "display_name": "Set 18",
+      "aliases": [
+        "set 18",
+        "s18"
+      ],
+      "supported_modes": [
+        "ranked",
+        "normal"
+      ],
+      "rejected_modes": [
+        "revival",
+        "hyper roll",
+        "double up",
+        "choncc"
+      ]
+    },
+    "set19": {
+      "set_number": "19",
+      "display_name": "Set 19: Prismatic Tour",
+      "aliases": [
+        "set 19",
+        "s19",
+        "prismatic tour"
+      ],
+      "supported_modes": [
+        "ranked",
+        "normal"
+      ],
+      "rejected_modes": [
+        "revival",
+        "hyper roll",
+        "double up",
+        "choncc"
+      ]
+    },
+    "set20": {
+      "set_number": "20",
+      "display_name": "Set 20 PBE",
+      "aliases": [
+        "set 20",
+        "s20"
+      ],
+      "supported_modes": [
+        "ranked",
+        "normal"
+      ],
+      "rejected_modes": [
+        "revival",
+        "hyper roll",
+        "double up",
+        "choncc"
+      ]
+    }
+  },
+  "patches": [
+    {
+      "set_id": "set10",
+      "patch_id": "10.1",
+      "major_patch": "10.1",
+      "micro_patch": null,
+      "hotfix_id": null,
+      "environment": "live",
+      "effective_from_utc": "2023-11-21T18:00:00Z",
+      "effective_to_utc": "2024-01-10T18:00:00Z",
+      "lexicon_path": "contracts/lexicons/set10/10.1.json",
+      "lexicon_sha256": "2ddea7d89852a46dddf20461783dbc89109932064eb9707b08c76c59c0ff3863",
+      "ruleset_ref": {
+        "ruleset_id": "set10:10.1:live",
+        "ruleset_path": "contracts/rulesets/set10/10.1-live.json",
+        "ruleset_sha256": "c6a3f53d3281ebe150c4eadb840433ab324e5839b4623d8ce8d8e14869dbb4c2",
+        "parent_patch_id": null
+      },
+      "aliases": [
+        "10.1",
+        "10.1"
+      ]
+    },
+    {
+      "set_id": "set11",
+      "patch_id": "11.1",
+      "major_patch": "11.1",
+      "micro_patch": null,
+      "hotfix_id": null,
+      "environment": "live",
+      "effective_from_utc": "2024-01-10T18:00:00Z",
+      "effective_to_utc": "2024-04-24T18:00:00Z",
+      "lexicon_path": "contracts/lexicons/set11/11.1.json",
+      "lexicon_sha256": "9b09c8b3583f32a9f5702ece7dafdd2a7acf26f51b3e6c7df31e6a7fdd6a8f98",
+      "ruleset_ref": {
+        "ruleset_id": "set11:11.1:live",
+        "ruleset_path": "contracts/rulesets/set11/11.1-live.json",
+        "ruleset_sha256": "c3a426ed709508d9734e751891e5fc0b621430ff605c0110d68cb20a5c747506",
+        "parent_patch_id": null
+      },
+      "aliases": [
+        "11.1",
+        "11.1"
+      ]
+    },
+    {
+      "set_id": "set12",
+      "patch_id": "12.1",
+      "major_patch": "12.1",
+      "micro_patch": null,
+      "hotfix_id": null,
+      "environment": "live",
+      "effective_from_utc": "2024-04-24T18:00:00Z",
+      "effective_to_utc": "2024-07-31T18:00:00Z",
+      "lexicon_path": "contracts/lexicons/set12/12.1.json",
+      "lexicon_sha256": "e4c31d3d06ca3183d197243163fa238b4156c891a59fc49eec45f23656e0b7a9",
+      "ruleset_ref": {
+        "ruleset_id": "set12:12.1:live",
+        "ruleset_path": "contracts/rulesets/set12/12.1-live.json",
+        "ruleset_sha256": "a9f54b755739818bd53dd2fecae84111611de34b0cba78d4675a6964c0138f7b",
+        "parent_patch_id": null
+      },
+      "aliases": [
+        "12.1",
+        "12.1"
+      ]
+    },
+    {
+      "set_id": "set13",
+      "patch_id": "13.1",
+      "major_patch": "13.1",
+      "micro_patch": null,
+      "hotfix_id": null,
+      "environment": "live",
+      "effective_from_utc": "2024-07-31T18:00:00Z",
+      "effective_to_utc": "2024-10-23T18:00:00Z",
+      "lexicon_path": "contracts/lexicons/set13/13.1.json",
+      "lexicon_sha256": "476f69526a5d3f4450cf71d9b75507b0bc196ab0f638fe661dd259cc3c63f2b3",
+      "ruleset_ref": {
+        "ruleset_id": "set13:13.1:live",
+        "ruleset_path": "contracts/rulesets/set13/13.1-live.json",
+        "ruleset_sha256": "bf39176c8f7fee4921aa32146a0585695f04490cd7fad8e598aace6dec748ce5",
+        "parent_patch_id": null
+      },
+      "aliases": [
+        "13.1",
+        "13.1"
+      ]
+    },
+    {
+      "set_id": "set14",
+      "patch_id": "14.1",
+      "major_patch": "14.1",
+      "micro_patch": null,
+      "hotfix_id": null,
+      "environment": "live",
+      "effective_from_utc": "2024-10-23T18:00:00Z",
+      "effective_to_utc": "2025-01-22T18:00:00Z",
+      "lexicon_path": "contracts/lexicons/set14/14.1.json",
+      "lexicon_sha256": "80f2aa116a1a8b113aae139a935a882674ca2f189d71dff77d143b3d61ad1cf4",
+      "ruleset_ref": {
+        "ruleset_id": "set14:14.1:live",
+        "ruleset_path": "contracts/rulesets/set14/14.1-live.json",
+        "ruleset_sha256": "c7c47622585d337f8876c1b608158ebef1844129a3283b3a142488640e2ae33a",
+        "parent_patch_id": null
+      },
+      "aliases": [
+        "14.1",
+        "14.1"
+      ]
+    },
+    {
+      "set_id": "set15",
+      "patch_id": "15.1",
+      "major_patch": "15.1",
+      "micro_patch": null,
+      "hotfix_id": null,
+      "environment": "live",
+      "effective_from_utc": "2025-01-22T18:00:00Z",
+      "effective_to_utc": "2025-04-30T18:00:00Z",
+      "lexicon_path": "contracts/lexicons/set15/15.1.json",
+      "lexicon_sha256": "7939e98c524ff7c3b6b2f39a12ebdfbe57c847b82c1d352fc8f02ccd7e161d27",
+      "ruleset_ref": {
+        "ruleset_id": "set15:15.1:live",
+        "ruleset_path": "contracts/rulesets/set15/15.1-live.json",
+        "ruleset_sha256": "00da4cd033220e773160219ad274d79ac3359c9b463b0c20ac6e1007d040f94e",
+        "parent_patch_id": null
+      },
+      "aliases": [
+        "15.1",
+        "15.1"
+      ]
+    },
+    {
+      "set_id": "set16",
+      "patch_id": "16.1",
+      "major_patch": "16.1",
+      "micro_patch": null,
+      "hotfix_id": null,
+      "environment": "live",
+      "effective_from_utc": "2025-04-30T18:00:00Z",
+      "effective_to_utc": "2025-07-30T18:00:00Z",
+      "lexicon_path": "contracts/lexicons/set16/16.1.json",
+      "lexicon_sha256": "dd3facbed0d70adeee372a46914b8ce544dfaa5acd1dc9783ab85cff306321a5",
+      "ruleset_ref": {
+        "ruleset_id": "set16:16.1:live",
+        "ruleset_path": "contracts/rulesets/set16/16.1-live.json",
+        "ruleset_sha256": "1dc8710b3cf1533bcf5d1f1ae0f75982c09bc208b2ecac87215027b23217f886",
+        "parent_patch_id": null
+      },
+      "aliases": [
+        "16.1",
+        "16.1"
+      ]
+    },
+    {
+      "set_id": "set17",
+      "patch_id": "17.1",
+      "major_patch": "17.1",
+      "micro_patch": null,
+      "hotfix_id": null,
+      "environment": "live",
+      "effective_from_utc": "2025-07-30T18:00:00Z",
+      "effective_to_utc": "2025-10-22T18:00:00Z",
+      "lexicon_path": "contracts/lexicons/set17/17.1.json",
+      "lexicon_sha256": "36c994e9029ba9c2bc735d2a65e940a31377f8aa05fcb149a3138a73cc8aec40",
+      "ruleset_ref": {
+        "ruleset_id": "set17:17.1:live",
+        "ruleset_path": "contracts/rulesets/set17/17.1-live.json",
+        "ruleset_sha256": "16a09f8c08606cccf137131c3cee9fdf639ee5f16bd7dc877c5236a9eec9970b",
+        "parent_patch_id": null
+      },
+      "aliases": [
+        "17.1",
+        "17.1"
+      ]
+    },
+    {
+      "set_id": "set18",
+      "patch_id": "18.1",
+      "major_patch": "18.1",
+      "micro_patch": null,
+      "hotfix_id": null,
+      "environment": "live",
+      "effective_from_utc": "2025-10-22T18:00:00Z",
+      "effective_to_utc": "2026-11-18T18:00:00Z",
+      "lexicon_path": "contracts/lexicons/set18/18.1.json",
+      "lexicon_sha256": "bc6b0114b0855b441a626abb20d0f00b632ee9aed8e21ec85accceac3b372011",
+      "ruleset_ref": {
+        "ruleset_id": "set18:18.1:live",
+        "ruleset_path": "contracts/rulesets/set18/18.1-live.json",
+        "ruleset_sha256": "eb84ad7d4a99a9aacb06af73a9682a4d90ac006e0cf8f0ce04f61763bc31b355",
+        "parent_patch_id": null
+      },
+      "aliases": [
+        "18.1",
+        "18.1"
+      ]
+    },
+    {
+      "set_id": "set19",
+      "patch_id": "19.1",
+      "major_patch": "19.1",
+      "micro_patch": null,
+      "hotfix_id": null,
+      "environment": "live",
+      "effective_from_utc": "2026-11-18T18:00:00Z",
+      "effective_to_utc": "2026-11-25T18:00:00Z",
+      "lexicon_path": "contracts/lexicons/set19/19.1.json",
+      "lexicon_sha256": "9a3f30a517ae665937089475a72702cbb8063be2a24ea4af8a2790e4e57e6c6c",
+      "ruleset_ref": {
+        "ruleset_id": "set19:19.1:live",
+        "ruleset_path": "contracts/rulesets/set19/19.1-live.json",
+        "ruleset_sha256": "0a6a5388d5327150b52acc36e5c42182acef2ce301fa7de7d7d1880b2b2dfbfe",
+        "parent_patch_id": null
+      },
+      "aliases": [
+        "19.1",
+        "19.1"
+      ]
+    },
+    {
+      "set_id": "set19",
+      "patch_id": "19.1b",
+      "major_patch": "19.1",
+      "micro_patch": "b",
+      "hotfix_id": null,
+      "environment": "live",
+      "effective_from_utc": "2026-11-25T18:00:00Z",
+      "effective_to_utc": "2026-12-02T18:00:00Z",
+      "lexicon_path": "contracts/lexicons/set19/19.1b.json",
+      "lexicon_sha256": "489aeb731098b7e58f90e2265698a8b653efa043e6c00a0d13e7c70d586ae0d0",
+      "ruleset_ref": {
+        "ruleset_id": "set19:19.1b:live",
+        "ruleset_path": "contracts/rulesets/set19/19.1b-live.json",
+        "ruleset_sha256": "a1cbd48abb7633d2b37e168f14c36c8c3e86068dd9f414988ccd1f55be53d64a",
+        "parent_patch_id": "19.1"
+      },
+      "aliases": [
+        "19.1b",
+        "19.1b"
+      ]
+    },
+    {
+      "set_id": "set19",
+      "patch_id": "19.1b-hf1",
+      "major_patch": "19.1",
+      "micro_patch": "b",
+      "hotfix_id": "hf1",
+      "environment": "live",
+      "effective_from_utc": "2026-12-02T18:00:00Z",
+      "effective_to_utc": "2026-12-09T18:00:00Z",
+      "lexicon_path": "contracts/lexicons/set19/19.1b-hf1.json",
+      "lexicon_sha256": "7de29bc4e806822619f0f27d174061c1f32dd582c2fbaccacbdbfa82dc27e4bb",
+      "ruleset_ref": {
+        "ruleset_id": "set19:19.1b-hf1:live",
+        "ruleset_path": "contracts/rulesets/set19/19.1b-hf1-live.json",
+        "ruleset_sha256": "29e7bb9660e4bd8b0d92a617bd690940e0c3f138f7729dce8d6aeb4fe609c718",
+        "parent_patch_id": "19.1b"
+      },
+      "aliases": [
+        "19.1b-hf1",
+        "19.1b hf1"
+      ]
+    },
+    {
+      "set_id": "set19",
+      "patch_id": "19.1c",
+      "major_patch": "19.1",
+      "micro_patch": "c",
+      "hotfix_id": null,
+      "environment": "live",
+      "effective_from_utc": "2026-12-09T18:00:00Z",
+      "effective_to_utc": null,
+      "lexicon_path": "contracts/lexicons/set19/19.1c.json",
+      "lexicon_sha256": "eca3677bb5d1765a1cf8c3ddbee944086b4803f98b63c5305b944852be90462c",
+      "ruleset_ref": {
+        "ruleset_id": "set19:19.1c:live",
+        "ruleset_path": "contracts/rulesets/set19/19.1c-live.json",
+        "ruleset_sha256": "1e0cf8d797fa62e36781ba758100650fd319d7b2a482d07a50c4d2601d1fdc9b",
+        "parent_patch_id": "19.1b-hf1"
+      },
+      "aliases": [
+        "19.1c",
+        "19.1c"
+      ]
+    },
+    {
+      "set_id": "set19",
+      "patch_id": "19.2-pbe",
+      "major_patch": "19.2",
+      "micro_patch": null,
+      "hotfix_id": null,
+      "environment": "pbe",
+      "effective_from_utc": "2026-12-01T00:00:00Z",
+      "effective_to_utc": null,
+      "lexicon_path": "contracts/lexicons/set19/19.2-pbe.json",
+      "lexicon_sha256": "de81a4d383d1241c8e6edfc66bfac4440448c1f2940f8342ff941f2ec013e797",
+      "ruleset_ref": {
+        "ruleset_id": "set19:19.2-pbe:pbe",
+        "ruleset_path": "contracts/rulesets/set19/19.2-pbe-pbe.json",
+        "ruleset_sha256": "886fc25c6f9e9486c3d976097261c6e68cf3a968c5891045681612d3ec73f724",
+        "parent_patch_id": "19.1"
+      },
+      "aliases": [
+        "19.2-pbe",
+        "19.2 pbe"
+      ]
+    },
+    {
+      "set_id": "set20",
+      "patch_id": "20.1-pbe",
+      "major_patch": "20.1",
+      "micro_patch": null,
+      "hotfix_id": null,
+      "environment": "pbe",
+      "effective_from_utc": "2026-12-01T00:00:00Z",
+      "effective_to_utc": null,
+      "lexicon_path": "contracts/lexicons/set20/20.1-pbe.json",
+      "lexicon_sha256": "e81d79174be7edd5b5b50062746c14f2b08c957c1ed1394da8a681531580dc01",
+      "ruleset_ref": {
+        "ruleset_id": "set20:20.1-pbe:pbe",
+        "ruleset_path": "contracts/rulesets/set20/20.1-pbe-pbe.json",
+        "ruleset_sha256": "0d7d5ecbe217fbe8aeadca66f2fb7c79a0d318fc270a3abcbd255fda39b09acb",
+        "parent_patch_id": null
+      },
+      "aliases": [
+        "20.1-pbe",
+        "20.1 pbe"
+      ]
+    }
+  ]
+}
