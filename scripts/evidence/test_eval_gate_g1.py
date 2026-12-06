@@ -184,6 +184,38 @@ class GateG1Tests(unittest.TestCase):
         self.assertEqual(receipt["accuracy"], 0.5)
         self.assertTrue(receipt["order1_a06_a10_unwired"])
 
+    def test_rejects_nested_candidate_to_verified_and_nonfinite_unknown_strings(self):
+        result, receipt = self.run_gate(
+            [self.sample(expected={"status": "candidate", "level": 4})],
+            [self.prediction(prediction={"status": "verified", "level": 4})],
+            "--min-samples", "1",
+        )
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertEqual(receipt["decision"], "FAIL")
+        self.assertIn("candidate telemetry", result.stderr)
+
+        for bad in ("nan", "inf", "-Infinity"):
+            with self.subTest(bad=bad):
+                result, receipt = self.run_gate(
+                    [self.sample(expected={"gold": None, "level": 4})],
+                    [self.prediction(prediction={"gold": bad, "level": 4})],
+                    "--min-samples", "1",
+                )
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertEqual(receipt["decision"], "FAIL")
+                self.assertEqual(receipt["accuracy"], 0)
+                self.assertEqual(receipt["unknown_coercion"], 0)
+
+                result, receipt = self.run_gate(
+                    [self.sample(expected={"gold": None, "level": 4})],
+                    [self.prediction(prediction={"gold": bad, "hudGoldUnknown": True, "level": 4})],
+                    "--min-samples", "1", "--max-unknown-coercion", "1",
+                )
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertEqual(receipt["decision"], "FAIL")
+                self.assertIn("unknown telemetry", result.stderr)
+                self.assertNotIn("unknown_coercion", receipt)
+
 
 if __name__ == "__main__":
     unittest.main()

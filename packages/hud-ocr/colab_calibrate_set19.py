@@ -161,16 +161,89 @@ def best_threshold(correct_counts, incorrect_counts):
     return threshold
 
 
-def run_calibration(observations, guard, batch_size, checkpoint_dir):
+CKPT_FILE_RE = re.compile(r"ckpt-batch-(\d+)\.json")
+
+
+def _build_metrics(processed, total_entries, correct_counts, incorrect_counts):
+    return {
+        "processed_entries": processed,
+        "total_entries": total_entries,
+        "labeled_entries": sum(correct_counts) + sum(incorrect_counts),
+        "confidence_threshold": best_threshold(correct_counts, incorrect_counts),
+    }
+
+
+def _tally_observations(observations):
     correct_counts = [0] * 101
     incorrect_counts = [0] * 101
+    for observation in observations:
+        if observation is not None:
+            confidence, correct = observation
+            counts = correct_counts if correct else incorrect_counts
+            counts[confidence] += 1
+    return correct_counts, incorrect_counts
+
+
+def load_latest_checkpoint(checkpoint_dir, observations):
+    total_entries = len(observations)
+    ckpt_root = Path(checkpoint_dir)
+    if not ckpt_root.exists():
+        return None
+    candidates = []
+    for path in ckpt_root.iterdir():
+        match = CKPT_FILE_RE.fullmatch(path.name)
+        if match and path.is_file():
+            candidates.append((int(match.group(1)), path))
+    if not candidates:
+        return None
+
+    batch_idx, latest_path = max(candidates, key=lambda item: item[0])
+    payload = json.loads(latest_path.read_text(encoding="utf-8"))
+    metrics = payload.get("metrics") if isinstance(payload, dict) else None
+    if not isinstance(metrics, dict):
+        raise ValueError(f"Checkpoint {latest_path.name} is missing metrics.")
+    if metrics.get("total_entries") != total_entries:
+        raise ValueError(
+            f"Checkpoint total_entries ({metrics.get('total_entries')}) does not match {total_entries}."
+        )
+    processed = metrics.get("processed_entries")
+    if type(processed) is not int or not 0 <= processed <= total_entries:
+        raise ValueError(f"Checkpoint processed_entries out of bounds: {processed!r}.")
+    correct_counts, incorrect_counts = _tally_observations(observations[:processed])
+    if metrics.get("labeled_entries") != sum(correct_counts) + sum(incorrect_counts):
+        raise ValueError(f"Checkpoint {latest_path.name} labeled_entries mismatch.")
+    if metrics.get("confidence_threshold") != best_threshold(correct_counts, incorrect_counts):
+        raise ValueError(f"Checkpoint {latest_path.name} confidence_threshold mismatch.")
+    return batch_idx, processed, correct_counts, incorrect_counts
+
+
+def run_calibration(observations, guard, batch_size, checkpoint_dir, *, resume=False):
+    total_entries = len(observations)
+    start_batch_idx = 0
     processed = 0
+    correct_counts = [0] * 101
+    incorrect_counts = [0] * 101
+    checkpointed_processed = None
+
+    if resume:
+        loaded = load_latest_checkpoint(checkpoint_dir, observations)
+        if loaded is not None:
+            start_batch_idx, processed, correct_counts, incorrect_counts = loaded
+            checkpointed_processed = processed
+
     guard.start()
-    for batch_idx, start in enumerate(range(0, len(observations), batch_size), 1):
+    last_batch_idx = start_batch_idx
+    stopped = False
+    for batch_idx, start in enumerate(
+        range(processed, total_entries, batch_size), start_batch_idx + 1,
+    ):
         if guard.should_stop():
+            stopped = True
             break
+        last_batch_idx = batch_idx
         for observation in observations[start:start + batch_size]:
             if guard.should_stop():
+                stopped = True
                 break
             if observation is not None:
                 confidence, correct = observation
@@ -178,12 +251,24 @@ def run_calibration(observations, guard, batch_size, checkpoint_dir):
                 counts[confidence] += 1
             processed += 1
 
-        guard.checkpoint_if_due(batch_idx, checkpoint_dir, {
-            "processed_entries": processed,
-            "total_entries": len(observations),
-            "labeled_entries": sum(correct_counts) + sum(incorrect_counts),
-            "confidence_threshold": best_threshold(correct_counts, incorrect_counts),
-        })
+        if guard.checkpoint_if_due(
+            batch_idx,
+            checkpoint_dir,
+            _build_metrics(processed, total_entries, correct_counts, incorrect_counts),
+        ) is not None:
+            checkpointed_processed = processed
+
+    if (
+        (total_entries == 0 and checkpointed_processed is None)
+        or processed != checkpointed_processed
+        or (stopped and checkpointed_processed is None)
+    ):
+        guard.checkpoint_if_due(
+            last_batch_idx,
+            checkpoint_dir,
+            _build_metrics(processed, total_entries, correct_counts, incorrect_counts),
+            force=True,
+        )
 
     return processed
 
@@ -197,6 +282,7 @@ def main(argv=None):
     parser.add_argument("--batch-size", type=int, default=32)
     parser.add_argument("--checkpoint-dir", type=Path, default=Path("checkpoints"))
     parser.add_argument("--dry-run", action="store_true", help="Validate and deduplicate on CPU")
+    parser.add_argument("--resume", action="store_true", help="Resume from latest checkpoint in --checkpoint-dir")
     parser.add_argument("--no-disconnect", action="store_true", help="Leave runtime cleanup to the caller")
     args = parser.parse_args(argv)
 
@@ -218,7 +304,9 @@ def main(argv=None):
             return 0
 
         guard = GpuBudgetGuard(max_gpu_minutes=args.max_gpu_minutes)
-        processed = run_calibration(observations, guard, args.batch_size, args.checkpoint_dir)
+        processed = run_calibration(
+            observations, guard, args.batch_size, args.checkpoint_dir, resume=args.resume,
+        )
         print(f"Processed {processed} of {len(entries)} unique calibration entries.")
         return 0
     except (OSError, ValueError) as exc:
