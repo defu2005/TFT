@@ -635,6 +635,57 @@ class Set19PostprocessTests(unittest.TestCase):
         self.assertIsNotNone(res_e2e["confidences"]["level"])
         self.assertGreaterEqual(res_e2e["confidences"]["level"], 75.0)
 
+    def test_recover_level_unanimous_positive_consensus_and_noisy_or(self):
+        profile_path = Path(__file__).resolve().parents[1] / "profiles" / "set19-1080p.json"
+        reader = hud_ocr.HudReader(profile=profile_path, min_confidence=60)
+        self.addCleanup(reader.close)
+
+        primary = [("Lvl. 5", 18.0), ("Lvl. 5", 39.6), ("Lvl. 5", 14.8)]
+        self.assertEqual(reader.recover_level(primary, []), 5)
+        self.assertIsNone(reader.recover_level([("Lvl. 5", 18.0), ("Lvl. 5", 39.6)], []))
+        self.assertIsNone(reader.recover_level([("Lvl. 5", 18.0), ("Lvl. 5", 20.0), ("Lvl. 5", 24.9)], []))
+        self.assertIsNone(reader.recover_level([("Lvl. 5", 18.0), ("Lvl. 5", 39.6), ("Lvl. 6", 14.8)], []))
+
+        rows = [
+            ("29", 94.7),
+            ("Lvl. 5", 18.0),
+            ("", 0),
+            ("", 0),
+            ("", 0),
+            ("", 0),
+            ("", 0),
+            ("Lvl. 5", 39.6),
+            ("Lvl. 5", 14.8),
+        ]
+        res = reader.result(rows, 29, 5, [None] * 5, gold_confidence=94.7, extra_level_rows=[("Lvl. 5", 20.0)])
+        # 100 * (1 - 0.820 * 0.604 * 0.852 * 0.800) = 66.2
+        self.assertEqual(res["confidences"], {"gold": 94.7, "level": 66.2})
+
+    def test_corroborated_coin_rim_gold_retry(self):
+        profile_path = Path(__file__).resolve().parents[1] / "profiles" / "set19-1080p.json"
+        reader = hud_ocr.HudReader(profile=profile_path, min_confidence=60)
+        self.addCleanup(reader.close)
+
+        region = Image.new("RGB", (40, 28), "#101c2b")
+        primary = ("‘0", 44.4)
+        key = (id(region), id(primary), True)
+        with (
+            mock.patch.object(reader, "recognize", return_value=[("", 0), ("", 0), ("", 0)]),
+            mock.patch.object(reader, "retry_gold_digits", return_value=None),
+            mock.patch.object(reader, "read_digit_masks", return_value=[("0", 91.0), ("0", 93.9)]),
+        ):
+            self.assertEqual(reader.retry_gold(region, primary, corroborated=True), 0)
+        self.assertEqual(reader._gold_retry_confs.pop(key, None), 91.0)
+
+        for bad_pair in ([("0", 91.0), ("1", 93.9)], [("0", 84.9), ("0", 93.9)], [("10", 95.0), ("10", 96.0)]):
+            with (
+                mock.patch.object(reader, "recognize", return_value=[("", 0), ("", 0), ("", 0)]),
+                mock.patch.object(reader, "retry_gold_digits", return_value=None),
+                mock.patch.object(reader, "read_digit_masks", return_value=bad_pair),
+            ):
+                self.assertIsNone(reader.retry_gold(region, primary, corroborated=True))
+                self.assertIsNone(reader._gold_retry_confs.pop(key, None))
+
 
 if __name__ == "__main__":
     unittest.main()

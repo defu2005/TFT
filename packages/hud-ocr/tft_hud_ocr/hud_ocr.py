@@ -538,6 +538,21 @@ class HudReader:
                 if zero_rows and all(self.read_gold(row, max(self.min_confidence, 90)) == 0 for row in zero_rows):
                     self._gold_retry_confs[key] = min(row[1] for row in zero_rows)
                     return 0
+            primary_text = primary[0].strip()
+            if expected is None and primary_text and not primary_text[0].isdigit() and region.width >= 10:
+                # Single-digit centered gold can catch the coin rim on the left edge.
+                trimmed = region.crop((round(region.width * 0.18), 0, region.width, region.height))
+                trim_gray = ImageOps.grayscale(trimmed)
+                trim_w = max(1, round(trim_gray.width * 48 / trim_gray.height))
+                trim_inv = ImageOps.invert(trim_gray.resize((trim_w, 48), Image.Resampling.BICUBIC))
+                trim_bin = text_row(trimmed, threshold=190)
+                trim_rows = list(self.read_digit_masks([trim_bin, trim_inv]))
+                if len(trim_rows) == 2:
+                    trim_threshold = max(self.min_confidence, 85)
+                    vals = [self.read_gold(row, trim_threshold) for row in trim_rows]
+                    if vals[0] is not None and vals[0] == vals[1] and 0 <= vals[0] <= 9:
+                        self._gold_retry_confs[key] = min(row[1] for row in trim_rows)
+                        return vals[0]
         return None
 
     def retry_gold_digits(self, region):
@@ -744,22 +759,14 @@ class HudReader:
         out_level_conf = None
         if detected and level is not None:
             level_rows = [rows[1], *rows[7:], *(extra_level_rows or ())]
-            matching_confs = [
+            positive_confs = [
                 min(100.0, max(0.0, float(conf)))
                 for text, conf in level_rows
-                if self.level_number(text) == level and conf >= LEVEL_AGREEMENT_CONFIDENCE
+                if self.level_number(text) == level and conf > 0
             ]
-            if matching_confs:
-                combined = 100.0 * (1.0 - math.prod(1.0 - (c / 100.0) for c in matching_confs))
+            if positive_confs:
+                combined = 100.0 * (1.0 - math.prod(1.0 - (c / 100.0) for c in positive_confs))
                 out_level_conf = round(combined, 1)
-            else:
-                positive_confs = [
-                    min(100.0, max(0.0, float(conf)))
-                    for text, conf in level_rows
-                    if self.level_number(text) == level and conf > 0
-                ]
-                if positive_confs:
-                    out_level_conf = round(max(positive_confs), 1)
 
         alternatives = [*rows[8:], *(extra_level_rows or ())]
         payload = {
@@ -814,6 +821,17 @@ class HudReader:
             level = self.level_number(text)
             if level is not None and confidence >= LEVEL_AGREEMENT_CONFIDENCE:
                 return level
+        positive = [
+            (level, conf)
+            for text, conf in primary + alternatives
+            if (level := self.level_number(text)) is not None and conf > 0
+        ]
+        if (
+            len(positive) >= 3
+            and len({lvl for lvl, _ in positive}) == 1
+            and max(conf for _, conf in positive) >= LEVEL_AGREEMENT_CONFIDENCE
+        ):
+            return positive[0][0]
         return None
 
     def level_number(self, text):
