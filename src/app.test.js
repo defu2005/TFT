@@ -1,9 +1,11 @@
 import assert from "node:assert/strict"
+import { EventEmitter } from "node:events"
 import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import test from "node:test"
 import { createApp, loadConfig, parseRules } from "./app.js"
+import { localVisionSource } from "./ingest/sources.js"
 
 const SET17 = path.join(import.meta.dirname, "data", "set17.json")
 
@@ -14,6 +16,164 @@ function replayConfig(extra) {
 
 test("the auto line needs a set file", () => {
   assert.throws(() => createApp(replayConfig({ TFT_AUTO_LINE: "1" })), /TFT_SET_FILE/)
+})
+
+test("loadConfig requires TFT_VISION_FRAME for local vision and maps optional settings", () => {
+  assert.throws(() => loadConfig({ TFT_SOURCE: "local-vision" }), /TFT_VISION_FRAME/)
+
+  const config = loadConfig({
+    TFT_SOURCE: "local-vision",
+    TFT_VISION_FRAME: "captures/custom.png",
+    TFT_VISION_MODEL: "models/vision.onnx",
+    TFT_VISION_ICON_INDEX: "data/icons.json",
+    TFT_VISION_EVIDENCE_KIND: "synthetic",
+  })
+
+  assert.equal(config.source, "local-vision")
+  assert.deepEqual(config.localVisionOptions, {
+    framePath: "captures/custom.png",
+    modelPath: "models/vision.onnx",
+    iconIndexPath: "data/icons.json",
+    evidenceKind: "synthetic",
+  })
+})
+
+test("localVisionSource validates captureFrame before spawning bridge client", () => {
+  let spawns = 0
+  assert.throws(
+    () => localVisionSource({ spawnFn: () => { spawns += 1; return {} } }),
+    /captureFrame must be a function/,
+  )
+  assert.equal(spawns, 0)
+})
+
+test("createApp builds default local vision client and frame capture from loadConfig", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tft-local-vision-loadconfig-"))
+  const spawnCalls = []
+  const requests = []
+  let closed = false
+
+  const config = loadConfig({
+    TFT_SOURCE: "local-vision",
+    TFT_VISION_MODEL: "models/vision.json",
+    TFT_VISION_ICON_INDEX: "data/icons.json",
+    TFT_VISION_EVIDENCE_KIND: "synthetic",
+    TFT_VISION_FRAME: "captures/test.png",
+    TFT_LOG: path.join(dir, "decisions.jsonl"),
+  })
+
+  config.localVisionOptions.spawnFn = (bin, args) => {
+    spawnCalls.push({ bin, args })
+    const child = new EventEmitter()
+    child.stdout = new EventEmitter()
+    child.stderr = new EventEmitter()
+    child.stdin = {
+      write(line, callback) {
+        const request = JSON.parse(line)
+        requests.push(request)
+        const frame = {
+          gold: 25,
+          level: 5,
+          hp: 90,
+          stage: "3-2",
+          hudGoldUnknown: false,
+          hudLevelUnknown: false,
+          hudDetected: true,
+        }
+        child.stdout.emit("data", `${JSON.stringify({ ok: true, id: request.id, frame, snapshot: frame })}\n`)
+        callback?.()
+      },
+      end() {},
+    }
+    child.kill = () => { closed = true }
+    return child
+  }
+
+  const { coach, source } = createApp(config)
+  assert.equal(source.kind, "local-vision")
+  assert.equal(spawnCalls.length, 1)
+  assert.ok(spawnCalls[0].args.includes("--model"))
+  assert.ok(spawnCalls[0].args.includes("models/vision.json"))
+  assert.ok(spawnCalls[0].args.includes("--icon-index"))
+  assert.ok(spawnCalls[0].args.includes("data/icons.json"))
+  assert.ok(spawnCalls[0].args.includes("--evidence-kind"))
+  assert.ok(spawnCalls[0].args.includes("synthetic"))
+
+  const record = await coach.tick()
+  assert.equal(requests.length, 1)
+  assert.equal(requests[0].image_path, "captures/test.png")
+  assert.equal(record.state.gold, 25)
+  assert.equal(record.state.level, 5)
+  assert.deepEqual(coach.getState().source.missing, ["shop"])
+  assert.deepEqual(record.state.shopUnknownSlots, [0, 1, 2, 3, 4])
+  assert.ok(record.reason.text.includes("thiếu trường từ nguồn: shop"))
+
+  source.close()
+  assert.equal(closed, true)
+})
+
+test("createApp local-vision discloses unread shop when roll is recommended", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tft-local-vision-roll-"))
+  const config = {
+    source: "local-vision",
+    logPath: path.join(dir, "decisions.jsonl"),
+    intervalMs: 250,
+    localVisionOptions: {
+      client: {
+        readFrame: async () => ({
+          gold: 50,
+          level: 8,
+          hp: 15,
+          stage: "4-5",
+          hudDetected: true,
+        }),
+      },
+      captureFrame: () => ({ imagePath: "frame.png" }),
+      clock: () => 2222,
+    },
+  }
+  const { coach } = createApp(config)
+  coach.setTarget({ id: "DA_18_Ornn", cost: 4, copiesLeft: 10, champsAtCost: 12, priority: 5 })
+
+  const record = await coach.tick()
+  assert.equal(record.decision.action, "roll")
+  assert.equal(record.known.shop, false)
+  assert.ok(record.reason.text.includes("ô shop chưa đọc được"))
+  assert.ok(record.reason.text.includes("roll sẽ bỏ ô"))
+})
+
+test("createApp ticks local vision frames and holds when a blank frame leaves values unknown", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tft-local-vision-app-"))
+  const frames = [
+    { gold: 30, level: 7, hp: 80, stage: "3-2", hudDetected: true },
+    { gold: null, level: null, hp: null, stage: null, hudDetected: false },
+  ]
+  let frameIndex = 0
+  const config = {
+    source: "local-vision",
+    logPath: path.join(dir, "decisions.jsonl"),
+    intervalMs: 250,
+    localVisionOptions: {
+      client: { readFrame: async () => frames[frameIndex++] },
+      captureFrame: () => ({ imagePath: "frame.png" }),
+      clock: () => 1234,
+    },
+  }
+  const { coach, source } = createApp(config)
+
+  assert.equal(source.kind, "local-vision")
+  const valid = await coach.tick()
+  assert.equal(valid.state.gold, 30)
+  assert.equal(valid.state.level, 7)
+  assert.equal(valid.state.hudGoldUnknown, false)
+  assert.equal(valid.state.hudLevelUnknown, false)
+
+  const blank = await coach.tick()
+  assert.equal(blank.state.gold, null)
+  assert.equal(blank.state.level, null)
+  assert.equal(blank.state.hudGoldUnknown, true)
+  assert.equal(blank.state.hudLevelUnknown, true)
+  assert.equal(blank.decision.action, "hold")
 })
 
 test("the auto line is off by default and on with a set file", () => {

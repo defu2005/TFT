@@ -6,10 +6,10 @@ import { buildProfile } from "./data/profileFile.js"
 import { autoLine, createSetIndex, unknownIds } from "./engine/autoline.js"
 import { applyTraitOverlay } from "./engine/traitOverlay.js"
 import { createDecisionLog } from "./log/decisionLog.js"
-import { captureSource, liveSource, replaySource, ramSource, standaloneSource } from "./ingest/sources.js"
+import { captureSource, liveSource, localVisionSource, replaySource, ramSource, standaloneSource } from "./ingest/sources.js"
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
-const SOURCES = ["live", "replay", "capture", "ram", "standalone", "hybrid"]
+const SOURCES = ["live", "replay", "capture", "ram", "standalone", "hybrid", "local-vision"]
 
 // Environment:
 //   TFT_SOURCE       live (default), replay (synthetic states) or capture (raw payloads from a capture file)
@@ -21,6 +21,8 @@ const SOURCES = ["live", "replay", "capture", "ram", "standalone", "hybrid"]
 //   TFT_PROFILE_FILE set file with base tables and patch overlays (default: rules.js)
 //   TFT_TRAIT_OVERLAY trait overlay file (add-only, off by default); needs TFT_AUTO_LINE=1
 //   TFT_PATCH        patch version to apply from that file (default: the latest)
+//   TFT_VISION_FRAME path to an externally captured HUD PNG frame (required for local-vision)
+//   TFT_VISION_MODEL, TFT_VISION_ICON_INDEX, TFT_VISION_EVIDENCE_KIND optional local-vision bridge settings
 const KNOWN_RULES = ["keepInterest", "earlyLevel", "guideLevels"]
 
 // Returns null when unset; otherwise flags for the named rules. Unknown names throw.
@@ -40,6 +42,9 @@ export function loadConfig(env = process.env) {
   if (source === "capture" && !env.TFT_CAPTURE) {
     throw new Error("TFT_SOURCE=capture cần TFT_CAPTURE trỏ tới file capture")
   }
+  if (source === "local-vision" && !env.TFT_VISION_FRAME) {
+    throw new Error("TFT_SOURCE=local-vision cần TFT_VISION_FRAME trỏ tới ảnh khung hình HUD (PNG)")
+  }
   return {
     source,
     replayPath: env.TFT_REPLAY || path.join(ROOT, "src", "data", "fixtures", "replay-synthetic.json"),
@@ -53,10 +58,17 @@ export function loadConfig(env = process.env) {
     rules: parseRules(env.TFT_RULES),
     profileFile: env.TFT_PROFILE_FILE || null,
     patch: env.TFT_PATCH || null,
+    localVisionOptions: {
+      ...(env.TFT_VISION_MODEL ? { modelPath: env.TFT_VISION_MODEL } : {}),
+      ...(env.TFT_VISION_ICON_INDEX ? { iconIndexPath: env.TFT_VISION_ICON_INDEX } : {}),
+      ...(env.TFT_VISION_EVIDENCE_KIND ? { evidenceKind: env.TFT_VISION_EVIDENCE_KIND } : {}),
+      ...(env.TFT_VISION_FRAME ? { framePath: env.TFT_VISION_FRAME } : {}),
+    },
   }
 }
 
 function makeSource(config) {
+  if (config.source === "local-vision") return localVisionSource(config.localVisionOptions || {})
   if (config.source === "replay") return replaySource(config.replayPath)
   if (config.source === "capture") return captureSource(config.capturePath)
   if (config.source === "ram") return ramSource(config.ramStatePath)
