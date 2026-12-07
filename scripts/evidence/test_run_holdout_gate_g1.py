@@ -408,6 +408,24 @@ class RunHoldoutGateG1Tests(unittest.TestCase):
         self.assertEqual(custom_doc["threshold_used"], 81)
         self.assertEqual(custom_doc["threshold_source"], "threshold_config")
 
+        bad_pred = self.root / "bad-predictions.json"
+        bad_receipt = self.root / "bad-receipt.json"
+        bad_cfg = self.root / "bad-threshold.json"
+        bad_cfg.write_text(json.dumps({"threshold": 0}), encoding="utf-8")
+        for cfg_arg in (self.root / "missing-threshold.json", bad_cfg):
+            rc_bad = runner.main([
+                "--holdout-manifest", str(self.holdout_path),
+                "--predictions", str(bad_pred),
+                "--output", str(bad_receipt),
+                "--calibration-manifest", str(self.calib_path),
+                "--ocr-crops-manifest", str(self.crops_path),
+                "--threshold-config", str(cfg_arg),
+                "--min-samples", "1",
+            ])
+            self.assertEqual(rc_bad, 1)
+            self.assertFalse(bad_pred.exists())
+            self.assertFalse(bad_receipt.exists())
+
 
 if __name__ == "__main__":
     unittest.main()

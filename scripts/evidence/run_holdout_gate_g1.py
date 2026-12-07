@@ -484,6 +484,10 @@ def run_holdout_gate_g1(
         threshold_config=effective_threshold_config,
         default_threshold=default_threshold,
     )
+    if effective_threshold_config is not None and resolution.source != "threshold_config":
+        raise ValueError(
+            f"threshold config {effective_threshold_config} rejected: {resolution.fallback_reason}"
+        )
 
     predict_fn = predictor or (
         lambda sample, res: default_ephemeral_predictor(

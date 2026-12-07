@@ -162,7 +162,7 @@ def validate_threshold_config_payload(
         return None, "schema_invalid", {}
     if payload.get("evidence_kind") != "real":
         return None, "synthetic_or_non_real_rejected", {}
-    if payload.get("source") != "checkpoint" or payload.get("fallback_reason") is not None:
+    if payload.get("source") not in ("checkpoint", "threshold_config") or payload.get("fallback_reason") is not None:
         return None, "uncalibrated_config_rejected", {}
 
     return _validate_metrics_and_threshold(

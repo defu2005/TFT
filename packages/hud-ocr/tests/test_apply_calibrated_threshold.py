@@ -183,7 +183,12 @@ class ApplyCalibratedThresholdTests(unittest.TestCase):
         self.assertEqual(repo_res.processed_entries, 119)
         self.assertEqual(repo_res.total_entries, 119)
         self.assertEqual(repo_res.labeled_entries, 119)
-        self.assertEqual(wiring.export_runtime_threshold_config(repo_res, self.root / "reexport.json")["evidence_kind"], "real")
+        reexport_path = self.root / "reexport.json"
+        self.assertEqual(wiring.export_runtime_threshold_config(repo_res, reexport_path)["evidence_kind"], "real")
+        reloaded = wiring.load_set19_confidence_threshold(threshold_config=reexport_path)
+        self.assertEqual(reloaded.source, "threshold_config")
+        self.assertEqual(reloaded.threshold, 92)
+        self.assertIsNone(reloaded.fallback_reason)
 
         cli_out = self.root / "cli_check.json"
         self.assertEqual(wiring.main(["--threshold-config", str(wiring.DEFAULT_THRESHOLD_CONFIG_PATH), "--out", str(cli_out)]), 0)
