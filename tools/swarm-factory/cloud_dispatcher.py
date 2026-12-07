@@ -98,7 +98,11 @@ def _default_runner(args: list[str], env: dict[str, str] | None = None) -> subpr
     if env:
         child_env.update(env)
     resolved_args = [*_resolve_codex_cmd(args[0]), *args[1:]] if args else args
-    return subprocess.run(resolved_args, capture_output=True, text=True, check=False, env=child_env, timeout=MAX_LAUNCH_TIMEOUT_S)
+    try:
+        return subprocess.run(resolved_args, capture_output=True, text=True, check=False, env=child_env, timeout=MAX_LAUNCH_TIMEOUT_S)
+    except subprocess.TimeoutExpired as exc:
+        out = exc.stdout.decode("utf-8", errors="replace") if isinstance(exc.stdout, bytes) else (exc.stdout or "")
+        return subprocess.CompletedProcess(resolved_args, 124, stdout=out, stderr="command timed out")
 
 
 def _run(runner: Callable[..., Any], args: list[str], env: dict[str, str] | None = None) -> tuple[int, str, str]:
@@ -288,11 +292,11 @@ def _launch_conpty_cloud(
 
     codex_exe = _resolve_native_codex_exe()
     use_env = bool(env_id and env_id.lower() != "auto")
-    safe_prompt = prompt.replace('"', "'")
+    cmd_args = [codex_exe, "--cloud"]
     if use_env:
-        cmdline = f'"{codex_exe}" --cloud --env "{env_id}" "{safe_prompt}"'
-    else:
-        cmdline = f'"{codex_exe}" --cloud "{safe_prompt}"'
+        cmd_args.extend(["--env", env_id])
+    cmd_args.append(prompt)
+    cmdline = subprocess.list2cmdline(cmd_args)
 
     child_env = os.environ.copy()
     child_env["CODEX_HOME"] = str(seat_home)
@@ -306,6 +310,7 @@ def _launch_conpty_cloud(
     attr_initialized = False
     pi = PROCESS_INFORMATION()
     stop_event = threading.Event()
+    reader_thread: threading.Thread | None = None
     chunks: list[bytes] = []
     session_id: str | None = None
     exit_code_val: int | None = None
@@ -362,7 +367,8 @@ def _launch_conpty_cloud(
                     break
                 chunks.append(buf.raw[: read.value])
 
-        threading.Thread(target=reader, daemon=True).start()
+        reader_thread = threading.Thread(target=reader, daemon=True)
+        reader_thread.start()
 
         enter_count = 0
         cpr_replies = 0
@@ -408,10 +414,12 @@ def _launch_conpty_cloud(
     except Exception as exc:
         err_msg = f"{type(exc).__name__}: {exc}"
     finally:
-        stop_event.set()
         if hpc and getattr(hpc, "value", None):
             kernel32.ClosePseudoConsole(hpc)
             hpc.value = None
+        stop_event.set()
+        if reader_thread is not None:
+            reader_thread.join(timeout=1.0)
         if attr_initialized and attr_ptr:
             kernel32.DeleteProcThreadAttributeList(attr_ptr)
         close_handle(in_r)
@@ -564,7 +572,7 @@ def _status_failed(stdout: str) -> str | None:
             if st in ("failed", "error", "cancelled", "canceled"):
                 return f"cloud task status={st}"
     except json.JSONDecodeError:
-        if re.search(r"\b(failed|cancelled|canceled)\b", text, re.I):
+        if re.search(r"(?im)^\s*status\s*[:=]\s*(failed|error|cancelled|canceled)\b", text):
             return f"cloud task status reported failure: {text[:200]}"
     return None
 
@@ -704,6 +712,8 @@ def dispatch(
         raise ValueError(f"transport must be one of {TRANSPORTS}")
     _validate_runtime_bounds(launch_timeout_s, settle_s, concurrency)
     validate_model(model)
+    if transport == "conpty-cloud" and (branch != "master" or model != PINNED_MODEL):
+        raise ValueError("conpty-cloud transport cannot override branch or model; only master and gpt-6-luna are supported")
     reject_sealed_path(ledger_path, "ledger path")
     reject_sealed_path(inbox_dir, "inbox path")
     reject_sealed_path(seats_root, "seats_root")
@@ -737,10 +747,12 @@ def dispatch(
     eligible: list[dict[str, Any]] = []
     for job in jobs:
         jid = job.get("job_id")
-        prev_status = existing.get(jid, {}).get("status")
+        prev_entry = existing.get(jid, {})
+        prev_status = prev_entry.get("status")
+        is_rejected = prev_status == "rejected" or bool(prev_entry.get("retry_rejected"))
         if prev_status in ("collected", "dispatched"):
             continue
-        if prev_status != "rejected" and _inbox_exists(inbox_dir, batch_id, jid):
+        if not is_rejected and _inbox_exists(inbox_dir, batch_id, jid):
             continue
         eligible.append(job)
     if max_shards is not None:
@@ -774,7 +786,12 @@ def dispatch(
                 available = [seat for seat in SEATS if not _is_cooling(state, seat, now)]
                 if not available:
                     with checkpoint_lock:
-                        existing[job["job_id"]] = {"status": "pending", "reason": "no non-cooling seat"}
+                        prev_row = existing.get(job["job_id"], {})
+                        was_rejected = prev_row.get("status") == "rejected" or bool(prev_row.get("retry_rejected"))
+                        pending_row: dict[str, Any] = {"status": "pending", "reason": "no non-cooling seat"}
+                        if was_rejected:
+                            pending_row["retry_rejected"] = True
+                        existing[job["job_id"]] = pending_row
                         if not dry_run:
                             _atomic_json(ledger_path, ledger)
                     continue
@@ -876,7 +893,14 @@ def dispatch(
                 and (seats_map.get(seat, {}).get("env_id") or seats_map.get(seat, {}).get("default_env") or default_env)
             ]
             if not available:
-                existing[job["job_id"]] = {"status": "pending", "reason": "no configured non-cooling seat"}
+                prev_row = existing.get(job["job_id"], {})
+                was_rejected = prev_row.get("status") == "rejected" or bool(prev_row.get("retry_rejected"))
+                pending_row: dict[str, Any] = {"status": "pending", "reason": "no configured non-cooling seat"}
+                if was_rejected:
+                    pending_row["retry_rejected"] = True
+                existing[job["job_id"]] = pending_row
+                if not dry_run:
+                    _atomic_json(ledger_path, ledger)
                 continue
             seat = min(available, key=lambda s: (dispatch_counts[s], (SEATS.index(s) - wave_start) % len(SEATS)))
             seat_info = seats_map.setdefault(seat, {})

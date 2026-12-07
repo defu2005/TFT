@@ -43,6 +43,18 @@ def _default_opener(req: urllib.request.Request, timeout_s: float) -> tuple[int,
         return int(resp.status), resp.read().decode("utf-8", errors="replace")
 
 
+def _validate_base_url_transport(url: str, has_auth: bool) -> None:
+    parsed = urllib.parse.urlparse(url)
+    scheme = (parsed.scheme or "").lower()
+    host = (parsed.hostname or "").lower()
+    if scheme == "https":
+        return
+    if scheme != "http":
+        raise ValueError(f"unsupported gateway URL scheme: {scheme!r}")
+    if has_auth and host not in ("127.0.0.1", "localhost", "::1"):
+        raise ValueError(f"refusing cleartext HTTP with credentials for non-loopback host {host!r}; use https://")
+
+
 def _request_json(
     url: str,
     method: str = "GET",
@@ -51,6 +63,7 @@ def _request_json(
     timeout_s: float = 30.0,
     opener: Callable[[urllib.request.Request, float], Any] | None = None,
 ) -> dict[str, Any]:
+    _validate_base_url_transport(url, api_key is not None)
     headers: dict[str, str] = {}
     if api_key is not None:
         headers["Authorization"] = f"Bearer {api_key}"

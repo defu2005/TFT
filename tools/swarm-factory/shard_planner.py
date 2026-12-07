@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import random
 import re
 import sys
@@ -16,6 +17,27 @@ MODES = ("sim-economy", "vision-augment", "vod-label-pack")
 
 
 SEALED_RE = re.compile(r"holdout[\W_]*sealed|sealed[\W_]*holdout", re.I)
+
+
+def _reject_nonfinite_json(const: str) -> Any:
+    raise ValueError(f"non-finite JSON constant not allowed: {const}")
+
+
+def _check_finite(value: Any, path: str = "pack") -> None:
+    if isinstance(value, float) and not math.isfinite(value):
+        raise ValueError(f"non-finite float overflow at {path}")
+    if isinstance(value, dict):
+        for k, v in value.items():
+            _check_finite(v, f"{path}.{k}")
+    elif isinstance(value, list):
+        for i, v in enumerate(value):
+            _check_finite(v, f"{path}[{i}]")
+
+
+def _loads_strict_finite(text: str) -> Any:
+    data = json.loads(text, parse_constant=_reject_nonfinite_json)
+    _check_finite(data)
+    return data
 
 
 def reject_sealed(value: Any, label: str = "input") -> None:
@@ -51,7 +73,7 @@ def _read_packs(source: Path | None, shards: int) -> list[dict[str, Any]]:
             reject_sealed(str(path.resolve()), "source manifest path")
         except OSError:
             pass
-        data = json.loads(path.read_text(encoding="utf-8"))
+        data = _loads_strict_finite(path.read_text(encoding="utf-8"))
         reject_sealed(data, "source manifest")
         candidates = data.get("packs", data) if isinstance(data, dict) else data
         if isinstance(candidates, dict):
@@ -110,7 +132,7 @@ def plan(mode: str, batch_id: str, shards: int | None = None,
                 raise ValueError("pack_id must be a safe path component")
             variants = []
             for pass_index in (1, 2):
-                metadata = {**common, "pass_index": pass_index, "pack": pack,
+                metadata = {**common, "pack_id": pack_id, "pass_index": pass_index, "pack": pack,
                             "unknown_policy": "unknown is null; never coerce missing values to zero"}
                 variants.append((f"{pack_id}_p{pass_index}", metadata))
         for job_id, details in variants:
@@ -126,8 +148,7 @@ def plan(mode: str, batch_id: str, shards: int | None = None,
                 shard_spec = (f"Shard inputs: shard_index={i}, recipes={details['recipes']}, "
                               f"rng_seed={details['rng_seed']}, scenarios_per_shard={details['scenarios_per_shard']}.")
             else:
-                pack_meta = details.get("pack") or {}
-                pack_ref = pack_meta.get("pack_id") or pack_meta.get("id") or f"pack_{i + 1:04d}"
+                pack_ref = details.get("pack_id") or f"pack_{i + 1:04d}"
                 shard_spec = f"Shard inputs: shard_index={i}, pack_id={pack_ref!r}, pass_index={details.get('pass_index')}."
             base_prompt = (f"Work only in this isolated sandbox. Write ONLY {relpath}. Do not read or write "
                            "any other path. Produce one JSON receipt with schema=tft.swarm.receipt.v1, "
@@ -159,16 +180,17 @@ def write_plan(result: dict[str, Any], out_dir: Path, emit_web_prompts: bool = F
     out_dir.mkdir(parents=True, exist_ok=True)
     root = out_dir.resolve()
     targets = [
-        (out_dir / "manifest.json", json.dumps(result["manifest"], indent=2) + "\n"),
-        (out_dir / "prompts.jsonl", "".join(json.dumps(x, separators=(",", ":")) + "\n" for x in result["prompts"])),
+        (out_dir / "manifest.json", json.dumps(result["manifest"], indent=2, allow_nan=False) + "\n"),
+        (out_dir / "prompts.jsonl", "".join(json.dumps(x, separators=(",", ":"), allow_nan=False) + "\n" for x in result["prompts"])),
     ]
     if result["manifest"]["mode"] == "vod-label-pack" or emit_web_prompts:
         targets.append(
-            (out_dir / "chatgpt_web_prompts.jsonl", "".join(json.dumps(x, separators=(",", ":")) + "\n" for x in result["web_prompts"]))
+            (out_dir / "chatgpt_web_prompts.jsonl", "".join(json.dumps(x, separators=(",", ":"), allow_nan=False) + "\n" for x in result["web_prompts"]))
         )
-    for target, text in targets:
+    for target, _text in targets:
         if not target.resolve().is_relative_to(root):
             raise ValueError(f"target escapes output directory: {target}")
+    for target, text in targets:
         target.write_text(text, encoding="utf-8")
 
 

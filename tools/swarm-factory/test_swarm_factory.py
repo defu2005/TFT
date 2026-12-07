@@ -9,6 +9,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+import unittest.mock
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -374,6 +375,70 @@ class DispatcherTests(unittest.TestCase):
         self.assertEqual(["github", "google_drive"], seen_req["body"]["tools"])
         self.assertEqual("https://chatgpt.com/c/conv-123", res["url"])
         self.assertTrue(res["verified"])
+
+    def test_pr153_followups_falsy_pack_overflow_status_title_retry_rejected_and_http_guard(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp); inbox = root / "inbox"; inbox.mkdir()
+            p0 = root / "pack0.json"
+            p0.write_text(json.dumps({"packs": [{"pack_id": 0, "id": "ignored"}]}))
+            plan0 = planner.plan("vod-label-pack", "b0", 1, p0)
+            self.assertEqual("0", plan0["manifest"]["jobs"][0]["pack_id"])
+            self.assertIn("pack_id='0'", plan0["prompts"][0]["prompt"])
+
+            p_over = root / "pack_over.json"
+            p_over.write_text('{"packs":[{"pack_id":"ok","score":1e999}]}')
+            with self.assertRaises(ValueError):
+                planner.plan("vod-label-pack", "b_ov", 1, p_over)
+
+            # #23: status text with 'failed' in title must not falsify failure
+            self.assertIsNone(dispatcher._status_failed("Title: Fix failed test on nightly\nStatus: completed"))
+            self.assertIsNotNone(dispatcher._status_failed("Status: failed"))
+
+            # #25: retry_rejected preserved when all seats cooling
+            cooling_state = {"seats": {s: {"env_id": f"e-{s}", "cooldown_until": 9999999999.0} for s in dispatcher.SEATS}}
+            (inbox / "b").mkdir(exist_ok=True)
+            (inbox / "b" / "j0.json").write_text(json.dumps({"batch_id": "b"}))
+            ledger_path = root / "ledger.json"
+            pending = dispatcher.dispatch(
+                {**self.manifest, "jobs": [self.jobs[0]]},
+                {"batch_id": "b", "jobs": {"j0": {"status": "rejected"}}},
+                ledger_path, cooling_state, self.root, inbox,
+                now_fn=lambda: 100.0,
+            )
+            self.assertEqual("pending", pending["jobs"]["j0"]["status"])
+            self.assertTrue(pending["jobs"]["j0"]["retry_rejected"])
+            resumed = dispatcher.dispatch(
+                {**self.manifest, "jobs": [self.jobs[0]]},
+                pending,
+                ledger_path, self.state, self.root, inbox,
+                runner=lambda _a, env=None: (0, '{"task_id":"t_retry"}', ""),
+            )
+            self.assertEqual("dispatched", resumed["jobs"]["j0"]["status"])
+
+            # #27: conpty-cloud rejects branch/model overrides
+            with self.assertRaises(ValueError):
+                dispatcher.dispatch(self.manifest, {"jobs": {}}, ledger_path, self.state, self.root, None,
+                                    transport="conpty-cloud", branch="release")
+            with self.assertRaises(ValueError):
+                dispatcher.dispatch(self.manifest, {"jobs": {}}, ledger_path, self.state, self.root, None,
+                                    transport="conpty-cloud", model="gpt-6-sol")
+
+        # #37: reject cleartext non-loopback HTTP when credentials present
+        with self.assertRaises(ValueError):
+            gateway.complete("hi", base_url="http://example.com:3030", api_key="test-gateway-key", opener=lambda *_a: (200, "{}"))
+        res_tls = gateway.complete(
+            "hi",
+            base_url="https://example.com:3030",
+            api_key="test-gateway-key",
+            opener=lambda _r, _t: (200, json.dumps({"ok": True, "choices": [{"message": {"content": "OK"}}], "applied": {"thinking_verified": True}})),
+        )
+        self.assertTrue(res_tls["verified"])
+
+        # #20: TimeoutExpired handled cleanly without raising
+        with unittest.mock.patch("subprocess.run", side_effect=dispatcher.subprocess.TimeoutExpired(["codex"], 60)):
+            proc = dispatcher._default_runner(["echo", "hi"])
+            self.assertEqual(124, proc.returncode)
+            self.assertIn("timed out", proc.stderr)
 
 
 if __name__ == "__main__":
