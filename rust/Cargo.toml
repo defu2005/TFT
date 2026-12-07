@@ -4,4 +4,5 @@ members = [
   "economy-sim",
   "decision-core",
   "mcp-transport",
+  "vision-core",
 ]
