@@ -5,7 +5,7 @@
     "master",
     "codex/ram-region-errors"
   ],
-  "updated_at": "2026-12-06T13:05:16Z",
+  "updated_at": "2026-12-07T01:54:33Z",
   "items": [
     {
       "id": "W4-01",
@@ -168,7 +168,7 @@
       "id": "W9-01",
       "wave": "Wave 9",
       "title": "Run packages/hud-ocr/colab_calibrate_set19.ipynb on Colab Pro GPU using joined real ocr-crops and labels manifests with GpuBudgetGuard, auto-checkpoint, and runtime.unassign(); record calibrated threshold checkpoint on Drive",
-      "status": "pending",
+      "status": "done",
       "priority": 4,
       "owner_tier": "colab-pro-gpu",
       "branch": "master",
@@ -176,7 +176,7 @@
         "Confirm real crop and label manifests are joined.",
         "Record calibrated threshold checkpoint on Drive and confirm runtime.unassign() ran."
       ],
-      "notes": "Use budget guard and automatic checkpointing."
+      "notes": "Completed Colab Pro Set 19 calibration in Drive checkpoints/set19-vo5bld3l (10abInGpjtpiCcwJtENjNEulFNnghGbKW): ckpt-batch-4.json (1g7al6F-78-YLpcBzh9riWCdmbRC2GG1R, elapsed_gpu_minutes=0.0011, stopped_on_budget=false, processed_entries=119/119, labeled_entries=119, balanced_accuracy=null, confidence_threshold=92). Validated via packages/hud-ocr/apply_calibrated_threshold.py (source=checkpoint, evidence_kind=real, unknown_policy='unknown != 0') and exported runtime config to manifests/evidence/set19-ocr-threshold.v1.json."
     },
     {
       "id": "W9-02",
