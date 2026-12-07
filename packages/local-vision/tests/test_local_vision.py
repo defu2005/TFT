@@ -10,7 +10,7 @@ import sys
 import tempfile
 import unittest
 from unittest import mock
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageOps
 
 PKG_ROOT = Path(__file__).resolve().parents[1]
 if str(PKG_ROOT) not in sys.path:
@@ -611,16 +611,69 @@ class LocalVisionTests(unittest.TestCase):
         self.assertTrue(rescued["hudDetected"])
         self.assertEqual((rescued["gold"], rescued["level"]), (45, 6))
 
-        # Mid-brightness non-HUD rectangles must abstain cleanly (unknown != 0)
+        # Mid-brightness clutter inside BOTH configured HUD crops must abstain cleanly
         cluttered_blank = blank.copy()
         draw = ImageDraw.Draw(cluttered_blank)
-        for idx in range(12):
-            x0 = 40 + idx * 60
-            draw.rectangle((x0, 20, x0 + 35, 90), fill=(150, 150, 150))
+        from tft_local_vision.digit_reader import _pixel_box
+
+        for prof in (adaptive_reader.profile, adaptive_reader.fallback_profile):
+            if prof is None:
+                continue
+            for key in ("gold", "level"):
+                x0, y0, x1, y1 = _pixel_box(prof[key], cluttered_blank.size)
+                # Horizontal clutter strips spanning inside each crop (non-uniform contrast, max=150)
+                draw.rectangle((x0 + 2, y0 + 2, max(x0 + 12, x1 - 2), y0 + 10), fill=(150, 150, 150))
+                crop = ImageOps.grayscale(cluttered_blank.crop((x0, y0, x1, y1)))
+                self.assertGreaterEqual(max(crop.getdata()), 145)
         res_blank = adaptive_reader.read(cluttered_blank)
         self.assertFalse(res_blank["hudDetected"])
         self.assertIsNone(res_blank["gold"])
         self.assertIsNone(res_blank["level"])
+
+    def test_single_field_high_conf_partial_occlusion_and_primary_profile_priority(self) -> None:
+        from tft_local_vision.digit_reader import DESKTOP_BOXES, _pixel_box
+
+        model, _, blank, hud_im = _build_synthetic_hud_fixture()
+        reader = LocalHudVisionReader(model=model)
+
+        # (a) Blank out gold region only while leaving crystal-clear level=6 -> HUD confirmed, gold=None (unknown != 0)
+        partial_hud = hud_im.copy()
+        gx0, gy0, gx1, gy1 = _pixel_box(reader.profile["gold"], partial_hud.size)
+        ImageDraw.Draw(partial_hud).rectangle((gx0 - 4, gy0 - 4, gx1 + 4, gy1 + 4), fill="#0b1118")
+        partial_res = reader.read(partial_hud)
+        self.assertTrue(partial_res["hudDetected"])
+        self.assertIsNone(partial_res["gold"])
+        self.assertEqual(partial_res["level"], 6)
+        self.assertGreaterEqual(partial_res["confidences"]["level"], 92.0)
+
+        # Low-confidence gate rejects partial detection when bar exceeds available confidence
+        strict_partial = LocalHudVisionReader(model=model, single_field_min_conf=99.9)
+        strict_res = strict_partial.read(partial_hud)
+        self.assertFalse(strict_res["hudDetected"])
+        self.assertIsNone(strict_res["gold"])
+        self.assertIsNone(strict_res["level"])
+
+        # (b) Primary threshold on desktop fallback profile beats fallback threshold on primary profile
+        desktop_hud = blank.copy()
+        d_7 = _draw_synthetic_digit_patch(7).resize((16, 22))
+        d_8 = _draw_synthetic_digit_patch(8).resize((16, 22))
+        fb_gx0, fb_gy0, _, _ = _pixel_box(DESKTOP_BOXES["gold"], desktop_hud.size)
+        desktop_hud.paste(d_7.convert("RGB"), (fb_gx0 + 3, fb_gy0 + 3))
+        desktop_hud.paste(d_8.convert("RGB"), (fb_gx0 + 21, fb_gy0 + 3))
+        fb_lx0, fb_ly0, _, _ = _pixel_box(DESKTOP_BOXES["level"], desktop_hud.size)
+        ImageDraw.Draw(desktop_hud).rectangle((fb_lx0 + 4, fb_ly0 + 4, fb_lx0 + 18, fb_ly0 + 20), fill="#e8e8e8")
+        desktop_hud.paste(d_8.convert("RGB"), (fb_lx0 + 44, fb_ly0 + 3))
+        # Put a dimmed faint false digit in the 1080p gold/level crop that only fallback fg=140 would see
+        p_gx0, p_gy0, _, _ = _pixel_box(reader.profile["gold"], desktop_hud.size)
+        p_lx0, p_ly0, _, _ = _pixel_box(reader.profile["level"], desktop_hud.size)
+        faint_4 = _draw_synthetic_digit_patch(4).resize((16, 22)).point(lambda p: int(p * 0.62))
+        desktop_hud.paste(faint_4.convert("RGB"), (p_gx0 + 6, p_gy0 + 3))
+        ImageDraw.Draw(desktop_hud).rectangle((p_lx0 + 4, p_ly0 + 4, p_lx0 + 18, p_ly0 + 20), fill=(150, 150, 150))
+        desktop_hud.paste(faint_4.convert("RGB"), (p_lx0 + 44, p_ly0 + 3))
+
+        fb_res = reader.read(desktop_hud)
+        self.assertTrue(fb_res["hudDetected"])
+        self.assertEqual((fb_res["gold"], fb_res["level"]), (78, 8))
 
 
 if __name__ == "__main__":
