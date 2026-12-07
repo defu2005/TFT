@@ -23,6 +23,20 @@ class MonorepoResolutionTests(unittest.TestCase):
         self.assertEqual(result["status"], "ok")
         self.assertTrue(result["unknown_nonzero"])
 
+    def test_local_vision_diagnostic_rejects_non_object_model_payload(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            bad_model = pathlib.Path(tmp) / "null-model.json"
+            bad_model.write_text("null", encoding="utf-8")
+            original_model = diagnose_env.LOCAL_VISION_MODEL
+            diagnose_env.LOCAL_VISION_MODEL = bad_model
+            try:
+                result = diagnose_env.check_local_vision_ready()
+            finally:
+                diagnose_env.LOCAL_VISION_MODEL = original_model
+        self.assertEqual(result["status"], "error")
+        self.assertFalse(result["unknown_nonzero"])
+        self.assertIn("object", result["detail"])
+
     def test_components_resolves_local_monorepo_without_git_fetch(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             op = Operation(pathlib.Path(tmp), lambda *_: None)
