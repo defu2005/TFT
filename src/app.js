@@ -21,7 +21,7 @@ const SOURCES = ["live", "replay", "capture", "ram", "standalone", "hybrid", "lo
 //   TFT_PROFILE_FILE set file with base tables and patch overlays (default: rules.js)
 //   TFT_TRAIT_OVERLAY trait overlay file (add-only, off by default); needs TFT_AUTO_LINE=1
 //   TFT_PATCH        patch version to apply from that file (default: the latest)
-//   TFT_VISION_MODEL, TFT_VISION_ICON_INDEX, TFT_VISION_EVIDENCE_KIND optional local-vision bridge settings
+//   TFT_VISION_MODEL, TFT_VISION_ICON_INDEX, TFT_VISION_EVIDENCE_KIND, TFT_VISION_FRAME optional local-vision bridge settings
 const KNOWN_RULES = ["keepInterest", "earlyLevel", "guideLevels"]
 
 // Returns null when unset; otherwise flags for the named rules. Unknown names throw.
@@ -58,6 +58,7 @@ export function loadConfig(env = process.env) {
       ...(env.TFT_VISION_MODEL ? { modelPath: env.TFT_VISION_MODEL } : {}),
       ...(env.TFT_VISION_ICON_INDEX ? { iconIndexPath: env.TFT_VISION_ICON_INDEX } : {}),
       ...(env.TFT_VISION_EVIDENCE_KIND ? { evidenceKind: env.TFT_VISION_EVIDENCE_KIND } : {}),
+      framePath: env.TFT_VISION_FRAME || path.join(ROOT, "captures", "hud-live.png"),
     },
   }
 }

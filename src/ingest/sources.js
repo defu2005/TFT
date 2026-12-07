@@ -16,7 +16,20 @@ export function standaloneSource(options = {}) {
 }
 
 export function localVisionSource(options = {}) {
-  return createLocalVisionSource(options)
+  const client = options.client ?? createLocalVisionClient({
+    ...(options.pythonBin ? { pythonBin: options.pythonBin } : {}),
+    ...(options.bridgePath ? { bridgePath: options.bridgePath } : {}),
+    ...(options.modelPath ? { modelPath: options.modelPath } : {}),
+    ...(options.iconIndexPath ? { iconIndexPath: options.iconIndexPath } : {}),
+    ...(options.spawnFn ? { spawnFn: options.spawnFn } : {}),
+    ...(options.evidenceKind ? { evidenceKind: options.evidenceKind } : {}),
+  })
+  const captureFrame = options.captureFrame ?? (
+    typeof options.framePath === "string" && options.framePath.length > 0
+      ? () => ({ imagePath: options.framePath })
+      : undefined
+  )
+  return createLocalVisionSource({ ...options, client, captureFrame })
 }
 
 export function liveSource({ timeoutMs = 150 } = {}) {
