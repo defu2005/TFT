@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import base64
+import io
 import json
 from pathlib import Path
 import sys
@@ -29,6 +31,7 @@ from tft_local_vision import (  # noqa: E402
 from tft_local_vision.digit_reader import PATCH_H, PATCH_W, _zero_mean_unit_l2, extract_patch, segment_glyph_boxes  # noqa: E402
 from build_ddragon_icon_index import build_icon_index  # noqa: E402
 from eval_local_vision_holdout import evaluate_holdout  # noqa: E402
+from local_vision_bridge import process_request_line  # noqa: E402
 
 
 def _draw_synthetic_digit_patch(digit: int) -> Image.Image:
@@ -354,6 +357,68 @@ class LocalVisionTests(unittest.TestCase):
             )
             self.assertEqual(fail_receipt["decision"], "FAIL")
             self.assertGreaterEqual(fail_receipt["unknown_coercion"], 1)
+
+    def test_local_vision_bridge_jsonl_and_once_mode(self) -> None:
+        _, reader, blank, hud_im = _build_synthetic_hud_fixture()
+        pipeline = LocalVisionPipeline(reader=reader, evidence_kind="synthetic")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            hud_path = tmp_dir / "hud.png"
+            hud_im.save(hud_path)
+
+            # (a) Valid image_path request
+            r1 = process_request_line(
+                json.dumps({"id": "req-1", "image_path": str(hud_path), "now_ms": 1000.0}),
+                pipeline,
+            )
+            self.assertTrue(r1["ok"])
+            self.assertEqual(r1["id"], "req-1")
+            self.assertFalse(r1["frame"]["skipped"])
+            self.assertEqual(r1["frame"]["gold"], 45)
+            self.assertEqual(r1["frame"]["level"], 6)
+
+            # (b) Identical repeat within max_age_ms -> skipped=True, cached gold preserved
+            r2 = process_request_line(
+                json.dumps({"id": "req-2", "image_path": str(hud_path), "now_ms": 1050.0}),
+                pipeline,
+            )
+            self.assertTrue(r2["ok"])
+            self.assertTrue(r2["frame"]["skipped"])
+            self.assertEqual(r2["frame"]["gold"], 45)
+
+            # (c) image_base64 blank frame -> hudDetected=False, gold=None, unknown != 0
+            buf = io.BytesIO()
+            blank.save(buf, format="PNG")
+            b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+            r3 = process_request_line(
+                json.dumps({"id": "req-3", "image_base64": b64, "now_ms": 1100.0}),
+                pipeline,
+            )
+            self.assertTrue(r3["ok"])
+            self.assertFalse(r3["frame"]["hudDetected"])
+            self.assertIsNone(r3["frame"]["gold"])
+            self.assertIsNone(r3["frame"]["level"])
+            self.assertTrue(r3["snapshot"]["hudGoldUnknown"])
+            self.assertTrue(r3["snapshot"]["hudLevelUnknown"])
+
+            # (d) Reset request
+            r_reset = process_request_line(json.dumps({"id": "req-4", "reset": True}), pipeline)
+            self.assertEqual(r_reset, {"ok": True, "id": "req-4", "reset": True})
+
+            # (e) Missing file & invalid JSON return ok=False without raising
+            r_missing = process_request_line(
+                json.dumps({"id": "req-5", "image_path": str(tmp_dir / "missing.png")}),
+                pipeline,
+            )
+            self.assertFalse(r_missing["ok"])
+            self.assertEqual(r_missing["id"], "req-5")
+            self.assertIn("error", r_missing)
+
+            r_bad_json = process_request_line("{not valid json", pipeline)
+            self.assertFalse(r_bad_json["ok"])
+            self.assertIsNone(r_bad_json["id"])
+            self.assertIn("Invalid JSON", r_bad_json["error"])
 
 
 if __name__ == "__main__":
