@@ -352,6 +352,26 @@ class LocalHudVisionReader:
                     return val, conf
         return None, None
 
+    def _is_detected(
+        self,
+        gold: int | None,
+        gold_conf: float | None,
+        level: int | None,
+        level_conf: float | None,
+    ) -> bool:
+        """Confirm HUD when both fields decode OR a single field hits ultra-high confidence."""
+        return (
+            (gold is not None and level is not None)
+            or (gold is not None and (gold_conf or 0.0) >= self.single_field_min_conf)
+            or (level is not None and (level_conf or 0.0) >= self.single_field_min_conf)
+        )
+
+    def _crop_profile_rois(self, im: Image.Image, prof: dict) -> tuple[Image.Image, Image.Image]:
+        vp = prof["viewport"]
+        if vp != [0, 0, 1, 1]:
+            im = im.crop(_pixel_box(vp, im.size))
+        return im.crop(_pixel_box(prof["gold"], im.size)), im.crop(_pixel_box(prof["level"], im.size))
+
     def _read_with_profile(
         self,
         im: Image.Image,
@@ -359,42 +379,49 @@ class LocalHudVisionReader:
         *,
         passes: list[tuple[int, float, float]] | None = None,
     ) -> tuple[bool, int | None, float | None, int | None, float | None]:
-        vp = prof["viewport"]
-        if vp != [0, 0, 1, 1]:
-            im = im.crop(_pixel_box(vp, im.size))
-        gold_crop = im.crop(_pixel_box(prof["gold"], im.size))
-        level_crop = im.crop(_pixel_box(prof["level"], im.size))
+        gold_crop, level_crop = self._crop_profile_rois(im, prof)
         gold, gold_conf = self._read_gold_crop(gold_crop, passes=passes)
         level, level_conf = self._read_level_crop(level_crop, passes=passes)
-        # Confirm HUD when both fields decode OR when a single field decodes at ultra-high confidence
-        detected = (
-            (gold is not None and level is not None)
-            or (gold is not None and (gold_conf or 0.0) >= self.single_field_min_conf)
-            or (level is not None and (level_conf or 0.0) >= self.single_field_min_conf)
-        )
+        detected = self._is_detected(gold, gold_conf, level, level_conf)
         return detected, gold, gold_conf, level, level_conf
 
     def read(self, im: Image.Image) -> dict:
         """Extract canonical HUD state + latency telemetry without calling Tesseract."""
         t0 = time.perf_counter()
         all_passes = self._threshold_passes()
-        pass_tiers = [all_passes[:1]]
-        if len(all_passes) > 1:
-            pass_tiers.append(all_passes[1:])
+        primary_passes = all_passes[:1]
+        fallback_passes = all_passes[1:]
         profiles = [self.profile] + ([self.fallback_profile] if self.fallback_profile is not None else [])
 
         best: tuple[bool, int | None, float | None, int | None, float | None] = (False, None, None, None, None)
-        for tier_passes in pass_tiers:
-            for prof in profiles:
-                cand = self._read_with_profile(im, prof, passes=tier_passes)
-                det, g, _, l, _ = cand
-                if det and g is not None and l is not None:
-                    best = cand
-                    break
-                if det and not best[0]:
-                    best = cand
-            if best[0] and best[1] is not None and best[3] is not None:
+        primary_state: list[tuple[Image.Image, Image.Image, int | None, float | None, int | None, float | None]] = []
+
+        # Tier 1: try primary threshold across all profiles first; return immediately on dual-field hit.
+        for prof in profiles:
+            gold_crop, level_crop = self._crop_profile_rois(im, prof)
+            g, gc = self._read_gold_crop(gold_crop, passes=primary_passes)
+            l, lc = self._read_level_crop(level_crop, passes=primary_passes)
+            det = self._is_detected(g, gc, l, lc)
+            if det and g is not None and l is not None:
+                best = (det, g, gc, l, lc)
                 break
+            if det and not best[0]:
+                best = (det, g, gc, l, lc)
+            primary_state.append((gold_crop, level_crop, g, gc, l, lc))
+        else:
+            # Tier 2: fill any missing field(s) per profile with fallback thresholds, merging across tiers.
+            if fallback_passes:
+                for gold_crop, level_crop, g, gc, l, lc in primary_state:
+                    if g is None:
+                        g, gc = self._read_gold_crop(gold_crop, passes=fallback_passes)
+                    if l is None:
+                        l, lc = self._read_level_crop(level_crop, passes=fallback_passes)
+                    det = self._is_detected(g, gc, l, lc)
+                    if det and g is not None and l is not None:
+                        best = (det, g, gc, l, lc)
+                        break
+                    if det and not best[0]:
+                        best = (det, g, gc, l, lc)
 
         detected, gold, gold_conf, level, level_conf = best
         latency_ms = (time.perf_counter() - t0) * 1000.0

@@ -675,6 +675,27 @@ class LocalVisionTests(unittest.TestCase):
         self.assertTrue(fb_res["hudDetected"])
         self.assertEqual((fb_res["gold"], fb_res["level"]), (78, 8))
 
+    def test_cross_tier_field_merge_preserves_primary_gold_and_fallback_level(self) -> None:
+        from tft_local_vision.digit_reader import _pixel_box
+
+        model, _, _, hud_im = _build_synthetic_hud_fixture()
+        reader = LocalHudVisionReader(model=model)
+        lx0, ly0, lx1, ly1 = _pixel_box(reader.profile["level"], hud_im.size)
+
+        # Keep bright gold at tier 1 (162) while dimming only level crop so level decodes at tier 2 (140)
+        cross_hud = hud_im.copy()
+        dim_level = cross_hud.crop((lx0, ly0, lx1, ly1)).point(lambda p: int(p * 0.62))
+        cross_hud.paste(dim_level, (lx0, ly0))
+
+        no_fb = LocalHudVisionReader(model=model, fallback_thresholds=())
+        partial_only = no_fb.read(cross_hud)
+        self.assertEqual(partial_only["gold"], 45)
+        self.assertIsNone(partial_only["level"])
+
+        merged = reader.read(cross_hud)
+        self.assertTrue(merged["hudDetected"])
+        self.assertEqual((merged["gold"], merged["level"]), (45, 6))
+
 
 if __name__ == "__main__":
     unittest.main()
