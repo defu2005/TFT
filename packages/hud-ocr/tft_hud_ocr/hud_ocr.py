@@ -96,6 +96,16 @@ def text_row(region, threshold=170, height=48):
     return gray.point(lambda shade: 0 if shade >= threshold else 255)
 
 
+def level_grayscale_tile(region, target_height=68):
+    """Upscale and invert autocontrasted level crop without hard binarization."""
+    gray = region if region.mode == "L" else ImageOps.grayscale(region)
+    if min(gray.size) < 2:
+        return Image.new("L", (1, 1), 255)
+    scale = min(3.0, target_height / gray.height, (ROW_WIDTH - 28) / gray.width)
+    scaled = gray.resize(tuple(max(1, round(n * scale)) for n in gray.size), Image.Resampling.BICUBIC)
+    return ImageOps.invert(ImageOps.autocontrast(scaled))
+
+
 def tight_text_tiles(channels):
     tiles = []
     for channel, cutoff in channels:
@@ -255,6 +265,7 @@ class HudReader:
         self.min_confidence = min_confidence
         self.retries = ThreadPoolExecutor(max_workers=2)
         self.price_cache = OrderedDict()
+        self._gold_retry_confs = {}
         data = json.loads(CATALOG.read_text(encoding="utf-8"))
         self.roster = {normalize(c["name"]): {"id": c["id"], "cost": c["cost"]}
                        for c in data["champions"]}
@@ -332,8 +343,11 @@ class HudReader:
         regions = [text_row(gold_crop, threshold=190), text_row(level_crop)]
         regions.extend(shop_tiles)
         regions.append(text_row(level_crop, threshold=140, height=38))
+        regions.append(level_grayscale_tile(level_crop))
         rows = self.recognize(combine_rows(regions), len(regions))
         gold, level, slots = self.fields(rows)
+        gold_confidence = rows[0][1] if gold is not None else None
+        extra_level_rows = []
         prices = [None] * 5
         price_error = None
         try:
@@ -352,7 +366,7 @@ class HudReader:
         corroborated_gold = level is not None and sum(slot is not None for slot in slots) >= 2
         if gold is None and min(gold_crop.size) >= 2:
             gold_retry = self.retries.submit(self.retry_gold, gold_crop, rows[0], corroborated_gold)
-        needs_level = level is None and any(self.level_number(row[0]) is not None for row in (rows[1], rows[7]))
+        needs_level = level is None and any(self.level_number(row[0]) is not None for row in (rows[1], *rows[7:]))
         tiles = [text_row(level_crop, threshold=threshold, height=height)
                  for threshold, height in ((177, 40), (170, 48), (155, 40))] if needs_level else []
         level_retry_count = len(tiles)
@@ -375,10 +389,16 @@ class HudReader:
 
         if gold_retry:
             gold = gold_retry.result()
+            retry_conf = self._gold_retry_confs.pop((id(gold_crop), id(rows[0]), corroborated_gold), None)
+            if gold is not None and retry_conf is not None:
+                gold_confidence = retry_conf
         if text_retry:
             alternatives = text_retry.result()
             if needs_level:
-                level = self.recover_level([rows[1], rows[7]], alternatives[:level_retry_count])
+                level_alts = alternatives[:level_retry_count]
+                level = self.recover_level([rows[1], *rows[7:]], level_alts)
+                if level is not None:
+                    extra_level_rows.extend(level_alts)
                 alternatives = alternatives[level_retry_count:]
             start = 0
             for i, count in shop_indexes:
@@ -392,13 +412,23 @@ class HudReader:
         shop_visible = sum(slot is not None for slot in slots) >= 2
         if gold_retry and gold is None and not corroborated_gold and level is not None and shop_visible:
             gold = self.retry_gold(gold_crop, rows[0], corroborated=True)
+            retry_conf = self._gold_retry_confs.pop((id(gold_crop), id(rows[0]), True), None)
+            if gold is not None and retry_conf is not None:
+                gold_confidence = retry_conf
         if gold is not None and shop_visible:
             if level is None and needs_level:
-                level = self.retry_visible_level(level_crop, (rows[1], rows[7]))
+                level = self.retry_visible_level(level_crop, (rows[1], *rows[7:]))
             if level is not None:
                 self.retry_visible_shop(im, boxes, rows, slots, prices)
         slots = [dict(unit, price=price) if unit is not None else None for unit, price in zip(slots, prices)]
-        result = self.result(rows, gold, level, slots)
+        result = self.result(
+            rows,
+            gold,
+            level,
+            slots,
+            gold_confidence=gold_confidence,
+            extra_level_rows=extra_level_rows,
+        )
         if price_error:
             result["priceOcrError"] = price_error
         if result["hudDetected"]:
@@ -443,26 +473,36 @@ class HudReader:
         inverted = ImageOps.invert(gray.resize((width, 48), Image.Resampling.BICUBIC))
         threshold = max(self.min_confidence, 82)
         expected = self.read_gold(primary, max(0, self.min_confidence - 10))
+        key = (id(region), id(primary), corroborated)
         if expected is None and not corroborated:
-            return self.read_gold(self.read_line(inverted, digits=True), threshold)
+            row = self.read_line(inverted, digits=True)
+            gold = self.read_gold(row, threshold)
+            if gold is not None:
+                self._gold_retry_confs[key] = row[1]
+            return gold
 
         tiles = [inverted, text_row(gray, threshold=175, height=40), text_row(gray, threshold=195)]
         pages = [ImageOps.expand(tile, border=16, fill=255) for tile in tiles]
         original, first, second = self.recognize(pages, len(pages), single_line=True, digits=True)
         gold = self.read_gold(original, threshold)
         if gold is not None:
+            self._gold_retry_confs[key] = original[1]
             return gold
         candidate = self.read_gold(first, threshold)
         if candidate is not None and expected in (None, candidate) and candidate == self.read_gold(second, threshold):
+            self._gold_retry_confs[key] = min(first[1], second[1])
             return candidate
         if corroborated:
             candidate = self.retry_gold_digits(region)
             if candidate is not None and expected in (None, candidate):
+                self._gold_retry_confs[key] = max(self.min_confidence, 90)
                 return candidate
             if expected is None and primary[0].replace(" ", "") in {"()", "(@)"}:
                 # A hollow zero can split into punctuation in the combined page.
                 tiles = [text_row(gray, threshold=160, height=height) for height in (28, 64)]
-                if all(self.read_gold(row, max(self.min_confidence, 90)) == 0 for row in self.read_digit_masks(tiles)):
+                zero_rows = list(self.read_digit_masks(tiles))
+                if zero_rows and all(self.read_gold(row, max(self.min_confidence, 90)) == 0 for row in zero_rows):
+                    self._gold_retry_confs[key] = min(row[1] for row in zero_rows)
                     return 0
         return None
 
@@ -654,12 +694,40 @@ class HudReader:
         slots = [self.roster.get(normalize(self.reliable_text(row))) for row in rows[2:7]]
         return gold, level, slots
 
-    def result(self, rows, gold, level, slots):
+    def result(self, rows, gold, level, slots, *, gold_confidence=None, extra_level_rows=None):
         shop_evidence = sum(slot is not None for slot in slots) >= 2
         # Two independent areas must confirm the HUD. Do not discard a good
         # field just because another area is obscured.
         detected = sum((gold is not None, level is not None, shop_evidence)) >= 2
-        return {
+        out_gold_conf = None
+        if detected and gold is not None:
+            if gold_confidence is not None:
+                out_gold_conf = round(gold_confidence, 1)
+            elif self.read_gold(rows[0], self.min_confidence) == gold:
+                out_gold_conf = round(rows[0][1], 1)
+
+        out_level_conf = None
+        if detected and level is not None:
+            level_rows = [rows[1], *rows[7:], *(extra_level_rows or ())]
+            matching_confs = [
+                min(100.0, max(0.0, float(conf)))
+                for text, conf in level_rows
+                if self.level_number(text) == level and conf >= LEVEL_AGREEMENT_CONFIDENCE
+            ]
+            if matching_confs:
+                combined = 100.0 * (1.0 - math.prod(1.0 - (c / 100.0) for c in matching_confs))
+                out_level_conf = round(combined, 1)
+            else:
+                positive_confs = [
+                    min(100.0, max(0.0, float(conf)))
+                    for text, conf in level_rows
+                    if self.level_number(text) == level and conf > 0
+                ]
+                if positive_confs:
+                    out_level_conf = round(max(positive_confs), 1)
+
+        alternatives = [*rows[8:], *(extra_level_rows or ())]
+        payload = {
             "hudDetected": detected,
             "gold": gold if detected else None,
             "level": level if detected else None,
@@ -667,7 +735,13 @@ class HudReader:
             "shopSlots": slots if detected else [None] * 5,
             "ocr": [{"text": text, "confidence": round(confidence, 1)} for text, confidence in rows[:7]],
             "levelRetry": {"text": rows[7][0], "confidence": round(rows[7][1], 1)} if len(rows) > 7 else None,
+            "confidences": {"gold": out_gold_conf, "level": out_level_conf},
         }
+        if alternatives:
+            payload["levelAlternatives"] = [
+                {"text": text, "confidence": round(confidence, 1)} for text, confidence in alternatives
+            ]
+        return payload
 
     def read_line(self, tile, digits=False):
         return self.recognize(ImageOps.expand(tile, border=16, fill=255), 1, single_line=True, digits=digits)[0]
