@@ -266,6 +266,7 @@ class HudReader:
         self.retries = ThreadPoolExecutor(max_workers=2)
         self.price_cache = OrderedDict()
         self._gold_retry_confs = {}
+        self._level_retry_rows = {}
         catalog_path = CATALOG
         if (catalog_name := self.profile.get("catalog")) is not None:
             if (
@@ -442,8 +443,15 @@ class HudReader:
             if gold is not None and retry_conf is not None:
                 gold_confidence = retry_conf
         if gold is not None and shop_visible:
-            if level is None and needs_level:
-                level = self.retry_visible_level(level_crop, (rows[1], *rows[7:]))
+            if level is None and min(level_crop.size) >= 2:
+                primary_level_rows = (rows[1], *rows[7:])
+                level = self.retry_visible_level(level_crop, primary_level_rows)
+                retry_rows = self._level_retry_rows.pop((id(level_crop), id(primary_level_rows)), None)
+                if level is not None:
+                    if retry_rows:
+                        extra_level_rows.extend(retry_rows)
+                    else:
+                        extra_level_rows.append((f"Lvl. {level}", float(max(self.min_confidence, 75))))
             if level is not None:
                 self.retry_visible_shop(im, boxes, rows, slots, prices)
         slots = [dict(unit, price=price) if unit is not None else None for unit, price in zip(slots, prices)]
@@ -564,6 +572,7 @@ class HudReader:
         confirmed = [level for text, confidence in readings if confidence >= threshold
                      and (level := self.level_number(text)) is not None]
         if len(levels) == 1 and len(confirmed) >= 2:
+            self._level_retry_rows[(id(region), id(primary))] = readings
             return confirmed[0]
         return None
 
@@ -808,7 +817,8 @@ class HudReader:
         return None
 
     def level_number(self, text):
-        match = re.fullmatch(r"([^0-9]+)([0-9]{1,2})", text.strip())
+        cleaned = text.strip().strip(".,:;|'\"`-~_").strip()
+        match = re.fullmatch(r"([^0-9]+)([0-9]{1,2})", cleaned)
         if match and normalize(match[1]) in self.level_labels:
             level = int(match[2])
             if 1 <= level <= 12:

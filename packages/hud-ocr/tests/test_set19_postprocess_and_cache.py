@@ -584,6 +584,57 @@ class Set19PostprocessTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 hud_ocr.HudReader(profile=bad_profile)
 
+    def test_level_punctuation_trimming_and_visible_level_retry_confidence(self):
+        profile_path = Path(__file__).resolve().parents[1] / "profiles" / "set19-1080p.json"
+        reader = hud_ocr.HudReader(profile=profile_path, min_confidence=60)
+        self.addCleanup(reader.close)
+
+        self.assertEqual(reader.level_number("Lvl. 6."), 6)
+        self.assertEqual(reader.level_number("| Lvl. 8"), 8)
+        self.assertEqual(reader.level_number("'Lv. 4,"), 4)
+        for bad in ("8/20", "0/36", "6", "Lvl. 13"):
+            self.assertIsNone(reader.level_number(bad), f"Expected level_number({bad!r}) to return None")
+
+        frame = Image.new("RGB", (1920, 1080), "#101c2b")
+        rows_empty_level = [
+            ("45", 95.5),
+            ("", 0),
+            ("Katarina", 96.4),
+            ("Nasus", 92.4),
+            ("", 0),
+            ("", 0),
+            ("", 0),
+            ("", 0),
+            ("", 0),
+        ]
+        # Path 1: patched retry_visible_level fallback confidence >= 75.0
+        with (
+            mock.patch.object(reader, "recognize", return_value=rows_empty_level),
+            mock.patch.object(reader, "retry_visible_level", return_value=6) as ret_lvl,
+        ):
+            res_patched = reader.read(frame)
+        self.assertEqual(ret_lvl.call_count, 1)
+        self.assertTrue(res_patched["hudDetected"])
+        self.assertEqual((res_patched["gold"], res_patched["level"]), (45, 6))
+        self.assertIsNotNone(res_patched["confidences"]["level"])
+        self.assertGreaterEqual(res_patched["confidences"]["level"], 75.0)
+
+        # Path 2: end-to-end retry_visible_level via _level_retry_rows
+        tile = Image.new("L", (40, 20), 0)
+        with (
+            mock.patch.object(hud_ocr, "tight_text_tiles", return_value=[tile, tile]),
+            mock.patch.object(
+                reader,
+                "recognize",
+                side_effect=[rows_empty_level, [("Lvl. 6", 86.0), ("Lvl. 6", 90.0)]],
+            ),
+        ):
+            res_e2e = reader.read(frame)
+        self.assertTrue(res_e2e["hudDetected"])
+        self.assertEqual((res_e2e["gold"], res_e2e["level"]), (45, 6))
+        self.assertIsNotNone(res_e2e["confidences"]["level"])
+        self.assertGreaterEqual(res_e2e["confidences"]["level"], 75.0)
+
 
 if __name__ == "__main__":
     unittest.main()
