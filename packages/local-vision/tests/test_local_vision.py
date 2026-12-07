@@ -591,6 +591,37 @@ class LocalVisionTests(unittest.TestCase):
             self.assertTrue(once_response["ok"])
             self.assertEqual(once_response["frame"]["gold"], 45)
 
+    def test_adaptive_threshold_fallback_rescues_dimmed_hud_without_fp(self) -> None:
+        model, _, blank, hud_im = _build_synthetic_hud_fixture()
+        dimmed_hud = hud_im.point(lambda p: int(p * 0.62))
+
+        # Primary threshold=162 alone cannot segment <=158 brightness strokes
+        no_fallback_reader = LocalHudVisionReader(
+            model=model,
+            fallback_thresholds=(),
+        )
+        missed = no_fallback_reader.read(dimmed_hud)
+        self.assertFalse(missed["hudDetected"])
+        self.assertIsNone(missed["gold"])
+        self.assertIsNone(missed["level"])
+
+        # Adaptive fallback (140, 180) rescues dimmed HUD while holding stricter gates
+        adaptive_reader = LocalHudVisionReader(model=model)
+        rescued = adaptive_reader.read(dimmed_hud)
+        self.assertTrue(rescued["hudDetected"])
+        self.assertEqual((rescued["gold"], rescued["level"]), (45, 6))
+
+        # Mid-brightness non-HUD rectangles must abstain cleanly (unknown != 0)
+        cluttered_blank = blank.copy()
+        draw = ImageDraw.Draw(cluttered_blank)
+        for idx in range(12):
+            x0 = 40 + idx * 60
+            draw.rectangle((x0, 20, x0 + 35, 90), fill=(150, 150, 150))
+        res_blank = adaptive_reader.read(cluttered_blank)
+        self.assertFalse(res_blank["hudDetected"])
+        self.assertIsNone(res_blank["gold"])
+        self.assertIsNone(res_blank["level"])
+
 
 if __name__ == "__main__":
     unittest.main()

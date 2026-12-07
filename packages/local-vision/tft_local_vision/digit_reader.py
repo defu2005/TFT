@@ -211,6 +211,9 @@ class LocalHudVisionReader:
         min_digit_score: float = 0.62,
         min_margin: float = 0.03,
         fg_threshold: int = 162,
+        fallback_thresholds: tuple[int, ...] = (140, 180),
+        fallback_min_score: float = 0.68,
+        fallback_min_margin: float = 0.04,
     ) -> None:
         if model is not None:
             self.model = model
@@ -231,6 +234,18 @@ class LocalHudVisionReader:
         self.min_digit_score = float(min_digit_score)
         self.min_margin = float(min_margin)
         self.fg_threshold = int(fg_threshold)
+        self.fallback_thresholds = tuple(int(t) for t in fallback_thresholds)
+        self.fallback_min_score = float(fallback_min_score)
+        self.fallback_min_margin = float(fallback_min_margin)
+
+    def _threshold_passes(self) -> list[tuple[int, float, float]]:
+        passes = [(self.fg_threshold, self.min_digit_score, self.min_margin)]
+        fb_score = max(self.min_digit_score, self.fallback_min_score)
+        fb_margin = max(self.min_margin, self.fallback_min_margin)
+        for thresh in self.fallback_thresholds:
+            if thresh != self.fg_threshold:
+                passes.append((thresh, fb_score, fb_margin))
+        return passes
 
     def _decode_digit_sequence(
         self,
@@ -239,9 +254,13 @@ class LocalHudVisionReader:
         *,
         max_digits: int,
         allow_zero: bool,
+        min_score: float | None = None,
+        min_margin: float | None = None,
     ) -> tuple[int | None, float | None]:
         if not boxes or len(boxes) > max_digits:
             return None, None
+        eff_min_score = self.min_digit_score if min_score is None else min_score
+        eff_min_margin = self.min_margin if min_margin is None else min_margin
         digits: list[int] = []
         confs: list[float] = []
         for box in boxes:
@@ -252,7 +271,7 @@ class LocalHudVisionReader:
                 return None, None
             patch = extract_patch(gray, box)
             d, c = self.model.classify_patch(
-                patch, min_score=self.min_digit_score, min_margin=self.min_margin
+                patch, min_score=eff_min_score, min_margin=eff_min_margin
             )
             if d is None or c is None:
                 return None, None
@@ -267,42 +286,58 @@ class LocalHudVisionReader:
 
     def _read_gold_crop(self, crop_im: Image.Image) -> tuple[int | None, float | None]:
         gray = ImageOps.grayscale(crop_im)
-        for left_trim in (0.0, 0.18):
-            sub = gray if left_trim == 0.0 else gray.crop((round(gray.width * left_trim), 0, gray.width, gray.height))
-            boxes = segment_glyph_boxes(sub, fg_thresh=self.fg_threshold, min_height_ratio=0.35)
-            # Filter out tiny noise ticks before/after digits if rightmost cluster is clean
-            digit_boxes = [b for b in boxes if (b[3] - b[1]) >= max(6, round(sub.height * 0.40))]
-            val, conf = self._decode_digit_sequence(sub, digit_boxes, max_digits=3, allow_zero=True)
-            if val is not None and 0 <= val <= 999:
-                return val, conf
+        for fg_thresh, min_score, min_margin in self._threshold_passes():
+            for left_trim in (0.0, 0.18):
+                sub = gray if left_trim == 0.0 else gray.crop((round(gray.width * left_trim), 0, gray.width, gray.height))
+                boxes = segment_glyph_boxes(sub, fg_thresh=fg_thresh, min_height_ratio=0.35)
+                # Filter out tiny noise ticks before/after digits if rightmost cluster is clean
+                digit_boxes = [b for b in boxes if (b[3] - b[1]) >= max(6, round(sub.height * 0.40))]
+                val, conf = self._decode_digit_sequence(
+                    sub,
+                    digit_boxes,
+                    max_digits=3,
+                    allow_zero=True,
+                    min_score=min_score,
+                    min_margin=min_margin,
+                )
+                if val is not None and 0 <= val <= 999:
+                    return val, conf
         return None, None
 
     def _read_level_crop(self, crop_im: Image.Image) -> tuple[int | None, float | None]:
         gray = ImageOps.grayscale(crop_im)
-        boxes = segment_glyph_boxes(gray, fg_thresh=self.fg_threshold, min_height_ratio=0.32)
-        if len(boxes) < 2:
-            # Must have prefix label (e.g. Lvl/Lv/Cap) + level digits
-            return None, None
-        # Inspect rightmost 1 or 2 boxes as candidate level number (1..12)
         h = gray.height
-        right_boxes = [b for b in boxes if (b[3] - b[1]) >= max(6, round(h * 0.35))]
-        if len(right_boxes) < 2:
-            return None, None
+        for fg_thresh, min_score, min_margin in self._threshold_passes():
+            boxes = segment_glyph_boxes(gray, fg_thresh=fg_thresh, min_height_ratio=0.32)
+            if len(boxes) < 2:
+                # Must have prefix label (e.g. Lvl/Lv/Cap) + level digits
+                continue
+            # Inspect rightmost 1 or 2 boxes as candidate level number (1..12)
+            right_boxes = [b for b in boxes if (b[3] - b[1]) >= max(6, round(h * 0.35))]
+            if len(right_boxes) < 2:
+                continue
 
-        for k in (2, 1):
-            if len(right_boxes) <= k:
-                continue
-            cand = right_boxes[-k:]
-            prefix = right_boxes[:-k]
-            # Prefix must sit left of level digits; skip if separator gap looks like fraction noise inside digits
-            if prefix[-1][2] > cand[0][0]:
-                continue
-            # Reject XP fraction pattern like "8/20" when k == 2 and the two digits span separated sides of '/'
-            if k == 2 and (cand[1][0] - cand[0][2]) > round(h * 0.45):
-                continue
-            val, conf = self._decode_digit_sequence(gray, cand, max_digits=2, allow_zero=False)
-            if val is not None and 1 <= val <= 12:
-                return val, conf
+            for k in (2, 1):
+                if len(right_boxes) <= k:
+                    continue
+                cand = right_boxes[-k:]
+                prefix = right_boxes[:-k]
+                # Prefix must sit left of level digits; skip if separator gap looks like fraction noise inside digits
+                if prefix[-1][2] > cand[0][0]:
+                    continue
+                # Reject XP fraction pattern like "8/20" when k == 2 and the two digits span separated sides of '/'
+                if k == 2 and (cand[1][0] - cand[0][2]) > round(h * 0.45):
+                    continue
+                val, conf = self._decode_digit_sequence(
+                    gray,
+                    cand,
+                    max_digits=2,
+                    allow_zero=False,
+                    min_score=min_score,
+                    min_margin=min_margin,
+                )
+                if val is not None and 1 <= val <= 12:
+                    return val, conf
         return None, None
 
     def _read_with_profile(self, im: Image.Image, prof: dict) -> tuple[bool, int | None, float | None, int | None, float | None]:
