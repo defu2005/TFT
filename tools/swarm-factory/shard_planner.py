@@ -80,7 +80,7 @@ def plan(mode: str, batch_id: str, shards: int | None = None,
     count = shards if shards is not None else {"sim-economy": 1000, "vision-augment": 500, "vod-label-pack": 100}[mode]
     if isinstance(count, bool) or not isinstance(count, int) or count < 1:
         raise ValueError("shards must be a positive integer")
-    evidence = "real" if mode == "vod-label-pack" else "synthetic"
+    evidence = "real" if (mode == "vod-label-pack" and source_manifest is not None) else "synthetic"
     jobs: list[dict[str, Any]] = []
     prompts: list[dict[str, Any]] = []
     web_prompts: list[dict[str, Any]] = []
@@ -119,18 +119,28 @@ def plan(mode: str, batch_id: str, shards: int | None = None,
             job = {"job_id": job_id, "shard_id": shard_id, "shard_index": i,
                    "output_relpath": relpath, **details}
             jobs.append(job)
+            if mode == "sim-economy":
+                shard_spec = (f"Shard inputs: shard_index={i}, seed_start={details['seed_start']}, "
+                              f"seed_end={details['seed_end']}, scenarios_per_shard={details['scenarios_per_shard']}.")
+            elif mode == "vision-augment":
+                shard_spec = (f"Shard inputs: shard_index={i}, recipes={details['recipes']}, "
+                              f"rng_seed={details['rng_seed']}, scenarios_per_shard={details['scenarios_per_shard']}.")
+            else:
+                pack_meta = details.get("pack") or {}
+                pack_ref = pack_meta.get("pack_id") or pack_meta.get("id") or f"pack_{i + 1:04d}"
+                shard_spec = f"Shard inputs: shard_index={i}, pack_id={pack_ref!r}, pass_index={details.get('pass_index')}."
             base_prompt = (f"Work only in this isolated sandbox. Write ONLY {relpath}. Do not read or write "
                            "any other path. Produce one JSON receipt with schema=tft.swarm.receipt.v1, "
                            f"batch_id={batch_id!r}, job_id={job_id!r}, evidence_kind={evidence!r}, "
-                           "and payload containing your result. Preserve unknown values as null; never "
+                           f"and payload containing your result. {shard_spec} Preserve unknown values as null; never "
                            "convert missing data to zero. Do not reference sealed evaluation data.")
             prompts.append({"job_id": job_id, "output_relpath": relpath, "prompt": base_prompt + " Use only model gpt-6-luna."})
             if mode == "vod-label-pack" or emit_web_prompts:
                 web_prompts.append({"job_id": job_id, "output_relpath": relpath,
                                     "pack": details.get("pack"), "pass_index": details.get("pass_index"),
                                     "prompt": base_prompt + " This is a blind independent labeling pass in ChatGPT Web GPT-6.2 Sol or a Drive/GitHub connector; do not inspect the other pass."})
-    ids = [j["job_id"] for j in jobs]
-    paths = [j["output_relpath"] for j in jobs]
+    ids = [j["job_id"].lower() for j in jobs]
+    paths = [j["output_relpath"].lower() for j in jobs]
     if len(ids) != len(set(ids)) or len(paths) != len(set(paths)):
         raise ValueError("job identity collision")
     return {"manifest": {"schema": SCHEMA, "batch_id": batch_id, "mode": mode,
@@ -147,10 +157,19 @@ def write_plan(result: dict[str, Any], out_dir: Path, emit_web_prompts: bool = F
     except OSError:
         pass
     out_dir.mkdir(parents=True, exist_ok=True)
-    (out_dir / "manifest.json").write_text(json.dumps(result["manifest"], indent=2) + "\n", encoding="utf-8")
-    (out_dir / "prompts.jsonl").write_text("".join(json.dumps(x, separators=(",", ":")) + "\n" for x in result["prompts"]), encoding="utf-8")
+    root = out_dir.resolve()
+    targets = [
+        (out_dir / "manifest.json", json.dumps(result["manifest"], indent=2) + "\n"),
+        (out_dir / "prompts.jsonl", "".join(json.dumps(x, separators=(",", ":")) + "\n" for x in result["prompts"])),
+    ]
     if result["manifest"]["mode"] == "vod-label-pack" or emit_web_prompts:
-        (out_dir / "chatgpt_web_prompts.jsonl").write_text("".join(json.dumps(x, separators=(",", ":")) + "\n" for x in result["web_prompts"]), encoding="utf-8")
+        targets.append(
+            (out_dir / "chatgpt_web_prompts.jsonl", "".join(json.dumps(x, separators=(",", ":")) + "\n" for x in result["web_prompts"]))
+        )
+    for target, text in targets:
+        if not target.resolve().is_relative_to(root):
+            raise ValueError(f"target escapes output directory: {target}")
+        target.write_text(text, encoding="utf-8")
 
 
 def main(argv: list[str] | None = None) -> int:

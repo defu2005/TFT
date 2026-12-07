@@ -15,6 +15,7 @@ sys.path.insert(0, str(HERE))
 import shard_planner as planner
 import cloud_dispatcher as dispatcher
 import gatekeeper
+import web_gateway_client as gateway
 
 
 def receipt(batch: str, job: str, kind: str, payload: dict) -> dict:
@@ -38,10 +39,12 @@ class PlannerTests(unittest.TestCase):
                     if mode == "vod-label-pack":
                         self.assertEqual({1, 2}, {j["pass_index"] for j in jobs})
                         self.assertTrue(all(j["pack"]["placeholder"] is True for j in jobs))
+                        self.assertEqual("synthetic", result["manifest"]["evidence_kind"])
                         planner.write_plan(result, Path(temp) / mode)
                         self.assertTrue((Path(temp) / mode / "chatgpt_web_prompts.jsonl").exists())
                     else:
                         self.assertTrue(all(j["evidence_kind"] == "synthetic" for j in jobs))
+                        self.assertIn("Shard inputs:", result["prompts"][0]["prompt"])
 
     def test_holdout_rejected_in_batch_source_metadata_and_output_path(self):
         with self.assertRaises(ValueError): planner.plan("sim-economy", "holdout-sealed")
@@ -50,6 +53,18 @@ class PlannerTests(unittest.TestCase):
             p.write_text(json.dumps({"packs": [{"pack_id": "ok", "evidence": "holdout-sealed"}]}))
             with self.assertRaises(ValueError): planner.plan("vod-label-pack", "safe", 1, p)
             with self.assertRaises(ValueError): planner.write_plan(planner.plan("sim-economy", "safe", 1), Path(temp) / "holdout-sealed-out")
+
+    def test_case_insensitive_collision_rejected_and_source_vod_is_real(self):
+        with tempfile.TemporaryDirectory() as temp:
+            p = Path(temp) / "packs.json"
+            p.write_text(json.dumps({"packs": [{"pack_id": "MatchA"}, {"pack_id": "matcha"}]}))
+            with self.assertRaises(ValueError):
+                planner.plan("vod-label-pack", "b1", 2, p)
+            p2 = Path(temp) / "packs_ok.json"
+            p2.write_text(json.dumps({"packs": [{"pack_id": "MatchA", "vod_id": "v1"}]}))
+            real_plan = planner.plan("vod-label-pack", "b1", 1, p2)
+            self.assertEqual("real", real_plan["manifest"]["evidence_kind"])
+            self.assertIn("pack_id='MatchA'", real_plan["prompts"][0]["prompt"])
 
 
 class GatekeeperTests(unittest.TestCase):
@@ -141,7 +156,7 @@ class DispatcherTests(unittest.TestCase):
             before = len(calls)
             already = {**self.manifest, "jobs": [self.jobs[1]]}
             ledger["jobs"]["j1"]["status"] = "dispatched"
-            inbox = Path(temp) / "inbox"; inbox.mkdir(); (inbox / "j2.json").write_text("{}")
+            inbox = Path(temp) / "inbox"; inbox.mkdir(); (inbox / "j2.json").write_text(json.dumps({"batch_id": "b"}))
             ledger = dispatcher.dispatch(already, ledger, ledger_path, self.state, self.root, inbox,
                                          runner=quota_runner)
             self.assertEqual(before, len(calls))
@@ -161,7 +176,8 @@ class DispatcherTests(unittest.TestCase):
             calls.append((args, env)); return (0, "[]", "")
         summary = dispatcher.probe_envs(self.state, self.root, runner)
         self.assertEqual(7, len(summary["seats"]))
-        self.assertTrue(all(s["status"] == "READY" for s in summary["seats"]))
+        self.assertTrue(all(s["status"] == "CONFIGURED" for s in summary["seats"]))
+        self.assertTrue(all(s["env_verified"] is False for s in summary["seats"]))
         self.assertEqual(7, len(calls))
         for model in ("gpt-astra", "gpt-6-pro"):
             with self.subTest(model=model), self.assertRaises(ValueError):
@@ -239,6 +255,125 @@ class DispatcherTests(unittest.TestCase):
             out2 = gatekeeper.gate(manifest, inbox, root / "out")
             self.assertEqual(0, out2["accepted_count"])
             self.assertIn("non-null", out2["rejected_reasons"][0]["reason"])
+
+    def test_coderabbit_hardening_overflow_mode_duplicate_pass_and_dispatcher_states(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp); inbox = root / "inbox"; inbox.mkdir()
+            sim_manifest = root / "sim_bad.json"
+            sim_manifest.write_text(json.dumps({"schema": "tft.swarm.batch.v1", "batch_id": "b1",
+                                                "mode": "sim-economy", "evidence_kind": "real", "jobs": []}))
+            with self.assertRaises(ValueError):
+                gatekeeper.gate(sim_manifest, inbox, root / "out")
+
+            vod_jobs = [
+                {"job_id": "m1_p1_a", "pack_id": "m1", "shard_index": 0, "pass_index": 1},
+                {"job_id": "m1_p1_b", "pack_id": "m1", "shard_index": 0, "pass_index": 1},
+                {"job_id": "m1_p2", "pack_id": "m1", "shard_index": 0, "pass_index": 2},
+            ]
+            vod_manifest = root / "vod.json"
+            vod_manifest.write_text(json.dumps({"schema": "tft.swarm.batch.v1", "batch_id": "bv",
+                                                "mode": "vod-label-pack", "evidence_kind": "real", "jobs": vod_jobs}))
+            for jid in ("m1_p1_a", "m1_p2"):
+                (inbox / f"{jid}.json").write_text(json.dumps(receipt("bv", jid, "real", {
+                    "frames": [{"frame_id": "f1", "hud_visible": True, "gold": 5, "level": 4}]
+                })))
+            vod_out = gatekeeper.gate(vod_manifest, inbox, root / "out_vod")
+            self.assertEqual(0, vod_out["accepted_count"])
+
+            over_manifest = root / "over.json"
+            over_manifest.write_text(json.dumps({"schema": "tft.swarm.batch.v1", "batch_id": "bo",
+                                                 "mode": "sim-economy", "evidence_kind": "synthetic",
+                                                 "jobs": [{"job_id": "s0", "shard_index": 0}]}))
+            (inbox / "bo").mkdir(exist_ok=True)
+            (inbox / "bo" / "s0.json").write_text('{"schema":"tft.swarm.receipt.v1","batch_id":"bo","job_id":"s0","evidence_kind":"synthetic","payload":{"score":1e999}}')
+            over_out = gatekeeper.gate(over_manifest, inbox, root / "out_over")
+            self.assertEqual(0, over_out["accepted_count"])
+            self.assertIn("non-finite float", over_out["rejected_reasons"][0]["reason"])
+
+            # Dispatcher: batch mismatch rejected, terminal failure -> failed, rejected inbox -> eligible, cross-batch flat inbox -> not skipped
+            ledger_path = root / "ledger.json"
+            with self.assertRaises(ValueError):
+                dispatcher.dispatch(self.manifest, {"batch_id": "other", "jobs": {}}, ledger_path, self.state, self.root, None)
+            flat_other = inbox / "j0.json"
+            flat_other.write_text(json.dumps({"batch_id": "other-batch"}))
+            seen = []
+            res = dispatcher.dispatch(
+                {**self.manifest, "jobs": [self.jobs[0]]},
+                {"batch_id": "b", "jobs": {"j0": {"status": "rejected"}}},
+                ledger_path, self.state, self.root, inbox,
+                runner=lambda a, env=None: (seen.append(a), (0, '{"task_id":"tok1"}', ""))[1],
+            )
+            self.assertEqual(1, len(seen))
+            self.assertEqual("dispatched", res["jobs"]["j0"]["status"])
+
+            fail_collect = dispatcher.collect(
+                {**self.manifest, "jobs": [self.jobs[0]]},
+                {"batch_id": "b", "jobs": {"j0": {"status": "dispatched", "task_id": "tok1", "seat": "B1"}}},
+                ledger_path, inbox,
+                runner=lambda _a, env=None: (0, '{"status":"failed"}', ""),
+            )
+            self.assertEqual("failed", fail_collect["jobs"]["j0"]["status"])
+
+    def test_conpty_transport_bounds_and_web_gateway_client(self):
+        state = {"seats": {**{f"B{i}": {"env_id": f"env-B{i}"} for i in range(1, 6)}, "P1": {"env_id": "auto"}, "P2": {}}}
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp); ledger_path = root / "ledger.json"
+            with self.assertRaises(ValueError):
+                dispatcher.dispatch(self.manifest, {"jobs": {}}, ledger_path, state, self.root, None,
+                                    transport="conpty-cloud", launch_timeout_s=61.0)
+            with self.assertRaises(ValueError):
+                dispatcher.dispatch(self.manifest, {"jobs": {}}, ledger_path, state, self.root, None,
+                                    transport="conpty-cloud", concurrency=51)
+            launched = []
+            def fake_conpty(seat, seat_home, env_id, prompt, token, **_kw):
+                launched.append((seat, env_id, token))
+                sid = f"6b16-{seat}-{len(launched)}"
+                return {"seat": seat, "session_id": sid, "url": f"https://chatgpt.com/local/{sid}", "exit_code": 0, "error": None}
+            out = dispatcher.dispatch(
+                {**self.manifest, "jobs": self.jobs[:7]},
+                {"jobs": {}},
+                ledger_path,
+                state,
+                self.root,
+                None,
+                wave_size=7,
+                transport="conpty-cloud",
+                concurrency=7,
+                conpty_launcher=fake_conpty,
+            )
+            self.assertEqual(7, len(launched))
+            self.assertEqual("dispatched", out["jobs"]["j5"]["status"])
+            self.assertTrue(out["jobs"]["j5"]["url"].startswith("https://chatgpt.com/local/"))
+            self.assertIsNone(next(e for s, e, _ in launched if s == "P1"))
+            self.assertIsNone(next(e for s, e, _ in launched if s == "P2"))
+
+        with self.assertRaises(ValueError):
+            gateway.complete("hello", api_key="")
+        with self.assertRaises(ValueError):
+            gateway.complete("inspect holdout-sealed", api_key="test-gateway-key")
+        seen_req = {}
+        def fake_open(req, timeout_s):
+            seen_req["auth"] = req.get_header("Authorization")
+            seen_req["body"] = json.loads(req.data.decode("utf-8"))
+            seen_req["timeout"] = timeout_s
+            return 200, json.dumps({
+                "ok": True,
+                "conversation_id": "conv-123",
+                "choices": [{"message": {"content": "ALL_OK"}}],
+                "applied": {"thinking_verified": True, "tools": {"verified": True, "applied": ["github", "google_drive"]}},
+                "requested": {"thinking_mode": "extended", "tools": ["github", "google_drive"]},
+            })
+        res = gateway.complete(
+            "Check repo",
+            api_key="test-gateway-key",
+            thinking_mode="extended",
+            tools=["github", "google_drive"],
+            opener=fake_open,
+        )
+        self.assertEqual("Bearer test-gateway-key", seen_req["auth"])
+        self.assertEqual(["github", "google_drive"], seen_req["body"]["tools"])
+        self.assertEqual("https://chatgpt.com/c/conv-123", res["url"])
+        self.assertTrue(res["verified"])
 
 
 if __name__ == "__main__":

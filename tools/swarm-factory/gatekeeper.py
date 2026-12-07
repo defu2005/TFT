@@ -6,6 +6,7 @@ import argparse
 import gzip
 import hashlib
 import json
+import math
 import os
 import re
 import sys
@@ -47,8 +48,21 @@ def _reject_nonfinite_json(const: str) -> Any:
     raise ValueError(f"non-finite JSON constant not allowed: {const}")
 
 
+def _check_finite(value: Any, path: str = "root") -> None:
+    if isinstance(value, float) and not math.isfinite(value):
+        raise ValueError(f"non-finite float overflow at {path}")
+    if isinstance(value, dict):
+        for k, v in value.items():
+            _check_finite(v, f"{path}.{k}")
+    elif isinstance(value, list):
+        for i, v in enumerate(value):
+            _check_finite(v, f"{path}[{i}]")
+
+
 def _loads_strict(text: str) -> Any:
-    return json.loads(text, parse_constant=_reject_nonfinite_json)
+    data = json.loads(text, parse_constant=_reject_nonfinite_json)
+    _check_finite(data)
+    return data
 
 
 def _is_int(value: Any) -> bool:
@@ -185,6 +199,8 @@ def gate(manifest_path: Path, inbox_dir: Path, out_dir: Path) -> dict[str, Any]:
     expected_kind = manifest.get("evidence_kind")
     if expected_kind not in VALID_EVIDENCE_KINDS:
         raise ValueError(f"evidence_kind must be one of {VALID_EVIDENCE_KINDS}")
+    if mode in ("sim-economy", "vision-augment") and expected_kind != "synthetic":
+        raise ValueError(f"mode {mode!r} requires evidence_kind='synthetic', got {expected_kind!r}")
     raw_jobs = manifest.get("jobs", [])
     if not isinstance(raw_jobs, list):
         raise ValueError("manifest jobs must be a list")
@@ -301,6 +317,22 @@ def gate(manifest_path: Path, inbox_dir: Path, out_dir: Path) -> dict[str, Any]:
     disagreed = 0
 
     if mode == "vod-label-pack":
+        manifest_packs: dict[str, dict[int, list[str]]] = {}
+        for jid, job in expected_jobs.items():
+            pidx = job.get("pass_index")
+            praw = job.get("pack_id") if job.get("pack_id") is not None else job.get("shard_index")
+            if jid.endswith(("_p1", "_p2")):
+                pid = jid[:-3]
+            elif praw is not None:
+                pid = str(praw)
+            else:
+                continue
+            if _is_int(pidx) and pidx in (1, 2):
+                manifest_packs.setdefault(pid, {}).setdefault(pidx, []).append(jid)
+        conflicted_packs = {
+            pid for pid, pass_map in manifest_packs.items() if any(len(jids) > 1 for jids in pass_map.values())
+        }
+
         grouped: dict[str, dict[int, tuple[str, dict[str, Any]]]] = {}
         for job_id, receipt in receipts.items():
             job = expected_jobs[job_id]
@@ -318,6 +350,10 @@ def gate(manifest_path: Path, inbox_dir: Path, out_dir: Path) -> dict[str, Any]:
                 pack_id = str(pack_raw)
             else:
                 rejected_reasons.append({"job_id": job_id, "reason": "missing pack_id and shard_index"})
+                requeue.append(job_id)
+                continue
+            if pack_id in conflicted_packs:
+                rejected_reasons.append({"job_id": job_id, "reason": f"duplicate pass assignment in manifest for {pack_id}"})
                 requeue.append(job_id)
                 continue
             slot = grouped.setdefault(pack_id, {})

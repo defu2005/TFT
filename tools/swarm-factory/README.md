@@ -25,10 +25,22 @@ pack and emits ChatGPT Web prompts.
 python tools/swarm-factory/cloud_dispatcher.py --manifest scratch/sim-001/manifest.json --probe-envs
 python tools/swarm-factory/cloud_dispatcher.py --manifest scratch/sim-001/manifest.json --wave-size 20 --branch master --dry-run
 python tools/swarm-factory/cloud_dispatcher.py --manifest scratch/sim-001/manifest.json --wave-size 20 --branch master --inbox-dir scratch/inbox
+python tools/swarm-factory/cloud_dispatcher.py --manifest scratch/sim-001/manifest.json --transport conpty-cloud --concurrency 50 --launch-timeout-s 45 --settle-s 10
 ```
 
 The dispatcher rotates through `B1`–`B5` and `P1`–`P2`, uses each seat's
-`~/.codex-seats/<SEAT>` `CODEX_HOME`, and pins `gpt-6-luna`. Fleet state defaults
+`~/.codex-seats/<SEAT>` `CODEX_HOME`, and pins `gpt-6-luna`. Use `--transport conpty-cloud`
+on Windows to spawn up to `50` concurrent native ConPTY `codex --cloud` sessions cleanly
+(bounded CLI timeout `<= 60s` and immediate ConPTY teardown so no idle sessions remain).
+
+## ChatGPT Web Gateway client
+
+```powershell
+$env:GPT_WEB_GATEWAY_API_KEY = "<your-local-key>"
+python tools/swarm-factory/web_gateway_client.py --health
+python tools/swarm-factory/web_gateway_client.py --tools --search drive
+python tools/swarm-factory/web_gateway_client.py --prompt "Verify repo" --thinking-mode extended --with-tools github,google_drive
+``` Fleet state defaults
 to `%LOCALAPPDATA%/tft-factory/fleet-state.json`, then
 `$XDG_DATA_HOME/tft-factory/fleet-state.json`; override with `--state-file`.
 The ledger defaults beside the manifest. Quota errors cool down that seat, and
