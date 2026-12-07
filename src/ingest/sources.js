@@ -3,14 +3,20 @@ import fs from "node:fs"
 import { readLiveState, toState } from "./liveClient.js"
 import { ramSource } from "./ramSource.js"
 import { createStandaloneSource } from "./standaloneSource.js"
+import { createLocalVisionClient } from "./localVisionBridge.js"
+import { createLocalVisionSource } from "./localVisionSource.js"
 
-export { ramSource, createStandaloneSource }
+export { ramSource, createStandaloneSource, createLocalVisionClient, createLocalVisionSource }
 
 // A state source is { kind, read(): Promise<state> }. read() must resolve to the state
 // shape used by decide(): { level, gold, hp, stage, shop, target }.
 
 export function standaloneSource(options = {}) {
   return createStandaloneSource(options)
+}
+
+export function localVisionSource(options = {}) {
+  return createLocalVisionSource(options)
 }
 
 export function liveSource({ timeoutMs = 150 } = {}) {
