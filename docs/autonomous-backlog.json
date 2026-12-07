@@ -5,7 +5,7 @@
     "master",
     "codex/ram-region-errors"
   ],
-  "updated_at": "2026-12-07T08:13:13Z",
+  "updated_at": "2026-12-07T08:57:07Z",
   "items": [
     {
       "id": "W4-01",
@@ -246,7 +246,7 @@
         "Train Tiny-CNN digit + Data Dragon icon models on disjoint real calibration VODs via Colab Pro GPU; zero raw media or weights committed to Git (manifests + sha256 + Drive IDs only).",
         "Pass blind holdout-sealed Gate G1 (>= 90% accuracy, 0 unknown_coercion) and p95 per-frame latency < 15ms on local CPU/ONNX without Tesseract."
       ],
-      "notes": "Phase 1 merged in PR #135 (2375c4ec): DirtyRegionTracker, zero-Tesseract LocalHudVisionReader + DigitTemplateModel (set19-digits-v1.json, 48.6 KB on 88 calibration frames: p50=1.77ms, p95=4.32ms, bal_acc=0.959, coercions=0). Phase 2 merged in PR #136 (a1ce7c01): IconIndex.save/load, LocalVisionPipeline + to_hud_snapshot, build_ddragon_icon_index.py, and eval_local_vision_holdout.py. Phase 3a in PR #137: local_vision_bridge.py persistent JSONL stdio worker + --once CLI, pyproject.toml, README.md, and bridge tests. PRs #138, #139, and #140 merged on master at 30c96331, adding optional Coach local-vision wiring, HP/stage pipeline reads, and related integration. Remaining: execute real blind holdout Gate G1 benchmark on Colab CPU to close W13-01."
+      "notes": "Phase 1 merged in PR #135 (2375c4ec): DirtyRegionTracker, zero-Tesseract LocalHudVisionReader + DigitTemplateModel (set19-digits-v1.json, 48.6 KB on 88 calibration frames: p50=1.77ms, p95=4.32ms, bal_acc=0.959, coercions=0). Phase 2 merged in PR #136 (a1ce7c01): IconIndex.save/load, LocalVisionPipeline + to_hud_snapshot, build_ddragon_icon_index.py, and eval_local_vision_holdout.py. Phase 3a in PR #137: local_vision_bridge.py persistent JSONL stdio worker + --once CLI, pyproject.toml, README.md, and bridge tests. PRs #138, #139, and #140 merged on master at 30c96331, adding optional Coach local-vision wiring, HP/stage pipeline reads, and related integration. PRs #141 through #146 merged on master at 691e08a0. Remaining: execute real blind holdout Gate G1 benchmark on Colab CPU to close W13-01."
     }
   ]
 }
