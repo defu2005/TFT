@@ -26,6 +26,7 @@ export function createLocalVisionClient({
   let stdout = ""
   let stderr = ""
   let closed = false
+  let exitInfo = null
 
   const rejectAll = (error) => {
     for (const request of pending.values()) request.reject(error)
@@ -79,9 +80,17 @@ export function createLocalVisionClient({
     }
   })
   child.stderr?.on("data", (chunk) => { stderr = (stderr + chunk).slice(-4096) })
+  child.stdin?.on?.("error", (error) => {
+    fail(new Error(`Local vision bridge stdin error: ${error.message}`))
+    child.kill?.()
+  })
   child.on("error", (error) => fail(new Error(`Local vision bridge process error: ${error.message}`)))
-  child.on("exit", (code, signal) => fail(new Error(`Local vision bridge exited (${signal || code})${stderr ? `: ${stderr.trim()}` : ""}`)))
-  child.on("close", (code, signal) => fail(new Error(`Local vision bridge closed (${signal || code})${stderr ? `: ${stderr.trim()}` : ""}`)))
+  child.on("exit", (code, signal) => { exitInfo = { code, signal } })
+  child.on("close", (code, signal) => {
+    const finalCode = code ?? exitInfo?.code
+    const finalSignal = signal ?? exitInfo?.signal
+    fail(new Error(`Local vision bridge closed (${finalSignal || finalCode})${stderr ? `: ${stderr.trim()}` : ""}`))
+  })
 
   function send(payload, type) {
     if (closed) return Promise.reject(new Error("Local vision client is closed"))
@@ -120,6 +129,9 @@ export function createLocalVisionClient({
       const hasPath = typeof imagePath === "string" && imagePath.length > 0
       const hasBase64 = typeof imageBase64 === "string" && imageBase64.length > 0
       if (hasPath === hasBase64) return Promise.reject(new TypeError("Provide exactly one of imagePath or imageBase64"))
+      if (nowMs !== undefined && (typeof nowMs !== "number" || !Number.isFinite(nowMs))) {
+        return Promise.reject(new TypeError("nowMs must be a finite number"))
+      }
       return send({ ...(hasPath ? { image_path: imagePath } : { image_base64: imageBase64 }), ...(nowMs === undefined ? {} : { now_ms: nowMs }), ...(id === undefined ? {} : { id }) }, "frame")
     },
     reset() {

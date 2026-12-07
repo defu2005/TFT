@@ -10,15 +10,15 @@ class FakeWorker extends EventEmitter {
     this.requests = []
     this.stdout = new EventEmitter()
     this.stderr = new EventEmitter()
-    this.stdin = {
-      write: (line, callback) => {
-        const request = JSON.parse(line)
-        this.requests.push(request)
-        respond?.(request, this)
-        callback?.()
-      },
-      end: () => { this.ended = true },
+    const stdin = new EventEmitter()
+    stdin.write = (line, callback) => {
+      const request = JSON.parse(line)
+      this.requests.push(request)
+      respond?.(request, this)
+      callback?.()
     }
+    stdin.end = () => { this.ended = true }
+    this.stdin = stdin
   }
 
   reply(response) { this.stdout.emit("data", `${JSON.stringify(response)}\n`) }
@@ -102,14 +102,21 @@ test("close kills worker, ends stdin, and rejects pending promises", async () =>
   client.close()
 })
 
-test("validates evidenceKind, readFrame inputs, and request ids without dangling promises", async () => {
+test("validates evidenceKind, readFrame inputs, nowMs, and request ids without dangling promises", async () => {
   assert.throws(() => createLocalVisionClient({ evidenceKind: "guessed", spawnFn: () => new FakeWorker() }), TypeError)
   const worker = new FakeWorker()
   const client = clientFor(worker)
   await assert.rejects(client.readFrame({}), TypeError)
   await assert.rejects(client.readFrame({ imagePath: "a.png", imageBase64: "b" }), TypeError)
+  await assert.rejects(client.readFrame({ imagePath: "a.png", nowMs: Number.NaN }), TypeError)
+  await assert.rejects(client.readFrame({ imagePath: "a.png", nowMs: Number.POSITIVE_INFINITY }), TypeError)
+  await assert.rejects(client.readFrame({ imagePath: "a.png", nowMs: "10" }), TypeError)
   await assert.rejects(client.readFrame({ imagePath: "a.png", id: { bad: true } }), TypeError)
   await assert.rejects(client.readFrame({ imagePath: "a.png", id: "" }), TypeError)
+
+  const p0 = client.readFrame({ imagePath: "zero.png", nowMs: 0, id: "z0" })
+  worker.reply(response({ id: "z0" }, { gold: 7, level: 3 }))
+  assert.equal((await p0).gold, 7)
 
   const p1 = client.readFrame({ imagePath: "first.png", id: "dup" })
   await assert.rejects(client.readFrame({ imagePath: "second.png", id: "dup" }), /Duplicate/)
@@ -124,7 +131,7 @@ test("validates evidenceKind, readFrame inputs, and request ids without dangling
   client.close()
 })
 
-test("reassembles chunked stdout frames and rejects worker error or exit with stderr", async () => {
+test("reassembles chunked stdout frames, drains stdout before close, and handles stdin/worker errors", async () => {
   const worker = new FakeWorker()
   const client = clientFor(worker)
   const req1 = client.readFrame({ imagePath: "chunked.png", id: "c1" })
@@ -134,10 +141,22 @@ test("reassembles chunked stdout frames and rejects worker error or exit with st
   const res1 = await req1
   assert.equal(res1.gold, 19)
 
-  const req2 = client.readFrame({ imagePath: "boom.png", id: "c2" })
-  worker.stderr.emit("data", "pillow missing\n")
+  // exit before stdout finishes draining still resolves reqDrain and rejects reqUnanswered on close
+  const reqDrain = client.readFrame({ imagePath: "drain.png", id: "d1" })
+  const reqUnanswered = client.readFrame({ imagePath: "boom.png", id: "c2" })
   worker.emit("exit", 1, null)
-  await assert.rejects(req2, /pillow missing/)
+  worker.reply(response({ id: "d1" }, { gold: 25, level: 5 }))
+  assert.equal((await reqDrain).gold, 25)
+  worker.stderr.emit("data", "pillow missing\n")
+  worker.emit("close", 1, null)
+  await assert.rejects(reqUnanswered, /pillow missing/)
+
+  const workerStdinErr = new FakeWorker()
+  const clientStdinErr = clientFor(workerStdinErr)
+  const reqStdin = clientStdinErr.readFrame({ imagePath: "pipe.png", id: "p1" })
+  workerStdinErr.stdin.emit("error", new Error("EPIPE"))
+  await assert.rejects(reqStdin, /stdin error: EPIPE/)
+  assert.equal(workerStdinErr.killed, true)
 
   const workerErr = new FakeWorker()
   const clientErr = clientFor(workerErr)
