@@ -76,20 +76,36 @@ class LocalHpStageReaderTests(unittest.TestCase):
         self.assertEqual(stage, "4-2")
         self.assertIsNotNone(confidence)
         self.assertEqual(self.reader.read_stage(_text(4, 2)), (None, None))
+        self.assertEqual(self.reader.read_stage(_text(1, "-", 2, 3)), (None, None))
         self.assertEqual(self.reader.read_stage(_text(9, "-", 2)), (None, None))
         self.assertEqual(self.reader.read_stage(_text(4, "-", 8)), (None, None))
         self.assertEqual(self.reader.read_stage(Image.new("L", (100, 40), 0)), (None, None))
 
+        # A '+' separator with identical bounding box must not be treated as '-'
+        plus_im = _text(4, "-", 2)
+        draw = ImageDraw.Draw(plus_im)
+        # Clear '-' box at x in [29..36] and draw a thin cross '+' inside it
+        draw.rectangle((28, 12, 38, 28), fill=0)
+        draw.rectangle((29, 19, 37, 20), fill=245)
+        draw.rectangle((32, 16, 34, 23), fill=245)
+        self.assertEqual(self.reader.read_stage(plus_im), (None, None))
+
     def test_aggregate_read_reports_unknowns_confidence_and_backend(self) -> None:
         result = self.reader.read(_text(5, "-", 3))
         self.assertEqual(result["stage"], "5-3")
-        # The same synthetic crop can also be interpreted as HP's two digits.
-        self.assertEqual(result["hp"], 53)
-        self.assertFalse(result["hpUnknown"])
+        # A stage separator must make read_hp abstain cleanly rather than coagulating into 53.
+        self.assertIsNone(result["hp"])
+        self.assertTrue(result["hpUnknown"])
         self.assertFalse(result["stageUnknown"])
         self.assertEqual(result["backend"], "local-vision")
         self.assertEqual(set(result["confidences"]), {"hp", "stage"})
         self.assertGreaterEqual(result["latencyMs"], 0.0)
+
+        hp_only = self.reader.read(_text(5, 3))
+        self.assertEqual(hp_only["hp"], 53)
+        self.assertFalse(hp_only["hpUnknown"])
+        self.assertIsNone(hp_only["stage"])
+        self.assertTrue(hp_only["stageUnknown"])
 
 
 if __name__ == "__main__":
