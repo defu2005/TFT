@@ -1,0 +1,184 @@
+"""Unit tests for Wave 13 local-vision dirty-region tracker, digit reader, and icon matcher."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import sys
+import unittest
+from unittest import mock
+from PIL import Image, ImageDraw
+
+PKG_ROOT = Path(__file__).resolve().parents[1]
+if str(PKG_ROOT) not in sys.path:
+    sys.path.insert(0, str(PKG_ROOT))
+
+from tft_local_vision import (  # noqa: E402
+    DirtyRegionTracker,
+    DigitTemplateModel,
+    IconIndex,
+    LocalHudVisionReader,
+    compute_icon_descriptor,
+)
+from tft_local_vision.digit_reader import PATCH_H, PATCH_W, _zero_mean_unit_l2, extract_patch, segment_glyph_boxes  # noqa: E402
+
+
+def _draw_synthetic_digit_patch(digit: int) -> Image.Image:
+    """Render distinct synthetic 7-segment-style digit glyph for self-contained unit tests."""
+    im = Image.new("L", (24, 34), 0)
+    draw = ImageDraw.Draw(im)
+    # 7-segment coordinates on a 24x34 canvas: a, b, c, d, e, f, g
+    segs = {
+        "a": (5, 4, 18, 7),
+        "b": (16, 6, 19, 16),
+        "c": (16, 18, 19, 28),
+        "d": (5, 27, 18, 30),
+        "e": (4, 18, 7, 28),
+        "f": (4, 6, 7, 16),
+        "g": (5, 15, 18, 18),
+    }
+    digit_map = {
+        0: ("a", "b", "c", "d", "e", "f"),
+        1: ("b", "c"),
+        2: ("a", "b", "g", "e", "d"),
+        3: ("a", "b", "g", "c", "d"),
+        4: ("f", "g", "b", "c"),
+        5: ("a", "f", "g", "c", "d"),
+        6: ("a", "f", "e", "d", "c", "g"),
+        7: ("a", "b", "c"),
+        8: ("a", "b", "c", "d", "e", "f", "g"),
+        9: ("a", "b", "c", "d", "f", "g"),
+    }
+    for key in digit_map[digit]:
+        draw.rectangle(segs[key], fill=245)
+    return im
+
+
+class LocalVisionTests(unittest.TestCase):
+    def test_dirty_region_tracker_skip_delta_and_expiry(self) -> None:
+        with self.assertRaises(ValueError):
+            DirtyRegionTracker(threshold=-1.0)
+        with self.assertRaises(ValueError):
+            DirtyRegionTracker(max_age_ms=0.0)
+
+        tracker = DirtyRegionTracker(
+            boxes={"gold": (0.1, 0.1, 0.4, 0.4)},
+            threshold=2.0,
+            max_age_ms=100.0,
+        )
+        base = Image.new("RGB", (200, 100), "#101820")
+        dirty1, dt1, _ = tracker.inspect(base, now_ms=1000.0)
+        self.assertTrue(dirty1)
+        self.assertGreaterEqual(dt1, 0.0)
+
+        # Unchanged frame within max_age_ms skips processing
+        dirty2, _, deltas2 = tracker.inspect(base, now_ms=1050.0)
+        self.assertFalse(dirty2)
+        self.assertEqual(deltas2["gold"], 0.0)
+
+        # Pixel change inside ROI triggers processing
+        changed = base.copy()
+        ImageDraw.Draw(changed).rectangle((30, 15, 65, 35), fill="#ffffff")
+        dirty3, _, deltas3 = tracker.inspect(changed, now_ms=1070.0)
+        self.assertTrue(dirty3)
+        self.assertGreaterEqual(deltas3["gold"], 2.0)
+
+        # Identical frame after max_age_ms expiry forces refresh
+        dirty4, _, _ = tracker.inspect(changed, now_ms=1200.0)
+        self.assertTrue(dirty4)
+
+        tracker.reset()
+        dirty5, _, _ = tracker.inspect(changed, now_ms=1210.0)
+        self.assertTrue(dirty5)
+
+    def test_digit_template_model_and_local_hud_reader_unknown_policy(self) -> None:
+        # Build synthetic template bank covering all 10 digits
+        templates: dict[str, list[list[float]]] = {}
+        for d in range(10):
+            glyph = _draw_synthetic_digit_patch(d)
+            g_boxes = segment_glyph_boxes(glyph, fg_thresh=150, split_wide=False)
+            templates[str(d)] = [extract_patch(glyph, g_boxes[0])]
+        model = DigitTemplateModel(templates)
+        reader = LocalHudVisionReader(model=model, min_digit_score=0.70, min_margin=0.04, fg_threshold=150)
+
+        # Blank frame strictly returns undetected + None (unknown != 0)
+        blank = Image.new("RGB", (1920, 1080), "#0b1118")
+        res_blank = reader.read(blank)
+        self.assertFalse(res_blank["hudDetected"])
+        self.assertIsNone(res_blank["gold"])
+        self.assertIsNone(res_blank["level"])
+        self.assertEqual(res_blank["confidences"], {"gold": None, "level": None})
+        self.assertEqual(res_blank["backend"], "local-vision")
+        self.assertGreaterEqual(res_blank["latencyMs"], 0.0)
+
+        # Flat/ambiguous patch abstains rather than guessing 0
+        self.assertEqual(model.classify_patch(_zero_mean_unit_l2([1.0] * (PATCH_W * PATCH_H))), (None, None))
+
+        # Place synthetic two-digit gold (45) and level prefix + digit (Lvl 6) inside set19-1080p ROIs
+        hud_im = blank.copy()
+        d4 = _draw_synthetic_digit_patch(4).resize((16, 22))
+        d5 = _draw_synthetic_digit_patch(5).resize((16, 22))
+        # Set 19 gold ROI: [0.5295, 0.818, 0.551, 0.844] -> x in [1017..1058], y in [883..911]
+        hud_im.paste(d4.convert("RGB"), (1019, 886))
+        hud_im.paste(d5.convert("RGB"), (1039, 886))
+        # Set 19 level ROI: [0.178, 0.816, 0.218, 0.842] -> x in [342..419], y in [881..909]
+        draw = ImageDraw.Draw(hud_im)
+        draw.rectangle((345, 885, 362, 905), fill="#e8e8e8")  # mock "Lv" label block
+        d6 = _draw_synthetic_digit_patch(6).resize((15, 22))
+        hud_im.paste(d6.convert("RGB"), (392, 884))
+
+        res_hit = reader.read(hud_im)
+        self.assertTrue(res_hit["hudDetected"])
+        self.assertEqual(res_hit["gold"], 45)
+        self.assertEqual(res_hit["level"], 6)
+        self.assertIsNotNone(res_hit["confidences"]["gold"])
+        self.assertIsNotNone(res_hit["confidences"]["level"])
+
+        with mock.patch("tft_local_vision.digit_reader.np", None):
+            res_hit_pure = reader.read(hud_im)
+            self.assertEqual((res_hit_pure["gold"], res_hit_pure["level"]), (45, 6))
+
+        # Shipped calibration digit model artifact exists and contains all 10 digits 0..9
+        shipped_model = PKG_ROOT / "tft_local_vision" / "models" / "set19-digits-v1.json"
+        self.assertTrue(shipped_model.is_file(), f"Missing {shipped_model}")
+        loaded = DigitTemplateModel.from_file(shipped_model)
+        self.assertEqual(sorted(loaded.templates.keys()), [str(d) for d in range(10)])
+        meta = json.loads(shipped_model.read_text(encoding="utf-8"))
+        self.assertEqual(meta.get("split"), "calibration")
+        self.assertEqual(meta.get("evidence_kind"), "real")
+        self.assertEqual(meta.get("unknown_policy"), "unknown != 0")
+
+    def test_icon_index_match_and_margin_abstention(self) -> None:
+        idx = IconIndex()
+        ahri = Image.new("RGB", (32, 32), (220, 40, 140))
+        ImageDraw.Draw(ahri).ellipse((6, 6, 26, 26), fill=(255, 240, 245))
+        ornn = Image.new("RGB", (32, 32), (30, 110, 210))
+        ImageDraw.Draw(ornn).rectangle((4, 4, 28, 28), fill=(240, 170, 50))
+        idx.add("ahri", ahri)
+        idx.add("ornn", ornn)
+
+        label, conf = idx.match(ahri)
+        self.assertEqual(label, "ahri")
+        self.assertIsNotNone(conf)
+        self.assertGreater(conf, 95.0)
+
+        # Round-trip serialization
+        restored = IconIndex.from_dict(idx.to_dict())
+        self.assertEqual(len(restored), 2)
+        self.assertEqual(restored.match(ornn)[0], "ornn")
+
+        # Unknown color fails min_score -> abstains cleanly as None (unknown != 0)
+        unknown = Image.new("RGB", (32, 32), (20, 200, 40))
+        self.assertEqual(restored.match(unknown, min_score=0.90), (None, None))
+
+        # Near-duplicate templates trigger min_margin abstention
+        dup = IconIndex()
+        dup.add("twin_a", ahri)
+        dup.add("twin_b", ahri)
+        self.assertEqual(dup.match(ahri, min_margin=0.04), (None, None))
+        self.assertGreater(len(compute_icon_descriptor(ahri)), 0)
+        self.assertEqual(segment_glyph_boxes(Image.new("L", (3, 3), 0)), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

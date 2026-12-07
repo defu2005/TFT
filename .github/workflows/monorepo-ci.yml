@@ -51,6 +51,7 @@ jobs:
         run: |
           python3 -m pip install --quiet --break-system-packages pillow || python3 -m pip install --quiet pillow
           python3 -m unittest discover -s packages/hud-ocr/tests -p "test_*.py" -v
+          python3 -m unittest discover -s packages/local-vision/tests -p "test_*.py" -v
           python3 -m unittest discover -s tools/chat-worker -p "test_*.py" -v
           python3 -m unittest tools/windows-coach/test_monorepo_resolution.py -v
           python3 -m unittest discover -s skills/tft-vod-vision/tests -p "test_*.py" -v
