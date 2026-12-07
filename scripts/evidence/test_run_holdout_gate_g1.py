@@ -350,6 +350,64 @@ class RunHoldoutGateG1Tests(unittest.TestCase):
             ])
         self.assertEqual(rc, 1)
 
+    def test_auto_resolves_default_threshold_config_and_respects_explicit_threshold_config(self) -> None:
+        clean_row = _manifest_entry(301, "AutoThreshVod", split="holdout-sealed", expected={"gold": 15, "level": 6})
+        self.holdout_path.write_text(json.dumps([clean_row]), encoding="utf-8")
+        auto_receipt = runner.run_holdout_gate_g1(
+            holdout_manifest_path=self.holdout_path,
+            predictions_out_path=self.pred_path,
+            receipt_out_path=self.receipt_path,
+            calibration_manifest_path=self.calib_path,
+            ocr_crops_manifest_path=self.crops_path,
+            min_samples=1,
+            predictor=lambda _s, r: {"gold": 15 if r.threshold == 92 else None, "level": 6},
+        )
+        self.assertEqual(auto_receipt["decision"], "PASS")
+        pred_doc = json.loads(self.pred_path.read_text(encoding="utf-8"))
+        self.assertEqual(pred_doc["threshold_used"], 92)
+        self.assertEqual(pred_doc["threshold_source"], "threshold_config")
+
+        custom_cfg = self.root / "custom-threshold.json"
+        custom_cfg.write_text(
+            json.dumps({
+                "schema": "tft.hud_ocr.threshold.v1",
+                "evidence_kind": "real",
+                "unknown_policy": "unknown != 0",
+                "threshold": 81,
+                "source": "checkpoint",
+                "fallback_reason": None,
+                "checkpoint_file": "ckpt-batch-2.json",
+                "processed_entries": 20,
+                "total_entries": 20,
+                "labeled_entries": 20,
+                "balanced_accuracy": None,
+            }),
+            encoding="utf-8",
+        )
+        custom_pred = self.root / "custom-predictions.json"
+        custom_receipt = self.root / "custom-receipt.json"
+        seen_thresholds: list[int] = []
+
+        def fake_default_pred(_blind, resolution, **_kwargs):
+            seen_thresholds.append(resolution.threshold)
+            return {"gold": 15, "level": 6}
+
+        with mock.patch.object(runner, "default_ephemeral_predictor", side_effect=fake_default_pred):
+            rc = runner.main([
+                "--holdout-manifest", str(self.holdout_path),
+                "--predictions", str(custom_pred),
+                "--output", str(custom_receipt),
+                "--calibration-manifest", str(self.calib_path),
+                "--ocr-crops-manifest", str(self.crops_path),
+                "--threshold-config", str(custom_cfg),
+                "--min-samples", "1",
+            ])
+        self.assertEqual(rc, 0)
+        self.assertEqual(seen_thresholds, [81])
+        custom_doc = json.loads(custom_pred.read_text(encoding="utf-8"))
+        self.assertEqual(custom_doc["threshold_used"], 81)
+        self.assertEqual(custom_doc["threshold_source"], "threshold_config")
+
 
 if __name__ == "__main__":
     unittest.main()

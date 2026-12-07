@@ -352,6 +352,52 @@ class HudReaderCacheTests(unittest.TestCase):
             self.assertNotIn("priceOcrError", second)
             self.assertEqual(price_calls, 2)
 
+    def test_build_reader_supports_min_confidence_and_threshold_config_fail_closed(self):
+        hud_reader_cli = _load_hud_reader_module()
+        repo_cfg = Path(__file__).resolve().parents[1] / "manifests" / "evidence" / "set19-ocr-threshold.v1.json"
+
+        default_reader = hud_reader_cli.build_reader(None, "eng", "tesseract", use_roi_cache=True)
+        self.addCleanup(default_reader.close)
+        self.assertEqual(default_reader.min_confidence, 60)
+
+        explicit_reader = hud_reader_cli.build_reader(None, "eng", "tesseract", min_confidence=85)
+        self.addCleanup(explicit_reader.close)
+        self.assertEqual(explicit_reader.min_confidence, 85)
+
+        cfg_reader = hud_reader_cli.build_reader(None, "eng", "tesseract", threshold_config=repo_cfg)
+        self.addCleanup(cfg_reader.close)
+        self.assertEqual(cfg_reader.min_confidence, 92)
+
+        with self.assertRaises(ValueError):
+            hud_reader_cli.build_reader(None, "eng", "tesseract", min_confidence=85, threshold_config=repo_cfg)
+
+        with tempfile.TemporaryDirectory() as directory:
+            tmp_dir = Path(directory)
+            syn_cfg = tmp_dir / "synthetic.json"
+            syn_cfg.write_text(json.dumps({
+                "schema": "tft.hud_ocr.threshold.v1",
+                "evidence_kind": "synthetic",
+                "unknown_policy": "unknown != 0",
+                "threshold": 88,
+                "source": "checkpoint",
+                "fallback_reason": None,
+                "processed_entries": 10,
+                "total_entries": 10,
+                "labeled_entries": 10,
+            }), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                hud_reader_cli.build_reader(None, "eng", "tesseract", threshold_config=syn_cfg)
+
+            img_path = tmp_dir / "frame.png"
+            Image.new("RGB", (64, 64), "#101c2b").save(img_path)
+            with patch.object(shutil, "which", return_value="tesseract"), \
+                    patch.object(hud_reader_cli, "build_reader", return_value=cfg_reader) as mock_build, \
+                    patch.object(hud_reader_cli, "sample", return_value={"hudDetected": False, "gold": None, "level": None, "shop": None, "shopSlots": [None] * 5}), \
+                    patch.object(sys, "argv", ["hud-reader.py", "--image", str(img_path), "--once", "--threshold-config", str(repo_cfg)]):
+                hud_reader_cli.main()
+            self.assertEqual(mock_build.call_args.kwargs["threshold_config"], repo_cfg)
+            self.assertIsNone(mock_build.call_args.kwargs["min_confidence"])
+
 
 ART = os.environ.get("TFT_SET18_ART_ZIP")
 SHOP_A = ["Ornn", "Karma", "Varus", "Yunara", "Warwick"]

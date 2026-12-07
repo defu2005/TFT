@@ -171,7 +171,48 @@ class ApplyCalibratedThresholdTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             wiring.load_set19_confidence_threshold(self.ckpt_dir, checkpoint_file=new_ckpt)
         with self.assertRaises(ValueError):
+            wiring.load_set19_confidence_threshold(self.ckpt_dir, threshold_config=wiring.DEFAULT_THRESHOLD_CONFIG_PATH)
+        with self.assertRaises(ValueError):
             wiring.export_runtime_threshold_config(latest, Path(""))
+
+    def test_loads_repo_threshold_config_and_rejects_uncalibrated_synthetic_or_zero(self):
+        repo_res = wiring.load_set19_confidence_threshold(threshold_config=wiring.DEFAULT_THRESHOLD_CONFIG_PATH)
+        self.assertEqual(repo_res.source, "threshold_config")
+        self.assertEqual(repo_res.threshold, 92)
+        self.assertIsNone(repo_res.fallback_reason)
+        self.assertEqual(repo_res.processed_entries, 119)
+        self.assertEqual(repo_res.total_entries, 119)
+        self.assertEqual(repo_res.labeled_entries, 119)
+        self.assertEqual(wiring.export_runtime_threshold_config(repo_res, self.root / "reexport.json")["evidence_kind"], "real")
+
+        cli_out = self.root / "cli_check.json"
+        self.assertEqual(wiring.main(["--threshold-config", str(wiring.DEFAULT_THRESHOLD_CONFIG_PATH), "--out", str(cli_out)]), 0)
+        self.assertEqual(json.loads(cli_out.read_text(encoding="utf-8"))["threshold"], 92)
+
+        missing_cfg = wiring.load_set19_confidence_threshold(threshold_config=self.root / "missing.json", default_threshold=63)
+        self.assertEqual(missing_cfg.source, "default_fallback")
+        self.assertEqual(missing_cfg.fallback_reason, "config_missing")
+        self.assertEqual(missing_cfg.threshold, 63)
+
+        base_valid = json.loads(wiring.DEFAULT_THRESHOLD_CONFIG_PATH.read_text(encoding="utf-8"))
+        for name, overrides, expected_reason in (
+            ("syn.json", {"evidence_kind": "synthetic"}, "synthetic_or_non_real_rejected"),
+            ("fallback.json", {"source": "default_fallback", "fallback_reason": "checkpoint_missing"}, "uncalibrated_config_rejected"),
+            ("zero.json", {"threshold": 0}, "zero_threshold_rejected"),
+            ("bad_policy.json", {"unknown_policy": "zero_ok"}, "schema_invalid"),
+        ):
+            cfg_p = self.root / name
+            cfg_p.write_text(json.dumps({**base_valid, **overrides}), encoding="utf-8")
+            bad = wiring.load_set19_confidence_threshold(threshold_config=cfg_p, default_threshold=61)
+            self.assertEqual(bad.source, "default_fallback")
+            self.assertEqual(bad.fallback_reason, expected_reason)
+            self.assertEqual(bad.threshold, 61)
+
+        zero_cfg = self.root / "zero.json"
+        self.assertEqual(wiring.validate_threshold_config_payload(json.loads(zero_cfg.read_text(encoding="utf-8")))[1], "zero_threshold_rejected")
+        with self.assertRaises(ValueError):
+            wiring.load_set19_confidence_threshold(threshold_config=zero_cfg, allow_zero_threshold=True)
+        self.assertEqual(wiring.main(["--threshold-config", str(zero_cfg), "--allow-zero-threshold"]), 1)
 
 
 if __name__ == "__main__":

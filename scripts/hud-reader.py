@@ -264,9 +264,42 @@ def _load_cached_hud_reader():
     return CachedHudReader
 
 
-def build_reader(profile, language, tesseract, *, use_roi_cache=True):
+def _load_apply_calibrated_threshold():
+    hud_ocr_pkg = Path(__file__).resolve().parents[1] / "packages" / "hud-ocr"
+    if hud_ocr_pkg.is_dir() and str(hud_ocr_pkg) not in sys.path:
+        sys.path.insert(0, str(hud_ocr_pkg))
+    try:
+        import apply_calibrated_threshold as threshold_cfg
+    except ImportError:
+        return None
+    return threshold_cfg
+
+
+def _resolve_min_confidence(min_confidence=None, threshold_config=None):
+    if min_confidence is not None and threshold_config is not None:
+        raise ValueError("Specify either min_confidence or threshold_config, not both")
+    if min_confidence is not None:
+        if isinstance(min_confidence, bool) or type(min_confidence) is not int or not 1 <= min_confidence <= 100:
+            raise ValueError("--min-confidence must be an integer in [1, 100]")
+        return min_confidence
+    if threshold_config is not None:
+        threshold_cfg = _load_apply_calibrated_threshold()
+        if threshold_cfg is None:
+            raise ValueError("apply_calibrated_threshold is unavailable to load --threshold-config")
+        resolution = threshold_cfg.load_set19_confidence_threshold(threshold_config=Path(threshold_config))
+        if resolution.source != "threshold_config":
+            raise ValueError(
+                f"Invalid --threshold-config ({threshold_config}): {resolution.fallback_reason or resolution.source}"
+            )
+        return resolution.threshold
+    return None
+
+
+def build_reader(profile, language, tesseract, *, use_roi_cache=True, min_confidence=None, threshold_config=None):
     """Instantiate HudReader, wrapping with CachedHudReader when enabled and available."""
-    reader = HudReader(profile, language, tesseract)
+    resolved_min_conf = _resolve_min_confidence(min_confidence=min_confidence, threshold_config=threshold_config)
+    kwargs = {"min_confidence": resolved_min_conf} if resolved_min_conf is not None else {}
+    reader = HudReader(profile, language, tesseract, **kwargs)
     if use_roi_cache:
         cache_cls = _load_cached_hud_reader()
         if cache_cls is not None:
@@ -288,6 +321,11 @@ def main():
     parser.add_argument("--once", action="store_true")
     parser.add_argument("--no-roi-cache", action="store_true",
                         help="disable per-ROI pixel-diff caching across consecutive frames")
+    threshold_group = parser.add_mutually_exclusive_group()
+    threshold_group.add_argument("--min-confidence", type=int,
+                                 help="override OCR acceptance confidence threshold (1-100)")
+    threshold_group.add_argument("--threshold-config", type=Path,
+                                 help="path to validated tft.hud_ocr.threshold.v1 JSON config")
     parser.add_argument("--output", type=Path, help="write the latest HUD atomically")
     args = parser.parse_args()
     if not math.isfinite(args.interval) or args.interval <= 0:
@@ -305,6 +343,8 @@ def main():
             args.language,
             args.tesseract,
             use_roi_cache=not args.no_roi_cache,
+            min_confidence=args.min_confidence,
+            threshold_config=args.threshold_config,
         )
         if args.image:
             with Image.open(args.image) as image:
