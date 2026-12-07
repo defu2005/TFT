@@ -274,8 +274,27 @@ def ingest_batch(
             if item_match is not None:
                 _set_queue_status(queue_path, item_match, split, "skipped_duplicate")
         results = list(skipped)
+
+        def _build_receipt() -> dict:
+            return {
+                "schema": "tft.colab.vod-ingest.receipt.v1",
+                "split": split,
+                "dry_run": False,
+                "completed_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                "drive_output_dir": str(drive_output_dir),
+                "results": results,
+            }
+
+        def _persist_receipt() -> None:
+            if output_receipt:
+                crops.write_json_atomic(output_receipt, _build_receipt())
+
+        if results:
+            _persist_receipt()
+
         for item, video_id, canonical_url in selected:
             destination = drive_output_dir / f"youtube-{video_id}.mp4"
+            staging_path = destination.with_name(f".downloading-{destination.name}")
             patch_value = str(patch or item.get("patch") or "19.x").strip() or "19.x"
             if not patch_value:
                 raise ValueError("Patch metadata is required for real evidence")
@@ -315,16 +334,21 @@ def ingest_batch(
                 raise ValueError("Invalid evidence entry: " + "; ".join(errors))
 
             had_complete_file = destination.is_file() and destination.stat().st_size > 0
+            source_path = destination if had_complete_file else staging_path
             try:
                 if not had_complete_file:
-                    download_vod(canonical_url, destination)
-                if not destination.is_file() or destination.stat().st_size == 0:
-                    raise RuntimeError(f"yt-dlp did not produce a non-empty video: {destination}")
+                    if destination.is_file() and destination.stat().st_size == 0:
+                        destination.unlink(missing_ok=True)
+                    if staging_path.exists():
+                        staging_path.unlink(missing_ok=True)
+                    download_vod(canonical_url, staging_path)
+                if not source_path.is_file() or source_path.stat().st_size == 0:
+                    raise RuntimeError(f"yt-dlp did not produce a non-empty video: {source_path}")
             except (subprocess.SubprocessError, OSError, RuntimeError) as exc:
                 cleanup_error = None
                 if not had_complete_file:
                     try:
-                        destination.unlink(missing_ok=True)
+                        staging_path.unlink(missing_ok=True)
                     except OSError as unlink_exc:
                         cleanup_error = str(unlink_exc)
                 if not continue_on_error:
@@ -338,18 +362,25 @@ def ingest_batch(
                     "status": "failed_download",
                     "error": error_detail,
                 })
+                _persist_receipt()
                 continue
-            digest = sha256_file(destination)
+            digest = sha256_file(source_path)
+            size_bytes = source_path.stat().st_size
             if digest in known_hashes:
+                if not had_complete_file:
+                    try:
+                        staging_path.unlink(missing_ok=True)
+                    except OSError:
+                        pass
                 if digest in opposite_hashes:
-                    destination.unlink(missing_ok=True)
                     raise ValueError(f"split_conflict for video {video_id}: downloaded SHA-256 is already assigned to the opposite split")
                 results.append({"video_id": video_id, "canonical_url": canonical_url,
                                 "status": "skipped_duplicate", "reason": "manifest_sha256"})
                 _set_queue_status(queue_path, item, split, "skipped_duplicate")
+                _persist_receipt()
                 continue
             entry = {
-                "file_name": destination.name, "sha256": digest, "size_bytes": destination.stat().st_size,
+                "file_name": destination.name, "sha256": digest, "size_bytes": size_bytes,
                 "split": split, "evidence_kind": "real", "patch": patch_value,
                 "source": canonical_url, "canonical_url": canonical_url, "video_id": video_id,
                 "recorded_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
@@ -363,7 +394,11 @@ def ingest_batch(
                 updated["schema"] = "tft.evidence.manifest.v2"
             errors = drive_manifest.validate_manifest_doc(updated)
             if errors:
+                if not had_complete_file:
+                    staging_path.unlink(missing_ok=True)
                 raise ValueError("Invalid evidence entry: " + "; ".join(errors))
+            if not had_complete_file:
+                staging_path.replace(destination)
             manifest_dir.mkdir(parents=True, exist_ok=True)
             with queue_lock(queue_path):
                 queue_doc = json.loads(queue_path.read_text(encoding="utf-8"))
@@ -374,14 +409,12 @@ def ingest_batch(
             known_aliases.update(crops.vod_aliases(entry))
             known_hashes.add(digest)
             results.append({"video_id": video_id, "canonical_url": canonical_url, "status": "ingested",
-                            "sha256": digest, "size_bytes": destination.stat().st_size,
+                            "sha256": digest, "size_bytes": size_bytes,
                             "drive_path": str(destination)})
+            _persist_receipt()
 
-    receipt = {"schema": "tft.colab.vod-ingest.receipt.v1", "split": split, "dry_run": False,
-               "completed_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-               "drive_output_dir": str(drive_output_dir), "results": results}
-    if output_receipt:
-        crops.write_json_atomic(output_receipt, receipt)
+    receipt = _build_receipt()
+    _persist_receipt()
     return receipt
 
 
