@@ -440,6 +440,72 @@ class Set19PostprocessTests(unittest.TestCase):
             self.assertNotIn("priceOcrError", second)
             self.assertEqual(price_calls, 2)
 
+    @unittest.skipUnless(HAS_PIL, "Pillow not installed")
+    def test_set19_profile_loads_and_result_reports_confidences_and_level_alternatives(self) -> None:
+        profile_path = Path(__file__).resolve().parents[1] / "profiles" / "set19-1080p.json"
+        self.assertTrue(profile_path.is_file(), f"Missing Set 19 profile: {profile_path}")
+        reader = hud_ocr.HudReader(profile=profile_path, min_confidence=60)
+        self.addCleanup(reader.close)
+        self.assertIn("Lvl.", reader.profile["level_labels"])
+
+        frame = Image.new("RGB", (1920, 1080), "#101c2b")
+        rows_9 = [
+            ("45", 95.5),
+            ("Lvl. 6", 39.4),
+            ("", 0),
+            ("", 0),
+            ("", 0),
+            ("", 0),
+            ("", 0),
+            ("Lvl. 6", 45.0),
+            ("Lvl. 6", 94.2),
+        ]
+        with mock.patch.object(reader, "recognize", return_value=rows_9):
+            res = reader.read(frame)
+        self.assertTrue(res["hudDetected"])
+        self.assertEqual((res["gold"], res["level"]), (45, 6))
+        # Noisy-OR across three agreeing level rows: 100 * (1 - 0.606 * 0.550 * 0.058) = 98.1
+        self.assertEqual(res["confidences"], {"gold": 95.5, "level": 98.1})
+        self.assertEqual(res["levelAlternatives"], [{"text": "Lvl. 6", "confidence": 94.2}])
+
+        rows_single_level = [
+            ("45", 95.5),
+            ("Lvl. 6", 94.2),
+            ("", 0),
+            ("", 0),
+            ("", 0),
+            ("", 0),
+            ("", 0),
+            ("", 0),
+            ("", 0),
+        ]
+        with mock.patch.object(reader, "recognize", return_value=rows_single_level):
+            single = reader.read(frame)
+        self.assertEqual(single["confidences"], {"gold": 95.5, "level": 94.2})
+
+        rows_disagree = [
+            ("45", 95.5),
+            ("Lvl. 6", 40.0),
+            ("Ornn", 95.0),
+            ("Varus", 95.0),
+            ("", 0),
+            ("", 0),
+            ("", 0),
+            ("Lvl. 7", 55.0),
+            ("", 0),
+        ]
+        with mock.patch.object(reader, "recognize", return_value=rows_disagree):
+            disagree = reader.read(frame)
+        self.assertTrue(disagree["hudDetected"])
+        self.assertIsNone(disagree["level"])
+        self.assertEqual(disagree["confidences"], {"gold": 95.5, "level": None})
+
+        rows_undetected = [("", 0), ("Lvl. 6", 94.2), ("", 0), ("", 0), ("", 0), ("", 0), ("", 0), ("", 0), ("", 0)]
+        with mock.patch.object(reader, "recognize", return_value=rows_undetected):
+            undet = reader.read(frame)
+        self.assertFalse(undet["hudDetected"])
+        self.assertEqual(undet["confidences"], {"gold": None, "level": None})
+
 
 if __name__ == "__main__":
     unittest.main()
