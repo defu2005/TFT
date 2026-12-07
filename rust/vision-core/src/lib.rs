@@ -5,6 +5,9 @@
 
 use std::collections::BTreeMap;
 
+pub mod digit;
+pub use digit::DigitTemplateModel;
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Roi {
     pub x1: f64,
