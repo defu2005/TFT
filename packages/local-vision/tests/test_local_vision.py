@@ -25,11 +25,13 @@ from tft_local_vision import (  # noqa: E402
     IconIndex,
     LocalHudVisionReader,
     LocalHpStageReader,
+    LocalShopPriceReader,
     LocalVisionPipeline,
     compute_icon_descriptor,
     to_hud_snapshot,
 )
 from tft_local_vision.digit_reader import PATCH_H, PATCH_W, _zero_mean_unit_l2, extract_patch, segment_glyph_boxes  # noqa: E402
+from tft_local_vision.shop_price_reader import LocalShopPriceReader as ShopPriceReader  # noqa: E402
 from build_ddragon_icon_index import build_icon_index  # noqa: E402
 from eval_local_vision_holdout import evaluate_holdout  # noqa: E402
 from local_vision_bridge import process_request_line  # noqa: E402
@@ -239,6 +241,95 @@ class LocalVisionTests(unittest.TestCase):
         self.assertTrue(legacy["stageUnknown"])
         with self.assertRaises(ValueError):
             LocalVisionPipeline(reader=reader, hp_box=(0.0, 0.0, 1.1, 1.0))
+
+    def test_pipeline_shop_prices_and_snapshot_unknown_policy(self) -> None:
+        templates: dict[str, list[list[float]]] = {}
+        for digit in range(10):
+            glyph = _draw_synthetic_digit_patch(digit)
+            box = segment_glyph_boxes(glyph, fg_thresh=150, split_wide=False)[0]
+            templates[str(digit)] = [extract_patch(glyph, box)]
+        price_reader = LocalShopPriceReader(
+            model=DigitTemplateModel(templates), min_digit_score=0.70,
+            min_margin=0.04, fg_threshold=150,
+        )
+        image = Image.new("RGB", (100, 50), "black")
+        image.paste(_draw_synthetic_digit_patch(2).convert("RGB"), (10, 8))
+        pipeline = LocalVisionPipeline(
+            reader=mock.Mock(read=mock.Mock(return_value={"hudDetected": False})),
+            shop_price_reader=price_reader,
+            shop_price_boxes=((0.0, 0.0, 0.44, 1.0), (0.5, 0.0, 1.0, 1.0)),
+            evidence_kind="synthetic",
+        )
+        frame = pipeline.process_frame(image, now_ms=1000.0)
+        self.assertEqual(frame["shopPrices"], [2, None])
+        self.assertEqual(frame["shopUnknownPriceSlots"], [1])
+        snapshot = to_hud_snapshot(frame)
+        self.assertEqual(snapshot["shopPrices"], [2, None])
+        self.assertEqual(snapshot["shopUnknownPriceSlots"], [1])
+        self.assertEqual(frame["unknown_policy"], "unknown != 0")
+        self.assertIsNone(frame["shopPrices"][1])
+
+    def test_default_tracker_invalidates_cache_for_hp_stage_and_shop_price_rois(self) -> None:
+        class ChangingReaders:
+            def read_hp(self, crop: Image.Image):
+                value = int(crop.getpixel((0, 0))[0])
+                return (value, 99.0) if value else (None, None)
+
+            def read_stage(self, crop: Image.Image):
+                value = int(crop.getpixel((0, 0))[1])
+                return (str(value), 99.0) if value else (None, None)
+
+        class PriceReader:
+            def read_shop_prices(self, crops):
+                price = int(crops[0].getpixel((0, 0))[0])
+                return {
+                    "prices": [price or None],
+                    "unknownSlots": [0] if not price else [],
+                    "confidences": [99.0 if price else None],
+                }
+
+        hud_reader = mock.Mock(read=mock.Mock(return_value={"hudDetected": False}))
+        pipeline = LocalVisionPipeline(
+            reader=hud_reader,
+            hp_stage_reader=ChangingReaders(),
+            hp_box=(0.0, 0.0, 0.3, 0.3),
+            stage_box=(0.35, 0.0, 0.65, 0.3),
+            shop_price_reader=PriceReader(),
+            shop_price_boxes=((0.7, 0.0, 1.0, 0.3),),
+        )
+        image = Image.new("RGB", (100, 50), "black")
+        first = pipeline.process_frame(image, now_ms=1000.0)
+        self.assertTrue(first["hpUnknown"])
+        self.assertEqual(first["shopPrices"], [None])
+        self.assertEqual(first["shopUnknownPriceSlots"], [0])
+        calls = hud_reader.read.call_count
+
+        for box, color, field, expected in (
+            ((0, 0, 29, 14), (12, 0, 0), "hp", 12),
+            ((35, 0, 64, 14), (0, 18, 0), "stage", "18"),
+            ((70, 0, 99, 14), (3, 0, 0), "shopPrices", [3]),
+        ):
+            changed = image.copy()
+            ImageDraw.Draw(changed).rectangle(box, fill=color)
+            frame = pipeline.process_frame(changed, now_ms=1010.0 + calls)
+            self.assertFalse(frame["skipped"], f"{field} ROI change should invalidate cache")
+            self.assertEqual(frame[field], expected)
+            calls = hud_reader.read.call_count
+
+    def test_shop_price_reader_rejects_narrow_digit_in_multidigit_crop(self) -> None:
+        templates: dict[str, list[list[float]]] = {}
+        for digit in range(10):
+            glyph = _draw_synthetic_digit_patch(digit)
+            box = segment_glyph_boxes(glyph, fg_thresh=150, split_wide=False)[0]
+            templates[str(digit)] = [extract_patch(glyph, box)]
+        reader = ShopPriceReader(
+            model=DigitTemplateModel(templates), min_digit_score=0.70,
+            min_margin=0.04, fg_threshold=150,
+        )
+        multi = Image.new("L", (52, 34), 0)
+        multi.paste(_draw_synthetic_digit_patch(1), (0, 0))
+        multi.paste(_draw_synthetic_digit_patch(2), (28, 0))
+        self.assertEqual(reader.read_slot_price(multi), (None, None))
 
     def test_local_vision_pipeline_skip_cache_and_unknown_policy(self) -> None:
         _, reader, blank, hud_im = _build_synthetic_hud_fixture()

@@ -11,6 +11,7 @@ from .digit_reader import LocalHudVisionReader
 from .dirty_region import DirtyRegionTracker, ROI, _normalized_pixel_box
 from .icon_matcher import IconIndex
 from .hp_stage_reader import LocalHpStageReader
+from .shop_price_reader import LocalShopPriceReader
 
 VALID_EVIDENCE_KINDS = frozenset({"real", "synthetic", "unknown"})
 
@@ -31,6 +32,8 @@ class LocalVisionPipeline:
         hp_stage_reader: LocalHpStageReader | None = None,
         hp_box: ROI | None = None,
         stage_box: ROI | None = None,
+        shop_price_reader: LocalShopPriceReader | None = None,
+        shop_price_boxes: Sequence[ROI] | None = None,
     ) -> None:
         if evidence_kind not in VALID_EVIDENCE_KINDS:
             raise ValueError(
@@ -56,12 +59,22 @@ class LocalVisionPipeline:
             return normalized
 
         self._reader = reader or LocalHudVisionReader()
-        self._tracker = tracker or DirtyRegionTracker()
+        self._tracker = tracker if tracker is not None else DirtyRegionTracker()
         self._icon_index = icon_index
         self._shop_icon_boxes = boxes_tuple
         self._hp_stage_reader = hp_stage_reader
         self._hp_box = validate_box(hp_box, "hp_box")
         self._stage_box = validate_box(stage_box, "stage_box")
+        self._shop_price_boxes = tuple(
+            validate_box(box, "shop_price_boxes entry") for box in (shop_price_boxes or ())
+        )
+        self._shop_price_reader = shop_price_reader
+        if tracker is None:
+            for name, box in (("hp", self._hp_box), ("stage", self._stage_box)):
+                if box is not None:
+                    self._tracker.boxes[name] = box
+            for idx, box in enumerate(self._shop_price_boxes):
+                self._tracker.boxes[f"shopPrice{idx}"] = box
         self.evidence_kind = evidence_kind
         self._min_icon_score = float(min_icon_score)
         self._min_icon_margin = float(min_icon_margin)
@@ -115,6 +128,15 @@ class LocalVisionPipeline:
                     }
                 )
 
+        shop_prices: list[int | None] = []
+        shop_unknown_price_slots: list[int] = []
+        if self._shop_price_reader is not None and self._shop_price_boxes:
+            price_result = self._shop_price_reader.read_shop_prices(
+                [im.crop(_normalized_pixel_box(box, im.size)) for box in self._shop_price_boxes]
+            )
+            shop_prices = list(price_result.get("prices") or [])
+            shop_unknown_price_slots = list(price_result.get("unknownSlots") or [])
+
         hud_detected = bool(hud.get("hudDetected"))
         gold = hud.get("gold") if hud_detected else None
         level = hud.get("level") if hud_detected else None
@@ -140,6 +162,8 @@ class LocalVisionPipeline:
             "hudLevelUnknown": level is None,
             "confidences": confidences,
             "shopIcons": shop_icons,
+            "shopPrices": shop_prices,
+            "shopUnknownPriceSlots": shop_unknown_price_slots,
             "dirtyRegions": dirty_regions,
             "skipped": False,
             "check_ms": round(check_ms, 3),
@@ -156,6 +180,10 @@ def to_hud_snapshot(frame: Mapping[str, Any]) -> dict[str, Any]:
     level = frame.get("level") if hud_detected else None
     hp = frame.get("hp")
     stage = frame.get("stage")
+    shop_prices = frame.get("shopPrices") or []
+    shop_unknown_price_slots = frame.get("shopUnknownPriceSlots") or [
+        idx for idx, price in enumerate(shop_prices) if price is None
+    ]
     evidence_kind = frame.get("evidence_kind", "unknown")
     if evidence_kind not in VALID_EVIDENCE_KINDS:
         evidence_kind = "unknown"
@@ -165,6 +193,8 @@ def to_hud_snapshot(frame: Mapping[str, Any]) -> dict[str, Any]:
         "level": level,
         "hp": hp,
         "stage": stage,
+        "shopPrices": shop_prices,
+        "shopUnknownPriceSlots": shop_unknown_price_slots,
         "hpUnknown": hp is None,
         "stageUnknown": stage is None,
         "hudGoldUnknown": gold is None,
