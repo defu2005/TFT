@@ -49,7 +49,8 @@ test("captures each read, passes frame and clock to bridge, and returns canonica
     gold: 0,
     level: 1,
     hp: 87,
-    stage: "4-2",
+    stage: 4,
+    stageLabel: "4-2",
     hudGoldUnknown: false,
     hudLevelUnknown: false,
     hudDetected: true,
@@ -67,6 +68,8 @@ test("preserves unknown gold and level as null rather than coercing them to zero
 
   assert.equal(state.gold, null)
   assert.equal(state.level, null)
+  assert.equal(state.stage, 4)
+  assert.equal(state.stageLabel, "4-2")
   assert.equal(state.hudGoldUnknown, true)
   assert.equal(state.hudLevelUnknown, true)
 })
@@ -79,6 +82,8 @@ test("missing bridge gold or level remains unknown", async () => {
 
   assert.equal(state.gold, null)
   assert.equal(state.level, null)
+  assert.equal(state.stage, 3)
+  assert.equal(state.stageLabel, null)
   assert.equal(state.hudGoldUnknown, true)
   assert.equal(state.hudLevelUnknown, true)
 })
@@ -95,6 +100,8 @@ test("explicit null values remain unknown even if a nested frame contains stale 
 
   assert.equal(state.gold, null)
   assert.equal(state.level, null)
+  assert.equal(state.stage, null)
+  assert.equal(state.stageLabel, null)
   assert.equal(state.hudGoldUnknown, true)
   assert.equal(state.hudLevelUnknown, true)
 })
@@ -126,7 +133,7 @@ test("capture and bridge errors return structured abstention states without reje
   }
 })
 
-test("a failed read abstains without replacing the last known safe state", async () => {
+test("a failed read after a good read returns unknown fields instead of stale cached values", async () => {
   let fail = false
   const client = {
     async readFrame() {
@@ -137,11 +144,19 @@ test("a failed read abstains without replacing the last known safe state", async
   }
   const source = createLocalVisionSource({ client, captureFrame: () => ({ imagePath: "frame.png" }), clock: () => 40 })
   const first = await source.read()
+  assert.equal(first.gold, 22)
+  assert.equal(first.level, 6)
   fail = true
   const second = await source.read()
 
-  assert.equal(second.gold, first.gold)
-  assert.equal(second.level, first.level)
+  assert.equal(second.gold, null)
+  assert.equal(second.level, null)
+  assert.equal(second.hp, null)
+  assert.equal(second.stage, null)
+  assert.equal(second.stageLabel, null)
+  assert.equal(second.hudGoldUnknown, true)
+  assert.equal(second.hudLevelUnknown, true)
+  assert.equal(second.hudDetected, false)
   assert.equal(second.abstained, true)
   assert.match(second.error.message, /temporary bridge failure/)
 })

@@ -20,14 +20,13 @@ export function createLocalVisionSource({ client, captureFrame, evidenceKind = "
     throw new TypeError("clock must be a function")
   }
 
-  let lastGoodState = null
-
   function unknownState(capturedAtMs, error) {
     return {
       gold: null,
       level: null,
       hp: null,
       stage: null,
+      stageLabel: null,
       hudGoldUnknown: true,
       hudLevelUnknown: true,
       hudDetected: false,
@@ -51,11 +50,13 @@ export function createLocalVisionSource({ client, captureFrame, evidenceKind = "
         const frame = frameResult?.frame ?? frameResult ?? {}
         const gold = finiteOrNull(readField(frameResult, frame, "gold"))
         const level = finiteOrNull(readField(frameResult, frame, "level"))
-        const state = {
+        const parsedStage = parseStage(readField(frameResult, frame, "stage"))
+        return {
           gold,
           level,
           hp: finiteOrNull(readField(frameResult, frame, "hp")),
-          stage: stageOrNull(readField(frameResult, frame, "stage")),
+          stage: parsedStage.stage,
+          stageLabel: parsedStage.stageLabel,
           // Null and absent values are unknown. A valid zero remains known.
           hudGoldUnknown: gold === null,
           hudLevelUnknown: level === null,
@@ -66,18 +67,11 @@ export function createLocalVisionSource({ client, captureFrame, evidenceKind = "
           capturedAtMs: finiteOrNull(readField(frameResult, frame, "capturedAtMs")) ?? capturedAtMs,
           backend: "local-vision",
         }
-        lastGoodState = state
-        return state
       } catch (error) {
         if (capturedAtMs === undefined) {
           try { capturedAtMs = clock() } catch { capturedAtMs = null }
         }
-        if (!lastGoodState) return unknownState(capturedAtMs, error)
-        return {
-          ...lastGoodState,
-          abstained: true,
-          error: describeError(error),
-        }
+        return unknownState(capturedAtMs, error)
       }
     },
 
@@ -91,12 +85,18 @@ function finiteOrNull(value) {
   return typeof value === "number" && Number.isFinite(value) ? value : null
 }
 
-function stageOrNull(value) {
+function parseStage(value) {
   if (typeof value === "string") {
     const trimmed = value.trim()
-    return trimmed.length > 0 ? trimmed : null
+    const srMatch = /^([1-8])-([1-7])$/.exec(trimmed)
+    if (srMatch) return { stage: Number(srMatch[1]), stageLabel: trimmed }
+    if (/^[1-8]$/.test(trimmed)) return { stage: Number(trimmed), stageLabel: trimmed }
+    return { stage: null, stageLabel: null }
   }
-  return finiteOrNull(value)
+  if (typeof value === "number" && Number.isFinite(value)) {
+    return { stage: value, stageLabel: null }
+  }
+  return { stage: null, stageLabel: null }
 }
 
 function readField(result, frame, key) {
