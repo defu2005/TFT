@@ -10,6 +10,7 @@ from PIL import Image
 from .digit_reader import LocalHudVisionReader
 from .dirty_region import DirtyRegionTracker, ROI, _normalized_pixel_box
 from .icon_matcher import IconIndex
+from .hp_stage_reader import LocalHpStageReader
 
 VALID_EVIDENCE_KINDS = frozenset({"real", "synthetic", "unknown"})
 
@@ -27,6 +28,9 @@ class LocalVisionPipeline:
         evidence_kind: str = "unknown",
         min_icon_score: float = 0.78,
         min_icon_margin: float = 0.04,
+        hp_stage_reader: LocalHpStageReader | None = None,
+        hp_box: ROI | None = None,
+        stage_box: ROI | None = None,
     ) -> None:
         if evidence_kind not in VALID_EVIDENCE_KINDS:
             raise ValueError(
@@ -40,10 +44,24 @@ class LocalVisionPipeline:
             if not (0.0 <= x1 < x2 <= 1.0 and 0.0 <= y1 < y2 <= 1.0):
                 raise ValueError(f"Invalid normalized shop_icon_boxes coordinates: {box!r}")
 
+        def validate_box(box: ROI | None, name: str) -> ROI | None:
+            if box is None:
+                return None
+            normalized = tuple(float(v) for v in box)
+            if len(normalized) != 4:
+                raise ValueError(f"{name} must contain 4 normalized coordinates")
+            x1, y1, x2, y2 = normalized
+            if not (0.0 <= x1 < x2 <= 1.0 and 0.0 <= y1 < y2 <= 1.0):
+                raise ValueError(f"Invalid normalized {name} coordinates: {normalized!r}")
+            return normalized
+
         self._reader = reader or LocalHudVisionReader()
         self._tracker = tracker or DirtyRegionTracker()
         self._icon_index = icon_index
         self._shop_icon_boxes = boxes_tuple
+        self._hp_stage_reader = hp_stage_reader
+        self._hp_box = validate_box(hp_box, "hp_box")
+        self._stage_box = validate_box(stage_box, "stage_box")
         self.evidence_kind = evidence_kind
         self._min_icon_score = float(min_icon_score)
         self._min_icon_margin = float(min_icon_margin)
@@ -67,6 +85,16 @@ class LocalVisionPipeline:
             return cached
 
         hud = self._reader.read(im)
+        hp = stage = None
+        if self._hp_stage_reader is not None:
+            if self._hp_box is not None:
+                hp, _ = self._hp_stage_reader.read_hp(
+                    im.crop(_normalized_pixel_box(self._hp_box, im.size))
+                )
+            if self._stage_box is not None:
+                stage, _ = self._hp_stage_reader.read_stage(
+                    im.crop(_normalized_pixel_box(self._stage_box, im.size))
+                )
         dirty_regions = sorted(name for name, delta in deltas.items() if delta >= self._tracker.threshold)
 
         shop_icons: list[dict[str, Any]] = []
@@ -104,6 +132,10 @@ class LocalVisionPipeline:
             "hudDetected": hud_detected,
             "gold": gold,
             "level": level,
+            "hp": hp,
+            "stage": stage,
+            "hpUnknown": hp is None,
+            "stageUnknown": stage is None,
             "hudGoldUnknown": gold is None,
             "hudLevelUnknown": level is None,
             "confidences": confidences,
@@ -122,6 +154,8 @@ def to_hud_snapshot(frame: Mapping[str, Any]) -> dict[str, Any]:
     hud_detected = bool(frame.get("hudDetected"))
     gold = frame.get("gold") if hud_detected else None
     level = frame.get("level") if hud_detected else None
+    hp = frame.get("hp")
+    stage = frame.get("stage")
     evidence_kind = frame.get("evidence_kind", "unknown")
     if evidence_kind not in VALID_EVIDENCE_KINDS:
         evidence_kind = "unknown"
@@ -129,6 +163,10 @@ def to_hud_snapshot(frame: Mapping[str, Any]) -> dict[str, Any]:
         "hudDetected": hud_detected,
         "gold": gold,
         "level": level,
+        "hp": hp,
+        "stage": stage,
+        "hpUnknown": hp is None,
+        "stageUnknown": stage is None,
         "hudGoldUnknown": gold is None,
         "hudLevelUnknown": level is None,
         "backend": str(frame.get("backend") or "local-vision"),

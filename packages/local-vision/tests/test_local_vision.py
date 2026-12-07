@@ -24,6 +24,7 @@ from tft_local_vision import (  # noqa: E402
     DigitTemplateModel,
     IconIndex,
     LocalHudVisionReader,
+    LocalHpStageReader,
     LocalVisionPipeline,
     compute_icon_descriptor,
     to_hud_snapshot,
@@ -190,6 +191,54 @@ class LocalVisionTests(unittest.TestCase):
         self.assertEqual(dup.match(ahri, min_margin=0.04), (None, None))
         self.assertGreater(len(compute_icon_descriptor(ahri)), 0)
         self.assertEqual(segment_glyph_boxes(Image.new("L", (3, 3), 0)), [])
+
+    def test_local_vision_pipeline_hp_stage_reads_and_unknown_abstention(self) -> None:
+        _, reader, _, hud_im = _build_synthetic_hud_fixture()
+
+        class HpStageStub:
+            def read_hp(self, crop: Image.Image) -> tuple[int | None, float | None]:
+                return (72, 98.0) if crop.getpixel((0, 0)) == (255, 0, 0) else (None, None)
+
+            def read_stage(self, crop: Image.Image) -> tuple[str | None, float | None]:
+                return ("4-2", 97.0) if crop.getpixel((0, 0)) == (0, 0, 255) else (None, None)
+
+        image = Image.new("RGB", (100, 100), "black")
+        ImageDraw.Draw(image).rectangle((0, 0, 49, 49), fill=(255, 0, 0))
+        ImageDraw.Draw(image).rectangle((50, 0, 99, 49), fill=(0, 0, 255))
+        pipeline = LocalVisionPipeline(
+            reader=reader,
+            hp_stage_reader=HpStageStub(),
+            hp_box=(0.0, 0.0, 0.5, 0.5),
+            stage_box=(0.5, 0.0, 1.0, 0.5),
+            evidence_kind="synthetic",
+        )
+        frame = pipeline.process_frame(image, now_ms=1000.0)
+        self.assertEqual(frame["hp"], 72)
+        self.assertEqual(frame["stage"], "4-2")
+        self.assertFalse(frame["hpUnknown"])
+        self.assertFalse(frame["stageUnknown"])
+        snapshot = to_hud_snapshot(frame)
+        self.assertEqual((snapshot["hp"], snapshot["stage"]), (72, "4-2"))
+        self.assertFalse(snapshot["hpUnknown"])
+        self.assertFalse(snapshot["stageUnknown"])
+
+        unknown_pipeline = LocalVisionPipeline(reader=reader, hp_stage_reader=HpStageStub())
+        unknown = unknown_pipeline.process_frame(hud_im, now_ms=1000.0)
+        self.assertIsNone(unknown["hp"])
+        self.assertIsNone(unknown["stage"])
+        self.assertTrue(unknown["hpUnknown"])
+        self.assertTrue(unknown["stageUnknown"])
+        unknown_snapshot = to_hud_snapshot(unknown)
+        self.assertTrue(unknown_snapshot["hpUnknown"])
+        self.assertTrue(unknown_snapshot["stageUnknown"])
+
+        legacy = LocalVisionPipeline(reader=reader).process_frame(hud_im, now_ms=1000.0)
+        self.assertIsNone(legacy["hp"])
+        self.assertIsNone(legacy["stage"])
+        self.assertTrue(legacy["hpUnknown"])
+        self.assertTrue(legacy["stageUnknown"])
+        with self.assertRaises(ValueError):
+            LocalVisionPipeline(reader=reader, hp_box=(0.0, 0.0, 1.1, 1.0))
 
     def test_local_vision_pipeline_skip_cache_and_unknown_policy(self) -> None:
         _, reader, blank, hud_im = _build_synthetic_hud_fixture()
