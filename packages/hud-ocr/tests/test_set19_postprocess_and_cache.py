@@ -486,8 +486,8 @@ class Set19PostprocessTests(unittest.TestCase):
         rows_disagree = [
             ("45", 95.5),
             ("Lvl. 6", 40.0),
-            ("Ornn", 95.0),
-            ("Varus", 95.0),
+            ("Katarina", 95.0),
+            ("Nasus", 95.0),
             ("", 0),
             ("", 0),
             ("", 0),
@@ -541,6 +541,48 @@ class Set19PostprocessTests(unittest.TestCase):
         self.assertIsNone(both_miss["gold"])
         self.assertIsNone(both_miss["level"])
         self.assertEqual(both_miss["confidences"], {"gold": None, "level": None})
+
+    def test_set19_catalog_profile_and_path_validation(self):
+        profile_path = Path(__file__).resolve().parents[1] / "profiles" / "set19-1080p.json"
+        reader = hud_ocr.HudReader(profile=profile_path, min_confidence=60)
+        self.addCleanup(reader.close)
+        self.assertIn("katarina", reader.roster)
+        self.assertIn("nasus", reader.roster)
+
+        frame = Image.new("RGB", (1920, 1080), "#101c2b")
+        rows_shop_and_level = [
+            ("", 0),
+            ("Lvl. 6", 88.6),
+            ("Katarina", 96.4),
+            ("Nasus", 92.4),
+            ("", 0),
+            ("", 0),
+            ("", 0),
+            ("", 0),
+            ("Lvl. 6", 87.4),
+        ]
+        with mock.patch.object(
+            reader,
+            "recognize",
+            side_effect=lambda sheet, count, **kw: rows_shop_and_level[:count] if count == len(rows_shop_and_level) else [("", 0)] * count,
+        ):
+            res = reader.read(frame)
+        self.assertTrue(res["hudDetected"])
+        self.assertIsNone(res["gold"])
+        self.assertEqual(res["level"], 6)
+        self.assertIsNone(res["confidences"]["gold"])
+        self.assertIsNotNone(res["confidences"]["level"])
+
+        default_reader = hud_ocr.HudReader(profile=None, min_confidence=60)
+        self.addCleanup(default_reader.close)
+        self.assertNotIn("katarina", default_reader.roster)
+        self.assertIn("ornn", default_reader.roster)
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            bad_profile = Path(tmp_dir) / "bad.json"
+            bad_profile.write_text(json.dumps({"catalog": "../evil.json"}), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                hud_ocr.HudReader(profile=bad_profile)
 
 
 if __name__ == "__main__":

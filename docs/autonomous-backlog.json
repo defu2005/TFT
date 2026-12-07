@@ -5,7 +5,7 @@
     "master",
     "codex/ram-region-errors"
   ],
-  "updated_at": "2026-12-07T01:54:33Z",
+  "updated_at": "2026-12-07T05:24:00Z",
   "items": [
     {
       "id": "W4-01",
@@ -233,6 +233,20 @@
         "Run tag-only archive dry run; perform remote tag push only after operator approval."
       ],
       "notes": "Hardened tools/windows-coach/operator_session.py (TEL-01 atomic write_json, PRE-04 path-traversal containment, PRE-02 ffprobe+ffmpeg ffv1 probe, RO-01..03 mode/task allowlist & dry-run row check), added SingleInstanceLock pre-Tk OS mutex guard (LOCK-01..03) in operator_ui.py (launch path from TFT Coach.pyw through operator_ui.main()) with tools/windows-coach/test_hardening.py, and executed tag-only archival via scripts/maintenance/archive_branches_dry_run.py --tag-only --execute --confirm-po-approval --confirm-ci-green (177 branches inspected, 0 conflicts, tags_pushed=3: archive/codex/hud-realtime-handoff@5954d5f3ea63fde03e1d81c4ae3b7f6c67bc2253, archive/codex/hud-realtime-progress@fadd2183892c2d364ffb5e08dc0074785dd097d3, archive/codex/native-a03-labels@013450a6d57ad766401660e6999fa92f99cceb42, deleted_remote=0; 9/9 scripts/maintenance PASS). Also merged Wave 8E/8F foundations via PR #103/#104/#105/#106."
+    },
+    {
+      "id": "W13-01",
+      "wave": "Wave 13",
+      "title": "Build custom low-latency local Vision perception pipeline (< 15ms/frame, zero Tesseract dependency): Tiny-CNN digit reader (gold/level/HP/stage), Riot Data Dragon icon/portrait matcher (shop, board, bench, items, augments), and DXGI dirty-region capture feeding canonical contracts/ state schema",
+      "status": "pending",
+      "priority": 9,
+      "owner_tier": "tier1-colab-gpu-plus-omniroute-and-rust",
+      "branch": "master",
+      "verification": [
+        "Train Tiny-CNN digit + Data Dragon icon models on disjoint real calibration VODs via Colab Pro GPU; zero raw media or weights committed to Git (manifests + sha256 + Drive IDs only).",
+        "Pass blind holdout-sealed Gate G1 (>= 90% accuracy, 0 unknown_coercion) and p95 per-frame latency < 15ms on local CPU/ONNX without Tesseract."
+      ],
+      "notes": "Approved by Product Owner (2026-12-07). Unlocks after W10-01 Gate G1 PASS and native-combat Order-1 (A06-A10); keeps Perception decoupled from Policy via contracts/ so future BC/RL/VLM policy models can take over tactical decisions with thin deterministic safety guardrails."
     }
   ]
 }
