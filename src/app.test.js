@@ -16,6 +16,56 @@ test("the auto line needs a set file", () => {
   assert.throws(() => createApp(replayConfig({ TFT_AUTO_LINE: "1" })), /TFT_SET_FILE/)
 })
 
+test("loadConfig accepts local vision and maps its optional environment settings", () => {
+  const config = loadConfig({
+    TFT_SOURCE: "local-vision",
+    TFT_VISION_MODEL: "models/vision.onnx",
+    TFT_VISION_ICON_INDEX: "data/icons.json",
+    TFT_VISION_EVIDENCE_KIND: "synthetic",
+  })
+
+  assert.equal(config.source, "local-vision")
+  assert.deepEqual(config.localVisionOptions, {
+    modelPath: "models/vision.onnx",
+    iconIndexPath: "data/icons.json",
+    evidenceKind: "synthetic",
+  })
+})
+
+test("createApp ticks local vision frames and holds when a blank frame leaves values unknown", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tft-local-vision-app-"))
+  const frames = [
+    { gold: 30, level: 7, hp: 80, stage: "3-2", hudDetected: true },
+    { gold: null, level: null, hp: null, stage: null, hudDetected: false },
+  ]
+  let frameIndex = 0
+  const config = {
+    source: "local-vision",
+    logPath: path.join(dir, "decisions.jsonl"),
+    intervalMs: 250,
+    localVisionOptions: {
+      client: { readFrame: async () => frames[frameIndex++] },
+      captureFrame: () => ({ imagePath: "frame.png" }),
+      clock: () => 1234,
+    },
+  }
+  const { coach, source } = createApp(config)
+
+  assert.equal(source.kind, "local-vision")
+  const valid = await coach.tick()
+  assert.equal(valid.state.gold, 30)
+  assert.equal(valid.state.level, 7)
+  assert.equal(valid.state.hudGoldUnknown, false)
+  assert.equal(valid.state.hudLevelUnknown, false)
+
+  const blank = await coach.tick()
+  assert.equal(blank.state.gold, null)
+  assert.equal(blank.state.level, null)
+  assert.equal(blank.state.hudGoldUnknown, true)
+  assert.equal(blank.state.hudLevelUnknown, true)
+  assert.equal(blank.decision.action, "hold")
+})
+
 test("the auto line is off by default and on with a set file", () => {
   assert.equal(createApp(replayConfig({})).coach.getState().autoLine, false)
   assert.equal(createApp(replayConfig({ TFT_AUTO_LINE: "1", TFT_SET_FILE: SET17 })).coach.getState().autoLine, true)
