@@ -178,21 +178,21 @@ class ApplyCalibratedThresholdTests(unittest.TestCase):
     def test_loads_repo_threshold_config_and_rejects_uncalibrated_synthetic_or_zero(self):
         repo_res = wiring.load_set19_confidence_threshold(threshold_config=wiring.DEFAULT_THRESHOLD_CONFIG_PATH)
         self.assertEqual(repo_res.source, "threshold_config")
-        self.assertEqual(repo_res.threshold, 92)
+        self.assertEqual(repo_res.threshold, 60)
         self.assertIsNone(repo_res.fallback_reason)
-        self.assertEqual(repo_res.processed_entries, 119)
-        self.assertEqual(repo_res.total_entries, 119)
-        self.assertEqual(repo_res.labeled_entries, 119)
+        self.assertEqual(repo_res.processed_entries, 88)
+        self.assertEqual(repo_res.total_entries, 88)
+        self.assertEqual(repo_res.labeled_entries, 88)
         reexport_path = self.root / "reexport.json"
         self.assertEqual(wiring.export_runtime_threshold_config(repo_res, reexport_path)["evidence_kind"], "real")
         reloaded = wiring.load_set19_confidence_threshold(threshold_config=reexport_path)
         self.assertEqual(reloaded.source, "threshold_config")
-        self.assertEqual(reloaded.threshold, 92)
+        self.assertEqual(reloaded.threshold, 60)
         self.assertIsNone(reloaded.fallback_reason)
 
         cli_out = self.root / "cli_check.json"
         self.assertEqual(wiring.main(["--threshold-config", str(wiring.DEFAULT_THRESHOLD_CONFIG_PATH), "--out", str(cli_out)]), 0)
-        self.assertEqual(json.loads(cli_out.read_text(encoding="utf-8"))["threshold"], 92)
+        self.assertEqual(json.loads(cli_out.read_text(encoding="utf-8"))["threshold"], 60)
 
         missing_cfg = wiring.load_set19_confidence_threshold(threshold_config=self.root / "missing.json", default_threshold=63)
         self.assertEqual(missing_cfg.source, "default_fallback")

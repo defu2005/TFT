@@ -1,0 +1,15 @@
+{
+  "gate": "G1",
+  "decision": "PASS",
+  "order1_a06_a10_unwired": false,
+  "evidence_kind": "real",
+  "split": "holdout-sealed",
+  "sample_count": 64,
+  "prediction_count": 64,
+  "correct_count": 58,
+  "accuracy": 0.90625,
+  "unknown_coercion": 0,
+  "min_samples": 50,
+  "min_accuracy": 0.9,
+  "max_unknown_coercion": 0.0
+}

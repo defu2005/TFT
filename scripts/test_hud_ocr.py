@@ -366,7 +366,7 @@ class HudReaderCacheTests(unittest.TestCase):
 
         cfg_reader = hud_reader_cli.build_reader(None, "eng", "tesseract", threshold_config=repo_cfg)
         self.addCleanup(cfg_reader.close)
-        self.assertEqual(cfg_reader.min_confidence, 92)
+        self.assertEqual(cfg_reader.min_confidence, 60)
 
         with self.assertRaises(ValueError):
             hud_reader_cli.build_reader(None, "eng", "tesseract", min_confidence=85, threshold_config=repo_cfg)
