@@ -16,20 +16,31 @@ export function standaloneSource(options = {}) {
 }
 
 export function localVisionSource(options = {}) {
-  const client = options.client ?? createLocalVisionClient({
-    ...(options.pythonBin ? { pythonBin: options.pythonBin } : {}),
-    ...(options.bridgePath ? { bridgePath: options.bridgePath } : {}),
-    ...(options.modelPath ? { modelPath: options.modelPath } : {}),
-    ...(options.iconIndexPath ? { iconIndexPath: options.iconIndexPath } : {}),
-    ...(options.spawnFn ? { spawnFn: options.spawnFn } : {}),
-    ...(options.evidenceKind ? { evidenceKind: options.evidenceKind } : {}),
-  })
   const captureFrame = options.captureFrame ?? (
     typeof options.framePath === "string" && options.framePath.length > 0
       ? () => ({ imagePath: options.framePath })
       : undefined
   )
-  return createLocalVisionSource({ ...options, client, captureFrame })
+  if (typeof captureFrame !== "function") {
+    throw new TypeError("captureFrame must be a function")
+  }
+  const ownsClient = options.client === undefined
+  const client = ownsClient
+    ? createLocalVisionClient({
+        ...(options.pythonBin ? { pythonBin: options.pythonBin } : {}),
+        ...(options.bridgePath ? { bridgePath: options.bridgePath } : {}),
+        ...(options.modelPath ? { modelPath: options.modelPath } : {}),
+        ...(options.iconIndexPath ? { iconIndexPath: options.iconIndexPath } : {}),
+        ...(options.spawnFn ? { spawnFn: options.spawnFn } : {}),
+        ...(options.evidenceKind ? { evidenceKind: options.evidenceKind } : {}),
+      })
+    : options.client
+  try {
+    return createLocalVisionSource({ ...options, client, captureFrame })
+  } catch (error) {
+    if (ownsClient) client?.close?.()
+    throw error
+  }
 }
 
 export function liveSource({ timeoutMs = 150 } = {}) {

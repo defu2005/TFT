@@ -5,6 +5,7 @@ import os from "node:os"
 import path from "node:path"
 import test from "node:test"
 import { createApp, loadConfig, parseRules } from "./app.js"
+import { localVisionSource } from "./ingest/sources.js"
 
 const SET17 = path.join(import.meta.dirname, "data", "set17.json")
 
@@ -17,25 +18,33 @@ test("the auto line needs a set file", () => {
   assert.throws(() => createApp(replayConfig({ TFT_AUTO_LINE: "1" })), /TFT_SET_FILE/)
 })
 
-test("loadConfig accepts local vision and maps its optional environment settings", () => {
-  const withDefaultFrame = loadConfig({
+test("loadConfig requires TFT_VISION_FRAME for local vision and maps optional settings", () => {
+  assert.throws(() => loadConfig({ TFT_SOURCE: "local-vision" }), /TFT_VISION_FRAME/)
+
+  const config = loadConfig({
     TFT_SOURCE: "local-vision",
+    TFT_VISION_FRAME: "captures/custom.png",
     TFT_VISION_MODEL: "models/vision.onnx",
     TFT_VISION_ICON_INDEX: "data/icons.json",
     TFT_VISION_EVIDENCE_KIND: "synthetic",
   })
 
-  assert.equal(withDefaultFrame.source, "local-vision")
-  assert.equal(withDefaultFrame.localVisionOptions.modelPath, "models/vision.onnx")
-  assert.equal(withDefaultFrame.localVisionOptions.iconIndexPath, "data/icons.json")
-  assert.equal(withDefaultFrame.localVisionOptions.evidenceKind, "synthetic")
-  assert.equal(path.basename(withDefaultFrame.localVisionOptions.framePath), "hud-live.png")
-
-  const withCustomFrame = loadConfig({
-    TFT_SOURCE: "local-vision",
-    TFT_VISION_FRAME: "captures/custom.png",
+  assert.equal(config.source, "local-vision")
+  assert.deepEqual(config.localVisionOptions, {
+    framePath: "captures/custom.png",
+    modelPath: "models/vision.onnx",
+    iconIndexPath: "data/icons.json",
+    evidenceKind: "synthetic",
   })
-  assert.equal(withCustomFrame.localVisionOptions.framePath, "captures/custom.png")
+})
+
+test("localVisionSource validates captureFrame before spawning bridge client", () => {
+  let spawns = 0
+  assert.throws(
+    () => localVisionSource({ spawnFn: () => { spawns += 1; return {} } }),
+    /captureFrame must be a function/,
+  )
+  assert.equal(spawns, 0)
 })
 
 test("createApp builds default local vision client and frame capture from loadConfig", async () => {
