@@ -19,6 +19,7 @@ reviews:
     - "!captures/**"
     - "!logs/**"
     - "!**/*.tftsnap"
+    - "!packages/local-vision/tft_local_vision/models/*.json"
   path_instructions:
     - path: "contracts/**"
       instructions: |

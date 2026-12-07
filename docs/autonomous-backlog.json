@@ -5,7 +5,7 @@
     "master",
     "codex/ram-region-errors"
   ],
-  "updated_at": "2026-12-07T07:05:30Z",
+  "updated_at": "2026-12-07T07:24:30Z",
   "items": [
     {
       "id": "W4-01",
@@ -246,7 +246,7 @@
         "Train Tiny-CNN digit + Data Dragon icon models on disjoint real calibration VODs via Colab Pro GPU; zero raw media or weights committed to Git (manifests + sha256 + Drive IDs only).",
         "Pass blind holdout-sealed Gate G1 (>= 90% accuracy, 0 unknown_coercion) and p95 per-frame latency < 15ms on local CPU/ONNX without Tesseract."
       ],
-      "notes": "Phase 1 foundation implemented in packages/local-vision/: DirtyRegionTracker, zero-Tesseract LocalHudVisionReader + DigitTemplateModel (NCC templates trained on 88 disjoint calibration frames in models/set19-digits-v1.json = 48.6 KB), and Data Dragon IconIndex with margin abstention. Benchmark on 88 calibration frames (zero subprocess/Tesseract calls): p50=2.21ms, p95=6.73ms (<15ms target), pos_ok=68/74, neg_ok=14/14, bal_acc=0.959, wrong=1, abstain=5, coercions=0. Next (Phase 2): Data Dragon icon bank ingestion + Colab Tiny-CNN digit training + blind holdout Gate G1 benchmark."
+      "notes": "Phase 1 merged in PR #135 (2375c4ec): DirtyRegionTracker, zero-Tesseract LocalHudVisionReader + DigitTemplateModel (set19-digits-v1.json, 48.6 KB on 88 calibration frames: p50=2.57ms, p95=7.00ms, bal_acc=0.959, coercions=0). Phase 2 implemented in PR #136: IconIndex.save/load, LocalVisionPipeline + to_hud_snapshot, build_ddragon_icon_index.py (offline SHA-256 manifest builder), and eval_local_vision_holdout.py (blind Gate G1 evaluator verifying zero subprocess calls & unknown != 0). Next (Phase 3): wire LocalVisionPipeline into live/Colab workflow + run real blind holdout Gate G1 benchmark to close W13-01."
     }
   ]
 }

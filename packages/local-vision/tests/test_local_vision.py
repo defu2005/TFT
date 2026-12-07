@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 import sys
+import tempfile
 import unittest
 from unittest import mock
 from PIL import Image, ImageDraw
@@ -12,15 +13,22 @@ from PIL import Image, ImageDraw
 PKG_ROOT = Path(__file__).resolve().parents[1]
 if str(PKG_ROOT) not in sys.path:
     sys.path.insert(0, str(PKG_ROOT))
+SCRIPTS_DIR = PKG_ROOT / "scripts"
+if str(SCRIPTS_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS_DIR))
 
 from tft_local_vision import (  # noqa: E402
     DirtyRegionTracker,
     DigitTemplateModel,
     IconIndex,
     LocalHudVisionReader,
+    LocalVisionPipeline,
     compute_icon_descriptor,
+    to_hud_snapshot,
 )
 from tft_local_vision.digit_reader import PATCH_H, PATCH_W, _zero_mean_unit_l2, extract_patch, segment_glyph_boxes  # noqa: E402
+from build_ddragon_icon_index import build_icon_index  # noqa: E402
+from eval_local_vision_holdout import evaluate_holdout  # noqa: E402
 
 
 def _draw_synthetic_digit_patch(digit: int) -> Image.Image:
@@ -52,6 +60,28 @@ def _draw_synthetic_digit_patch(digit: int) -> Image.Image:
     for key in digit_map[digit]:
         draw.rectangle(segs[key], fill=245)
     return im
+
+
+def _build_synthetic_hud_fixture() -> tuple[DigitTemplateModel, LocalHudVisionReader, Image.Image, Image.Image]:
+    """Create a 10-digit synthetic template model, reader, blank frame, and 1080p gold=45/level=6 frame."""
+    templates: dict[str, list[list[float]]] = {}
+    for d in range(10):
+        glyph = _draw_synthetic_digit_patch(d)
+        g_boxes = segment_glyph_boxes(glyph, fg_thresh=150, split_wide=False)
+        templates[str(d)] = [extract_patch(glyph, g_boxes[0])]
+    model = DigitTemplateModel(templates)
+    reader = LocalHudVisionReader(model=model, min_digit_score=0.70, min_margin=0.04, fg_threshold=150)
+
+    blank = Image.new("RGB", (1920, 1080), "#0b1118")
+    hud_im = blank.copy()
+    d4 = _draw_synthetic_digit_patch(4).resize((16, 22))
+    d5 = _draw_synthetic_digit_patch(5).resize((16, 22))
+    hud_im.paste(d4.convert("RGB"), (1019, 886))
+    hud_im.paste(d5.convert("RGB"), (1039, 886))
+    ImageDraw.Draw(hud_im).rectangle((345, 885, 362, 905), fill="#e8e8e8")
+    d6 = _draw_synthetic_digit_patch(6).resize((15, 22))
+    hud_im.paste(d6.convert("RGB"), (392, 884))
+    return model, reader, blank, hud_im
 
 
 class LocalVisionTests(unittest.TestCase):
@@ -92,17 +122,9 @@ class LocalVisionTests(unittest.TestCase):
         self.assertTrue(dirty5)
 
     def test_digit_template_model_and_local_hud_reader_unknown_policy(self) -> None:
-        # Build synthetic template bank covering all 10 digits
-        templates: dict[str, list[list[float]]] = {}
-        for d in range(10):
-            glyph = _draw_synthetic_digit_patch(d)
-            g_boxes = segment_glyph_boxes(glyph, fg_thresh=150, split_wide=False)
-            templates[str(d)] = [extract_patch(glyph, g_boxes[0])]
-        model = DigitTemplateModel(templates)
-        reader = LocalHudVisionReader(model=model, min_digit_score=0.70, min_margin=0.04, fg_threshold=150)
+        model, reader, blank, hud_im = _build_synthetic_hud_fixture()
 
         # Blank frame strictly returns undetected + None (unknown != 0)
-        blank = Image.new("RGB", (1920, 1080), "#0b1118")
         res_blank = reader.read(blank)
         self.assertFalse(res_blank["hudDetected"])
         self.assertIsNone(res_blank["gold"])
@@ -113,19 +135,6 @@ class LocalVisionTests(unittest.TestCase):
 
         # Flat/ambiguous patch abstains rather than guessing 0
         self.assertEqual(model.classify_patch(_zero_mean_unit_l2([1.0] * (PATCH_W * PATCH_H))), (None, None))
-
-        # Place synthetic two-digit gold (45) and level prefix + digit (Lvl 6) inside set19-1080p ROIs
-        hud_im = blank.copy()
-        d4 = _draw_synthetic_digit_patch(4).resize((16, 22))
-        d5 = _draw_synthetic_digit_patch(5).resize((16, 22))
-        # Set 19 gold ROI: [0.5295, 0.818, 0.551, 0.844] -> x in [1017..1058], y in [883..911]
-        hud_im.paste(d4.convert("RGB"), (1019, 886))
-        hud_im.paste(d5.convert("RGB"), (1039, 886))
-        # Set 19 level ROI: [0.178, 0.816, 0.218, 0.842] -> x in [342..419], y in [881..909]
-        draw = ImageDraw.Draw(hud_im)
-        draw.rectangle((345, 885, 362, 905), fill="#e8e8e8")  # mock "Lv" label block
-        d6 = _draw_synthetic_digit_patch(6).resize((15, 22))
-        hud_im.paste(d6.convert("RGB"), (392, 884))
 
         res_hit = reader.read(hud_im)
         self.assertTrue(res_hit["hudDetected"])
@@ -178,6 +187,173 @@ class LocalVisionTests(unittest.TestCase):
         self.assertEqual(dup.match(ahri, min_margin=0.04), (None, None))
         self.assertGreater(len(compute_icon_descriptor(ahri)), 0)
         self.assertEqual(segment_glyph_boxes(Image.new("L", (3, 3), 0)), [])
+
+    def test_local_vision_pipeline_skip_cache_and_unknown_policy(self) -> None:
+        _, reader, blank, hud_im = _build_synthetic_hud_fixture()
+        with self.assertRaises(ValueError):
+            LocalVisionPipeline(reader=reader, evidence_kind="invalid")
+
+        pipeline = LocalVisionPipeline(reader=reader, evidence_kind="synthetic")
+        first = pipeline.process_frame(hud_im, now_ms=1000.0)
+        self.assertEqual(first["schema"], "tft.local_vision.frame.v1")
+        self.assertEqual(first["evidence_kind"], "synthetic")
+        self.assertEqual(first["unknown_policy"], "unknown != 0")
+        self.assertFalse(first["skipped"])
+        self.assertTrue(first["hudDetected"])
+        self.assertEqual(first["gold"], 45)
+        self.assertEqual(first["level"], 6)
+        self.assertFalse(first["hudGoldUnknown"])
+        self.assertFalse(first["hudLevelUnknown"])
+
+        # Second identical frame within max_age_ms uses dirty-region skip cache safely
+        second = pipeline.process_frame(hud_im, now_ms=1050.0)
+        self.assertTrue(second["skipped"])
+        self.assertEqual(second["dirtyRegions"], [])
+        self.assertEqual(second["gold"], 45)
+        self.assertEqual(second["level"], 6)
+
+        # Mutating caller copy does not corrupt cached internal state
+        second["gold"] = 999
+        third = pipeline.process_frame(hud_im, now_ms=1080.0)
+        self.assertEqual(third["gold"], 45)
+
+        # Transition to blank frame resets decoded gold/level to None (unknown != 0)
+        missed = pipeline.process_frame(blank, now_ms=1120.0)
+        self.assertFalse(missed["skipped"])
+        self.assertFalse(missed["hudDetected"])
+        self.assertIsNone(missed["gold"])
+        self.assertIsNone(missed["level"])
+        self.assertTrue(missed["hudGoldUnknown"])
+        self.assertTrue(missed["hudLevelUnknown"])
+
+        snap = to_hud_snapshot(missed)
+        self.assertEqual(snap["gold"], None)
+        self.assertEqual(snap["level"], None)
+        self.assertTrue(snap["hudGoldUnknown"])
+        self.assertTrue(snap["hudLevelUnknown"])
+        self.assertEqual(snap["evidence_kind"], "synthetic")
+
+        pipeline.reset()
+        self.assertIsNone(pipeline._last_frame)
+
+    def test_pipeline_shop_icons_and_ddragon_index_builder(self) -> None:
+        _, reader, blank, hud_im = _build_synthetic_hud_fixture()
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            empty_dir = tmp_dir / "empty"
+            empty_dir.mkdir()
+            with self.assertRaises(RuntimeError):
+                build_icon_index(empty_dir, tmp_dir / "unused.json")
+
+            icons_dir = tmp_dir / "icons"
+            icons_dir.mkdir()
+            champ_a = Image.new("RGB", (32, 32), (230, 35, 130))
+            ImageDraw.Draw(champ_a).ellipse((6, 6, 26, 26), fill=(255, 240, 245))
+            champ_b = Image.new("RGB", (32, 32), (25, 110, 220))
+            ImageDraw.Draw(champ_b).rectangle((4, 4, 28, 28), fill=(240, 175, 45))
+            champ_c = Image.new("RGB", (32, 32), (35, 195, 70))
+            ImageDraw.Draw(champ_c).polygon([(16, 4), (28, 28), (4, 28)], fill=(250, 250, 180))
+            champ_a.save(icons_dir / "TFT19_Ahri.png")
+            champ_b.save(icons_dir / "TFT19_Ornn.png")
+            champ_c.save(icons_dir / "TFT19_Lux.png")
+
+            index_path = tmp_dir / "champions.index.json"
+            manifest_path = tmp_dir / "champions.manifest.json"
+            manifest = build_icon_index(
+                icons_dir,
+                index_path,
+                category="champions",
+                ddragon_version="19.1",
+                id_map={"TFT19_Ahri": "Ahri"},
+                manifest_out=manifest_path,
+            )
+            self.assertEqual(manifest["count"], 3)
+            self.assertEqual(manifest["category"], "champions")
+            self.assertEqual(len(manifest["index_sha256"]), 64)
+            self.assertTrue(manifest_path.is_file())
+
+            loaded = IconIndex.load(index_path)
+            self.assertEqual(len(loaded), 3)
+
+            # Paint Ahri in slot 0 crop and leave slot 1 blank (black/bg)
+            frame = hud_im.copy()
+            slot0_box = (0.25, 0.90, 0.30, 0.96)
+            slot1_box = (0.35, 0.90, 0.40, 0.96)
+            frame.paste(champ_a.resize((96, 64)), (480, 972))
+
+            pipeline = LocalVisionPipeline(
+                reader=reader,
+                icon_index=loaded,
+                shop_icon_boxes=(slot0_box, slot1_box),
+                evidence_kind="synthetic",
+            )
+            res = pipeline.process_frame(frame, now_ms=2000.0)
+            self.assertEqual(len(res["shopIcons"]), 2)
+            self.assertEqual(res["shopIcons"][0]["id"], "Ahri")
+            self.assertFalse(res["shopIcons"][0]["unknown"])
+            self.assertIsNone(res["shopIcons"][1]["id"])
+            self.assertTrue(res["shopIcons"][1]["unknown"])
+
+            res_blank = pipeline.process_frame(blank, now_ms=2500.0)
+            self.assertTrue(all(slot["unknown"] and slot["id"] is None for slot in res_blank["shopIcons"]))
+
+    def test_holdout_evaluator_pass_and_coercion_fail(self) -> None:
+        _, reader, blank, hud_im = _build_synthetic_hud_fixture()
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            pos_path = tmp_dir / "pos.png"
+            neg_path = tmp_dir / "neg.png"
+            hud_im.save(pos_path)
+            blank.save(neg_path)
+
+            truth_path = tmp_dir / "holdout_truth.json"
+            truth_path.write_text(
+                json.dumps(
+                    {
+                        "f_pos": {"image_path": str(pos_path), "hud_visible": True, "gold": 45, "level": 6},
+                        "f_neg": {"image_path": "neg.png", "hud_visible": False, "gold": None, "level": None},
+                    }
+                ),
+                encoding="utf-8",
+            )
+            receipt_path = tmp_dir / "receipt.json"
+            receipt = evaluate_holdout(
+                truth_path,
+                split="synthetic-smoke",
+                evidence_kind="synthetic",
+                min_samples=2,
+                min_accuracy=1.0,
+                max_p95_ms=50.0,
+                receipt_out=receipt_path,
+                reader=reader,
+            )
+            self.assertEqual(receipt["decision"], "PASS")
+            self.assertTrue(receipt["zero_subprocess_verified"])
+            self.assertEqual(receipt["unknown_coercion"], 0)
+            self.assertEqual(receipt["correct_count"], 2)
+            self.assertTrue(receipt_path.is_file())
+
+            # Coercion check: reader emitting gold=0 on negative frame must FAIL Gate G1
+            coercing_reader = mock.Mock()
+            coercing_reader.read.return_value = {
+                "hudDetected": True,
+                "gold": 0,
+                "level": 1,
+                "confidences": {"gold": 90.0, "level": 90.0},
+                "latencyMs": 1.0,
+                "backend": "local-vision",
+            }
+            fail_receipt = evaluate_holdout(
+                truth_path,
+                split="synthetic-smoke",
+                evidence_kind="synthetic",
+                min_samples=2,
+                min_accuracy=0.5,
+                max_p95_ms=50.0,
+                reader=coercing_reader,
+            )
+            self.assertEqual(fail_receipt["decision"], "FAIL")
+            self.assertGreaterEqual(fail_receipt["unknown_coercion"], 1)
 
 
 if __name__ == "__main__":
