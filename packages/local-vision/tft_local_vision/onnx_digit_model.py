@@ -37,13 +37,28 @@ def _score_logits(
 ) -> tuple[int | None, float | None]:
     if len(logits) != 10:
         return None, None
-    probs = _softmax([float(v) for v in logits])
+    vals = [float(v) for v in logits]
+    if not all(math.isfinite(v) for v in vals):
+        return None, None
+    probs = _softmax(vals)
     ranked = sorted(enumerate(probs), key=lambda kv: kv[1], reverse=True)
     best_digit, best_prob = ranked[0]
     second_prob = ranked[1][1]
     if best_prob < float(min_score) or (best_prob - second_prob) < float(min_margin):
         return None, None
     return int(best_digit), round(float(best_prob) * 100.0, 1)
+
+
+def _derive_image_size(inputs: list[Any], explicit_size: tuple[int, int] | None) -> tuple[int, int]:
+    if explicit_size is not None:
+        return (int(explicit_size[0]), int(explicit_size[1]))
+    if inputs:
+        shape = getattr(inputs[0], "shape", None)
+        if isinstance(shape, (list, tuple)) and len(shape) >= 4:
+            h, w = shape[-2], shape[-1]
+            if isinstance(h, int) and not isinstance(h, bool) and h > 0 and isinstance(w, int) and not isinstance(w, bool) and w > 0:
+                return (h, w)
+    return (PATCH_H, PATCH_W)
 
 
 class OnnxDigitClassifier:
@@ -54,11 +69,10 @@ class OnnxDigitClassifier:
         model_path: str | Path | None = None,
         *,
         session: Any = None,
-        image_size: tuple[int, int] = (PATCH_H, PATCH_W),
+        image_size: tuple[int, int] | None = None,
         input_name: str | None = None,
     ) -> None:
         self.model_path = Path(model_path) if model_path is not None else None
-        self.image_size = (int(image_size[0]), int(image_size[1]))
         if session is not None:
             self._session = session
         else:
@@ -66,10 +80,11 @@ class OnnxDigitClassifier:
                 raise FileNotFoundError(f"ONNX model not found: {model_path}")
             ort = _load_onnxruntime()
             self._session = ort.InferenceSession(str(self.model_path), providers=["CPUExecutionProvider"])
+        inputs = self._session.get_inputs()
+        self.image_size = _derive_image_size(inputs, image_size)
         if input_name is not None:
             self._input_name = input_name
         else:
-            inputs = self._session.get_inputs()
             self._input_name = str(inputs[0].name) if inputs else "image"
 
     def _run_tensor_2d(self, rows: list[list[float]]) -> list[float]:
@@ -135,7 +150,7 @@ def load_digit_classifier(
     *,
     onnx_path: str | Path | None = None,
     template_path: str | Path | None = DEFAULT_MODEL_PATH,
-    image_size: tuple[int, int] = (PATCH_H, PATCH_W),
+    image_size: tuple[int, int] | None = None,
 ) -> OnnxDigitClassifier | DigitTemplateModel:
     """Return OnnxDigitClassifier if model and onnxruntime are ready, else fallback to DigitTemplateModel."""
     if onnx_path is not None and Path(onnx_path).is_file():

@@ -26,17 +26,19 @@ from tft_local_vision.digit_reader import DEFAULT_MODEL_PATH, PATCH_DIM  # noqa:
 
 
 class _FakeInput:
-    def __init__(self, name: str = "image") -> None:
+    def __init__(self, name: str = "image", shape: list | None = None) -> None:
         self.name = name
+        self.shape = shape if shape is not None else [None, 1, 28, 28]
 
 
 class _StubOnnxSession:
-    def __init__(self, logits: list[float]) -> None:
+    def __init__(self, logits: list[float], shape: list | None = None) -> None:
         self._logits = list(logits)
+        self._shape = shape if shape is not None else [None, 1, 28, 28]
         self.seen_shapes: list[tuple[int, int, int, int]] = []
 
     def get_inputs(self) -> list[_FakeInput]:
-        return [_FakeInput("image")]
+        return [_FakeInput("image", self._shape)]
 
     def run(self, _output_names, feed: dict) -> list[list[list[float]]]:
         tensor = feed["image"]
@@ -62,8 +64,21 @@ class OnnxAndExpandedG1Tests(unittest.TestCase):
         self.assertGreater(conf, 90.0)
         self.assertEqual(session.seen_shapes[-1], (1, 1, 24, 24))
 
+        # Default image_size=None derives (28, 28) from Tiny-CNN exported shape
+        derived_session = _StubOnnxSession(confident_logits, shape=[None, 1, 28, 28])
+        derived_clf = OnnxDigitClassifier(session=derived_session)
+        d_res, _ = derived_clf.classify_patch(patch, min_score=0.70, min_margin=0.20)
+        self.assertEqual(d_res, 7)
+        self.assertEqual(derived_session.seen_shapes[-1], (1, 1, 28, 28))
+
         # Blank patch abstains (unknown != 0)
         self.assertEqual(clf.classify_patch([0.0] * PATCH_DIM), (None, None))
+
+        # Non-finite logits abstain cleanly instead of returning (0, nan)
+        for bad_val in (float("inf"), float("-inf"), float("nan")):
+            bad_logits = [bad_val] + [0.0] * 9
+            bad_clf = OnnxDigitClassifier(session=_StubOnnxSession(bad_logits))
+            self.assertEqual(bad_clf.classify_patch(patch, min_score=0.0, min_margin=0.0), (None, None))
 
         # Near-tie logits fail min_margin -> abstain
         tie_logits = [0.0] * 10
@@ -156,6 +171,36 @@ class OnnxAndExpandedG1Tests(unittest.TestCase):
             )
             self.assertEqual(fail_receipt["decision"], "FAIL")
             self.assertGreaterEqual(fail_receipt["unknown_coercion"], 1)
+
+            # Null hp/stage annotations must NOT exempt detected HUD from coercion when gold/level are null
+            null_extra_truth = tmp_dir / "null_extra_truth.json"
+            null_extra_truth.write_text(
+                json.dumps(
+                    [
+                        {
+                            "id": "f_null_extra",
+                            "image_path": str(pos_path),
+                            "hud_visible": True,
+                            "gold": None,
+                            "level": None,
+                            "hp": None,
+                            "stage": None,
+                        }
+                    ]
+                ),
+                encoding="utf-8",
+            )
+            null_extra_fail = evaluator.evaluate_holdout(
+                null_extra_truth,
+                split="synthetic-expanded",
+                evidence_kind="synthetic",
+                min_samples=1,
+                min_accuracy=1.0,
+                max_p95_ms=50.0,
+                pipeline=_StubPipeline(coerce_negative=False),
+            )
+            self.assertEqual(null_extra_fail["decision"], "FAIL")
+            self.assertGreaterEqual(null_extra_fail["unknown_coercion"], 1)
 
 
 if __name__ == "__main__":

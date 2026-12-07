@@ -138,7 +138,7 @@ def evaluate_holdout(
             else:
                 if (exp_g is None and pg is not None) or (exp_l is None and pl is not None):
                     unknown_coercion += 1
-                elif exp_g is None and exp_l is None and det and ("hp" not in meta and "stage" not in meta):
+                elif exp_g is None and exp_l is None and det and meta.get("hp") is None and meta.get("stage") is None:
                     unknown_coercion += 1
                 elif pg == exp_g and pl == exp_l:
                     correct_count += 1
