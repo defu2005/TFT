@@ -25,7 +25,7 @@ pub fn zero_mean_unit_l2(values: &[f64]) -> Vec<f64> {
     }
     centered
         .into_iter()
-        .map(|v| ((v / norm) * 100_000.0).round() / 100_000.0)
+        .map(|v| ((v / norm) * 100_000.0).round_ties_even() / 100_000.0)
         .collect()
 }
 
