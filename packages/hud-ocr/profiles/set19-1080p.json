@@ -17,5 +17,6 @@
     [0.7868, 0.968, 0.8068, 0.994]
   ],
   "level_labels": ["Lv", "Lv.", "Lvl", "Lvl.", "Level", "Cấp", "LvI"],
-  "fallback_profile": "desktop"
+  "fallback_profile": "desktop",
+  "catalog": "set19-hud.json"
 }

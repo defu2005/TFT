@@ -266,7 +266,19 @@ class HudReader:
         self.retries = ThreadPoolExecutor(max_workers=2)
         self.price_cache = OrderedDict()
         self._gold_retry_confs = {}
-        data = json.loads(CATALOG.read_text(encoding="utf-8"))
+        catalog_path = CATALOG
+        if (catalog_name := self.profile.get("catalog")) is not None:
+            if (
+                not isinstance(catalog_name, str)
+                or "\\" in catalog_name
+                or Path(catalog_name).name != catalog_name
+                or not catalog_name.endswith(".json")
+            ):
+                raise ValueError(f"invalid catalog filename: {catalog_name!r}")
+            catalog_path = CATALOG.parent / catalog_name
+            if not catalog_path.is_file():
+                raise FileNotFoundError(f"catalog not found: {catalog_path}")
+        data = json.loads(catalog_path.read_text(encoding="utf-8"))
         self.roster = {normalize(c["name"]): {"id": c["id"], "cost": c["cost"]}
                        for c in data["champions"]}
         self.shop_options = {normalize(option["name"]): option for option in data.get("shopOptions", [])}
