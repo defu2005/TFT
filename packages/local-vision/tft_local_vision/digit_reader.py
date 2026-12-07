@@ -143,7 +143,12 @@ class DigitTemplateModel:
     @classmethod
     def from_file(cls, path: str | Path) -> "DigitTemplateModel":
         payload = json.loads(Path(path).read_text(encoding="utf-8"))
-        return cls(payload.get("templates", {}))
+        if not isinstance(payload, dict):
+            raise ValueError("Digit template model JSON payload must be an object")
+        templates = payload.get("templates", {})
+        if not isinstance(templates, dict):
+            raise ValueError("Digit template model 'templates' field must be an object")
+        return cls(templates)
 
     def classify_patch(
         self,
