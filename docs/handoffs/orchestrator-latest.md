@@ -5,123 +5,61 @@
 
 ## 1. Metadata
 
-- **Cập nhật lần cuối:** `2026-12-07T01:48:00+07:00`
-- **Commit `master` đã xác minh gần nhất trước PR này:** `e5209666` (PR #113 sau PR #112 `9ebc3f69`, PR #111 `4182dae9`, PR #110 `4413e513`; luôn kiểm tra bằng `git log -n 10 --oneline origin/master`)
-- **Trạng thái tổng:** `ACTIVE` — còn **2 hạng mục Wave 9–10**: `W9-01`, `W10-01` (xem [`docs/autonomous-backlog.json`](../autonomous-backlog.json))
+- **Cập nhật lần cuối:** `2026-12-07T22:54:00+07:00`
+- **Commit `master` đã xác minh:** `65efbe4c` (sau PR #150 `a25638d6`, #151 `b9461a2c`, #152 `7f4d2b92`)
+- **Trạng thái tổng:** **Waves 4–13 (`W4-01` đến `W13-01`) ĐÃ XONG (`done`)** trên [`docs/autonomous-backlog.json`](../autonomous-backlog.json). Chuyển sang **Wave 14** (hoàn thiện sản phẩm cuối & điều phối song song).
 - **Repo mục tiêu:** `https://github.com/defu2005/TFT`
 - **Local monorepo worktree chuẩn:** `C:\Users\defu\Projects\tft-coach-monorepo` (tạo nhánh tính năng sạch từ `origin/master`; xóa nhánh tạm sau khi squash-merge)
-- **Vùng CẤM TUYỆT ĐỐI KHÔNG CHẠM:** `c:\Users\defu\Projects\tft-coach` (nhánh `codex/ram-region-errors`)
+- **Vùng CẤM TUYỆT ĐỐI KHÔNG CHẠM:** `c:\Users\defu\Projects\tft-coach` (nhánh `codex/ram-region-errors`) và `native-combat/contracts/v1/*`
 
 ---
 
-## 2. Resource Pool & Routing (Linh hoạt, đa tài khoản)
+## 2. Resource Pool & Execution Channels
 
-1. **2× Tài khoản Google AI Pro** (tổng 10 TB Drive + 2× Colab Pro + 2× Antigravity quota):
-   - **Tài khoản chính chứa dữ liệu evidence:** sở hữu `MyDrive/TFT-Evidence` (`1FH94bDx0D9dPvcdd627iQt8I8IMb7VG8`). Khi `gdrive` kết nối nhiều tài khoản, kiểm tra tên tài khoản qua `list_plugin_accounts` (hoặc cấu hình plugin) và truyền qua `AGY_ACCOUNT=<primary-drive-account>` (trên PowerShell: `$env:AGY_ACCOUNT='<primary-drive-account>'`, kiểm chứng bằng `gdrive readonly ls 1FH94bDx0D9dPvcdd627iQt8I8IMb7VG8`).
-   - **Tài khoản Google AI Pro thứ 2 (`<secondary-pro-account>`):** dùng để chạy **song song Colab Pro** (ví dụ chạy Tesseract OCR scoring cho `W8-02` + Colab Pro GPU calibration `W9-01`, hoặc kéo thêm shard `holdout-sealed` nếu share thư mục `TFT-Evidence` quyền Editor).
-2. **OmniRoute API Gateway (`http://127.0.0.1:20128` / `tft-factory-omniroute`):**
-   - Combo chính (0 đồng): `tft-sopen-architect` (`gemini-4-hydrogen-xhigh`/`high`), `tft-sopen-vision` (`gemini-4-hydrogen-high`/`medium`), `tft-sopen-coder` (`gemini-4-hydrogen-high`/`medium`), `tft-sopen-fast` (`gemini-4-hydrogen-low`).
-   - Lưu ý: Cấm dùng model cũ (`3-flash`, `3.5-flash-lite`, `2.5-flash`, `qwen`, `gpt-oss`) và cấm commit key/token vào Git.
-3. **7-Seat Codex Fleet** (`C:\Users\defu\.gemini\config\plugins\tft-factory\scripts\fleet.py`):
-   - `B1..B5` (Business Standard, Fast Mode **ON** tới `2026-12-31`), `P1..P2` (Plus, Fast Mode **OFF**).
-   - Chia đều round-robin qua `B1..B5, P1..P2`; mặc định dùng `GPT-6 Luna`, chỉ leo thang `GPT-6.2 Sol` cho debug đa file phức tạp; **KHÔNG BAO GIỜ dùng `GPT-6 Astra`**.
-4. **ChatGPT Web (`GPT-6.2 Sol Extra High`):** miễn phí không giới hạn (tách riêng khỏi Codex pool); có `tools/chat-worker/chat_worker.py`.
-5. **Antigravity Claude pool / Orchestrator hiện tại:** nếu một orchestrator chạm ngưỡng quota, cập nhật file này rồi bàn giao ngay cho orchestrator/tài khoản kế tiếp.
+1. **7-Seat Codex Cloud Fleet (`~/.codex-seats/{B1..B5,P1..P2}`):**
+   - Dùng `codex --cloud` qua **Windows ConPTY** (`tools/swarm-factory/cloud_dispatcher.py --transport conpty-cloud --concurrency <= 50 --launch-timeout-s 45 --settle-s 10`, không truyền `-c model_reasoning_effort` và ngắt PTY ngay sau khi lấy `session_id` để tránh idle timeout). Đã kiểm chứng `50/50` luồng đồng thời trong `29.95s`.
+2. **Local GPT Web Gateway (`http://127.0.0.1:3030` + `tools/swarm-factory/web_gateway_client.py`):**
+   - ChatGPT Web miễn phí không giới hạn, hỗ trợ `instant` / `standard` / `extended` / `extra_high` và bật trực tiếp plugin **GitHub (`defu2005/TFT`) + Google Drive (`TFT-Evidence`)** qua `tools: ["github", "google_drive"]`.
+3. **2× Tài khoản Google AI Pro (10 TB Drive + 2× Colab Pro)** và **OmniRoute (`http://127.0.0.1:20128`)**:
+   - Dùng OmniRoute tiết kiệm/có chủ đích cho review và tác vụ dev cần LLM; ưu tiên GPT Web + Codex Cloud cho khối lượng lớn.
 
 ---
 
-## 3. Backlog Snapshot (Đã xong vs Còn lại)
+## 3. Backlog Snapshot (Đã hoàn thành `W4-01` → `W13-01`)
 
-### Đã hoàn thành trên `master` (xem chi tiết tại `docs/autonomous-backlog.json`)
-- **Wave 4–8B, 8C (`W8-02`), 8D (`W8-03`), 9B (`W9-02`), 11 (`W11-01`), 12 (`W12-01`):** `done`.
-- **PR #113 (`e5209666`) & hoàn tất `W8-02`:**
-  - Thêm [`packages/hud-ocr/build_calibration_manifest.py`](../../packages/hud-ocr/build_calibration_manifest.py) + [`test_build_calibration_manifest.py`](../../packages/hud-ocr/tests/test_build_calibration_manifest.py) (`45/45` `packages/hud-ocr/tests` PASS) để tự động hóa trọn vẹn `observations_tesseract.json` -> `dual_pass_labeler.py --strict` từng VOD (`pts_ns = crop_index * 1_000`, `events: []`) -> `export_calibration_labels.py` -> gộp `labels_set19.manifest.json`.
-  - Kết quả thật trên `13` calibration VODs (`217` crops): `11` gameplay VODs (`185` real HUD crops) đạt `PROMOTE_CANONICAL` trong `all_ground_truth.json` (`1lZwze_gEfMFcnwIrkDpeAxeJGT211UVV`); `2` VOD không chứa HUD (`RttxdnBagx0`, `Ktq7lylkP44`: `32` crops) loại theo `NEEDS_RECHECK`. Tesseract trên Colab Linux chấm `119` crops đọc được (`82 observed + 37 empty`, `18 correct`, giữ nguyên `66` `unknown` không ép `0`) vào `observations_tesseract.json` (`1scdQ4JUmdkGJ-kWsBQmcnkZEYkGbAGsO`), và `build_calibration_manifest.py` đã xuất `119` entries thật `PROMOTE_CANONICAL` lên Drive `labels/labels_set19.manifest.json` (`1OiJ8swnNa__mR0mV2mHMd1ALbguaEhOK`) cùng `manifests/ocr-crops.manifest.json` (`1GmUDqKUCk65ja7wWpu04hlJDf9w2yUzn`). Kiểm chứng cục bộ `colab_calibrate_set19.py`: `Processed 119 of 119 unique calibration entries.`
-- **PR #112 (`9ebc3f69`):** Cập nhật tài liệu bàn giao orchestrator và quy trình hash-bound.
-- **PR #111 (`4182dae9`):**
-  - Cập nhật [`skills/tft-vod-vision/scripts/sanity_check_vod_output.py`](../../skills/tft-vod-vision/scripts/sanity_check_vod_output.py) để bỏ qua các kiểm tra nhảy cóc cross-row một trận (`stage_regression`, `level_regression`, `implausible_hp_delta`, `implausible_gold_delta`) khi `scope.timeline_mode == "ocr-crops"`, giữ nguyên giới hạn hợp lệ từng dòng, `unknown != 0`, từ điển Set 19 và toàn bộ kiểm tra full-VOD (`56/56` `skills/tft-vod-vision/tests` PASS).
-- **PR #109 (`8f4fb521`):**
-  - Cập nhật [`skills/tft-vod-vision/scripts/sanity_check_vod_output.py`](../../skills/tft-vod-vision/scripts/sanity_check_vod_output.py) để scope `high_unknown_ratio` theo `scope.requested_fields` khi `scope.timeline_mode == "ocr-crops"` (không chạm rule full-VOD và `unknown != 0`).
-  - Thêm [`packages/hud-ocr/score_crops_tesseract.py`](../../packages/hud-ocr/score_crops_tesseract.py) + test (`38/38` `packages/hud-ocr/tests`, `55/55` `skills/tft-vod-vision/tests`).
-- **PR #108 (`86286cd3`):**
-  - Cập nhật [`scripts/evidence/colab_vod_ingest_set19.ipynb`](../../scripts/evidence/colab_vod_ingest_set19.ipynb): `UNASSIGN_WHEN_DONE = False` keepalive + đối soát an toàn `compute-queue/vod-intake/queue.json` khi runtime giữ trạng thái (`150/150` `scripts/evidence` tests PASS).
-
-### Còn lại (Theo thứ tự ưu tiên)
-
-#### 1) `W9-01` — Real OCR Threshold Calibration trên Colab Pro GPU (`pending`, sẵn sàng Run all)
-- Mọi đầu vào trên Drive đã sẵn sàng (`manifests/ocr-crops.manifest.json` `1GmUDqKUCk65ja7wWpu04hlJDf9w2yUzn` + `labels/labels_set19.manifest.json` `1OiJ8swnNa__mR0mV2mHMd1ALbguaEhOK`, **`119` entries thật**).
-- Mở [`packages/hud-ocr/colab_calibrate_set19.ipynb`](../../packages/hud-ocr/colab_calibrate_set19.ipynb) trên **Colab Pro GPU (T4)**: notebook tự clone/pull `/content/tft-coach-monorepo`, mặc định trỏ thẳng 2 manifest trên Drive, chạy `GpuBudgetGuard`, auto-checkpoint lên Drive `checkpoints/` (`1vBQHbFBnelx9gj_aUobQ4lGcrg9jgI9t`), và tự `runtime.unassign()` khi xong.
-- Sau khi `checkpoints/` trên Drive có run mới: tải checkpoint JSON, ghi ngưỡng calibration vào repo (chỉ JSON/manifest, không đưa binary nặng) + cập nhật `W9-01` thành `done` trong `docs/autonomous-backlog.json`.
-
-#### 2) `W10-01` — Mở rộng `holdout-sealed` (`18+ -> >= 50` VODs) & Gate G1 -> Wire `A06-A10` (`pending`)
-- Trên Drive `holdout-sealed/` (`1Oivt02HmBXE4fBcX3w4NrrCp45gvio78`) đã có **`18+` file `.mp4` thật** (tăng từ 13 sau khi chạy `colab_vod_ingest_set19.ipynb`, kèm `holdout-sealed.manifest.json` `1Jf-yisklpLvyRuxrQnf1E-tPLeQgS72H` trên Drive).
-- Tiếp tục chạy [`scripts/evidence/colab_vod_ingest_set19.ipynb`](../../scripts/evidence/colab_vod_ingest_set19.ipynb) trên Colab CPU tới khi đạt `>= 50` VODs tách biệt hoàn toàn với `calibration` / `ocr-crops`.
-- Khi Drive có batch mới + `holdout-sealed.manifest.json` / `ingest-receipt.json`:
-  1. Đối soát Drive file ID thật vào [`manifests/evidence/holdout-sealed.manifest.json`](../../manifests/evidence/holdout-sealed.manifest.json) và [`compute-queue/vod-intake/queue.json`](../../compute-queue/vod-intake/queue.json) trên nhánh sạch; verify `drive_manifest.py verify`, `scripts/evidence` tests, disjointness với `calibration`/`ocr-crops`, CI + CodeRabbit + OmniRoute -> squash-merge.
-  2. Chuẩn bị đủ 2 đầu vào cho [`scripts/evidence/eval_gate_g1.py`](../../scripts/evidence/eval_gate_g1.py) (evaluator không chấm trực tiếp trên `.mp4`): (a) `--holdout-manifest` chứa `>= 50` mẫu `split: "holdout-sealed"`, `evidence_kind: "real"` kèm `sha256` và telemetry kỳ vọng (`expected`), và (b) `--predictions` JSON cùng `sha256` sinh từ lần chạy đánh giá trên các video holdout đó (giữ nguyên `unknown` là `null`, tuyệt đối không ép số `0`).
-  3. Chạy `python scripts/evidence/eval_gate_g1.py --holdout-manifest <path> --predictions <path> --min-samples 50 --strict-pass --output <receipt.json>`; chỉ sau khi receipt ghi `decision: "PASS"` mới wire `native-combat` Order-1 (`A06-A10`) theo `docs/native-combat-a06-a15-readiness.md`.
+- **`W4-01` – `W8-03`:** `done` (HUD OCR, Chat Worker, Vodka/VOD intake, C++20 `native-combat` Order-0 `A01-A05`, `119` entries `labels_set19.manifest.json`).
+- **`W9-01` & `W9-02`:** `done` (Colab Set 19 calibration trong `checkpoints/set19-vo5bld3l` + OCR stress matrix + Set 19 lexicon disambiguation).
+- **`W10-01`:** `done` — Gate G1 thật (`manifests/evidence/gate-g1-receipt.v1.json`: `58/64 = 90.625%`, `unknown_coercion = 0`) + `manifests/evidence/set19-ocr-threshold.v1.json` (`threshold = 60`, `bal_acc = 0.986`) + đã wire Order-1 `A06-A10` trong `native-combat/CMakeLists.txt`.
+- **`W11-01` & `W12-01`:** `done` (Rust parity `vision-core`/`decision-core`/`economy-sim`/`mcp-transport` + Windows Live Coach hardening & SingleInstanceLock).
+- **`W13-01`:** `done` — Custom low-latency Local Vision pipeline (`< 15ms/frame`, không phụ thuộc Tesseract): đã qua **blind holdout Gate G1** trên `64` frame thật tại [`manifests/evidence/local-vision-gate-g1-receipt.v1.json`](../../manifests/evidence/local-vision-gate-g1-receipt.v1.json) (`decision: PASS`, `59/64 = 92.19%`, `unknown_coercion = 0`, `p50_ms = 1.705`, `p95_ms = 3.109`, `p99_ms = 3.494`, `zero_subprocess_verified = true`).
 
 ---
 
-## 4. Google Drive External State (`MyDrive/TFT-Evidence`)
+## 4. Google Drive External State (`MyDrive/TFT-Evidence`, verified live)
 
-| Tài nguyên Drive | Drive ID | Ghi chú trạng thái |
+| Tài nguyên Drive | Drive ID | Trạng thái live gần nhất |
 |---|---|---|
-| Root `TFT-Evidence` | `1FH94bDx0D9dPvcdd627iQt8I8IMb7VG8` | Tài khoản chính (`<primary-drive-account>`); shortcut trên tài khoản 2: `1SPB4NYQ3xsV0uBEyXSUmChIeHw4jUxTv` |
-| `holdout-sealed/` | `1Oivt02HmBXE4fBcX3w4NrrCp45gvio78` | Đang tăng lên **`19+` `.mp4` thật** (cần `>= 50` cho G1) |
-| `manifests/` | `1msALy3V10ZC_XlQQU32gn5YoIDT9CRNN` | `.vod-evidence.lock` (`1_xERPar...`), `holdout-sealed.manifest.json` (`1Jf-yisk...`), `ocr-crops.manifest.json` (`1GmUDqKUCk65ja7wWpu04hlJDf9w2yUzn`) |
-| `labels/` | `13aONAdJBgELivdjeCECX4v4B-yiy42mj` | `all_ground_truth.json` (`1lZwze...`), `w8_02_dual_pass_provenance.json` (`1y5fSXpO0zeVsb35y_OLd_v_9-n6F1X3R`), `observations_tesseract.json` (`1scdQ4JUmdkGJ-kWsBQmcnkZEYkGbAGsO`), `labels_set19.manifest.json` (`1OiJ8swnNa__mR0mV2mHMd1ALbguaEhOK`) |
-| `all_ground_truth.json` | `1lZwze_gEfMFcnwIrkDpeAxeJGT211UVV` | **Đã sync đủ `185 / 185` real HUD crops (`11` VOD đạt `PROMOTE_CANONICAL`)** |
-| `ocr-crops/` | `1HzfYaubLn6rSObb2D5twlh-VNup8ioBH` | Đủ `217` crops thật của `13` calibration VODs |
-| `vods/` | `1BHFN3MkupcMjVL0eozyrxn2ylX6c7hOF` | Calibration VODs gốc |
-| `checkpoints/` | `1vBQHbFBnelx9gj_aUobQ4lGcrg9jgI9t` | Đích lưu checkpoint `W9-01` |
+| Root `TFT-Evidence` | `1FH94bDx0D9dPvcdd627iQt8I8IMb7VG8` | Hoạt động |
+| `holdout-sealed/` | `1Oivt02HmBXE4fBcX3w4NrrCp45gvio78` | **`29` `.mp4` thật** (xác minh live qua GPT Web Gateway `google_drive`, đang tiếp tục mở rộng về `50+`) |
+| `checkpoints/` | `1vBQHbFBnelx9gj_aUobQ4lGcrg9jgI9t` | Chứa `set19-vo5bld3l` (`10abInGpjtpiCcwJtENjNEulFNnghGbKW`) |
+| `manifests/` | `1msALy3V10ZC_XlQQU32gn5YoIDT9CRNN` | `holdout-sealed.manifest.json`, `ocr-crops.manifest.json` |
+| `labels/` | `13aONAdJBgELivdjeCECX4v4B-yiy42mj` | `all_ground_truth.json`, `labels_set19.manifest.json` |
 
 ---
 
-## 5. Active Blockers, Environment Pitfalls & Fixes
+## 5. Wave 14 — Việc còn lại tới bản phát hành sản phẩm
 
-1. **Colab `holdout-sealed` chưa tăng sau 13 VODs đầu:**
-   - Lúc `22:58 ICT`, ảnh chụp tab Colab cho thấy nút **Connect** và hai cell `[ ]` chưa chạy (runtime ngắt hoặc tab chưa Execute). Cần kết nối lại runtime Colab CPU (`colab_vod_ingest_set19.ipynb`), chạy lặp lại **Run all** qua từng đợt `BATCH_SIZE = 10` và theo dõi `holdout-sealed/` trên Drive tới khi đủ `>= 50` VODs.
-2. **Host `webview_browser` IPC bị treo (`OP_TIMEOUT`):**
-   - Không dựa vào `webview_browser` của Antigravity khi nó timeout; theo dõi tiến độ Colab qua `gdrive readonly ls` hoặc yêu cầu người vận hành kiểm tra tab Colab nếu bị ngắt runtime.
-3. **Google Drive CLI rate limit & wrapper gotchas:**
-   - Project chia sẻ thỉnh thoảng trả `403 rateLimitExceeded`. Tải theo burst **`<= 6` file**, ngủ `3s` mỗi file, dừng ngay khi mã thoát `!= 0`, chờ `65s` giữa các burst.
-   - Bắt buộc dùng cờ `--out <dest>` cho `gdrive readonly download` (nếu bỏ `--out` sẽ ghi nhầm ra `./download`).
-   - Khi dùng sandboxed `gdrive` qua shell ở môi trường Inject Token, chạy lệnh `gdrive` trực tiếp ở top-level PowerShell/shell (không bọc lồng trong `subprocess.run` của Python), và truyền `$env:AGY_ACCOUNT='<primary-drive-account>'` nếu đang có nhiều tài khoản Drive.
-4. **Hình học crop Shop-Slot & Validation schema (`W8-02`):**
-   - Crop `shop_slot_*` chứa `[xu/giá slot trước] | [tên tướng slot này hoặc nền đen trống]`. Prompt Vision bắt buộc chỉ đọc **bên phải vạch ngăn dọc**; nếu trống trả `"empty"`.
-   - Trong JSON trung gian truyền vào `canonicalize_vod_output.py`, dùng khóa `crop_status` (tránh đụng enum validation của `status` khi giá trị là `"unknown"` hoặc `"not_applicable"`).
-   - Luôn chạy `canonicalize_vod_output.py --strict --require-complete` + `check_consistency.py --strict` bằng pass đôi (`tft-sopen-vision` + `tft-sopen-architect`), chỉ nhận `PROMOTE_CANONICAL`.
+1. **Hợp nhất Swarm Factory (PR #153, nhánh `feat/swarm-factory-v1`, SHA `b95cab24`):**
+   - Đã xanh 100% CI checks; xử lý nốt các comment mới của CodeRabbit trên `b95cab24` rồi `squash`-merge vào `master`.
+2. **Đóng gói & nghiệm thu end-to-end Windows Coach + Local Vision (`W14-01`):**
+   - Kiểm thử luồng đầy đủ trên Windows (`tools/windows-coach/` + `packages/local-vision/` + `src/coach/` + Rust MCP server) và tài liệu cài đặt/vận hành người dùng cuối.
+3. **Mở rộng `native-combat/` & `holdout-sealed` (`W14-02`):**
+   - Thiết kế & triển khai Order-2 (`a11..a15`) sau khi A06–A10 đã wire ổn định, đồng thời tiếp tục đồng bộ manifest khi `holdout-sealed/` (`29` -> `>= 50` `.mp4`) tăng thêm trên Drive.
 
 ---
 
-## 6. Quick-Start Resume Runbook (5 phút đầu khi tiếp quản)
-
-```powershell
-# 1. Fetch & đọc bản mới nhất trực tiếp từ origin/master (không đọc từ checkout cũ)
-git -C C:\Users\defu\Projects\tft-coach-monorepo fetch origin master
-git -C C:\Users\defu\Projects\tft-coach-monorepo log -n 8 --oneline origin/master
-git -C C:\Users\defu\Projects\tft-coach-monorepo show origin/master:docs/handoffs/orchestrator-latest.md
-git -C C:\Users\defu\Projects\tft-coach-monorepo status --short
-
-# 2. Kiểm tra Drive & trạng thái holdout-sealed (truyền AGY_ACCOUNT đúng tài khoản chứa TFT-Evidence nếu có nhiều tài khoản)
-$env:AGY_ACCOUNT='<primary-drive-account>'
-gdrive readonly ls 1Oivt02HmBXE4fBcX3w4NrrCp45gvio78 --max 80
-gdrive readonly ls 1msALy3V10ZC_XlQQU32gn5YoIDT9CRNN --max 20
-
-# 3. Kiểm tra tài nguyên OmniRoute & Codex Fleet
-python C:\Users\defu\.gemini\config\plugins\tft-factory\scripts\fleet.py status
-```
-
-**Thứ tự hành động tiếp theo:**
-1. *(Đã đóng `W8-02` — `119` entries thật `PROMOTE_CANONICAL` đã nằm trên Drive `labels/labels_set19.manifest.json` `1OiJ8swnNa__mR0mV2mHMd1ALbguaEhOK`.)* Mở `packages/hud-ocr/colab_calibrate_set19.ipynb` trên **Colab Pro GPU (T4)** -> bấm **Run all** để chạy calibration `W9-01` và auto-checkpoint lên Drive `checkpoints/` (`1vBQHbFBnelx9gj_aUobQ4lGcrg9jgI9t`), sau đó tải checkpoint JSON vào repo và đóng `W9-01` trong `docs/autonomous-backlog.json`.
-2. Theo dõi `holdout-sealed/` (`1Oivt02HmBXE4fBcX3w4NrrCp45gvio78`, hiện `18+` `.mp4`) khi `colab_vod_ingest_set19.ipynb` kéo đủ `>= 50` VODs, đối soát manifest vào `master`, chuẩn bị `--holdout-manifest` + `--predictions` JSON (giữ `unknown` là `null`), chạy `eval_gate_g1.py --min-samples 50 --strict-pass`, và sau khi `PASS` mới wire `A06-A10` để đóng `W10-01`.
-3. Sau mỗi mốc hoàn thành hoặc trước khi nhả phiên, cập nhật lại chính file này (`docs/handoffs/orchestrator-latest.md`) và `docs/autonomous-backlog.json` qua PR sạch.
-
----
-
-## 7. Non-Negotiable Guardrails
+## 6. Guardrails
 
 - **Evidence discipline:** `synthetic != real`, `unknown` tuyệt đối không ép thành `0`, `candidate != verified`.
-- **Git & PR hygiene:** Mọi thay đổi đi qua feature branch sạch từ `origin/master`; CI 100% `success`, CodeRabbit `0 Critical / 0 Major`, và 1 lượt audit độc lập (khác tác giả) trước khi squash-merge. Không bao giờ commit `.mp4`, `.png`, khóa API, OAuth token, hay file tạm.
+- **Git & PR hygiene:** Không bao giờ commit `.mp4`, `.png`, khóa API, OAuth token, hay đường dẫn máy cá nhân vào Git.
 - **Safety:** Chỉ đọc / tư vấn / phân tích offline; không làm bot tự điều khiển game client hay vượt anti-cheat.

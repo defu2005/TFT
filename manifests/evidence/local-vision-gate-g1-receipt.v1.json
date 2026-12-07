@@ -1,0 +1,19 @@
+{
+  "gate": "G1",
+  "decision": "PASS",
+  "evidence_kind": "real",
+  "split": "holdout-sealed",
+  "sample_count": 64,
+  "prediction_count": 64,
+  "correct_count": 59,
+  "accuracy": 0.92188,
+  "unknown_coercion": 0,
+  "min_samples": 50,
+  "min_accuracy": 0.9,
+  "max_unknown_coercion": 0.0,
+  "p50_ms": 1.705,
+  "p95_ms": 3.109,
+  "p99_ms": 3.494,
+  "max_p95_ms": 15.0,
+  "zero_subprocess_verified": true
+}
