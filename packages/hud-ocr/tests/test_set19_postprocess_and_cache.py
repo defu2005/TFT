@@ -506,6 +506,42 @@ class Set19PostprocessTests(unittest.TestCase):
         self.assertFalse(undet["hudDetected"])
         self.assertEqual(undet["confidences"], {"gold": None, "level": None})
 
+    def test_set19_lv_labels_and_desktop_fallback_profile(self):
+        profile_path = Path(__file__).resolve().parents[1] / "profiles" / "set19-1080p.json"
+        reader = hud_ocr.HudReader(profile=profile_path, min_confidence=60)
+        self.addCleanup(reader.close)
+
+        for label in ("Lv4", "Lv. 4", "Lvl. 6"):
+            self.assertIsNotNone(reader.level_number(label), f"Expected level_number({label!r}) to parse")
+        self.assertEqual(reader.read_level([("Lv4", 90.0), ("", 0), ("Lv4", 92.0)]), 4)
+        self.assertIsNotNone(reader.fallback_profile)
+
+        default_reader = hud_ocr.HudReader(profile=None, min_confidence=60)
+        self.addCleanup(default_reader.close)
+        self.assertIsNone(default_reader.fallback_profile)
+
+        frame = Image.new("RGB", (1920, 1080), "#101c2b")
+        rows_miss = [("", 0)] * 9
+        with mock.patch.object(default_reader, "recognize", return_value=rows_miss) as rec_def:
+            def_miss = default_reader.read(frame)
+        self.assertEqual(rec_def.call_count, 1)
+        self.assertFalse(def_miss["hudDetected"])
+        rows_hit = [("36", 96.6), ("Lvl. 6", 94.0), ("", 0), ("", 0), ("", 0), ("", 0), ("", 0), ("", 0), ("Lvl. 6", 90.0)]
+        with mock.patch.object(reader, "recognize", side_effect=[rows_miss, rows_hit]) as rec:
+            fb_res = reader.read(frame)
+        self.assertEqual(rec.call_count, 2)
+        self.assertTrue(fb_res["hudDetected"])
+        self.assertEqual((fb_res["gold"], fb_res["level"]), (36, 6))
+        self.assertEqual(fb_res["confidences"], {"gold": 96.6, "level": 99.4})
+
+        with mock.patch.object(reader, "recognize", side_effect=[rows_miss, rows_miss]) as rec_miss:
+            both_miss = reader.read(frame)
+        self.assertEqual(rec_miss.call_count, 2)
+        self.assertFalse(both_miss["hudDetected"])
+        self.assertIsNone(both_miss["gold"])
+        self.assertIsNone(both_miss["level"])
+        self.assertEqual(both_miss["confidences"], {"gold": None, "level": None})
+
 
 if __name__ == "__main__":
     unittest.main()

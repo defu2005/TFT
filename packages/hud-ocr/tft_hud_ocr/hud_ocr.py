@@ -277,6 +277,11 @@ class HudReader:
                 raise ValueError(f"unknown or ambiguous champion alias: {alias}")
             self.roster[key] = self.roster[canonical]
         self.level_labels = {normalize(label) for label in self.profile["level_labels"]}
+        self.fallback_profile = (
+            {**DESKTOP_PROFILE, "level_labels": list(self.profile.get("level_labels", DESKTOP_PROFILE["level_labels"]))}
+            if self.profile.get("fallback_profile") == "desktop"
+            else None
+        )
 
     def prepare_for_video(self):
         if self.native is not None:
@@ -306,13 +311,22 @@ class HudReader:
         words = recognize_cli(sheet, self.language, self.tesseract, single_line, digits)
         return recognize_rows(words, rows, multiple, single_line)
 
-    def read(self, im):
-        viewport = crop(im, self.profile["viewport"])
-        return self.read_crops(viewport, [pixel_box(box, viewport.size) for box in self.hud_boxes()])
+    def _read_profile(self, im, profile):
+        viewport = crop(im, profile["viewport"])
+        return self.read_crops(viewport, [pixel_box(box, viewport.size) for box in self.hud_boxes(profile)])
 
-    def hud_boxes(self):
-        return [self.profile["gold"], self.profile["level"], *self.profile["shop"],
-                *(self.profile["shop_price"] or [])]
+    def read(self, im):
+        res = self._read_profile(im, self.profile)
+        if not res["hudDetected"] and self.fallback_profile is not None:
+            fallback_res = self._read_profile(im, self.fallback_profile)
+            if fallback_res["hudDetected"]:
+                return fallback_res
+        return res
+
+    def hud_boxes(self, profile=None):
+        profile = self.profile if profile is None else profile
+        return [profile["gold"], profile["level"], *profile["shop"],
+                *(profile["shop_price"] or [])]
 
     def video_crops(self, size):
         left, top, right, bottom = pixel_box(self.profile["viewport"], size)

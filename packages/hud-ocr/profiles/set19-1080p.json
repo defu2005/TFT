@@ -16,5 +16,6 @@
     [0.6816, 0.968, 0.7016, 0.994],
     [0.7868, 0.968, 0.8068, 0.994]
   ],
-  "level_labels": ["Lvl", "Lvl.", "Level", "Cấp", "LvI"]
+  "level_labels": ["Lv", "Lv.", "Lvl", "Lvl.", "Level", "Cấp", "LvI"],
+  "fallback_profile": "desktop"
 }
