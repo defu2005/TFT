@@ -5,7 +5,7 @@
     "master",
     "codex/ram-region-errors"
   ],
-  "updated_at": "2026-12-07T06:02:00Z",
+  "updated_at": "2026-12-07T06:12:00Z",
   "items": [
     {
       "id": "W4-01",
@@ -196,7 +196,7 @@
       "id": "W10-01",
       "wave": "Wave 10",
       "title": "Evaluate real holdout-sealed Gate G1 via scripts/evidence/eval_gate_g1.py --strict-pass on at least 50 real holdout samples; after recording a PASS receipt, wire native-combat Order-1 (A06-A10) per docs/native-combat-a06-a15-readiness.md",
-      "status": "in_progress",
+      "status": "done",
       "priority": 6,
       "owner_tier": "omniroute-architect-plus-sol",
       "branch": "master",
@@ -204,7 +204,7 @@
         "Run strict-pass on at least 50 real holdout samples.",
         "Record PASS receipt before wiring A06-A10."
       ],
-      "notes": "Real holdout-sealed Gate G1 PASS (58/64 = 90.625%, unknown_coercion = 0) recorded in manifests/evidence/gate-g1-receipt.v1.json using manifests/evidence/set19-ocr-threshold.v1.json (threshold = 60, calibrated on 88 disjoint calibration frames across 11 VODs with bal_acc = 0.986, wrong = 0, coercions = 0), unlocking native-combat Order-1 (A06-A10) next."
+      "notes": "Completed W10-01: recorded real holdout-sealed Gate G1 PASS receipt in manifests/evidence/gate-g1-receipt.v1.json (58/64 = 90.625%, unknown_coercion = 0) with manifests/evidence/set19-ocr-threshold.v1.json (threshold = 60, calibrated on 88 disjoint calibration frames across 11 VODs with bal_acc = 0.986, wrong = 0, coercions = 0), and wired Order-1 modules A06-A10 behind TFT_ENABLE_ORDER1 in native-combat/CMakeLists.txt + ASan/UBSan CTest in .github/workflows/monorepo-ci.yml (contract_hash.py --verify=OK, 16/16 CTest + hygiene + native suites PASS)."
     },
     {
       "id": "W11-01",

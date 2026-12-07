@@ -1,7 +1,8 @@
 # Order-1 (`A06`–`A10`) Isolated Phase A Modules & Phase B Wiring Checklist
 
-**Status:** Phase A isolated staging only (Gate G1 freeze active).
-- Root [`native-combat/CMakeLists.txt`](../CMakeLists.txt), `native-combat/core/*`, `native-combat/integration/*`, `native-combat/contracts/v1/*`, and `native-combat/src/main.cpp` are **untouched** until `W10-01` records a real `holdout-sealed` Gate G1 `PASS` receipt (`>= 50` real VODs via `scripts/evidence/eval_gate_g1.py --strict-pass`).
+**Status:** Phase B Order-1 (`A06`–`A10`) wired behind `TFT_ENABLE_ORDER1` (default `OFF`) after real Gate G1 `PASS`.
+- Verified real `holdout-sealed` Gate G1 `PASS` receipt: [`manifests/evidence/gate-g1-receipt.v1.json`](../../manifests/evidence/gate-g1-receipt.v1.json) (`58/64 = 90.625%`, `unknown_coercion = 0`, `order1_a06_a10_unwired = false`).
+- Root [`native-combat/CMakeLists.txt`](../CMakeLists.txt) keeps `TFT_ENABLE_ORDER1=OFF` as the default (preserving the A00 baseline bit-identically) and enables `a06..a10` + `test_a06..test_a10` + `TFT_HAS_ORDER1=1` cleanly when `-DTFT_ENABLE_ORDER1=ON`. `native-combat/contracts/v1/*` remains frozen (`contract_hash.py --verify` = `OK`).
 
 ## Modules
 
