@@ -16,6 +16,10 @@ from typing import Any
 TOOLS_COACH_DIR = Path(__file__).resolve().parent
 REPO_ROOT = TOOLS_COACH_DIR.parents[1]
 HUD_OCR_DIR = REPO_ROOT / "packages" / "hud-ocr"
+LOCAL_VISION_DIR = REPO_ROOT / "packages" / "local-vision"
+LOCAL_VISION_MODEL = (
+    LOCAL_VISION_DIR / "tft_local_vision" / "models" / "set19-digits-v1.json"
+)
 EVIDENCE_DIR = REPO_ROOT / "scripts" / "evidence"
 DIAGNOSE_SCHEMA = "tft.windows_coach.diagnose_env.v1"
 TARGET_RESOLUTIONS: tuple[tuple[str, tuple[int, int]], ...] = (
@@ -394,6 +398,51 @@ def check_contract_invariants() -> dict[str, Any]:
         "gate_g1_checked": gate_g1_checked,
         "detail": None if ok else "; ".join(details),
     }
+
+
+def check_local_vision_ready() -> dict[str, Any]:
+    """Verify the shipped local-vision model and zero-Tesseract blank-frame path."""
+    if not LOCAL_VISION_DIR.is_dir():
+        return {
+            "status": "error",
+            "unknown_nonzero": False,
+            "detail": f"packages/local-vision directory not found at {LOCAL_VISION_DIR}",
+        }
+    if str(LOCAL_VISION_DIR) not in sys.path:
+        sys.path.insert(0, str(LOCAL_VISION_DIR))
+    try:
+        from PIL import Image
+        from tft_local_vision import LocalVisionPipeline
+        from tft_local_vision.digit_reader import DigitTemplateModel, LocalHudVisionReader
+    except ImportError as exc:
+        return {
+            "status": "error",
+            "unknown_nonzero": False,
+            "detail": f"Unable to import local-vision dependencies: {exc}",
+        }
+
+    try:
+        if not LOCAL_VISION_MODEL.is_file():
+            raise FileNotFoundError(f"Shipped model not found at {LOCAL_VISION_MODEL}")
+        model = DigitTemplateModel.from_file(LOCAL_VISION_MODEL)
+        if sorted(model.templates) != [str(digit) for digit in range(10)]:
+            raise ValueError("Shipped set19 digit model does not contain templates for digits 0..9")
+
+        reader = LocalHudVisionReader(model=model, profile_path=None)
+        pipeline = LocalVisionPipeline(reader=reader)
+        frame = pipeline.process_frame(Image.new("RGB", (1280, 720), color=(0, 0, 0)))
+        unknown_nonzero = (
+            frame.get("hudDetected") is False
+            and frame.get("gold") is None
+            and frame.get("level") is None
+            and frame.get("hudGoldUnknown") is True
+            and frame.get("hudLevelUnknown") is True
+        )
+        if not unknown_nonzero:
+            raise ValueError("Blank-frame smoke test violated the unknown != 0 HUD contract")
+        return {"status": "ok", "unknown_nonzero": True, "detail": None}
+    except (OSError, ValueError, TypeError, json.JSONDecodeError) as exc:
+        return {"status": "error", "unknown_nonzero": False, "detail": str(exc)}
 
 
 def diagnose_environment(

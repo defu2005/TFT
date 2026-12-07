@@ -14,9 +14,15 @@ if str(TOOLS_DIR) not in sys.path:
     sys.path.insert(0, str(TOOLS_DIR))
 
 from operator_session import Operation  # noqa: E402
+import diagnose_env  # noqa: E402
 
 
 class MonorepoResolutionTests(unittest.TestCase):
+    def test_local_vision_diagnostic_smoke_test_passes(self) -> None:
+        result = diagnose_env.check_local_vision_ready()
+        self.assertEqual(result["status"], "ok")
+        self.assertTrue(result["unknown_nonzero"])
+
     def test_components_resolves_local_monorepo_without_git_fetch(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             op = Operation(pathlib.Path(tmp), lambda *_: None)
