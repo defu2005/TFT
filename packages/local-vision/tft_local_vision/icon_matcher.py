@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import json
 import math
+from pathlib import Path
+from typing import Any
 from PIL import Image
 
 
@@ -55,6 +58,29 @@ class IconIndex:
     def from_dict(cls, payload: dict[str, list[float]]) -> "IconIndex":
         """Reconstruct index from serialized descriptors."""
         return cls(payload)
+
+    def save(self, path: str | Path, *, meta: dict[str, Any] | None = None) -> Path:
+        """Persist icon index descriptors and metadata to UTF-8 JSON."""
+        out_path = Path(path)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        payload = {
+            "schema": "tft.local_vision.icon_index.v1",
+            "unknown_policy": "unknown != 0",
+            "meta": dict(meta or {}),
+            "items": self.to_dict(),
+        }
+        out_path.write_text(json.dumps(payload, indent=2, sort_keys=True), encoding="utf-8")
+        return out_path
+
+    @classmethod
+    def load(cls, path: str | Path) -> "IconIndex":
+        """Load an IconIndex from a saved JSON artifact."""
+        raw = json.loads(Path(path).read_text(encoding="utf-8"))
+        if isinstance(raw, dict) and isinstance(raw.get("items"), dict):
+            return cls.from_dict(raw["items"])
+        if isinstance(raw, dict):
+            return cls.from_dict(raw)
+        raise ValueError(f"Invalid IconIndex JSON payload in {path}")
 
     def match(
         self,
