@@ -435,6 +435,7 @@ def run_holdout_gate_g1(
     vods_manifest_path: Path | None = None,
     checkpoint_dir: Path | None = None,
     checkpoint_file: Path | None = None,
+    threshold_config: Path | None = None,
     default_threshold: int = threshold_cfg.DEFAULT_CONFIDENCE_THRESHOLD,
     media_dir: Path | None = None,
     roi_profile: Path | None = None,
@@ -453,6 +454,16 @@ def run_holdout_gate_g1(
     }
     resolved_vods = vods_manifest_path or (calibration_manifest_path.parent / "vods.manifest.json")
     protected_inputs.add(resolved_vods.resolve())
+    effective_threshold_config = threshold_config
+    if (
+        checkpoint_dir is None
+        and checkpoint_file is None
+        and effective_threshold_config is None
+        and threshold_cfg.DEFAULT_THRESHOLD_CONFIG_PATH.is_file()
+    ):
+        effective_threshold_config = threshold_cfg.DEFAULT_THRESHOLD_CONFIG_PATH
+    if effective_threshold_config is not None:
+        protected_inputs.add(effective_threshold_config.resolve())
     pred_resolved = predictions_out_path.resolve()
     receipt_resolved = receipt_out_path.resolve()
     if pred_resolved == receipt_resolved or pred_resolved in protected_inputs or receipt_resolved in protected_inputs:
@@ -470,8 +481,13 @@ def run_holdout_gate_g1(
     resolution = threshold_cfg.load_set19_confidence_threshold(
         checkpoint_dir=checkpoint_dir,
         checkpoint_file=checkpoint_file,
+        threshold_config=effective_threshold_config,
         default_threshold=default_threshold,
     )
+    if effective_threshold_config is not None and resolution.source != "threshold_config":
+        raise ValueError(
+            f"threshold config {effective_threshold_config} rejected: {resolution.fallback_reason}"
+        )
 
     predict_fn = predictor or (
         lambda sample, res: default_ephemeral_predictor(
@@ -542,6 +558,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--vods-manifest", type=Path)
     parser.add_argument("--checkpoint-dir", type=Path)
     parser.add_argument("--checkpoint-file", type=Path)
+    parser.add_argument("--threshold-config", type=Path)
     parser.add_argument(
         "--default-threshold",
         type=int,
@@ -570,6 +587,7 @@ def main(argv: list[str] | None = None) -> int:
             vods_manifest_path=args.vods_manifest,
             checkpoint_dir=args.checkpoint_dir,
             checkpoint_file=args.checkpoint_file,
+            threshold_config=args.threshold_config,
             default_threshold=args.default_threshold,
             media_dir=args.media_dir,
             roi_profile=args.roi_profile,
