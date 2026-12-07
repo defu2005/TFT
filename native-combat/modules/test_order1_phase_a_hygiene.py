@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 import re
 import subprocess
@@ -10,6 +11,7 @@ import unittest
 
 MODULES_ROOT = Path(__file__).resolve().parent
 NATIVE_ROOT = MODULES_ROOT.parent
+REPO_ROOT = NATIVE_ROOT.parent
 ORDER1_MODULES = ("a06", "a07", "a08", "a09", "a10")
 
 FORBIDDEN_PATTERNS = {
@@ -23,10 +25,23 @@ FORBIDDEN_PATTERNS = {
 
 class Order1PhaseAHygieneTests(unittest.TestCase):
     def test_root_cmake_and_contracts_remain_frozen(self) -> None:
+        receipt_path = REPO_ROOT / "manifests" / "evidence" / "gate-g1-receipt.v1.json"
+        self.assertTrue(receipt_path.is_file(), f"Missing Gate G1 PASS receipt: {receipt_path}")
+        receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
+        self.assertEqual(receipt.get("decision"), "PASS")
+        self.assertEqual(receipt.get("evidence_kind"), "real")
+        self.assertEqual(receipt.get("split"), "holdout-sealed")
+        self.assertIs(receipt.get("order1_a06_a10_unwired"), False)
+        self.assertGreaterEqual(receipt.get("sample_count", 0), 50)
+        self.assertEqual(receipt.get("unknown_coercion"), 0)
+
         cmake_text = (NATIVE_ROOT / "CMakeLists.txt").read_text(encoding="utf-8")
-        self.assertIn("Worker modules (A06-A15) remain isolated until Gate G1 passes", cmake_text)
-        for mod in ORDER1_MODULES:
-            self.assertNotIn(f"modules/{mod}", cmake_text)
+        self.assertIn('option(TFT_ENABLE_ORDER1 "Wire Order-1 modules (A06-A10)" OFF)', cmake_text)
+        self.assertIn("if(TFT_ENABLE_ORDER1)", cmake_text)
+        self.assertIn("set(TFT_ORDER1_MODULES a06 a07 a08 a09 a10)", cmake_text)
+        self.assertIn("target_link_libraries(combat PRIVATE native_core ${TFT_REGISTERED_MODULE_LIBS})", cmake_text)
+        # Preserve acyclic DAG: native_core must never depend on Order-1 libraries.
+        self.assertNotIn("target_link_libraries(native_core", cmake_text)
 
         proc = subprocess.run(
             [sys.executable, str(NATIVE_ROOT / "integration" / "contract_hash.py"), "--verify"],

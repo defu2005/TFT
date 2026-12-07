@@ -84,13 +84,19 @@ jobs:
       - uses: actions/checkout@v5
       - name: Configure & Build C++20
         run: |
-          cmake -S native-combat -B native-combat/build -DCMAKE_BUILD_TYPE=Release
+          cmake -S native-combat -B native-combat/build -DCMAKE_BUILD_TYPE=Release -DTFT_ENABLE_ORDER1=OFF -DTFT_WARNINGS_AS_ERRORS=ON
           cmake --build native-combat/build --parallel
+      - name: Configure, Build & Test Order-1 (ASan+UBSan)
+        run: |
+          cmake -S native-combat -B native-combat/build-order1 -DCMAKE_BUILD_TYPE=RelWithDebInfo -DTFT_ENABLE_ORDER1=ON -DTFT_WARNINGS_AS_ERRORS=ON -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer"
+          cmake --build native-combat/build-order1 --parallel
+          ctest --test-dir native-combat/build-order1 --output-on-failure
       - name: Run C++ contract tests & Python suite
         run: |
           command -v ffmpeg >/dev/null 2>&1 || (sudo apt-get update && sudo apt-get install -y ffmpeg)
           python3 native-combat/integration/contract_hash.py --verify
           python3 -m unittest native-combat/tests/test_native.py -v
+          python3 -m unittest native-combat/modules/test_order1_phase_a_hygiene.py -v
           python3 -m unittest discover -s native-combat/modules/comparator/tests -p "test_*.py" -v
           python3 -m unittest discover -s native-combat/modules/media/tests -p "test_*.py" -v
 
