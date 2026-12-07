@@ -34,6 +34,7 @@ from tft_local_vision.digit_reader import PATCH_H, PATCH_W, _zero_mean_unit_l2, 
 from tft_local_vision.shop_price_reader import LocalShopPriceReader as ShopPriceReader  # noqa: E402
 from build_ddragon_icon_index import build_icon_index  # noqa: E402
 from eval_local_vision_holdout import evaluate_holdout  # noqa: E402
+import local_vision_bridge  # noqa: E402
 from local_vision_bridge import process_request_line  # noqa: E402
 
 
@@ -542,11 +543,29 @@ class LocalVisionTests(unittest.TestCase):
             self.assertTrue(r3["snapshot"]["hudGoldUnknown"])
             self.assertTrue(r3["snapshot"]["hudLevelUnknown"])
 
-            # (d) Reset request
+            # (d) Non-finite timestamps and malformed image_base64 fail cleanly
+            for value in (float("nan"), float("inf"), float("-inf")):
+                response = process_request_line(
+                    json.dumps({"id": "req-nonfinite", "image_path": str(hud_path), "now_ms": value}),
+                    pipeline,
+                )
+                self.assertFalse(response["ok"])
+                self.assertEqual(response["id"], "req-nonfinite")
+                self.assertIn("error", response)
+
+            r_bad_base64 = process_request_line(
+                json.dumps({"id": "req-bad-base64", "image_base64": "%%%"}),
+                pipeline,
+            )
+            self.assertFalse(r_bad_base64["ok"])
+            self.assertEqual(r_bad_base64["id"], "req-bad-base64")
+            self.assertIn("error", r_bad_base64)
+
+            # (e) Reset request
             r_reset = process_request_line(json.dumps({"id": "req-4", "reset": True}), pipeline)
             self.assertEqual(r_reset, {"ok": True, "id": "req-4", "reset": True})
 
-            # (e) Missing file & invalid JSON return ok=False without raising
+            # (f) Missing file & invalid JSON return ok=False without raising
             r_missing = process_request_line(
                 json.dumps({"id": "req-5", "image_path": str(tmp_dir / "missing.png")}),
                 pipeline,
@@ -559,6 +578,18 @@ class LocalVisionTests(unittest.TestCase):
             self.assertFalse(r_bad_json["ok"])
             self.assertIsNone(r_bad_json["id"])
             self.assertIn("Invalid JSON", r_bad_json["error"])
+
+            # (g) Exercise main()'s actual --once CLI path
+            stdout = io.StringIO()
+            with (
+                mock.patch("sys.stdout", stdout),
+                mock.patch.object(local_vision_bridge, "_build_pipeline_from_args", return_value=pipeline),
+            ):
+                exit_code = local_vision_bridge.main(["--once", str(hud_path)])
+            self.assertEqual(exit_code, 0)
+            once_response = json.loads(stdout.getvalue())
+            self.assertTrue(once_response["ok"])
+            self.assertEqual(once_response["frame"]["gold"], 45)
 
 
 if __name__ == "__main__":

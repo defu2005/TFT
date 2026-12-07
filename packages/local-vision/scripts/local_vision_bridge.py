@@ -8,6 +8,7 @@ import base64
 import binascii
 import io
 import json
+import math
 from pathlib import Path
 import sys
 from typing import Any
@@ -64,7 +65,11 @@ def process_request_line(raw_line: str, pipeline: LocalVisionPipeline) -> dict[s
         return {"ok": True, "id": req_id, "reset": True}
 
     now_ms = req.get("now_ms")
-    if now_ms is not None and (isinstance(now_ms, bool) or not isinstance(now_ms, (int, float))):
+    if now_ms is not None and (
+        isinstance(now_ms, bool)
+        or not isinstance(now_ms, (int, float))
+        or (isinstance(now_ms, float) and not math.isfinite(now_ms))
+    ):
         return {"ok": False, "id": req_id, "error": "now_ms must be numeric when provided"}
 
     try:
