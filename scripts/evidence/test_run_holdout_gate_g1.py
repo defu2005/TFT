@@ -360,11 +360,11 @@ class RunHoldoutGateG1Tests(unittest.TestCase):
             calibration_manifest_path=self.calib_path,
             ocr_crops_manifest_path=self.crops_path,
             min_samples=1,
-            predictor=lambda _s, r: {"gold": 15 if r.threshold == 92 else None, "level": 6},
+            predictor=lambda _s, r: {"gold": 15 if r.threshold == 60 else None, "level": 6},
         )
         self.assertEqual(auto_receipt["decision"], "PASS")
         pred_doc = json.loads(self.pred_path.read_text(encoding="utf-8"))
-        self.assertEqual(pred_doc["threshold_used"], 92)
+        self.assertEqual(pred_doc["threshold_used"], 60)
         self.assertEqual(pred_doc["threshold_source"], "threshold_config")
 
         custom_cfg = self.root / "custom-threshold.json"

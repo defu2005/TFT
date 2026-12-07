@@ -2,12 +2,12 @@
   "schema": "tft.hud_ocr.threshold.v1",
   "evidence_kind": "real",
   "unknown_policy": "unknown != 0",
-  "threshold": 92,
+  "threshold": 60,
   "source": "checkpoint",
   "fallback_reason": null,
-  "checkpoint_file": "ckpt-batch-4.json",
-  "processed_entries": 119,
-  "total_entries": 119,
-  "labeled_entries": 119,
-  "balanced_accuracy": null
+  "checkpoint_file": "calib_truth_v3.json",
+  "processed_entries": 88,
+  "total_entries": 88,
+  "labeled_entries": 88,
+  "balanced_accuracy": 0.986
 }
