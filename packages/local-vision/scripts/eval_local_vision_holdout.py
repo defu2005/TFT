@@ -14,7 +14,8 @@ PKG_ROOT = Path(__file__).resolve().parents[1]
 if str(PKG_ROOT) not in sys.path:
     sys.path.insert(0, str(PKG_ROOT))
 
-from tft_local_vision.digit_reader import DigitTemplateModel, LocalHudVisionReader  # noqa: E402
+from tft_local_vision.digit_reader import LocalHudVisionReader  # noqa: E402
+from tft_local_vision.onnx_digit_model import load_digit_model_from_path  # noqa: E402
 
 DEFAULT_MODEL = PKG_ROOT / "tft_local_vision" / "models" / "set19-digits-v1.json"
 
@@ -86,7 +87,7 @@ def evaluate_holdout(
     eval_reader = reader
     if eval_reader is None and pipeline is None:
         m_path = Path(model_path) if model_path is not None else DEFAULT_MODEL
-        eval_reader = LocalHudVisionReader(model=DigitTemplateModel.from_file(m_path))
+        eval_reader = LocalHudVisionReader(model=load_digit_model_from_path(m_path))
 
     latencies: list[float] = []
     correct_count = 0
@@ -138,7 +139,17 @@ def evaluate_holdout(
             else:
                 if (exp_g is None and pg is not None) or (exp_l is None and pl is not None):
                     unknown_coercion += 1
-                elif exp_g is None and exp_l is None and det and meta.get("hp") is None and meta.get("stage") is None:
+                elif (
+                    exp_g is None
+                    and exp_l is None
+                    and det
+                    and meta.get("hp") is None
+                    and meta.get("stage") is None
+                    and not (
+                        isinstance(meta.get("shop_prices"), list)
+                        and any(p is not None for p in meta["shop_prices"])
+                    )
+                ):
                     unknown_coercion += 1
                 elif pg == exp_g and pl == exp_l:
                     correct_count += 1
