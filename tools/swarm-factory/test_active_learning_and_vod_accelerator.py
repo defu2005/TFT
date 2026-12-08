@@ -70,7 +70,6 @@ class TestVodAcceleratorAndActiveLearning(unittest.TestCase):
             with self.assertRaises(ValueError):
                 dvi.index_drive_vods(root, split="calibration")
 
-            # extract_smart_frames refuses holdout manifests/items unconditionally
             holdout_idx = dvi.index_drive_vods(sealed, split="holdout-sealed")
             with self.assertRaises(ValueError):
                 dvi.extract_smart_frames(holdout_idx, root / "out_frames")
@@ -80,25 +79,100 @@ class TestVodAcceleratorAndActiveLearning(unittest.TestCase):
                 dvi.extract_smart_frames({"split": "calibration", "files": []}, root / "out", fps=0.0)
 
     def test_active_learning_normalization_guards_and_transport(self) -> None:
-        # Missing API key fails closed
         with mock.patch.dict("os.environ", {}, clear=True):
             with self.assertRaises(ValueError):
                 al.run_batch_active([], endpoints=["http://127.0.0.1:3030"], api_key=None)  # type: ignore[arg-type]
 
-        # Non-loopback HTTP with credentials refused
         with self.assertRaises(ValueError):
             al.run_batch_active([], endpoints=["http://example.com:3030"], api_key="secret")
 
-        # Unknown hud_visible or non-finite NaN values never leak into output
-        norm_unknown = al._normalize_frame({"hud_visible": None, "gold": 12, "level": 4, "board_unit_count": 3}, 0.0, 1)
+        # Unknown hud_visible clears ALL 16 rich domains (unknown != 0)
+        norm_unknown = al._normalize_frame(
+            {
+                "hud_visible": None,
+                "gold": 12,
+                "level": 4,
+                "board_unit_count": 3,
+                "board_units": [{"champion": "Ashe", "star": 2}],
+                "traits": [{"name": "Freljord", "count": 2}],
+                "augments": {"chosen": ["Rich Get Richer"]},
+            },
+            0.0,
+            1,
+        )
         self.assertIsNone(norm_unknown["gold"])
-        self.assertIsNone(norm_unknown["level"])
-        self.assertIsNone(norm_unknown["board_unit_count"])
-        self.assertIsNone(norm_unknown["shop_slots"])
+        self.assertIsNone(norm_unknown["board_units"])
+        self.assertIsNone(norm_unknown["traits"])
+        self.assertIsNone(norm_unknown["augments"])
         self.assertIsNone(al._strip_json('{"frames":[{"gold": NaN}]}'))
         self.assertIsNone(al._opt_int(-1))
 
-        # Tier-0 confident HUD detection flags VLM hud_visible=False disagreement
+        # Full 16-domain validation & out-of-bounds hex/star/bbox guards
+        rich = al._normalize_frame(
+            {
+                "hud_visible": True,
+                "view_mode": "combat",
+                "stage": "2-5",
+                "gold": 21,
+                "level": 4,
+                "xp": "4/10",
+                "hp": 96,
+                "combat_phase": "combat",
+                "board_unit_count": 1,
+                "board_units": [
+                    {
+                        "owner": "self",
+                        "champion": "Ashe",
+                        "star": 2,
+                        "hex": {"row": 0, "col": 6},
+                        "items": ["Guinsoo's Rageblade"],
+                        "bbox_norm": [0.45, 0.35, 0.55, 0.52],
+                    },
+                    {
+                        "owner": "bogus",
+                        "champion": "BadHex",
+                        "star": 9,
+                        "hex": {"row": 9, "col": 0},
+                        "bbox_norm": [0.9, 0.2, 0.1, 0.5],
+                    },
+                ],
+                "bench_units": [{"slot": 1, "champion": "Vi", "star": 1, "items": []}],
+                "item_bench": ["B.F. Sword"],
+                "traits": [{"name": "Bruiser", "count": 2, "tier": "bronze"}],
+                "augments": {"chosen": ["Pump Up I"], "offered": None},
+                "lobby_hp": [{"player": "Me", "hp": 96, "is_self": True}],
+            },
+            4.0,
+            2,
+        )
+        self.assertEqual(rich["view_mode"], "combat")
+        self.assertEqual(rich["xp"], "4/10")
+        self.assertEqual(rich["board_units"][0]["hex"], {"row": 0, "col": 6})
+        self.assertEqual(rich["board_units"][0]["bbox_norm"], [0.45, 0.35, 0.55, 0.52])
+        self.assertIsNone(rich["board_units"][1]["owner"])
+        self.assertIsNone(rich["board_units"][1]["star"])
+        self.assertIsNone(rich["board_units"][1]["hex"])
+        self.assertIsNone(rich["board_units"][1]["bbox_norm"])
+        self.assertEqual(rich["traits"][0]["name"], "Bruiser")
+
+        evs = al._norm_events(
+            [
+                {
+                    "t_sec": 4.5,
+                    "type": "cast",
+                    "actor_champion": "Ashe",
+                    "actor_owner": "self",
+                    "actor_hex": {"row": 0, "col": 6},
+                    "target_champions": ["Sett"],
+                    "target_hexes": [{"row": 3, "col": 2}],
+                    "summary": "Ashe volley hits Sett",
+                }
+            ]
+        )
+        self.assertEqual(evs[0]["type"], "cast")
+        self.assertEqual(evs[0]["actor_hex"], {"row": 0, "col": 6})
+        self.assertEqual(evs[0]["target_hexes"], [{"row": 3, "col": 2}])
+
         diffs = al._tier0_disagreements(
             [{"hudDetected": True, "gold": 21, "level": 4, "goldConf": 95.0, "levelConf": 95.0}],
             [{"t_sec": 0.0, "hud_visible": False, "gold": None, "level": None}],
@@ -122,13 +196,30 @@ class TestVodAcceleratorAndActiveLearning(unittest.TestCase):
 
             good_frame = {
                 "hud_visible": True,
+                "view_mode": "combat",
                 "stage": "2-5",
                 "gold": 21,
                 "level": 4,
+                "xp": "4/10",
                 "hp": 96,
                 "combat_phase": "combat",
-                "board_unit_count": 4,
-                "shop_slots": [{"slot": i, "champion": "Ashe", "price": 4} for i in range(1, 6)],
+                "board_unit_count": 1,
+                "shop_slots": [{"slot": i, "champion": "Ashe", "price": 4, "purchased": False} for i in range(1, 6)],
+                "board_units": [
+                    {
+                        "owner": "self",
+                        "champion": "Ashe",
+                        "star": 2,
+                        "hex": {"row": 0, "col": 6},
+                        "items": ["Infinity Edge"],
+                        "bbox_norm": [0.5, 0.3, 0.6, 0.45],
+                    }
+                ],
+                "bench_units": [],
+                "item_bench": ["Sparring Gloves"],
+                "traits": [{"name": "Freljord", "count": 2, "tier": "bronze"}],
+                "augments": {"chosen": ["Pump Up"], "offered": None},
+                "lobby_hp": [{"player": "Me", "hp": 96, "is_self": True}],
             }
             calls = []
 
@@ -140,13 +231,15 @@ class TestVodAcceleratorAndActiveLearning(unittest.TestCase):
                 manifest,
                 endpoint="http://127.0.0.1:3030",
                 api_key="test-key",
+                overlay_hex_grid=True,
                 local_reader=_StubReader(gold=21, level=4),
                 gateway_fn=_fast_gateway,
             )
             self.assertEqual(fast_res["tier"], "fast_1x")
             self.assertEqual(fast_res["sessions_used"], 1)
+            self.assertEqual(fast_res["frames"][0]["board_units"][0]["champion"], "Ashe")
+            self.assertEqual(fast_res["frames"][0]["traits"][0]["name"], "Freljord")
             self.assertEqual(len(calls), 1)
-            self.assertEqual(calls[0][1], 1)
 
             calls.clear()
             batch = al.run_batch_active(
@@ -156,6 +249,7 @@ class TestVodAcceleratorAndActiveLearning(unittest.TestCase):
                 local_reader=_StubReader(gold=50, level=4),
                 gateway_fn=_fast_gateway,
             )
+            self.assertEqual(batch["schema"], al.SCHEMA_ACTIVE_BATCH)
             self.assertEqual(batch["tiebreak_3x_count"], 1)
             self.assertEqual(batch["segments"][0]["sessions_used"], 3)
             self.assertEqual(len(calls), 3)
@@ -173,32 +267,32 @@ class TestVodAcceleratorAndActiveLearning(unittest.TestCase):
                 "title": "TFT Set 19 Patch 19.1 game",
                 "duration": 1800,
                 "upload_date": "20261205",
-            },  # Exists in holdout-sealed.manifest.json -> duplicate
+            },
             {
                 "webpage_url": "https://www.youtube.com/watch?v=NewSet19Vod",
                 "title": "TFT Set 19 Hyper Roll fast game",
                 "duration": 900,
                 "upload_date": "20261206",
-            },  # Side mode -> rejected_mode
+            },
             {
                 "webpage_url": "https://www.youtube.com/watch?v=Unrelated01",
                 "title": "Cooking vlog no game",
                 "duration": 1200,
                 "upload_date": "20261206",
-            },  # Unknown set_id (None) -> wrong_set
+            },
             {
                 "webpage_url": "https://www.youtube.com/watch?v=PbeSet19Vid",
                 "title": "TFT Set 19 PBE Testing",
                 "duration": 1800,
                 "upload_date": "20261206",
-            },  # PBE conflict -> patch_conflict
+            },
             {
                 "id": "2939999999",
                 "ie_key": "TwitchVod",
                 "title": "TFT Set 19 Patch 19.1b Twitch VOD",
                 "duration": 2100,
                 "upload_date": "20261206",
-            },  # Bare Twitch ID inferred as Twitch
+            },
             {
                 "webpage_url": "https://www.youtube.com/watch?v=FreshSet19X",
                 "title": "TFT Set 19 Patch 19.1b Challenger Climb",

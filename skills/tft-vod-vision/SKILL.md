@@ -5,7 +5,7 @@ description: Analyze Teamfight Tactics (TFT) gameplay recordings, Twitch or YouT
 
 # TFT VOD Vision Analyst (`0.3.1`)
 
-> For multi-minute or full-match Set 19 VODs, follow the [long-VOD determinism specification](references/long-vod-determinism.md) and resolve champion and enum IDs against the [Set 19 lexicon](references/set19-lexicon.json).
+> For multi-minute or full-match Set 19 VODs, follow the [long-VOD determinism specification](references/long-vod-determinism.md), resolve champion and enum IDs against the [Set 19 lexicon](references/set19-lexicon.json), and use the [ChatGPT Web 16-domain full-extract contract](references/chatgpt-web-full-extract.md) for active-learning board/hex/combat labeling.
 
 ## Goal and operating contract
 
