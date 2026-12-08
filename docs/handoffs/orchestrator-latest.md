@@ -5,9 +5,9 @@
 
 ## 1. Metadata
 
-- **Cập nhật lần cuối:** `2026-12-07T22:54:00+07:00`
-- **Commit `master` đã xác minh:** `65efbe4c` (sau PR #150 `a25638d6`, #151 `b9461a2c`, #152 `7f4d2b92`)
-- **Trạng thái tổng:** **Waves 4–13 (`W4-01` đến `W13-01`) ĐÃ XONG (`done`)** trên [`docs/autonomous-backlog.json`](../autonomous-backlog.json). Chuyển sang **Wave 14** (hoàn thiện sản phẩm cuối & điều phối song song).
+- **Lần kiểm tra:** 2026-12-09T03:07:59+07:00
+- **Last verified master commit:** 40ede71a, sau bàn giao Wave 27 ở 34764411.
+- **ACTIVE:** Ưu tiên AI tự chơi trong simulator. Ca M0/M1 được Product Owner duyệt, merge sau CI xanh và audit độc lập.
 - **Repo mục tiêu:** `https://github.com/defu2005/TFT`
 - **Local monorepo worktree chuẩn:** `C:\Users\defu\Projects\tft-coach-monorepo` (tạo nhánh tính năng sạch từ `origin/master`; xóa nhánh tạm sau khi squash-merge)
 - **Vùng CẤM TUYỆT ĐỐI KHÔNG CHẠM:** `c:\Users\defu\Projects\tft-coach` (nhánh `codex/ram-region-errors`) và `native-combat/contracts/v1/*`
@@ -16,16 +16,12 @@
 
 ## 2. Resource Pool & Execution Channels
 
-1. **7-Seat Codex Cloud Fleet (`~/.codex-seats/{B1..B5,P1..P2}`):**
-   - Dùng `codex --cloud` qua **Windows ConPTY** (`tools/swarm-factory/cloud_dispatcher.py --transport conpty-cloud --concurrency <= 50 --launch-timeout-s 45 --settle-s 10`, không truyền `-c model_reasoning_effort` và ngắt PTY ngay sau khi lấy `session_id` để tránh idle timeout). Đã kiểm chứng `50/50` luồng đồng thời trong `29.95s`.
-2. **Local GPT Web Gateway (`http://127.0.0.1:3030` + `tools/swarm-factory/web_gateway_client.py`):**
-   - ChatGPT Web miễn phí không giới hạn, hỗ trợ `instant` / `standard` / `extended` / `extra_high` và bật trực tiếp plugin **GitHub (`defu2005/TFT`) + Google Drive (`TFT-Evidence`)** qua `tools: ["github", "google_drive"]`.
-3. **2× Tài khoản Google AI Pro (10 TB Drive + 2× Colab Pro)** và **OmniRoute (`http://127.0.0.1:20128`)**:
-   - Dùng OmniRoute tiết kiệm/có chủ đích cho review và tác vụ dev cần LLM; ưu tiên GPT Web + Codex Cloud cho khối lượng lớn.
+- 5 Business và 2 Plus: cả 7 profile local đã trả lời canary bằng gpt-6-luna. Codex Cloud B1 qua conpty-cloud với TFT Workspace trả session ID; chỉ tính là dispatch. Xem runbook trong [HANDOFF](../../HANDOFF.md).
+- Google AI Pro theo Product Owner: 1 trả phí có ưu đãi Colab, 2 trial, tổng 15 TB Drive. Đã đọc metadata thư mục TFT-Evidence qua một kết nối phụ. Chưa xác minh dung lượng trống hay GPU runtime.
+- Regular ChatGPT Web qua gpt-web-gateway là nguồn worker riêng. Kiểm tra /health và một prompt trước batch. Chi tiết cập nhật trong [biên bản ca](../agents/m0-resource-check.md).
+- GitHub Actions chạy CI; GitHub connector làm việc với PR. OmniRoute và AGY được kiểm tra riêng theo từng model.
 
----
-
-## 3. Backlog Snapshot (Đã hoàn thành `W4-01` → `W13-01`)
+## 3. Lịch sử backlog (Đã hoàn thành `W4-01` → `W13-01`)
 
 - **`W4-01` – `W8-03`:** `done` (HUD OCR, Chat Worker, Vodka/VOD intake, C++20 `native-combat` Order-0 `A01-A05`, `119` entries `labels_set19.manifest.json`).
 - **`W9-01` & `W9-02`:** `done` (Colab Set 19 calibration trong `checkpoints/set19-vo5bld3l` + OCR stress matrix + Set 19 lexicon disambiguation).
@@ -35,7 +31,7 @@
 
 ---
 
-## 4. Google Drive External State (`MyDrive/TFT-Evidence`, verified live)
+## 4. Drive IDs · snapshot lịch sử, ca này chỉ đọc metadata thư mục gốc
 
 | Tài nguyên Drive | Drive ID | Trạng thái live gần nhất |
 |---|---|---|
@@ -47,16 +43,12 @@
 
 ---
 
-## 5. Wave 14 — Việc còn lại tới bản phát hành sản phẩm
+## 5. Tiếp quản M0/M1
 
-1. **Hợp nhất Swarm Factory (PR #153, nhánh `feat/swarm-factory-v1`, SHA `b95cab24`):**
-   - Đã xanh 100% CI checks; xử lý nốt các comment mới của CodeRabbit trên `b95cab24` rồi `squash`-merge vào `master`.
-2. **Đóng gói & nghiệm thu end-to-end Windows Coach + Local Vision (`W14-01`):**
-   - Kiểm thử luồng đầy đủ trên Windows (`tools/windows-coach/` + `packages/local-vision/` + `src/coach/` + Rust MCP server) và tài liệu cài đặt/vận hành người dùng cuối.
-3. **Mở rộng `native-combat/` & `holdout-sealed` (`W14-02`):**
-   - Thiết kế & triển khai Order-2 (`a11..a15`) sau khi A06–A10 đã wire ổn định, đồng thời tiếp tục đồng bộ manifest khi `holdout-sealed/` (`29` -> `>= 50` `.mp4`) tăng thêm trên Drive.
-
----
+- [Bàn giao Wave 27](../../HANDOFF.md) và commit 40ede71a của VOD intake thay cho mục Wave 14 cũ. Các mục dưới W13 trong backlog giữ làm lịch sử. [Roadmap AI tự chơi](../superpowers/plans/2026-12-08-tft-coach-roadmap.md) ghi mục tiêu và phân việc mới.
+- Đọc [nguồn lực](../agents/m0-resource-check.md) và [ma trận Set 19](../agents/set19-m0-fidelity.md). Giữ riêng số đo mô phỏng với bằng chứng VOD thật.
+- Bắt đầu bằng `git fetch origin master`, `git log -5 --oneline origin/master`, `git show origin/master:docs/autonomous-backlog.json`; làm việc trong worktree riêng. Đo lại baseline ghi trong biên bản trước khi so policy.
+- M1: xác minh patch và trạng thái cần cho quyết định từ VOD, chạy lại môi trường tám ghế đã pin. Chỉ thử các cơ chế có bằng chứng. Coach realtime ở giai đoạn sau trong simulator/replay.
 
 ## 6. Guardrails
 
