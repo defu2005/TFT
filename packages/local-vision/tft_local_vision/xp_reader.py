@@ -15,6 +15,24 @@ LEGAL_XP_TARGETS = frozenset({2, 4, 6, 10, 12, 16, 20, 24, 32, 34, 36, 40, 48, 5
 _VALID_EVIDENCE_KINDS = frozenset({"real", "synthetic", "unknown"})
 
 
+def _normalize_xp_contrast(gray: Image.Image) -> Image.Image | None:
+    """Stretch readable dark-stream XP crops while leaving flat crops untouched."""
+    histogram = gray.histogram()
+    n = gray.width * gray.height
+    if n <= 0:
+        return None
+    vals: list[int] = []
+    for intensity, count in enumerate(histogram):
+        vals.extend([intensity] * count)
+    p50 = vals[max(0, min(n - 1, int(0.50 * n)))]
+    p99 = vals[max(0, min(n - 1, int(0.99 * n)))]
+    if p99 >= 225 or p99 - p50 < 45:
+        return None
+    upper = max(p50 + 1, p99)
+    lut = [max(0, min(255, round((value - p50) * 255 / (upper - p50)))) for value in range(256)]
+    return gray.point(lut)
+
+
 def _finite_float(value: Any, name: str) -> float:
     if isinstance(value, bool):
         raise ValueError(f"{name} must be a finite number")
@@ -189,51 +207,49 @@ class LocalXpReader:
         gray = ImageOps.grayscale(im)
         thresholds = [self.fg_threshold]
         thresholds.extend(value for value in self.fallback_thresholds if value not in thresholds)
-        valid: list[tuple[int, float, int, int]] = []
+        def sweep(source: Image.Image) -> list[tuple[int, float, int, int]]:
+            found: list[tuple[int, float, int, int]] = []
+            for threshold in thresholds:
+                boxes = segment_glyph_boxes(
+                    source, fg_thresh=threshold, min_height_ratio=0.08, split_wide=True
+                )
+                for left_boxes, right_boxes in self._candidate_splits(source, boxes):
+                    current, current_score = self._decode_group(source, left_boxes)
+                    target, target_score = self._decode_group(source, right_boxes)
+                    if current is None or target is None or current_score is None or target_score is None:
+                        continue
+                    if not (0 <= current <= target and target > 0):
+                        continue
+                    if self.legal_targets is not None and target not in self.legal_targets:
+                        continue
+                    found.append((threshold, min(current_score, target_score), current, target))
+                    if (
+                        threshold >= 160 and current < 10 and len(left_boxes) == 1
+                        and len(boxes) > len(left_boxes) and len(boxes[len(left_boxes)]) == 4
+                        and len(left_boxes[0]) == 4
+                    ):
+                        slash_x1 = boxes[len(left_boxes)][0]
+                        if slash_x1 > left_boxes[0][0] and slash_x1 <= source.width:
+                            left_crop = source.crop((0, 0, slash_x1, source.height))
+                            for low_t in thresholds:
+                                if low_t >= threshold or low_t < 115:
+                                    continue
+                                low_boxes = segment_glyph_boxes(
+                                    left_crop, fg_thresh=low_t, min_height_ratio=0.08, split_wide=True
+                                )
+                                if len(low_boxes) != 2:
+                                    continue
+                                low_cur, low_score = self._decode_group(left_crop, low_boxes)
+                                if (low_cur is not None and low_score is not None and 10 <= low_cur <= target
+                                        and low_cur % 10 == current):
+                                    found.append((low_t, min(low_score, target_score), low_cur, target))
+            return found
 
-        for threshold in thresholds:
-            boxes = segment_glyph_boxes(
-                gray, fg_thresh=threshold, min_height_ratio=0.08, split_wide=True
-            )
-            for left_boxes, right_boxes in self._candidate_splits(gray, boxes):
-                current, current_score = self._decode_group(gray, left_boxes)
-                target, target_score = self._decode_group(gray, right_boxes)
-                if current is None or target is None or current_score is None or target_score is None:
-                    continue
-                if not (0 <= current <= target and target > 0):
-                    continue
-                if self.legal_targets is not None and target not in self.legal_targets:
-                    continue
-                valid.append((threshold, min(current_score, target_score), current, target))
-                # Recover thin anti-aliased leading '1' (e.g. '10/68' clipped to '0/68' at t>=160)
-                # by re-segmenting strictly left of the verified slash at lower thresholds.
-                if (
-                    threshold >= 160
-                    and current < 10
-                    and len(left_boxes) == 1
-                    and len(boxes) > len(left_boxes)
-                    and len(boxes[len(left_boxes)]) == 4
-                    and len(left_boxes[0]) == 4
-                ):
-                    slash_x1 = boxes[len(left_boxes)][0]
-                    if slash_x1 > left_boxes[0][0] and slash_x1 <= gray.width:
-                        left_crop = gray.crop((0, 0, slash_x1, gray.height))
-                        for low_t in thresholds:
-                            if low_t >= threshold or low_t < 115:
-                                continue
-                            low_boxes = segment_glyph_boxes(
-                                left_crop, fg_thresh=low_t, min_height_ratio=0.08, split_wide=True
-                            )
-                            if len(low_boxes) != 2:
-                                continue
-                            low_cur, low_score = self._decode_group(left_crop, low_boxes)
-                            if (
-                                low_cur is not None
-                                and low_score is not None
-                                and 10 <= low_cur <= target
-                                and low_cur % 10 == current
-                            ):
-                                valid.append((low_t, min(low_score, target_score), low_cur, target))
+        valid = sweep(gray)
+        if not valid:
+            stretched = _normalize_xp_contrast(gray)
+            if stretched is not None:
+                valid = sweep(stretched)
 
         if not valid:
             return self._unknown()
