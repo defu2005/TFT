@@ -1,0 +1,17 @@
+# Nhật ký quyết định kỹ thuật
+
+## 2026-12-08 · TFT Coach realtime và AI chiến thuật
+
+Product Owner xác nhận hai đích: tư vấn nhanh nhất có thể trong trận và phát triển AI chơi TFT mạnh. Roadmap đề xuất đo độ trễ từ thay đổi màn hình tới lời khuyên hiển thị cùng chất lượng nước đi, dùng chung biểu diễn trạng thái/hành động giữa coach live và đánh giá offline. Thay phạm vi roadmap ngày 08/12 vốn lấy tư vấn kinh tế làm trọng tâm 90 ngày. Kinh tế vẫn là bài thử đầu tiên. [Roadmap và cách kiểm chứng](superpowers/plans/2026-12-08-tft-coach-roadmap.md).
+
+## 2026-12-08 · AI tự chơi trước, coach sau
+
+Theo chỉ đạo mới của Product Owner, mục này thay quyết định “TFT Coach realtime và AI chiến thuật” ở trên về thứ tự phát triển. Ưu tiên xây agent tự chơi trọn trận, hướng tới vượt người chơi mạnh nhất, đo sức chơi trong môi trường đánh giá độc lập rồi dùng quyết định của cùng policy cho coach realtime. Cách này cho phép kiểm chứng năng lực chiến thuật trước khi đầu tư vào giao diện. [Roadmap và các mốc đánh giá](superpowers/plans/2026-12-08-tft-coach-roadmap.md).
+
+## 2026-12-08 · Đánh giá flex và phát triển song song
+
+Bổ sung quyết định AI tự chơi trước: đo hạng tổng thể, khả năng cứu hạng ở thế xấu và chuyển lợi thế ở thế đẹp. Tái sử dụng arena tám ghế và clone, kiểm chứng Set 19 trước khi suy rộng kết quả. Chia nhóm mô phỏng, policy, dữ liệu, đánh giá, huấn luyện và audit độc lập. Đề xuất thử search và league theo từng mốc sau khi đo tốc độ và độ sát thực tế của sim. [Cơ sở, đối chứng và ETA](superpowers/plans/2026-12-08-tft-coach-roadmap.md).
+
+## 2026-12-09 · Bổ sung GPT Chat thường vào phân bổ nguồn lực
+
+Theo xác nhận của Product Owner, B3 dùng ChatGPT Web qua gpt-web-gateway cho nhãn nháp trên VOD; P1 kiểm chất lượng. Theo dõi công suất thực tế của gateway riêng để dự toán tốc độ tạo dữ liệu. [Kế hoạch](superpowers/plans/2026-12-08-tft-coach-roadmap.md) · [Runbook gateway](../HANDOFF.md).

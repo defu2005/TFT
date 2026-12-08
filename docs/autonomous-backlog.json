@@ -5,7 +5,7 @@
     "master",
     "codex/ram-region-errors"
   ],
-  "updated_at": "2026-12-07T15:54:00Z",
+  "updated_at": "2026-12-09T03:07:59+07:00",
   "items": [
     {
       "id": "W4-01",
@@ -247,6 +247,45 @@
         "Pass blind holdout-sealed Gate G1 (>= 90% accuracy, 0 unknown_coercion) and p95 per-frame latency < 15ms on local CPU/ONNX without Tesseract."
       ],
       "notes": "Completed Waves 13 Phase 1-3a + PRs #135-#152 (merged on master at b9461a2c): DirtyRegionTracker, zero-Tesseract LocalHudVisionReader + DigitTemplateModel + IconIndex + LocalVisionPipeline + Rust vision-core parity + Node localVisionSource + Windows Coach check_local_vision_ready() (23/23 local-vision tests, 3/3 monorepo-resolution tests, 291/291 npm test, 19/19 windows-live harness PASS). Closed blind holdout Gate G1 benchmark on 64 real frames (manifests/evidence/local-vision-gate-g1-receipt.v1.json): decision=PASS, 59/64 (92.19%), unknown_coercion=0, p50_ms=1.705, p95_ms=3.109, p99_ms=3.494, zero_subprocess_verified=true."
+    },
+    {
+      "id": "W27-HANDOFF",
+      "wave": "Wave 27",
+      "title": "Wave 27 handoff and baseline",
+      "status": "done",
+      "priority": 1,
+      "owner_tier": "orchestrator",
+      "branch": "codex/m0-readiness-20261209",
+      "verification": [
+        "See HANDOFF.md at 34764411"
+      ],
+      "notes": "Latest base 40ede71a also updates Set 19 intake queue."
+    },
+    {
+      "id": "AI-M0",
+      "wave": "AI M0",
+      "title": "Resource checks, arena baseline and Set 19 fidelity",
+      "status": "done",
+      "priority": 1,
+      "owner_tier": "orchestrator",
+      "branch": "codex/m0-readiness-20261209",
+      "verification": [
+        "Reproduce lobby, null control and real VOD check"
+      ],
+      "notes": "See docs/agents/m0-resource-check.md and docs/agents/set19-m0-fidelity.md."
+    },
+    {
+      "id": "AI-M1",
+      "wave": "AI M1",
+      "title": "Full lobby agent in declared simulator scope and patch verification",
+      "status": "in_progress",
+      "priority": 2,
+      "owner_tier": "sim",
+      "branch": "codex/m0-readiness-20261209",
+      "verification": [
+        "Reproduce full lobby and confirm transitions on patch-verified observations"
+      ],
+      "notes": "Synthetic lobby work started. Set 19 fidelity tracked separately."
     }
   ]
 }
