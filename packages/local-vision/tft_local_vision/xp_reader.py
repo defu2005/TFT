@@ -11,7 +11,7 @@ from .dirty_region import _normalized_pixel_box
 
 # Bottom-left HUD XP fraction ("2/10", "26/68") right beside "Lv. x" on 1920x1080 TFT overlays.
 DEFAULT_XP_BOX_1080P: tuple[float, float, float, float] = (0.238, 0.818, 0.275, 0.842)
-LEGAL_XP_TARGETS = frozenset({2, 4, 6, 10, 12, 16, 20, 24, 32, 36, 40, 48, 56, 60, 64, 68, 72, 76, 80, 84, 88, 100})
+LEGAL_XP_TARGETS = frozenset({2, 4, 6, 10, 12, 16, 20, 24, 32, 34, 36, 40, 48, 56, 58, 60, 64, 68, 72, 76, 80, 84, 88, 100})
 _VALID_EVIDENCE_KINDS = frozenset({"real", "synthetic", "unknown"})
 
 
@@ -43,7 +43,7 @@ class LocalXpReader:
         min_digit_score: float = 0.56,
         min_margin: float = 0.02,
         fg_threshold: int = 120,
-        fallback_thresholds: tuple[int, ...] = (120, 110, 145, 185, 200),
+        fallback_thresholds: tuple[int, ...] = (120, 110, 145, 160, 172, 185, 200),
         legal_targets: frozenset[int] | None = LEGAL_XP_TARGETS,
     ) -> None:
         self.model = model
@@ -189,7 +189,7 @@ class LocalXpReader:
         gray = ImageOps.grayscale(im)
         thresholds = [self.fg_threshold]
         thresholds.extend(value for value in self.fallback_thresholds if value not in thresholds)
-        valid: list[tuple[float, int, int]] = []
+        valid: list[tuple[int, float, int, int]] = []
 
         for threshold in thresholds:
             boxes = segment_glyph_boxes(
@@ -204,11 +204,66 @@ class LocalXpReader:
                     continue
                 if self.legal_targets is not None and target not in self.legal_targets:
                     continue
-                valid.append((min(current_score, target_score), current, target))
+                valid.append((threshold, min(current_score, target_score), current, target))
+                # Recover thin anti-aliased leading '1' (e.g. '10/68' clipped to '0/68' at t>=160)
+                # by re-segmenting strictly left of the verified slash at lower thresholds.
+                if (
+                    threshold >= 160
+                    and current < 10
+                    and len(left_boxes) == 1
+                    and len(boxes) > len(left_boxes)
+                    and len(boxes[len(left_boxes)]) == 4
+                    and len(left_boxes[0]) == 4
+                ):
+                    slash_x1 = boxes[len(left_boxes)][0]
+                    if slash_x1 > left_boxes[0][0] and slash_x1 <= gray.width:
+                        left_crop = gray.crop((0, 0, slash_x1, gray.height))
+                        for low_t in thresholds:
+                            if low_t >= threshold or low_t < 115:
+                                continue
+                            low_boxes = segment_glyph_boxes(
+                                left_crop, fg_thresh=low_t, min_height_ratio=0.08, split_wide=True
+                            )
+                            if len(low_boxes) != 2:
+                                continue
+                            low_cur, low_score = self._decode_group(left_crop, low_boxes)
+                            if (
+                                low_cur is not None
+                                and low_score is not None
+                                and 10 <= low_cur <= target
+                                and low_cur % 10 == current
+                            ):
+                                valid.append((low_t, min(low_score, target_score), low_cur, target))
 
         if not valid:
             return self._unknown()
-        confidence, current, target = max(valid, key=lambda entry: entry[0])
+        # Prefer a complete leading '1' over a clipped one-digit reading when both
+        # are independently decoded against the same target.
+        min_complete_conf = max(56.0, self.min_digit_score * 100.0)
+        complete = [
+            candidate for candidate in valid
+            if candidate[2] >= 10 and candidate[1] >= min_complete_conf
+            and any(other[3] == candidate[3] and other[2] == candidate[2] % 10
+                    for other in valid)
+        ]
+        if complete:
+            confidence, current, target = max(complete, key=lambda entry: (entry[1], entry[0]))[1:]
+        else:
+            # Higher thresholds are less prone to blooming. Give them enough
+            # weight to resolve close confidence differences, and prefer a
+            # target repeated across high-threshold passes over a one-off bloom.
+            high_threshold_votes = {
+                candidate[3]: len({entry[0] for entry in valid if entry[0] >= 160 and entry[3] == candidate[3]})
+                for candidate in valid
+            }
+            threshold, confidence, current, target = max(
+                valid,
+                key=lambda entry: (
+                    high_threshold_votes[entry[3]],
+                    entry[1] + (12.0 if entry[0] >= 160 else 0.0),
+                    entry[1],
+                ),
+            )
         return {
             "schema": "tft.local_vision.xp.v1",
             "unknown_policy": "unknown != 0",
