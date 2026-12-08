@@ -103,12 +103,44 @@ class TestMlpDigitModel(unittest.TestCase):
                 json.dumps({"f1": {"hud_visible": True, "split": "holdout", "image_path": "x.png", "gold": 10}}),
                 encoding="utf-8",
             )
+            with mock.patch.dict(sys.modules, {"sklearn": None, "sklearn.neural_network": None}):
+                with self.assertRaises(ValueError):
+                    train_digit_mlp.main(["--truth", str(meta_holdout), "--out", str(tmp_dir / "out.json")])
+
+            top_split = tmp_dir / "top_split_bad.json"
+            top_split.write_text(
+                json.dumps({"split": "holdout-sealed", "f1": {"hud_visible": True, "image_path": "x.png", "gold": 10}}),
+                encoding="utf-8",
+            )
             with self.assertRaises(ValueError):
-                train_digit_mlp.main(["--truth", str(meta_holdout), "--out", str(tmp_dir / "out.json")])
+                train_digit_mlp.main(["--truth", str(top_split), "--out", str(tmp_dir / "out.json")])
+
+            img_holdout = tmp_dir / "img_holdout_bad.json"
+            img_holdout.write_text(
+                json.dumps({"f1": {"hud_visible": True, "image_path": "data/holdout-sealed/frame.png", "gold": 10}}),
+                encoding="utf-8",
+            )
+            with self.assertRaises(ValueError):
+                train_digit_mlp.main(["--truth", str(img_holdout), "--out", str(tmp_dir / "out.json")])
 
     def test_schema_validation_rejects_bad_dims(self) -> None:
         with self.assertRaises(ValueError):
             MlpDigitClassifier.from_payload({"schema": MLP_SCHEMA, "layers": []})
+        with self.assertRaises(ValueError):
+            MlpDigitClassifier.from_payload({"schema": MLP_SCHEMA, "layers": ["not-a-dict"]})
+        with self.assertRaises(ValueError):
+            MlpDigitClassifier.from_payload({"schema": MLP_SCHEMA, "temperature": None, "layers": []})
+        with self.assertRaises(ValueError):
+            MlpDigitClassifier([{"weights": [[0.0] * PATCH_DIM] * 9, "bias": [0.0] * 9, "activation": "linear"}])
+        with self.assertRaises(ValueError):
+            MlpDigitClassifier(
+                [{"weights": [[float("nan")] + [0.0] * (PATCH_DIM - 1)] * 10, "bias": [0.0] * 10, "activation": "linear"}]
+            )
+        with tempfile.TemporaryDirectory() as tmp:
+            bad_json = Path(tmp) / "bad_list.json"
+            bad_json.write_text("[]", encoding="utf-8")
+            with self.assertRaises(ValueError):
+                load_digit_model_from_path(bad_json)
 
 
 if __name__ == "__main__":

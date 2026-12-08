@@ -54,6 +54,8 @@ class MlpDigitClassifier:
         parsed_layers: list[dict[str, Any]] = []
         expected_in = PATCH_DIM
         for idx, layer in enumerate(layers):
+            if not isinstance(layer, dict):
+                raise ValueError(f"layers[{idx}] must be a JSON object")
             weights = _validate_matrix(layer.get("weights"), expected_in, f"layers[{idx}].weights")
             out_dim = len(weights)
             bias = _validate_vector(layer.get("bias"), out_dim, f"layers[{idx}].bias")
@@ -80,10 +82,13 @@ class MlpDigitClassifier:
     def from_payload(cls, payload: dict[str, Any]) -> "MlpDigitClassifier":
         if not isinstance(payload, dict) or payload.get("schema") != MLP_SCHEMA:
             raise ValueError(f"Expected MLP schema {MLP_SCHEMA!r}")
-        return cls(
-            payload.get("layers") or [],
-            temperature=float(payload.get("temperature", 1.0)),
-        )
+        raw_temp = payload.get("temperature", 1.0)
+        if not isinstance(raw_temp, (int, float)) or isinstance(raw_temp, bool):
+            raise ValueError(f"temperature must be a finite number > 0, got {raw_temp!r}")
+        raw_layers = payload.get("layers")
+        if not isinstance(raw_layers, list):
+            raise ValueError("MLP 'layers' must be a list")
+        return cls(raw_layers, temperature=float(raw_temp))
 
     @classmethod
     def from_file(cls, path: str | Path) -> "MlpDigitClassifier":

@@ -158,9 +158,11 @@ def load_digit_model_from_path(
     if path.suffix.lower() == ".onnx":
         return OnnxDigitClassifier(path, image_size=image_size)
     payload = json.loads(path.read_text(encoding="utf-8"))
-    if isinstance(payload, dict) and payload.get("schema") == MLP_SCHEMA:
+    if not isinstance(payload, dict):
+        raise ValueError("Digit model JSON payload must be an object")
+    if payload.get("schema") == MLP_SCHEMA:
         return MlpDigitClassifier.from_payload(payload)
-    templates = payload.get("templates", {}) if isinstance(payload, dict) else {}
+    templates = payload.get("templates", {})
     if not isinstance(templates, dict):
         raise ValueError("Digit template model 'templates' field must be an object")
     return DigitTemplateModel(templates)

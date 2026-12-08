@@ -73,6 +73,14 @@ def _augmented_patches(
     return out
 
 
+def _assert_not_holdout_path(path: Path, label: str) -> None:
+    candidates = (str(path), str(path.resolve(strict=False)))
+    for raw in candidates:
+        norm = raw.replace("\\", "/").lower()
+        if "holdout-sealed" in norm or "holdout_sealed" in norm:
+            raise ValueError(f"Policy violation: refuse training from holdout-sealed {label}: {path!r}")
+
+
 def _extract_training_samples(
     truth: dict,
     profiles_to_try: list[dict],
@@ -84,14 +92,16 @@ def _extract_training_samples(
     samples_y: list[int] = []
     used_frames = 0
 
+    if "holdout" in str(truth.get("split", "")).lower():
+        raise ValueError("Policy violation: top-level holdout split in training truth.")
+
     for fname, meta in sorted(truth.items()):
         if not isinstance(meta, dict):
             continue
         if "holdout" in str(meta.get("split", "")).lower():
             raise ValueError(f"Policy violation: holdout entry {fname!r} in training truth.")
         img_path = Path(meta["image_path"])
-        if "holdout-sealed" in str(img_path).lower() or "holdout_sealed" in str(img_path).lower():
-            raise ValueError(f"Policy violation: holdout-sealed image {img_path!r} in training truth.")
+        _assert_not_holdout_path(img_path, "image")
         if not img_path.is_file():
             continue
 
@@ -123,27 +133,31 @@ def _extract_training_samples(
                     if exp_gold is not None:
                         g_crop = ImageOps.grayscale(rgb.crop(_pixel_box(p_cfg["gold"], rgb.size)))
                         if not gold_extracted:
+                            exp_str = str(exp_gold)
+                            untrimmed_boxes = [
+                                b
+                                for b in segment_glyph_boxes(g_crop, fg_thresh=fg_thresh, min_height_ratio=0.35)
+                                if (b[3] - b[1]) >= max(6, round(g_crop.height * 0.40))
+                            ]
                             for trim in (0.0, 0.18):
                                 sub = (
                                     g_crop
                                     if trim == 0.0
                                     else g_crop.crop((round(g_crop.width * trim), 0, g_crop.width, g_crop.height))
                                 )
-                                all_boxes = [
-                                    b
-                                    for b in segment_glyph_boxes(sub, fg_thresh=fg_thresh, min_height_ratio=0.35)
-                                    if (b[3] - b[1]) >= max(6, round(sub.height * 0.40))
-                                ]
-                                exp_str = str(exp_gold)
-                                if trim == 0.0 and len(all_boxes) > len(exp_str):
-                                    # Leading objects before right-aligned gold digits are coin/decoration non-digits
-                                    for nd_box in all_boxes[: -len(exp_str)]:
-                                        for p in (_augmented_patches(sub, nd_box) if augment else [extract_patch(sub, nd_box)]):
-                                            if any(p):
-                                                samples_x.append(p)
-                                                samples_y.append(10)
                                 boxes = _collect_digit_boxes(sub, exp_str, fg_thresh)
                                 if boxes is not None:
+                                    # Harvest leading coin/decoration boxes only after profile/digit match is verified
+                                    if len(untrimmed_boxes) > len(exp_str):
+                                        for nd_box in untrimmed_boxes[: -len(exp_str)]:
+                                            for p in (
+                                                _augmented_patches(g_crop, nd_box)
+                                                if augment
+                                                else [extract_patch(g_crop, nd_box)]
+                                            ):
+                                                if any(p):
+                                                    samples_x.append(p)
+                                                    samples_y.append(10)
                                     for ch, box in zip(exp_str, boxes):
                                         patches = _augmented_patches(sub, box) if augment else [extract_patch(sub, box)]
                                         for p in patches:
@@ -161,14 +175,14 @@ def _extract_training_samples(
                         boxes = segment_glyph_boxes(l_crop, fg_thresh=fg_thresh, min_height_ratio=0.32)
                         clean = [b for b in boxes if (b[3] - b[1]) >= max(6, round(l_crop.height * 0.35))]
                         if len(clean) > len(l_str):
-                            # Prefix letters ('Lv'/'Lvl') are valid non-digit OOD negatives
-                            for nd_box in clean[: -len(l_str)]:
-                                patch = extract_patch(l_crop, nd_box)
-                                if any(patch):
-                                    samples_x.append(patch)
-                                    samples_y.append(10)
                             cand = clean[-len(l_str) :]
                             if all((b[2] - b[0]) <= round((b[3] - b[1]) * 1.05) for b in cand):
+                                # Prefix letters ('Lv'/'Lvl') are valid non-digit OOD negatives
+                                for nd_box in clean[: -len(l_str)]:
+                                    patch = extract_patch(l_crop, nd_box)
+                                    if any(patch):
+                                        samples_x.append(patch)
+                                        samples_y.append(10)
                                 for ch, box in zip(l_str, cand):
                                     patches = _augmented_patches(l_crop, box) if augment else [extract_patch(l_crop, box)]
                                     for p in patches:
@@ -198,9 +212,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--no-augment", action="store_true")
     args = parser.parse_args(argv)
 
-    truth_str = str(args.truth.resolve()).lower()
-    if "holdout-sealed" in truth_str or "holdout_sealed" in truth_str:
-        raise ValueError("Policy violation: refuse training from holdout-sealed path.")
+    _assert_not_holdout_path(args.truth, "truth path")
 
     truth = json.loads(args.truth.read_text(encoding="utf-8"))
     prof = json.loads(args.profile.read_text(encoding="utf-8"))
@@ -233,7 +245,7 @@ def main(argv: list[str] | None = None) -> int:
         for row in rows:
             balanced_x.append(row)
             balanced_y.append(d)
-        while sum(1 for y in balanced_y if y == d) < max_cnt:
+        for _ in range(max_cnt - len(rows)):
             balanced_x.append(rng.choice(rows))
             balanced_y.append(d)
 
