@@ -62,6 +62,7 @@ def evaluate_holdout(
     max_p95_ms: float = 15.0,
     receipt_out: Path | str | None = None,
     reader: LocalHudVisionReader | None = None,
+    pipeline: object | None = None,
 ) -> dict:
     """Evaluate LocalHudVisionReader on a truth manifest and emit a Gate G1 receipt."""
     if evidence_kind not in ("real", "synthetic"):
@@ -83,13 +84,16 @@ def evaluate_holdout(
         raise RuntimeError(f"No evaluation frames loaded from {t_path}")
 
     eval_reader = reader
-    if eval_reader is None:
+    if eval_reader is None and pipeline is None:
         m_path = Path(model_path) if model_path is not None else DEFAULT_MODEL
         eval_reader = LocalHudVisionReader(model=DigitTemplateModel.from_file(m_path))
 
     latencies: list[float] = []
     correct_count = 0
     unknown_coercion = 0
+    hp_total = hp_correct = 0
+    stage_total = stage_correct = 0
+    shop_price_total = shop_price_correct = 0
 
     def _forbid_subprocess(*_args, **_kwargs):
         raise RuntimeError("Zero-Tesseract violation: subprocess invoked")
@@ -98,29 +102,69 @@ def evaluate_holdout(
         mock.patch("subprocess.run", side_effect=_forbid_subprocess),
         mock.patch("subprocess.Popen", side_effect=_forbid_subprocess),
     ):
-        eval_reader.read(frames[0][2])  # Warmup outside timing list
+        if pipeline is not None:
+            pipeline.reset()
+            pipeline.process_frame(frames[0][2])  # Warmup outside timing list
+        else:
+            eval_reader.read(frames[0][2])  # Warmup outside timing list
         for _key, meta, im in frames:
-            res = eval_reader.read(im)
-            latencies.append(float(res.get("latencyMs", 0.0)))
+            if pipeline is not None:
+                pipeline.reset()
+                res = pipeline.process_frame(im)
+                latencies.append(float(res.get("latency_ms", res.get("latencyMs", 0.0))))
+            else:
+                res = eval_reader.read(im)
+                latencies.append(float(res.get("latencyMs", 0.0)))
             exp_hud = bool(meta.get("hud_visible"))
             exp_g = meta.get("gold")
             exp_l = meta.get("level")
             pg = res.get("gold")
             pl = res.get("level")
+            php = res.get("hp")
+            pstage = res.get("stage")
+            pshop = list(res.get("shopPrices") or [])
             det = bool(res.get("hudDetected"))
 
             if not exp_hud:
-                if pg is None and pl is None and not det:
+                extra_non_null = (
+                    ("hp" in meta and php is not None)
+                    or ("stage" in meta and pstage is not None)
+                    or ("shop_prices" in meta and any(p is not None for p in pshop))
+                )
+                if pg is None and pl is None and not det and not extra_non_null:
                     correct_count += 1
                 else:
                     unknown_coercion += 1
             else:
                 if (exp_g is None and pg is not None) or (exp_l is None and pl is not None):
                     unknown_coercion += 1
-                elif exp_g is None and exp_l is None and det:
+                elif exp_g is None and exp_l is None and det and meta.get("hp") is None and meta.get("stage") is None:
                     unknown_coercion += 1
                 elif pg == exp_g and pl == exp_l:
                     correct_count += 1
+
+                if "hp" in meta:
+                    hp_total += 1
+                    if meta["hp"] is None and php is not None:
+                        unknown_coercion += 1
+                    elif php == meta["hp"]:
+                        hp_correct += 1
+
+                if "stage" in meta:
+                    stage_total += 1
+                    if meta["stage"] is None and pstage is not None:
+                        unknown_coercion += 1
+                    elif pstage == meta["stage"]:
+                        stage_correct += 1
+
+                if "shop_prices" in meta and isinstance(meta["shop_prices"], list):
+                    for idx, exp_p in enumerate(meta["shop_prices"]):
+                        pred_p = pshop[idx] if idx < len(pshop) else None
+                        shop_price_total += 1
+                        if exp_p is None and pred_p is not None:
+                            unknown_coercion += 1
+                        elif pred_p == exp_p:
+                            shop_price_correct += 1
 
     sample_count = len(frames)
     accuracy = round(correct_count / sample_count, 5)
@@ -154,6 +198,15 @@ def evaluate_holdout(
         "max_p95_ms": float(max_p95_ms),
         "zero_subprocess_verified": True,
     }
+    if hp_total > 0:
+        receipt["hp_sample_count"] = hp_total
+        receipt["hp_accuracy"] = round(hp_correct / hp_total, 5)
+    if stage_total > 0:
+        receipt["stage_sample_count"] = stage_total
+        receipt["stage_accuracy"] = round(stage_correct / stage_total, 5)
+    if shop_price_total > 0:
+        receipt["shop_price_slot_count"] = shop_price_total
+        receipt["shop_price_accuracy"] = round(shop_price_correct / shop_price_total, 5)
     if receipt_out is not None:
         out_path = Path(receipt_out)
         out_path.parent.mkdir(parents=True, exist_ok=True)

@@ -4,6 +4,7 @@ from .dirty_region import DirtyRegionTracker
 from .digit_reader import DigitTemplateModel, LocalHudVisionReader
 from .icon_matcher import IconIndex, compute_icon_descriptor
 from .hp_stage_reader import LocalHpStageReader
+from .onnx_digit_model import OnnxDigitClassifier, load_digit_classifier
 from .pipeline import LocalVisionPipeline, to_hud_snapshot
 from .shop_price_reader import LocalShopPriceReader
 
@@ -16,5 +17,7 @@ __all__ = [
     "LocalHpStageReader",
     "LocalVisionPipeline",
     "LocalShopPriceReader",
+    "OnnxDigitClassifier",
+    "load_digit_classifier",
     "to_hud_snapshot",
 ]
