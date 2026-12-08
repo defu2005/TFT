@@ -508,3 +508,13 @@ Doc ket qua: doi unit lam teacher tot hon ro rang tren seed giu-lai, va null kho
 - Nguong "da hoc" 70% duoc dat sau khi da xem so lieu, nen khong duoc coi la tieu chi trung lap.
 - Ket qua theo loai (BUY_SHOP 74-82%, BUY_XP 71-77%, PICK_AUGMENT ~60%, REROLL_AUGMENT 0%) la phan co y nghia. Ket qua vs scripted can doc cung canh bao nay.
 - Nghien cuu theo patch: xem `docs/knowledge/`. Thiet ke: `docs/PATCH_MODEL.md`. Transfer test chua chay.
+
+## M0 · Arena tám ghế trên máy local
+
+Chạy từ gốc repo với Python 3.11+, venv và bản TFT_GOAT ghim trong [cloud_setup.sh](scripts/cloud_setup.sh). Cài numpy, pydantic>=2.6, httpx, riotwatcher, gymnasium và pettingzoo trong venv. Trên Windows đặt PYTHONPATH trỏ tới hai thư mục src thực tế của hai checkout (phân cách bằng dấu chấm phẩy).
+
+    python tft-sim/scripts/local_arena_pilot.py --first-seed 193000 --lobbies 16
+
+Lệnh ghi JSON ra stdout. Pilot chạy EngineResolver với dữ liệu synth-fullrecipe, chia tám ghế 4/4. So scripted với random, rồi chạy scripted với chính scripted trên dải seed riêng. Cùng một seed được chạy lại trong arena mới để kiểm tổng số bước, chuỗi hành động và hạng từng ghế. Lobbies/giờ tính riêng từng nhóm, đo trên một worker, không gồm khởi tạo môi trường, replay hay bootstrap. Khi so tốc độ giữa hai máy cần chạy lại ít nhất một batch không có tải cạnh tranh.
+
+Mẫu scripted dùng trực tiếp trạng thái nội bộ của simulator. Giá trị đo được áp dụng cho đường chạy tổng hợp này; các tuyên bố sức chơi Set 19 cần agent dùng quan sát hợp lệ, luật đúng patch và đối chiếu dữ liệu trận thật. [Kết quả pilot](results/fixed/m0-local-arena-20261209.json).
