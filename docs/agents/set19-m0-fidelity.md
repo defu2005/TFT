@@ -12,21 +12,15 @@
 
 ## Tái hiện trên dữ liệu VOD thật
 
-Bốn tệp JSON là đầu ra gắn nhãn trước đây trên VOD, không phải bản ghi engine. Dùng thư mục scratch không niêm phong của handoff làm `$s`. Từ gốc monorepo chạy:
+[Nhãn HP từ 10 segment](../../manifests/evidence/set19-m0-hp-timeline.v1.json) giữ nguyên tất cả 160 điểm thời gian, HP, stage, phase và giá trị thiếu từ bốn nguồn gắn nhãn VOD. Mỗi segment có tên clip, chỉ mục nguồn và SHA-256 của manifest gốc; bảng nguồn ghi tên và SHA-256 của bốn JSON trước khi chuẩn hóa. Từ gốc checkout chỉ cần Python và tệp đã lưu trong Git:
 
-```powershell
-$inputs = @(
-    'w19_full_extract/full_60s_16domain_10x_extra_high.json'
-    'w24_vod_batch_3x.json'
-    'w25_vod_batch_3x.json'
-    'w26_vod_batch_3x.json'
-) | ForEach-Object { Join-Path $s $_ }
-python tools/swarm-factory/mine_combat_loss_segments.py --inputs $inputs
+```sh
+python tools/swarm-factory/mine_combat_loss_segments.py --inputs manifests/evidence/set19-m0-hp-timeline.v1.json
 ```
 
 **Kết quả đợt này:** 10 segment, 160 frame, 2 lần giảm HP từ nhãn. Clip `youtube-9Fp0ANW4xhk-late60s`, stage gắn nhãn 6-1 và t=8s, 75→63; clip `GslQdjzU0Rk`, stage gắn nhãn 2-5 và t=15s, 96→93. Miner trả `phase=null` cho cả hai. Tên clip và kết quả HP chưa xác định được patch/hotfix hoặc toàn bộ trạng thái tiền combat.
 
-Kiểm mắt độc lập trên HUD clip đầu thấy cùng avatar hiển thị 75 tại 4s và 63 tại 8s. Hai ảnh trong `match_chunks_w26_9Fp0_late/chunk_01` khớp SHA-256 của manifest:
+Phép kiểm ảnh riêng dưới đây dùng cache local, không chạy chỉ từ checkout. Kiểm mắt độc lập trên HUD clip đầu thấy cùng avatar hiển thị 75 tại 4s và 63 tại 8s. Hai ảnh trong `match_chunks_w26_9Fp0_late/chunk_01` khớp SHA-256 của manifest:
 
 | Ảnh nguồn | SHA-256 |
 |---|---|

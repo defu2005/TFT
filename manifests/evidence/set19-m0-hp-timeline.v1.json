@@ -1,0 +1,265 @@
+{
+  "schema": "tft.evidence.hp_timeline.v1",
+  "evidence_kind": "real",
+  "patch_id": null,
+  "sources": [
+    {
+      "name": "w19_full_extract/full_60s_16domain_10x_extra_high.json",
+      "sha256": "d9ac640ced40054bdf69c22bc8b61a0d590c644d7b565ce1d69d5a2529482fdd"
+    },
+    {
+      "name": "w24_vod_batch_3x.json",
+      "sha256": "402addcdc5d7fc696ae72460da50f64f169ae52a344ac3654e26824bd5fbc17c"
+    },
+    {
+      "name": "w25_vod_batch_3x.json",
+      "sha256": "4c4a62f9921866542f09268b00e39b0878c9c7d73248666dd2b761d65cf009cf"
+    },
+    {
+      "name": "w26_vod_batch_3x.json",
+      "sha256": "46654f5c3dc52632185d36eb22bf1638732098f6542dfd6e67c4e530caf08454"
+    }
+  ],
+  "segments": [
+    {
+      "segment_id": "youtube-GslQdjzU0Rk-clip60s.mp4",
+      "source_name": "w19_full_extract/full_60s_16domain_10x_extra_high.json",
+      "source_segment_id": "segment-0",
+      "manifest_sha256": "e33de52849daf8a36890e66786eb8c7c637a6a56d8e91dbb165ee3707bdde956",
+      "frames": [
+        {"t_sec": 0.0, "hp": 96, "stage": "2-5", "phase": null},
+        {"t_sec": 4.0, "hp": 96, "stage": "2-5", "phase": null},
+        {"t_sec": 8.0, "hp": 96, "stage": "2-5", "phase": null},
+        {"t_sec": 12.0, "hp": 96, "stage": "2-5", "phase": null},
+        {"t_sec": 15.0, "hp": 93, "stage": "2-5", "phase": null},
+        {"t_sec": 19.0, "hp": 93, "stage": "2-6", "phase": null},
+        {"t_sec": 23.0, "hp": null, "stage": "2-6", "phase": null},
+        {"t_sec": 27.0, "hp": 93, "stage": "2-6", "phase": null},
+        {"t_sec": 30.0, "hp": 93, "stage": "2-7", "phase": null},
+        {"t_sec": 34.0, "hp": 93, "stage": "2-7", "phase": null},
+        {"t_sec": 38.0, "hp": 93, "stage": "2-7", "phase": null},
+        {"t_sec": 42.0, "hp": 93, "stage": "2-7", "phase": null},
+        {"t_sec": 45.0, "hp": 93, "stage": "2-7", "phase": null},
+        {"t_sec": 49.0, "hp": 93, "stage": "3-1", "phase": null},
+        {"t_sec": 53.0, "hp": 93, "stage": "3-2", "phase": null},
+        {"t_sec": 57.0, "hp": 93, "stage": "3-2", "phase": null}
+      ]
+    },
+    {
+      "segment_id": "youtube-5pXNOR5bMJA-mid60s",
+      "source_name": "w24_vod_batch_3x.json",
+      "source_segment_id": "0",
+      "manifest_sha256": "bbcde7a0594e982ad4a3aac95dff49e07f28ebbbe14d22a9a42d82551ea5aec9",
+      "frames": [
+        {"t_sec": 0.0, "hp": 92, "stage": "4-1", "phase": null},
+        {"t_sec": 4.0, "hp": 92, "stage": "4-1", "phase": null},
+        {"t_sec": 8.0, "hp": 92, "stage": "4-1", "phase": null},
+        {"t_sec": 12.0, "hp": 92, "stage": "4-1", "phase": null},
+        {"t_sec": 15.0, "hp": 92, "stage": "4-1", "phase": null},
+        {"t_sec": 19.0, "hp": 92, "stage": "4-1", "phase": null},
+        {"t_sec": 23.0, "hp": 92, "stage": "4-1", "phase": null},
+        {"t_sec": 27.0, "hp": 92, "stage": "4-1", "phase": null},
+        {"t_sec": 30.0, "hp": 92, "stage": "4-1", "phase": null},
+        {"t_sec": 34.0, "hp": 92, "stage": "4-1", "phase": null},
+        {"t_sec": 38.0, "hp": 92, "stage": "4-1", "phase": null},
+        {"t_sec": 42.0, "hp": 92, "stage": "4-1", "phase": null},
+        {"t_sec": 45.0, "hp": 92, "stage": "4-2", "phase": null},
+        {"t_sec": 49.0, "hp": 92, "stage": "4-2", "phase": null},
+        {"t_sec": 53.0, "hp": 92, "stage": "4-2", "phase": null},
+        {"t_sec": 57.0, "hp": 92, "stage": "4-2", "phase": null}
+      ]
+    },
+    {
+      "segment_id": "youtube-x_6RT4-gby0-late60s",
+      "source_name": "w24_vod_batch_3x.json",
+      "source_segment_id": "1",
+      "manifest_sha256": "4fb0e3156b9417174534f472ef498f39bdd2648df393a2c4d6b5b5d1fea0e530",
+      "frames": [
+        {"t_sec": 0.0, "hp": 72, "stage": "5-1", "phase": null},
+        {"t_sec": 4.0, "hp": 72, "stage": "5-1", "phase": null},
+        {"t_sec": 8.0, "hp": 72, "stage": "5-1", "phase": null},
+        {"t_sec": 12.0, "hp": 72, "stage": "5-1", "phase": null},
+        {"t_sec": 15.0, "hp": 72, "stage": "5-1", "phase": null},
+        {"t_sec": 19.0, "hp": 72, "stage": "5-2", "phase": null},
+        {"t_sec": 23.0, "hp": 72, "stage": "5-2", "phase": null},
+        {"t_sec": 27.0, "hp": 72, "stage": "5-2", "phase": null},
+        {"t_sec": 30.0, "hp": 72, "stage": "5-2", "phase": null},
+        {"t_sec": 34.0, "hp": 72, "stage": "5-2", "phase": null},
+        {"t_sec": 38.0, "hp": 72, "stage": "5-2", "phase": null},
+        {"t_sec": 42.0, "hp": 72, "stage": "5-2", "phase": null},
+        {"t_sec": 45.0, "hp": 72, "stage": "5-2", "phase": null},
+        {"t_sec": 49.0, "hp": 72, "stage": "5-2", "phase": null},
+        {"t_sec": 53.0, "hp": 72, "stage": "5-2", "phase": null},
+        {"t_sec": 57.0, "hp": 72, "stage": "5-2", "phase": null}
+      ]
+    },
+    {
+      "segment_id": "youtube-x_6RT4-gby0-clip_mid60s.mp4",
+      "source_name": "w24_vod_batch_3x.json",
+      "source_segment_id": "2",
+      "manifest_sha256": "db05b8f4bde4a19bddcd0edc692a3ed10fceeb92600a0f0510fae67b94f4fa91",
+      "frames": [
+        {"t_sec": 0.0, "hp": 80, "stage": "4-2", "phase": null},
+        {"t_sec": 4.0, "hp": 80, "stage": "4-2", "phase": null},
+        {"t_sec": 8.0, "hp": null, "stage": "4-2", "phase": null},
+        {"t_sec": 12.0, "hp": null, "stage": "4-2", "phase": null},
+        {"t_sec": 15.0, "hp": null, "stage": "4-2", "phase": null},
+        {"t_sec": 19.0, "hp": null, "stage": "4-2", "phase": null},
+        {"t_sec": 23.0, "hp": null, "stage": "4-2", "phase": null},
+        {"t_sec": 27.0, "hp": 80, "stage": "4-2", "phase": null},
+        {"t_sec": 30.0, "hp": 80, "stage": "4-2", "phase": null},
+        {"t_sec": 34.0, "hp": 80, "stage": "4-2", "phase": null},
+        {"t_sec": 38.0, "hp": 80, "stage": "4-2", "phase": null},
+        {"t_sec": 42.0, "hp": 80, "stage": "4-2", "phase": null},
+        {"t_sec": 45.0, "hp": 80, "stage": "4-2", "phase": null},
+        {"t_sec": 49.0, "hp": 80, "stage": "4-2", "phase": null},
+        {"t_sec": 53.0, "hp": 80, "stage": "4-2", "phase": null},
+        {"t_sec": 57.0, "hp": 80, "stage": "4-2", "phase": null}
+      ]
+    },
+    {
+      "segment_id": "youtube-2H-AKUWC6DQ-late60s",
+      "source_name": "w25_vod_batch_3x.json",
+      "source_segment_id": "0",
+      "manifest_sha256": "079a028ef8aa2f564825003bd170d18fce0f66592b4723d43d3852af44702bad",
+      "frames": [
+        {"t_sec": 0.0, "hp": 65, "stage": "4-4", "phase": null},
+        {"t_sec": 4.0, "hp": 65, "stage": "4-5", "phase": null},
+        {"t_sec": 8.0, "hp": 65, "stage": "4-5", "phase": null},
+        {"t_sec": 12.0, "hp": 65, "stage": "4-5", "phase": null},
+        {"t_sec": 15.0, "hp": 65, "stage": "4-5", "phase": null},
+        {"t_sec": 19.0, "hp": 65, "stage": "4-5", "phase": null},
+        {"t_sec": 23.0, "hp": 65, "stage": "4-5", "phase": null},
+        {"t_sec": 27.0, "hp": 65, "stage": "4-5", "phase": null},
+        {"t_sec": 30.0, "hp": 65, "stage": "4-5", "phase": null},
+        {"t_sec": 34.0, "hp": 65, "stage": "4-5", "phase": null},
+        {"t_sec": 38.0, "hp": 65, "stage": "4-5", "phase": null},
+        {"t_sec": 42.0, "hp": 65, "stage": "4-5", "phase": null},
+        {"t_sec": 45.0, "hp": 65, "stage": "4-5", "phase": null},
+        {"t_sec": 49.0, "hp": 65, "stage": "4-5", "phase": null},
+        {"t_sec": 53.0, "hp": 65, "stage": "4-5", "phase": null},
+        {"t_sec": 57.0, "hp": 65, "stage": "4-5", "phase": null}
+      ]
+    },
+    {
+      "segment_id": "youtube-2H-AKUWC6DQ-mid60s",
+      "source_name": "w25_vod_batch_3x.json",
+      "source_segment_id": "1",
+      "manifest_sha256": "b78723eaacb14306382fb0ea08ecb126648d0c476a754e0d56eafd31c7e57e48",
+      "frames": [
+        {"t_sec": 0.0, "hp": 73, "stage": "3-5", "phase": null},
+        {"t_sec": 4.0, "hp": 73, "stage": "3-5", "phase": null},
+        {"t_sec": 8.0, "hp": 73, "stage": "3-5", "phase": null},
+        {"t_sec": 12.0, "hp": 73, "stage": "3-5", "phase": null},
+        {"t_sec": 15.0, "hp": 73, "stage": "3-5", "phase": null},
+        {"t_sec": 19.0, "hp": 73, "stage": "3-5", "phase": null},
+        {"t_sec": 23.0, "hp": 73, "stage": "3-5", "phase": null},
+        {"t_sec": 27.0, "hp": 73, "stage": "3-5", "phase": null},
+        {"t_sec": 30.0, "hp": 73, "stage": "3-5", "phase": null},
+        {"t_sec": 34.0, "hp": 73, "stage": "3-6", "phase": null},
+        {"t_sec": 38.0, "hp": 73, "stage": "3-6", "phase": null},
+        {"t_sec": 42.0, "hp": 73, "stage": "3-6", "phase": null},
+        {"t_sec": 45.0, "hp": 73, "stage": "3-6", "phase": null},
+        {"t_sec": 49.0, "hp": 73, "stage": "3-6", "phase": null},
+        {"t_sec": 53.0, "hp": 73, "stage": "3-6", "phase": null},
+        {"t_sec": 57.0, "hp": 73, "stage": "3-6", "phase": null}
+      ]
+    },
+    {
+      "segment_id": "youtube-5pXNOR5bMJA-late60s",
+      "source_name": "w25_vod_batch_3x.json",
+      "source_segment_id": "2",
+      "manifest_sha256": "60effe0b7cc0dccbd8e11bbec536142859cbfc1f7870afcac8f53d3f864419d1",
+      "frames": [
+        {"t_sec": 0.0, "hp": 82, "stage": "4-7", "phase": null},
+        {"t_sec": 4.0, "hp": 82, "stage": "5-1", "phase": null},
+        {"t_sec": 8.0, "hp": 82, "stage": "5-1", "phase": null},
+        {"t_sec": 12.0, "hp": 82, "stage": "5-1", "phase": null},
+        {"t_sec": 15.0, "hp": 82, "stage": "5-1", "phase": null},
+        {"t_sec": 19.0, "hp": 82, "stage": "5-1", "phase": null},
+        {"t_sec": 23.0, "hp": 82, "stage": "5-1", "phase": null},
+        {"t_sec": 27.0, "hp": 82, "stage": "5-1", "phase": null},
+        {"t_sec": 30.0, "hp": 82, "stage": "5-1", "phase": null},
+        {"t_sec": 34.0, "hp": 82, "stage": "5-1", "phase": null},
+        {"t_sec": 38.0, "hp": 82, "stage": "5-1", "phase": null},
+        {"t_sec": 42.0, "hp": 82, "stage": "5-1", "phase": null},
+        {"t_sec": 45.0, "hp": 82, "stage": "5-1", "phase": null},
+        {"t_sec": 49.0, "hp": 82, "stage": "5-1", "phase": null},
+        {"t_sec": 53.0, "hp": 82, "stage": "5-1", "phase": null},
+        {"t_sec": 57.0, "hp": null, "stage": "5-1", "phase": null}
+      ]
+    },
+    {
+      "segment_id": "youtube-6bcjpB6DTeM-late60s",
+      "source_name": "w26_vod_batch_3x.json",
+      "source_segment_id": "0",
+      "manifest_sha256": "ab81a9a845206a78090133658e21ebd09be10c6a7e15e3bc173f9f1f623b35fd",
+      "frames": [
+        {"t_sec": 0.0, "hp": null, "stage": "3-3", "phase": null},
+        {"t_sec": 4.0, "hp": null, "stage": "3-3", "phase": null},
+        {"t_sec": 8.0, "hp": null, "stage": "3-3", "phase": null},
+        {"t_sec": 12.0, "hp": null, "stage": "3-3", "phase": null},
+        {"t_sec": 15.0, "hp": null, "stage": "3-3", "phase": null},
+        {"t_sec": 19.0, "hp": null, "stage": "3-4", "phase": null},
+        {"t_sec": 23.0, "hp": null, "stage": "3-4", "phase": null},
+        {"t_sec": 27.0, "hp": null, "stage": "3-4", "phase": null},
+        {"t_sec": 30.0, "hp": null, "stage": "3-4", "phase": null},
+        {"t_sec": 34.0, "hp": null, "stage": "3-4", "phase": null},
+        {"t_sec": 38.0, "hp": null, "stage": "3-4", "phase": null},
+        {"t_sec": 42.0, "hp": null, "stage": "3-4", "phase": null},
+        {"t_sec": 45.0, "hp": null, "stage": "3-4", "phase": null},
+        {"t_sec": 49.0, "hp": null, "stage": "3-4", "phase": null},
+        {"t_sec": 53.0, "hp": null, "stage": "3-4", "phase": null},
+        {"t_sec": 57.0, "hp": null, "stage": "3-4", "phase": null}
+      ]
+    },
+    {
+      "segment_id": "youtube-9Fp0ANW4xhk-late60s",
+      "source_name": "w26_vod_batch_3x.json",
+      "source_segment_id": "1",
+      "manifest_sha256": "eef2c84115478c773cee6f6f879912b9b4e929270e85f6f922138e4136eae27e",
+      "frames": [
+        {"t_sec": 0.0, "hp": null, "stage": "6-1", "phase": null},
+        {"t_sec": 4.0, "hp": 75, "stage": "6-1", "phase": null},
+        {"t_sec": 8.0, "hp": 63, "stage": "6-1", "phase": null},
+        {"t_sec": 12.0, "hp": 63, "stage": "6-2", "phase": null},
+        {"t_sec": 15.0, "hp": 63, "stage": "6-2", "phase": null},
+        {"t_sec": 19.0, "hp": 63, "stage": "6-2", "phase": null},
+        {"t_sec": 23.0, "hp": 63, "stage": "6-2", "phase": null},
+        {"t_sec": 27.0, "hp": null, "stage": "6-2", "phase": null},
+        {"t_sec": 30.0, "hp": null, "stage": "6-2", "phase": null},
+        {"t_sec": 34.0, "hp": null, "stage": "6-2", "phase": null},
+        {"t_sec": 38.0, "hp": null, "stage": "6-2", "phase": null},
+        {"t_sec": 42.0, "hp": null, "stage": "6-2", "phase": null},
+        {"t_sec": 45.0, "hp": 63, "stage": "6-2", "phase": null},
+        {"t_sec": 49.0, "hp": 63, "stage": "6-3", "phase": null},
+        {"t_sec": 53.0, "hp": 63, "stage": "6-3", "phase": null},
+        {"t_sec": 57.0, "hp": 63, "stage": "6-3", "phase": null}
+      ]
+    },
+    {
+      "segment_id": "youtube-Bqxi13RgFx8-late60s",
+      "source_name": "w26_vod_batch_3x.json",
+      "source_segment_id": "2",
+      "manifest_sha256": "5e56ef2786db3d1c7498deaec14fb545480afb396b0f13e10a4af80240e2958f",
+      "frames": [
+        {"t_sec": 0.0, "hp": null, "stage": "3-10", "phase": null},
+        {"t_sec": 4.0, "hp": null, "stage": "3-10", "phase": null},
+        {"t_sec": 8.0, "hp": null, "stage": null, "phase": null},
+        {"t_sec": 12.0, "hp": null, "stage": "3-5", "phase": null},
+        {"t_sec": 15.0, "hp": null, "stage": "3-5", "phase": null},
+        {"t_sec": 19.0, "hp": null, "stage": "3-5", "phase": null},
+        {"t_sec": 23.0, "hp": null, "stage": "3-5", "phase": null},
+        {"t_sec": 27.0, "hp": null, "stage": "3-6", "phase": null},
+        {"t_sec": 30.0, "hp": null, "stage": "3-6", "phase": null},
+        {"t_sec": 34.0, "hp": null, "stage": "3-6", "phase": null},
+        {"t_sec": 38.0, "hp": null, "stage": "3-6", "phase": null},
+        {"t_sec": 42.0, "hp": null, "stage": "3-6", "phase": null},
+        {"t_sec": 45.0, "hp": null, "stage": "3-7", "phase": null},
+        {"t_sec": 49.0, "hp": null, "stage": "3-7", "phase": null},
+        {"t_sec": 53.0, "hp": null, "stage": "3-7", "phase": null},
+        {"t_sec": 57.0, "hp": null, "stage": "3-7", "phase": null}
+      ]
+    }
+  ]
+}
