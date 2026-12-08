@@ -8,6 +8,7 @@ from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import hashlib
 import json
+import math
 from pathlib import Path
 import re
 import subprocess
@@ -25,6 +26,7 @@ from vod_intake_collector import canonicalize_vod_url, queue_lock, write_json_at
 SCHEMA_DRIVE_INDEX = "tft.vod.drive_index.v1"
 VIDEO_EXTS = frozenset({".mp4", ".mkv", ".webm", ".mov"})
 SEALED_RE = re.compile(r"holdout[\W_]*sealed|sealed[\W_]*holdout", re.I)
+WINDOWS_RESERVED_RE = re.compile(r"^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\.|$)", re.I)
 
 TWITCH_PART_RE = re.compile(
     r"^(?P<channel>[A-Za-z0-9_-]+)_VOD(?P<vod_id>\d+)_(?P<game>Game\d+)_Part(?P<part>\d+)$",
@@ -36,13 +38,23 @@ DATE_HINT_RE = re.compile(r"(20\d{2}[-_]?(?:0[1-9]|1[0-2])[-_]?(?:0[1-9]|[12]\d|
 VIDEO_FORMAT = "bestvideo[height<=1080][ext=mp4]+bestaudio[ext=m4a]/best[height<=1080][ext=mp4]/best"
 
 
-def _assert_not_sealed_path(path: Path, split: str) -> None:
-    if split == "holdout-sealed":
-        return
+def _assert_not_sealed_path(path: Path, label: str = "path") -> None:
     for candidate in (str(path), str(path.resolve(strict=False))):
         norm = candidate.replace("\\", "/")
         if SEALED_RE.search(norm):
-            raise ValueError(f"Policy violation: holdout-sealed path cannot be indexed as {split!r}: {path}")
+            raise ValueError(f"Policy violation: holdout-sealed forbidden in {label}: {path}")
+
+
+def _assert_not_sealed_value(value: Any, label: str = "input") -> None:
+    if isinstance(value, dict):
+        for k, v in value.items():
+            _assert_not_sealed_value(k, label)
+            _assert_not_sealed_value(v, label)
+    elif isinstance(value, (list, tuple)):
+        for item in value:
+            _assert_not_sealed_value(item, label)
+    elif value is not None and SEALED_RE.search(str(value)):
+        raise ValueError(f"Policy violation: holdout-sealed reference in {label}")
 
 
 def _sha256_file(path: Path) -> str:
@@ -110,20 +122,32 @@ def parse_vod_filename(path: Path) -> dict[str, Any]:
     }
 
 
-def _collect_sidecar_text(video_path: Path, video_id: str | None) -> tuple[str, str | None]:
-    """Read sibling README/Manifest notes and extract upload_date hints if present."""
+def _collect_sidecar_text(
+    video_path: Path,
+    video_id: str | None,
+    drive_root_resolved: Path,
+    *,
+    split: str,
+) -> tuple[str, str | None]:
+    """Read sibling README/Manifest notes strictly inside drive_root without crossing sealed paths."""
     snippets: list[str] = [video_path.stem.replace("_", " ")]
     for parent in list(video_path.parents)[:2]:
+        try:
+            parent_resolved = parent.resolve(strict=False)
+        except OSError:
+            continue
+        if not parent_resolved.is_relative_to(drive_root_resolved):
+            continue
         snippets.append(parent.name.replace("_", " "))
-        for txt_name in ("README.txt",):
-            p = parent / txt_name
-            if p.is_file():
-                snippets.append(p.read_text(encoding="utf-8", errors="replace")[:4000])
-        if video_id:
-            for pattern in (f"*{video_id}*.txt", f"*{video_id}*.json"):
-                for sidecar in sorted(parent.glob(pattern))[:4]:
-                    if sidecar.is_file():
-                        snippets.append(sidecar.read_text(encoding="utf-8", errors="replace")[:4000])
+        for candidate in ([parent / "README.txt"] + sorted(parent.glob(f"*{video_id}*.txt"))[:4] + sorted(parent.glob(f"*{video_id}*.json"))[:4] if video_id else [parent / "README.txt"]):
+            if not candidate.is_file():
+                continue
+            if split != "holdout-sealed":
+                _assert_not_sealed_path(candidate, "sidecar")
+            txt = candidate.read_text(encoding="utf-8", errors="replace")[:4000]
+            if split != "holdout-sealed":
+                _assert_not_sealed_value(txt, f"sidecar {candidate.name}")
+            snippets.append(txt)
 
     combined = "\n".join(snippets)
     m_date = DATE_HINT_RE.search(combined)
@@ -139,10 +163,12 @@ def index_drive_vods(
     registry: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Scan Drive VOD files recursively, resolve Set/Patch, and group multi-part Twitch games."""
-    _assert_not_sealed_path(drive_root, split)
+    if split != "holdout-sealed":
+        _assert_not_sealed_path(drive_root, split)
     if not drive_root.is_dir():
         raise FileNotFoundError(f"Drive root does not exist: {drive_root}")
 
+    drive_root_resolved = drive_root.resolve()
     reg = registry or patch_registry.load_patch_registry()
     records: list[dict[str, Any]] = []
     groups: dict[str, list[dict[str, Any]]] = defaultdict(list)
@@ -150,9 +176,10 @@ def index_drive_vods(
     for p in sorted(drive_root.rglob("*")):
         if not p.is_file() or p.suffix.lower() not in VIDEO_EXTS:
             continue
-        _assert_not_sealed_path(p, split)
+        if split != "holdout-sealed":
+            _assert_not_sealed_path(p, split)
         parsed = parse_vod_filename(p)
-        sidecar_text, date_hint = _collect_sidecar_text(p, parsed.get("video_id"))
+        sidecar_text, date_hint = _collect_sidecar_text(p, parsed.get("video_id"), drive_root_resolved, split=split)
 
         res = patch_registry.resolve_patch_metadata(
             {
@@ -164,7 +191,7 @@ def index_drive_vods(
         stat = p.stat()
         row: dict[str, Any] = {
             "relpath": str(p.relative_to(drive_root)).replace("\\", "/"),
-            "abs_path": str(p),
+            "abs_path": str(p.resolve()),
             "file_name": p.name,
             "size_bytes": int(stat.st_size),
             "sha256": _sha256_file(p) if compute_sha256 else None,
@@ -190,6 +217,15 @@ def index_drive_vods(
     for gkey, items in sorted(groups.items()):
         items_sorted = sorted(items, key=lambda x: (x["part_index"] if x["part_index"] is not None else 0, x["relpath"]))
         first = items_sorted[0]
+        uniq_sets = {i["set_id"] for i in items_sorted if i["set_id"] is not None}
+        uniq_patches = {i["patch_id"] for i in items_sorted if i["patch_id"] is not None}
+        g_set = next(iter(uniq_sets)) if len(uniq_sets) == 1 else None
+        if len(uniq_patches) > 1 or len(uniq_sets) > 1:
+            g_patch = None
+            g_status = "conflict"
+        else:
+            g_patch = next(iter(uniq_patches), None)
+            g_status = first["patch_status"]
         group_entries.append(
             {
                 "group_key": gkey,
@@ -199,9 +235,9 @@ def index_drive_vods(
                 "game_label": first["game_label"],
                 "part_count": len(items_sorted),
                 "total_bytes": sum(i["size_bytes"] for i in items_sorted),
-                "set_id": first["set_id"],
-                "patch_id": first["patch_id"],
-                "patch_status": first["patch_status"],
+                "set_id": g_set,
+                "patch_id": g_patch,
+                "patch_status": g_status,
                 "files": [i["relpath"] for i in items_sorted],
             }
         )
@@ -214,7 +250,7 @@ def index_drive_vods(
         "schema": SCHEMA_DRIVE_INDEX,
         "evidence_kind": "real",
         "split": split,
-        "drive_root": str(drive_root),
+        "drive_root": str(drive_root_resolved),
         "total_files": len(records),
         "groups_count": len(group_entries),
         "total_bytes": total_bytes,
@@ -226,6 +262,14 @@ def index_drive_vods(
     }
 
 
+def _safe_frame_subdir(relpath: str, stem: str) -> str:
+    slug = re.sub(r"[^A-Za-z0-9._-]+", "_", stem).strip("._") or "video"
+    if WINDOWS_RESERVED_RE.match(slug):
+        slug = f"v_{slug}"
+    digest = hashlib.sha256(relpath.encode("utf-8")).hexdigest()[:8]
+    return f"{slug[:64]}_{digest}"
+
+
 def extract_smart_frames(
     index_doc: dict[str, Any],
     frames_out_dir: Path,
@@ -234,37 +278,58 @@ def extract_smart_frames(
     max_videos: int | None = None,
     workers: int = 4,
     dedupe: bool = True,
+    ffmpeg_timeout_s: int = 600,
 ) -> dict[str, Any]:
     """Extract compact 1-fps (with optional mpdecimate frame dedupe) JPEGs using ffmpeg."""
-    _assert_not_sealed_path(frames_out_dir, index_doc.get("split", "calibration"))
+    if not math.isfinite(fps) or fps <= 0.0:
+        raise ValueError(f"fps must be finite and > 0, got {fps!r}")
+    if "holdout" in str(index_doc.get("split", "")).lower():
+        raise ValueError("Policy violation: refuse frame extraction from holdout manifest")
+    _assert_not_sealed_path(frames_out_dir, "frames_out_dir")
     frames_out_dir.mkdir(parents=True, exist_ok=True)
     items = list(index_doc.get("files") or [])
     if max_videos is not None:
         items = items[:max_videos]
+
+    for item in items:
+        if "holdout" in str(item.get("split", "")).lower():
+            raise ValueError(f"Policy violation: holdout item {item.get('file_name')!r} in extract_smart_frames")
+        _assert_not_sealed_path(Path(str(item["abs_path"])), "item abs_path")
 
     vf = f"fps={fps}"
     if dedupe:
         vf += ",mpdecimate=hi=64*12:lo=64*5:frac=0.33,setpts=N/FRAME_RATE/TB"
 
     def _run_one(item: dict[str, Any]) -> dict[str, Any]:
-        src = Path(item["abs_path"])
-        safe_name = re.sub(r"[^A-Za-z0-9._-]+", "_", src.stem)
-        sub = frames_out_dir / safe_name
+        src = Path(item["abs_path"]).resolve()
+        sub_name = _safe_frame_subdir(str(item.get("relpath") or src.name), src.stem)
+        sub = (frames_out_dir / sub_name).resolve()
         existing = sorted(sub.glob("*.jpg")) if sub.is_dir() else []
         if existing:
             return {"file": item["file_name"], "status": "skipped_existing", "frames": len(existing), "dir": str(sub)}
         sub.mkdir(parents=True, exist_ok=True)
-        out_pat = str(sub / f"{safe_name}_%05d.jpg")
+        out_pat = str(sub / f"{sub_name}_%05d.jpg")
         cmd = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", str(src), "-vf", vf, "-q:v", "4", out_pat]
-        proc = subprocess.run(cmd, text=True, capture_output=True)
-        frames = sorted(sub.glob("*.jpg"))
-        return {
-            "file": item["file_name"],
-            "status": "ok" if proc.returncode == 0 else "failed",
-            "frames": len(frames),
-            "dir": str(sub),
-            "stderr": proc.stderr.strip()[:300] if proc.returncode != 0 else "",
-        }
+        try:
+            proc = subprocess.run(
+                cmd, text=True, encoding="utf-8", errors="replace", capture_output=True, timeout=ffmpeg_timeout_s
+            )
+            frames = sorted(sub.glob("*.jpg"))
+            return {
+                "file": item["file_name"],
+                "status": "ok" if proc.returncode == 0 else "failed",
+                "frames": len(frames),
+                "dir": str(sub),
+                "stderr": proc.stderr.strip()[:300] if proc.returncode != 0 else "",
+            }
+        except Exception as exc:
+            return {
+                "file": item["file_name"],
+                "status": "failed",
+                "frames": len(sorted(sub.glob("*.jpg"))),
+                "dir": str(sub),
+                "stderr": f"{type(exc).__name__}: {exc}",
+            }
 
     results = []
     with ThreadPoolExecutor(max_workers=max(1, workers)) as ex:
@@ -278,6 +343,27 @@ def extract_smart_frames(
     }
 
 
+def _holdout_sealed_ids(repo_root: Path) -> set[tuple[str, str]]:
+    known: set[tuple[str, str]] = set()
+    holdout_path = repo_root / "manifests" / "evidence" / "holdout-sealed.manifest.json"
+    if not holdout_path.is_file():
+        return known
+    doc = json.loads(holdout_path.read_text(encoding="utf-8"))
+    for row in [*(doc.get("entries") or []), *(doc.get("vod_assignments") or [])]:
+        if not isinstance(row, dict):
+            continue
+        vid = row.get("video_id")
+        url = str(row.get("canonical_url") or row.get("source") or "")
+        plat = str(row.get("platform") or ("twitch" if "twitch.tv" in url.lower() else "youtube")).lower()
+        if vid:
+            known.add((plat, str(vid)))
+        elif url:
+            canon = canonicalize_vod_url(url, platform_hint=plat)
+            if canon:
+                known.add((canon[0], canon[1]))
+    return known
+
+
 def download_queue_to_drive(
     queue_path: Path,
     drive_vod_dir: Path,
@@ -285,23 +371,34 @@ def download_queue_to_drive(
     limit: int = 10,
     workers: int = 4,
     concurrent_fragments: int = 16,
+    download_timeout_s: int = 1800,
+    repo_root: Path = REPO_ROOT,
 ) -> dict[str, Any]:
-    """Multi-threaded yt-dlp direct download of queued Set 19 VODs into mounted Drive."""
-    _assert_not_sealed_path(drive_vod_dir, "calibration")
-    drive_vod_dir.mkdir(parents=True, exist_ok=True)
+    """Multi-threaded yt-dlp direct download of queued calibration Set 19 VODs into mounted Drive."""
+    _assert_not_sealed_path(queue_path, "queue_path")
+    _assert_not_sealed_path(drive_vod_dir, "drive_vod_dir")
     doc = json.loads(queue_path.read_text(encoding="utf-8"))
+    _assert_not_sealed_value(doc, "queue")
+    if "holdout" in str(doc.get("split", "")).lower():
+        raise ValueError("Policy violation: refuse downloading holdout queue into calibration Drive")
+
+    sealed_ids = _holdout_sealed_ids(repo_root)
+    drive_vod_dir.mkdir(parents=True, exist_ok=True)
     items = doc.get("items") or []
     pending = [it for it in items if isinstance(it, dict) and it.get("status", "queued") == "queued"][:limit]
 
-    def _download_one(it: dict[str, Any]) -> tuple[str, bool, str]:
+    def _download_one(it: dict[str, Any]) -> tuple[tuple[str, str], bool, str]:
         url = str(it.get("canonical_url") or "")
         canon = canonicalize_vod_url(url, platform_hint=it.get("platform"))
         if not canon:
-            return str(it.get("video_id")), False, "invalid canonical url"
+            return (str(it.get("platform") or ""), str(it.get("video_id") or "")), False, "invalid canonical url"
         plat, vid, clean_url = canon
-        out_tmpl = str(drive_vod_dir / f"{plat}-{vid}.%(ext)s")
+        if (plat, vid) in sealed_ids:
+            raise ValueError(f"Policy violation: {(plat, vid)} belongs to holdout-sealed")
+        out_tmpl = str(drive_vod_dir.resolve() / f"{plat}-{vid}.%(ext)s")
         cmd = [
             "yt-dlp",
+            "--ignore-config",
             "--no-playlist",
             "--concurrent-fragments",
             str(max(1, concurrent_fragments)),
@@ -311,27 +408,40 @@ def download_queue_to_drive(
             "mp4",
             "-o",
             out_tmpl,
+            "--",
             clean_url,
         ]
-        proc = subprocess.run(cmd, text=True, capture_output=True)
-        if proc.returncode != 0:
-            return vid, False, proc.stderr.strip()[-300:]
-        return vid, True, "downloaded"
+        try:
+            proc = subprocess.run(
+                cmd, text=True, encoding="utf-8", errors="replace", capture_output=True, timeout=download_timeout_s
+            )
+            if proc.returncode != 0:
+                return (plat, vid), False, proc.stderr.strip()[-300:]
+            return (plat, vid), True, "downloaded"
+        except Exception as exc:
+            return (plat, vid), False, f"{type(exc).__name__}: {exc}"
 
-    outcomes: dict[str, tuple[bool, str]] = {}
+    outcomes: dict[tuple[str, str], tuple[bool, str]] = {}
     with ThreadPoolExecutor(max_workers=max(1, workers)) as ex:
         futs = [ex.submit(_download_one, it) for it in pending]
         for fut in as_completed(futs):
-            vid, ok, msg = fut.result()
-            outcomes[vid] = (ok, msg)
+            key, ok, msg = fut.result()
+            outcomes[key] = (ok, msg)
 
     with queue_lock(queue_path):
         fresh = json.loads(queue_path.read_text(encoding="utf-8"))
         for it in fresh.get("items") or []:
-            vid = str(it.get("video_id"))
-            if vid in outcomes:
-                ok, _ = outcomes[vid]
-                it["status"] = "downloaded" if ok else "missing_local_file"
+            if not isinstance(it, dict) or it.get("status", "queued") != "queued":
+                continue
+            canon = canonicalize_vod_url(str(it.get("canonical_url") or ""), platform_hint=it.get("platform"))
+            key = (canon[0], canon[1]) if canon else (str(it.get("platform") or ""), str(it.get("video_id") or ""))
+            if key in outcomes:
+                ok, msg = outcomes[key]
+                if ok:
+                    it["status"] = "downloaded"
+                else:
+                    it["last_error"] = msg
+
         write_json_atomic(queue_path, fresh)
 
     return {
@@ -355,6 +465,10 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--download-limit", type=int, default=10)
     args = p.parse_args(argv)
 
+    if args.split != "holdout-sealed":
+        _assert_not_sealed_path(args.drive_root, "drive_root")
+    if args.out is not None and args.split != "holdout-sealed":
+        _assert_not_sealed_path(args.out, "output path")
     if args.download_queue is not None:
         dl = download_queue_to_drive(
             args.download_queue, args.drive_root, limit=args.download_limit, workers=args.workers

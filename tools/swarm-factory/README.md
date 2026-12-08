@@ -1,7 +1,10 @@
 # TFT Swarm Factory
 
-These Python 3.11+ tools use only the standard library. Jobs write to distinct
-`swarm-inbox/<batch-id>/<job-id>.json` paths, so workers do not share output files.
+Core orchestration modules (`shard_planner.py`, `cloud_dispatcher.py`,
+`gatekeeper.py`, `web_gateway_client.py`) use only the Python 3.11+ standard
+library. `active_learning_labeler.py` lazily imports optional `Pillow` for sheet
+packing, and `codex_vod_discovery.py` reuses helpers in `scripts/evidence/`.
+Jobs write to distinct `swarm-inbox/<batch-id>/<job-id>.json` paths.
 Synthetic workloads stay marked `synthetic`; VOD labels stay `real`. Missing HUD
 values remain unknown (`null`), never zero. The tools reject any sealed holdout
 reference.

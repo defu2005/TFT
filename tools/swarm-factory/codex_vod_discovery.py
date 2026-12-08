@@ -7,9 +7,11 @@ import argparse
 from datetime import datetime, timezone
 import json
 from pathlib import Path
+import shlex
 import subprocess
 import sys
 from typing import Any
+import urllib.parse
 
 HERE = Path(__file__).resolve().parent
 REPO_ROOT = HERE.parents[1]
@@ -32,6 +34,7 @@ CODEX_DISCOVERY_DOMAINS = (
     "ddragon.leagueoflegends.com",
     "raw.communitydragon.org",
 )
+ALLOWED_CHANNEL_HOSTS = frozenset({"youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be", "twitch.tv", "www.twitch.tv", "m.twitch.tv"})
 DEFAULT_CHANNELS = (
     "https://www.youtube.com/@Frodan/videos",
     "https://www.youtube.com/@Dishsoap/videos",
@@ -41,22 +44,50 @@ DEFAULT_CHANNELS = (
 )
 
 
+def _validate_channel_url(channel_url: str) -> str:
+    url = (channel_url or "").strip()
+    if not url or url.startswith("-"):
+        raise ValueError(f"Unsafe channel URL: {channel_url!r}")
+    parsed = urllib.parse.urlparse(url)
+    host = (parsed.hostname or "").lower()
+    if parsed.scheme not in ("http", "https") or host not in ALLOWED_CHANNEL_HOSTS:
+        raise ValueError(f"Channel URL host {host!r} outside allowed VOD discovery domains")
+    return url
+
+
 def _known_manifest_keys(repo_root: Path) -> set[tuple[str, str]]:
     known: set[tuple[str, str]] = set()
-    for fname in ("calibration.manifest.json", "holdout-sealed.manifest.json"):
-        m_path = repo_root / "manifests" / "evidence" / fname
-        if not m_path.is_file():
+    manifest_dir = repo_root / "manifests" / "evidence"
+    if not manifest_dir.is_dir():
+        return known
+    for m_path in sorted(manifest_dir.glob("*.manifest.json")):
+        try:
+            doc = json.loads(m_path.read_text(encoding="utf-8"))
+        except Exception:
             continue
-        doc = json.loads(m_path.read_text(encoding="utf-8"))
+        if not isinstance(doc, dict):
+            continue
         for row in [*(doc.get("entries") or []), *(doc.get("vod_assignments") or [])]:
             if not isinstance(row, dict):
                 continue
             vid = row.get("video_id")
-            url = row.get("canonical_url") or row.get("source") or ""
-            plat = row.get("platform") or ("twitch" if "twitch.tv" in str(url).lower() else "youtube")
+            url = str(row.get("canonical_url") or row.get("source") or "")
+            plat = str(row.get("platform") or ("twitch" if "twitch.tv" in url.lower() else "youtube")).lower()
             if vid:
-                known.add((str(plat).lower(), str(vid)))
+                known.add((plat, str(vid)))
+            elif url:
+                canon = vic.canonicalize_vod_url(url, platform_hint=plat)
+                if canon:
+                    known.add((canon[0], canon[1]))
     return known
+
+
+def _infer_platform_hint(raw: dict[str, Any], raw_url: str) -> str:
+    plat = str(raw.get("platform") or raw.get("ie_key") or raw.get("extractor") or "").lower()
+    low_url = raw_url.lower()
+    if "twitch" in plat or "twitch" in low_url:
+        return "twitch"
+    return "youtube"
 
 
 def normalize_discovery_entries(
@@ -72,16 +103,31 @@ def normalize_discovery_entries(
     known = _known_manifest_keys(repo_root)
     seen: set[tuple[str, str]] = set()
     items: list[dict[str, Any]] = []
-    skipped: dict[str, int] = {"invalid_url": 0, "duplicate": 0, "rejected_mode": 0, "wrong_set": 0, "too_short": 0}
+    skipped: dict[str, int] = {
+        "invalid_url": 0,
+        "duplicate": 0,
+        "unavailable": 0,
+        "rejected_mode": 0,
+        "patch_conflict": 0,
+        "wrong_set": 0,
+        "too_short": 0,
+    }
+
+    target_folder_id: str | None = None
+    try:
+        target_folder_id = vic.load_target_vods_folder_id(vic.DEFAULT_FOLDERS_CONFIG)
+    except Exception:
+        target_folder_id = None
 
     for raw in raw_entries:
         if not isinstance(raw, dict):
             continue
-        raw_url = raw.get("webpage_url") or raw.get("url") or raw.get("canonical_url") or ""
-        plat_hint = "twitch" if "twitch" in str(raw_url).lower() else "youtube"
+        raw_url = str(raw.get("webpage_url") or raw.get("url") or raw.get("canonical_url") or "").strip()
+        plat_hint = _infer_platform_hint(raw, raw_url)
         if not raw_url and raw.get("id"):
-            raw_url = str(raw["id"])
-        canon = vic.canonicalize_vod_url(str(raw_url), platform_hint=plat_hint)
+            raw_id = str(raw["id"]).strip()
+            raw_url = f"https://www.twitch.tv/videos/{raw_id}" if plat_hint == "twitch" and raw_id.isdigit() else raw_id
+        canon = vic.canonicalize_vod_url(raw_url, platform_hint=plat_hint)
         if not canon:
             skipped["invalid_url"] += 1
             continue
@@ -91,8 +137,14 @@ def normalize_discovery_entries(
             skipped["duplicate"] += 1
             continue
 
-        dur = raw.get("duration") if raw.get("duration") is not None else raw.get("duration_sec")
-        if dur is not None and isinstance(dur, (int, float)) and not isinstance(dur, bool) and dur < min_duration_sec:
+        live_st = str(raw.get("live_status") or "").strip().lower()
+        avail = str(raw.get("availability") or "").strip().lower()
+        if live_st in vic.REJECTED_LIVE_STATUSES or avail in vic.REJECTED_AVAILABILITIES:
+            skipped["unavailable"] += 1
+            continue
+
+        dur = vic.parse_duration_sec(raw)
+        if dur is not None and dur < min_duration_sec:
             skipped["too_short"] += 1
             continue
 
@@ -100,7 +152,18 @@ def normalize_discovery_entries(
         if res.patch_status == "rejected_mode":
             skipped["rejected_mode"] += 1
             continue
-        if set_filter and res.set_id and res.set_id != set_filter:
+        if res.patch_status == "conflict":
+            skipped["patch_conflict"] += 1
+            continue
+        raw_text = " ".join(str(raw.get(k) or "") for k in ("title", "description"))
+        if set_filter == "set19":
+            has_tft_signal = bool(vic.TFT_TOKEN_RE.search(raw_text) or vic.SET19_CONTEXT_RE.search(raw_text))
+            has_other_set = bool(vic.OTHER_SET_TITLE_RE.search(raw_text))
+            explicit_set = str(raw.get("set") or raw.get("set_id") or "").lower()
+            if has_other_set or (not has_tft_signal and explicit_set not in ("19", "set19")):
+                skipped["wrong_set"] += 1
+                continue
+        if set_filter and res.set_id != set_filter:
             skipped["wrong_set"] += 1
             continue
 
@@ -111,7 +174,7 @@ def normalize_discovery_entries(
             "canonical_url": clean_url,
             "title": raw.get("title"),
             "channel": raw.get("channel") or raw.get("uploader"),
-            "duration_sec": int(dur) if isinstance(dur, (int, float)) and not isinstance(dur, bool) else None,
+            "duration_sec": dur,
             "published_at": raw.get("upload_date") or raw.get("published_at"),
             "status": "queued",
             "set_id": res.set_id,
@@ -130,28 +193,36 @@ def normalize_discovery_entries(
         "schema": QUEUE_SCHEMA,
         "evidence_kind": "real",
         "split": "calibration",
+        "target_drive_folder_id": target_folder_id,
         "generated_at_utc": datetime.now(timezone.utc).isoformat(),
         "total_queued": len(items),
         "skipped": skipped,
+        "stats": {"discovered": len(raw_entries), "queued": len(items), "skipped": skipped},
         "items": items,
     }
 
 
-def fetch_channel_metadata(channel_url: str, *, playlist_end: int = 25) -> list[dict[str, Any]]:
+def fetch_channel_metadata(channel_url: str, *, playlist_end: int = 25, timeout_s: int = 120) -> list[dict[str, Any]]:
     """Run metadata-only yt-dlp discovery (--flat-playlist, zero media downloaded)."""
+    safe_url = _validate_channel_url(channel_url)
     cmd = [
         "yt-dlp",
+        "--ignore-config",
         "--dump-single-json",
         "--flat-playlist",
         "--skip-download",
         "--playlist-end",
         str(max(1, playlist_end)),
-        channel_url,
+        "--",
+        safe_url,
     ]
-    proc = subprocess.run(cmd, text=True, capture_output=True)
+    proc = subprocess.run(cmd, text=True, encoding="utf-8", errors="replace", capture_output=True, timeout=timeout_s)
     if proc.returncode != 0:
-        raise RuntimeError(f"yt-dlp discovery failed for {channel_url}: {proc.stderr.strip()[:250]}")
-    doc = json.loads(proc.stdout)
+        raise RuntimeError(f"yt-dlp discovery failed for {safe_url}: {proc.stderr.strip()[:250]}")
+    try:
+        doc = json.loads(proc.stdout)
+    except json.JSONDecodeError as exc:
+        raise RuntimeError(f"yt-dlp returned invalid JSON for {safe_url}: {exc}") from exc
     entries = doc.get("entries") if isinstance(doc, dict) else None
     if isinstance(entries, list):
         return [e for e in entries if isinstance(e, dict)]
@@ -160,13 +231,15 @@ def fetch_channel_metadata(channel_url: str, *, playlist_end: int = 25) -> list[
 
 def plan_codex_cloud_discovery_shards(channels: list[str], shards: int = 5) -> dict[str, Any]:
     """Build sharded Codex Cloud jobs respecting domain allowlist + zero media storage rules."""
+    validated = [_validate_channel_url(c) for c in channels]
     buckets: list[list[str]] = [[] for _ in range(max(1, shards))]
-    for i, ch in enumerate(channels):
+    for i, ch in enumerate(validated):
         buckets[i % len(buckets)].append(ch)
     jobs = []
     for idx, chs in enumerate(buckets):
         if not chs:
             continue
+        quoted = " ".join(shlex.quote(c) for c in chs)
         jobs.append(
             {
                 "job_id": f"vod_disc_{idx:02d}",
@@ -174,7 +247,7 @@ def plan_codex_cloud_discovery_shards(channels: list[str], shards: int = 5) -> d
                 "output_relpath": f"compute-queue/vod-intake/shard_{idx:02d}.json",
                 "prompt": (
                     f"With Codex Cloud internet access limited to {list(CODEX_DISCOVERY_DOMAINS)}, "
-                    f"run python tools/swarm-factory/codex_vod_discovery.py --discover {' '.join(chs)} "
+                    f"run python tools/swarm-factory/codex_vod_discovery.py --discover {quoted} "
                     f"--out compute-queue/vod-intake/shard_{idx:02d}.json. Never download video binaries."
                 ),
             }
@@ -209,6 +282,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.metadata_json is not None:
         reject_sealed_path(args.metadata_json, "metadata_json")
         loaded = json.loads(args.metadata_json.read_text(encoding="utf-8"))
+        reject_sealed(loaded, "metadata_json")
         if isinstance(loaded, dict):
             raw_entries.extend(loaded.get("entries") or loaded.get("items") or [loaded])
         elif isinstance(loaded, list):

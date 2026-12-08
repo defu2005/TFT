@@ -1,9 +1,10 @@
+import importlib.util
 import json
 from pathlib import Path
 import sys
 import tempfile
 import unittest
-from PIL import Image
+from unittest import mock
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SWARM_DIR = REPO_ROOT / "tools" / "swarm-factory"
@@ -16,6 +17,8 @@ import active_learning_labeler as al  # noqa: E402
 import codex_vod_discovery as cvd  # noqa: E402
 import drive_vod_indexer as dvi  # noqa: E402
 
+HAS_PIL = importlib.util.find_spec("PIL") is not None
+
 
 class _StubReader:
     def __init__(self, gold: int = 21, level: int = 4, conf: float = 96.0) -> None:
@@ -23,7 +26,7 @@ class _StubReader:
         self._level = level
         self._conf = conf
 
-    def read(self, _im: Image.Image) -> dict:
+    def read(self, _im) -> dict:
         return {
             "hudDetected": True,
             "gold": self._gold,
@@ -67,7 +70,45 @@ class TestVodAcceleratorAndActiveLearning(unittest.TestCase):
             with self.assertRaises(ValueError):
                 dvi.index_drive_vods(root, split="calibration")
 
+            # extract_smart_frames refuses holdout manifests/items unconditionally
+            holdout_idx = dvi.index_drive_vods(sealed, split="holdout-sealed")
+            with self.assertRaises(ValueError):
+                dvi.extract_smart_frames(holdout_idx, root / "out_frames")
+            with self.assertRaises(ValueError):
+                dvi.extract_smart_frames({"split": "calibration", "files": holdout_idx["files"]}, root / "out_frames")
+            with self.assertRaises(ValueError):
+                dvi.extract_smart_frames({"split": "calibration", "files": []}, root / "out", fps=0.0)
+
+    def test_active_learning_normalization_guards_and_transport(self) -> None:
+        # Missing API key fails closed
+        with mock.patch.dict("os.environ", {}, clear=True):
+            with self.assertRaises(ValueError):
+                al.run_batch_active([], endpoints=["http://127.0.0.1:3030"], api_key=None)  # type: ignore[arg-type]
+
+        # Non-loopback HTTP with credentials refused
+        with self.assertRaises(ValueError):
+            al.run_batch_active([], endpoints=["http://example.com:3030"], api_key="secret")
+
+        # Unknown hud_visible or non-finite NaN values never leak into output
+        norm_unknown = al._normalize_frame({"hud_visible": None, "gold": 12, "level": 4, "board_unit_count": 3}, 0.0, 1)
+        self.assertIsNone(norm_unknown["gold"])
+        self.assertIsNone(norm_unknown["level"])
+        self.assertIsNone(norm_unknown["board_unit_count"])
+        self.assertIsNone(norm_unknown["shop_slots"])
+        self.assertIsNone(al._strip_json('{"frames":[{"gold": NaN}]}'))
+        self.assertIsNone(al._opt_int(-1))
+
+        # Tier-0 confident HUD detection flags VLM hud_visible=False disagreement
+        diffs = al._tier0_disagreements(
+            [{"hudDetected": True, "gold": 21, "level": 4, "goldConf": 95.0, "levelConf": 95.0}],
+            [{"t_sec": 0.0, "hud_visible": False, "gold": None, "level": None}],
+        )
+        self.assertEqual(len(diffs), 1)
+
+    @unittest.skipUnless(HAS_PIL, "Pillow not installed in minimal Python environment")
     def test_active_learning_fast_1x_vs_auto_3x_tiebreak(self) -> None:
+        from PIL import Image  # noqa: PLC0415
+
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             frames = []
@@ -98,7 +139,7 @@ class TestVodAcceleratorAndActiveLearning(unittest.TestCase):
             fast_res = al.label_segment_active(
                 manifest,
                 endpoint="http://127.0.0.1:3030",
-                api_key="k",
+                api_key="test-key",
                 local_reader=_StubReader(gold=21, level=4),
                 gateway_fn=_fast_gateway,
             )
@@ -107,12 +148,11 @@ class TestVodAcceleratorAndActiveLearning(unittest.TestCase):
             self.assertEqual(len(calls), 1)
             self.assertEqual(calls[0][1], 1)
 
-            # Disagreement with high-conf Tier0 triggers 2 extra passes (3 total)
             calls.clear()
             batch = al.run_batch_active(
                 [manifest],
                 endpoints=["http://127.0.0.1:3030", "http://127.0.0.1:3031"],
-                api_key="k",
+                api_key="test-key",
                 local_reader=_StubReader(gold=50, level=4),
                 gateway_fn=_fast_gateway,
             )
@@ -124,7 +164,7 @@ class TestVodAcceleratorAndActiveLearning(unittest.TestCase):
             sealed_path.parent.mkdir()
             sealed_path.write_text(manifest.read_text(encoding="utf-8"), encoding="utf-8")
             with self.assertRaises(ValueError):
-                al.label_segment_active(sealed_path, endpoint="http://127.0.0.1:3030", api_key="k")
+                al.label_segment_active(sealed_path, endpoint="http://127.0.0.1:3030", api_key="test-key")
 
     def test_codex_vod_discovery_filters_dedupes_and_plans_shards(self) -> None:
         raw_entries = [
@@ -133,13 +173,32 @@ class TestVodAcceleratorAndActiveLearning(unittest.TestCase):
                 "title": "TFT Set 19 Patch 19.1 game",
                 "duration": 1800,
                 "upload_date": "20261205",
-            },  # Exists in holdout-sealed.manifest.json -> must skip as duplicate
+            },  # Exists in holdout-sealed.manifest.json -> duplicate
             {
                 "webpage_url": "https://www.youtube.com/watch?v=NewSet19Vod",
                 "title": "TFT Set 19 Hyper Roll fast game",
                 "duration": 900,
                 "upload_date": "20261206",
             },  # Side mode -> rejected_mode
+            {
+                "webpage_url": "https://www.youtube.com/watch?v=Unrelated01",
+                "title": "Cooking vlog no game",
+                "duration": 1200,
+                "upload_date": "20261206",
+            },  # Unknown set_id (None) -> wrong_set
+            {
+                "webpage_url": "https://www.youtube.com/watch?v=PbeSet19Vid",
+                "title": "TFT Set 19 PBE Testing",
+                "duration": 1800,
+                "upload_date": "20261206",
+            },  # PBE conflict -> patch_conflict
+            {
+                "id": "2939999999",
+                "ie_key": "TwitchVod",
+                "title": "TFT Set 19 Patch 19.1b Twitch VOD",
+                "duration": 2100,
+                "upload_date": "20261206",
+            },  # Bare Twitch ID inferred as Twitch
             {
                 "webpage_url": "https://www.youtube.com/watch?v=FreshSet19X",
                 "title": "TFT Set 19 Patch 19.1b Challenger Climb",
@@ -150,13 +209,18 @@ class TestVodAcceleratorAndActiveLearning(unittest.TestCase):
         ]
         queue_doc = cvd.normalize_discovery_entries(raw_entries)
         self.assertEqual(queue_doc["schema"], cvd.QUEUE_SCHEMA)
-        self.assertEqual(queue_doc["total_queued"], 1)
+        self.assertEqual(queue_doc["total_queued"], 2)
         self.assertEqual(queue_doc["skipped"]["duplicate"], 1)
         self.assertEqual(queue_doc["skipped"]["rejected_mode"], 1)
-        item = queue_doc["items"][0]
-        self.assertEqual(item["video_id"], "FreshSet19X")
-        self.assertEqual(item["set_id"], "set19")
-        self.assertEqual(item["patch_id"], "19.1b")
+        self.assertEqual(queue_doc["skipped"]["wrong_set"], 1)
+        self.assertEqual(queue_doc["skipped"]["patch_conflict"], 1)
+        tw = next(it for it in queue_doc["items"] if it["platform"] == "twitch")
+        self.assertEqual(tw["canonical_url"], "https://www.twitch.tv/videos/2939999999")
+
+        with self.assertRaises(ValueError):
+            cvd.fetch_channel_metadata("--exec=evil")
+        with self.assertRaises(ValueError):
+            cvd.fetch_channel_metadata("https://evil.example.com/videos")
 
         plan = cvd.plan_codex_cloud_discovery_shards(list(cvd.DEFAULT_CHANNELS), shards=3)
         self.assertEqual(len(plan["jobs"]), 3)
