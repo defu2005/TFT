@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 import sys
 import unittest
+from unittest.mock import patch
 
 from PIL import Image, ImageDraw, ImageFilter
 
@@ -13,7 +14,7 @@ if str(PKG_ROOT) not in sys.path:
     sys.path.insert(0, str(PKG_ROOT))
 
 from tft_local_vision.digit_reader import DigitTemplateModel, extract_patch, segment_glyph_boxes  # noqa: E402
-from tft_local_vision.xp_reader import LocalXpReader  # noqa: E402
+from tft_local_vision.xp_reader import LEGAL_XP_TARGETS, LocalXpReader  # noqa: E402
 
 
 def _glyph(digit: int) -> Image.Image:
@@ -63,6 +64,81 @@ class LocalXpReaderTests(unittest.TestCase):
         cls.reader = LocalXpReader(
             model=_model(), min_digit_score=0.70, min_margin=0.04, fg_threshold=150
         )
+
+    def _read_threshold_candidates(self, candidates: dict[int, tuple[int, int, float]]) -> dict:
+        """Exercise selection with already-decoded, threshold-specific candidates."""
+        thresholds = tuple(candidates)
+        reader = LocalXpReader(
+            model=_model(), fg_threshold=thresholds[0], fallback_thresholds=thresholds[1:]
+        )
+
+        def boxes_for_threshold(_gray, *, fg_thresh, **_kwargs):
+            return [(fg_thresh, 0, fg_thresh + 1, 1)]
+
+        def splits_for_threshold(_gray, boxes):
+            threshold = boxes[0][0]
+            return [([(threshold, 0)], [(threshold, 1)])]
+
+        def decode_group(_gray, boxes):
+            threshold, side = boxes[0]
+            current, target, confidence = candidates[threshold]
+            return (current if side == 0 else target), confidence
+
+        with (
+            patch("tft_local_vision.xp_reader.segment_glyph_boxes", side_effect=boxes_for_threshold),
+            patch.object(reader, "_candidate_splits", side_effect=splits_for_threshold),
+            patch.object(reader, "_decode_group", side_effect=decode_group),
+        ):
+            return reader.read_xp(Image.new("L", (80, 40), 0))
+
+    def test_legal_xp_targets_include_34_and_58(self) -> None:
+        self.assertTrue({34, 58}.issubset(LEGAL_XP_TARGETS))
+        for text in ("6/34", "6/58"):
+            with self.subTest(text=text):
+                result = self.reader.read_xp(_xp(text))
+                self.assertEqual(result["xp_text"], text)
+                self.assertFalse(result["xpUnknown"])
+
+    def test_clean_high_threshold_beats_bloomed_low_threshold(self) -> None:
+        result = self._read_threshold_candidates({145: (6, 84, 78.0), 185: (6, 34, 71.0)})
+        self.assertEqual(result["xp_text"], "6/34")
+
+        # Repeated high-threshold reads should beat a high-confidence bloom that
+        # survives at only one of the high thresholds.
+        result = self._read_threshold_candidates(
+            {
+                145: (6, 84, 78.0),
+                160: (6, 84, 70.0),
+                172: (6, 34, 66.0),
+                185: (6, 34, 65.0),
+                200: (6, 34, 65.0),
+            }
+        )
+        self.assertEqual(result["xp_text"], "6/34")
+
+    def test_complete_leading_one_beats_clipped_single_digit(self) -> None:
+        result = self._read_threshold_candidates({160: (0, 68, 76.0), 185: (10, 68, 64.0)})
+        self.assertEqual(result["xp_text"], "10/68")
+
+    def test_left_of_slash_recovery_rescues_dim_leading_one(self) -> None:
+        # Build "16/36" with dim leading '1' (135) and halo around '/'+'3' that bridges below t=160.
+        base = _xp("16/36")
+        pix = base.load()
+        for y in range(base.height):
+            for x in range(base.width):
+                if x < 24 and pix[x, y] > 0:
+                    pix[x, y] = 135
+        # Bridge slash to '3' weakly at intensity 145 so only t>=160 separates them.
+        ImageDraw.Draw(base).line((56, 20, 68, 20), fill=145, width=2)
+        strict_reader = LocalXpReader(
+            model=_model(),
+            min_digit_score=0.56,
+            min_margin=0.02,
+            fg_threshold=120,
+            fallback_thresholds=(120, 145, 160, 185),
+        )
+        res = strict_reader.read_xp(base)
+        self.assertEqual(res["xp_text"], "16/36")
 
     def test_reads_common_xp_fractions(self) -> None:
         for text in ("2/10", "4/10", "16/36", "0/2"):
