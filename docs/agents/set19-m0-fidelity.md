@@ -28,3 +28,17 @@ Phép kiểm ảnh riêng dưới đây dùng cache local, không chạy chỉ t
 | `chunk_01_f03_t008s.png` | `4e60ed71c834bf2257450c5d2d9bb0c61e631cb997a6585cb5278faca89e0030` |
 
 **Bàn giao B3.** Có thể dùng cặp ảnh này kiểm quy tắc thời điểm quan sát/nhãn và bảo toàn unknown ngay trong M1. Để kiểm sức chơi, cần xác minh patch và nguồn, có ví dụ hành động thực sự quan sát được, rồi tách theo trận trước khi train/eval.
+
+### Kiểm lại từ nguồn gốc
+
+Tải [archive VOD M0 trong TFT-Evidence](https://drive.google.com/file/d/15S4zfp3z4yyECDigVBwCoSrr9TH4b-hg/view?usp=drivesdk) bằng tài khoản có quyền. File ID 15S4zfp3z4yyECDigVBwCoSrr9TH4b-hg chứa bốn JSON đầu vào gốc, manifest của clip đã kiểm và hai ảnh gốc ở 4s/8s. SHA-256 của ZIP từ Drive khớp bản local: 9f2df678a97e32916593105657bb62e243e8a0bf46d3b7b1dfe40e443d1ef6c3.
+
+Trong PowerShell, từ thư mục chứa ZIP:
+~~~powershell
+$archive = (Resolve-Path ./tft-ai-m0-unsealed-vod-inputs.zip).Path
+if ((Get-FileHash $archive).Hash -ne '9f2df678a97e32916593105657bb62e243e8a0bf46d3b7b1dfe40e443d1ef6c3') { throw 'Archive checksum mismatch' }
+$s = Join-Path $env:TEMP ('tft-m0-vod-' + [guid]::NewGuid())
+Expand-Archive -LiteralPath $archive -DestinationPath $s
+Get-FileHash "$s/match_chunks_w26_9Fp0_late/chunk_01/*.png"
+~~~
+So hai hash với bảng trên rồi mở ảnh để kiểm số HP. Chạy miner từ gốc repo với bốn JSON đã giải nén để đối chiếu fixture trong Git.
