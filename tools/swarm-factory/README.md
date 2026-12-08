@@ -57,3 +57,22 @@ Collection accepts only the expected receipt path and matching receipt identity.
 Gatekeeping writes a gzip JSONL accepted bundle, a bounded summary receipt, and
 a `tiebreak_queue.json` when dual-pass labels disagree or a pass is missing.
 The bundle SHA-256 in the summary covers the compressed bundle bytes.
+
+## High-Throughput VOD Discovery, Indexing & Active Learning
+
+Split discovery from heavy media storage:
+
+1. **Codex Cloud Metadata Discovery (`tools/swarm-factory/codex_vod_discovery.py`)**:
+   - In Codex Cloud `TFT Workspace`, enable Agent Internet Access ONLY for the
+     domain allowlist: `youtube.com`, `youtu.be`, `twitch.tv`, `gql.twitch.tv`,
+     `ddragon.leagueoflegends.com`, `raw.communitydragon.org`.
+   - Plan shards or run `--discover` (`yt-dlp --flat-playlist --skip-download`,
+     zero video bytes stored) to emit deduplicated `tft.vod.intake.queue.v1` JSON.
+2. **Colab Pro + Drive Indexer & Frame Packer (`scripts/evidence/drive_vod_indexer.py`)**:
+   - Index multi-part Twitch/YouTube VODs already on Drive, resolve `set_id` +
+     `patch_id` via `patch_registry.py`, smart-extract `1 fps` deduped frames, or
+     download queues directly to mounted Drive (`--download-queue`).
+3. **Active Learning Multi-Tab Labeler (`tools/swarm-factory/active_learning_labeler.py`)**:
+   - Tier 0 `LocalVision` pre-scan -> Tier 1 `1x extra_high` over `1920x1080` 2x2
+     JPEG sheets -> auto `3x` tie-break only on continuity or Tier-0 disagreement,
+     spreading across `--endpoints` concurrently.
