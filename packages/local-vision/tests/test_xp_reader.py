@@ -152,6 +152,30 @@ class LocalXpReaderTests(unittest.TestCase):
                 self.assertGreaterEqual(result["confidence"], 0.0)
                 self.assertLessEqual(result["confidence"], 100.0)
 
+    def test_normalizes_dim_gamma_shifted_xp(self) -> None:
+        for text in ("13/68", "2/68"):
+            with self.subTest(text=text):
+                image = _xp(text).point(lambda value: 38 if value == 0 else 160)
+                result = self.reader.read_xp(image)
+                self.assertEqual(result["xp_text"], text)
+                self.assertFalse(result["xpUnknown"])
+
+    def test_low_contrast_dark_and_noisy_crops_abstain(self) -> None:
+        uniform = Image.new("L", (120, 40), 38)
+        low_contrast = _xp("2/68").point(lambda value: 38 if value == 0 else 70)
+        blurred_noisy = _xp("16/36").filter(ImageFilter.GaussianBlur(radius=8)).point(
+            lambda value: min(80, 28 + value // 8)
+        )
+        for image in (uniform, low_contrast, blurred_noisy):
+            with self.subTest(image=image):
+                result = self.reader.read_xp(image)
+                self.assertTrue(result["xpUnknown"])
+                self.assertIsNone(result["xp_text"])
+        dim_slashless = _xp("24").point(lambda value: 38 if value == 0 else 160)
+        res_slashless = self.reader.read_xp(dim_slashless)
+        self.assertTrue(res_slashless["xpUnknown"])
+        self.assertIsNone(res_slashless["xp_text"])
+
     def test_dark_and_occluded_images_abstain(self) -> None:
         dark = self.reader.read_xp(Image.new("RGB", (120, 40), "black"))
         occluded_image = _xp("4/10")
