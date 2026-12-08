@@ -249,11 +249,18 @@ def evaluate_combat_model_cv(
                 evaluated.append((samples[index], prediction))
 
     evaluated_count = len(evaluated)
+    eval_wins = sum(sample["outcome"] == "win" for sample, _ in evaluated)
+    eval_losses = sum(sample["outcome"] == "loss" for sample, _ in evaluated)
     if evaluated_count:
-        accuracy = sum(
-            (prediction["win_prob"] >= 0.5) == (sample["outcome"] == "win")
+        tp_win = sum(
+            sample["outcome"] == "win" and prediction["win_prob"] >= 0.5
             for sample, prediction in evaluated
-        ) / evaluated_count
+        )
+        tp_loss = sum(
+            sample["outcome"] == "loss" and prediction["win_prob"] < 0.5
+            for sample, prediction in evaluated
+        )
+        accuracy = (tp_win + tp_loss) / evaluated_count
         brier_score = sum(
             (prediction["win_prob"] - (1.0 if sample["outcome"] == "win" else 0.0)) ** 2
             for sample, prediction in evaluated
@@ -264,6 +271,28 @@ def evaluate_combat_model_cv(
         ) / evaluated_count
     else:
         accuracy = brier_score = hp_loss_mae = None
+        tp_win = tp_loss = 0
+    majority_baseline_accuracy = (
+        max(eval_wins, eval_losses) / evaluated_count if evaluated_count else None
+    )
+    lift_over_baseline = (
+        accuracy - majority_baseline_accuracy
+        if accuracy is not None and majority_baseline_accuracy is not None else None
+    )
+    balanced_accuracy = (
+        (tp_win / eval_wins + tp_loss / eval_losses) / 2.0
+        if eval_wins > 0 and eval_losses > 0 else None
+    )
+    win_count, loss_count = class_balance["win"], class_balance["loss"]
+    minority_count = min(win_count, loss_count)
+    eval_minority_count = min(eval_wins, eval_losses)
+    insufficient_minority_class = minority_count < 5 or eval_minority_count < 2
+    warning_parts: list[str] = []
+    if minority_count < 5:
+        warning_parts.append(f"Dataset minority class has {minority_count} samples; minimum required is 5.")
+    if eval_minority_count < 2:
+        warning_parts.append(f"Evaluated minority class has {eval_minority_count} samples; minimum required is 2.")
+    minority_class_warning = " ".join(warning_parts) if warning_parts else None
     return {
         "schema": _REPORT_SCHEMA,
         "evidence_kind": evidence_kind,
@@ -275,6 +304,14 @@ def evaluate_combat_model_cv(
         "brier_score": brier_score,
         "hp_loss_mae": hp_loss_mae,
         "class_balance": class_balance,
+        "win_count": int(win_count),
+        "loss_count": int(loss_count),
+        "total_samples": len(samples),
+        "majority_baseline_accuracy": majority_baseline_accuracy,
+        "lift_over_baseline": lift_over_baseline,
+        "balanced_accuracy": balanced_accuracy,
+        "insufficient_minority_class": bool(insufficient_minority_class),
+        "minority_class_warning": minority_class_warning,
     }
 
 

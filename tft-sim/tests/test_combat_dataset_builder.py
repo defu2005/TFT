@@ -1,4 +1,5 @@
 import unittest
+from unittest.mock import patch
 
 from tft_sim.combat_dataset_builder import build_combat_dataset, evaluate_combat_model_cv
 
@@ -66,6 +67,41 @@ class CombatDatasetBuilderTests(unittest.TestCase):
         self.assertEqual(fallback["split_strategy"], "stratified_kfold")
         self.assertEqual(fallback["evaluated_count"], 2)
 
+    def test_skewed_dataset_reports_honest_baselines_and_balanced_accuracy(self):
+        samples = [labeled_sample("one", "win", i) for i in range(9)]
+        samples.append(labeled_sample("one", "loss", 9))
+        with patch("tft_sim.combat_dataset_builder.CombatOutcomeModel") as model_type:
+            model_type.return_value.predict.return_value = {
+                "abstained": False, "win_prob": 0.8, "expected_hp_loss": 0.0,
+            }
+            report = evaluate_combat_model_cv(
+                {"evidence_kind": "real", "samples": samples}, epochs=1,
+            )
+        self.assertEqual(report["majority_baseline_accuracy"], 0.9)
+        self.assertEqual(report["balanced_accuracy"], 0.5)
+        self.assertEqual(report["lift_over_baseline"], 0.0)
+        self.assertTrue(report["insufficient_minority_class"])
+        self.assertTrue(report["minority_class_warning"])
+        self.assertEqual(report["win_count"], 9)
+        self.assertEqual(report["loss_count"], 1)
+        self.assertEqual(report["total_samples"], 10)
+
+    def test_balanced_dataset_has_no_minority_warning(self):
+        samples = [
+            labeled_sample("one", outcome, i)
+            for i, outcome in enumerate(("win",) * 5 + ("loss",) * 5)
+        ]
+        with patch("tft_sim.combat_dataset_builder.CombatOutcomeModel") as model_type:
+            model_type.return_value.predict.return_value = {
+                "abstained": False, "win_prob": 0.8, "expected_hp_loss": 0.0,
+            }
+            report = evaluate_combat_model_cv(
+                {"evidence_kind": "real", "samples": samples}, epochs=1,
+            )
+        self.assertFalse(report["insufficient_minority_class"])
+        self.assertIsNone(report["minority_class_warning"])
+        self.assertEqual(report["balanced_accuracy"], 0.5)
+
     def test_zero_evaluated_samples_report_unknown_metrics_as_none(self):
         missing_core = [labeled_sample("a", "win"), labeled_sample("b", "loss", 1)]
         for sample in missing_core:
@@ -78,6 +114,31 @@ class CombatDatasetBuilderTests(unittest.TestCase):
         self.assertIsNone(report["accuracy"])
         self.assertIsNone(report["brier_score"])
         self.assertIsNone(report["hp_loss_mae"])
+        self.assertIsNone(report["balanced_accuracy"])
+        self.assertTrue(report["insufficient_minority_class"])
+
+    def test_single_class_zero_evaluated_has_no_balanced_accuracy(self):
+        report = evaluate_combat_model_cv(
+            {"evidence_kind": "real", "samples": [labeled_sample("only", "win")]},
+            epochs=1,
+        )
+        self.assertEqual(report["evaluated_count"], 0)
+        self.assertIsNone(report["balanced_accuracy"])
+        self.assertTrue(report["insufficient_minority_class"])
+
+    def test_evaluated_minority_warning_distinguished_from_dataset_count(self):
+        # Dataset has 5 samples per class, but 4 losses abstain so only 1 loss is evaluated.
+        samples = [labeled_sample("a", "win", i) for i in range(5)]
+        for i in range(5):
+            s = labeled_sample("a", "loss", 5 + i)
+            if i < 4:
+                s["features"].pop("stage_num")
+            samples.append(s)
+        report = evaluate_combat_model_cv({"evidence_kind": "real", "samples": samples}, epochs=1)
+        self.assertTrue(report["insufficient_minority_class"])
+        self.assertIn("Evaluated minority class has", report["minority_class_warning"])
+        self.assertIn("minimum required is 2", report["minority_class_warning"])
+        self.assertNotIn("Dataset minority class", report["minority_class_warning"])
 
     def test_holdout_sealed_strings_are_rejected(self):
         with self.assertRaises(ValueError):
@@ -86,6 +147,11 @@ class CombatDatasetBuilderTests(unittest.TestCase):
             build_combat_dataset([{"frames": [{"notes": "holdout_sealed data"}]}])
         with self.assertRaises(ValueError):
             build_combat_dataset(["private/holdout-sealed.json"])
+        with self.assertRaises(ValueError):
+            build_combat_dataset([{
+                "schema": "active_learning.v2",
+                "segments": [{"manifest_path": "private/holdout-sealed/manifest.json", "frames": []}],
+            }])
 
 
 if __name__ == "__main__":
