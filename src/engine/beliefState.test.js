@@ -105,10 +105,14 @@ test("audit regressions: forcedUnknown overrides top visibility, shop slots clea
   assert.equal(forced.fields.gold.value, null)
   assert.equal(forced.fields.gold.visibility, "unknown")
 
-  // Subsequent observation omitting gold advances gold stalenessMs cleanly and expires once past maxStalenessMs.
-  const ticked = updateBeliefState(updateBeliefState(createBeliefState(), { gold: 40 }, 100), { hp: 85 }, 350)
+  // Subsequent observation omitting gold or shop advances stalenessMs and expires expired shop slots cleanly.
+  const seeded = updateBeliefState(createBeliefState(), { gold: 40, shop: [target, null, null, null, null] }, 100)
+  const ticked = updateBeliefState(seeded, { hp: 85 }, 350)
   assert.equal(ticked.fields.gold.stalenessMs, 250)
-  assert.equal(buildDecideStateFromBelief(ticked, { maxStalenessMs: 100 }).hudGoldUnknown, true)
+  const expiredState = buildDecideStateFromBelief(ticked, { maxStalenessMs: 100 })
+  assert.equal(expiredState.hudGoldUnknown, true)
+  assert.deepEqual(expiredState.shop, [null, null, null, null, null])
+  assert.deepEqual(expiredState.shopUnknownSlots, [0, 1, 2, 3, 4])
   assert.equal(buildDecideStateFromBelief(ticked).hudGoldUnknown, false)
 
   // When both gold and shop are missing at high HP with a target, shop counterfactual triggers BUY in shop scenarios only.

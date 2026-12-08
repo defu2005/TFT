@@ -76,10 +76,11 @@ export function buildDecideStateFromBelief(beliefState, context = {}) {
   const stage = currentValue(fields.stage, maxStalenessMs)
   const shopField = fields.shop ?? emptyField()
   const slots = Array.isArray(shopField.slots) ? shopField.slots : []
-  const shop = Array.isArray(shopField.value)
-    ? shopField.value.slice(0, 5)
-    : Array.from({ length: 5 }, (_, i) => currentValue(slots[i], maxStalenessMs))
-  while (shop.length < 5) shop.push(null)
+  const shop = Array.from({ length: 5 }, (_, i) => {
+    const slot = slots[i]
+    if (slot) return currentValue(slot, maxStalenessMs)
+    return isStaleOrUnreadable(shopField, maxStalenessMs) ? null : (shopField.value?.[i] ?? null)
+  })
   const shopUnknownSlots = []
   for (let i = 0; i < 5; i++) {
     const slot = slots[i]
