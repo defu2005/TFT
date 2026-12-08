@@ -21,3 +21,9 @@ Product Owner duyệt M0 và bắt đầu các gói M1 có dữ liệu; được
 ## Khi nối lại tài nguyên
 
 Khi Colab có runtime, đo loại GPU và GPU-giờ cho một lượt thử nhỏ. Mở rộng gắn nhãn qua gateway sau khi health và một prompt thực sự thành công. Chỉ tăng worker CPU sau khi so throughput tổng; lấy kết quả một worker ở ca này làm mốc.
+
+## Kết quả ca
+
+- M0: [receipt của arena](../../tft-sim/results/fixed/m0-local-arena-20261209.json). 32/32 lobby tổng hợp chạy xong, 0 hành động bất hợp lệ. Replay 430 bước khớp. Một worker: 7.602 lobby/giờ scripted/random và 4.633 lobby/giờ scripted/scripted trong pilot ngắn. Teacher có thông tin đặc quyền; chưa dùng để khẳng định sức chơi công bằng trên Set 19.
+- M1/B4: [kiểm thử macro theo cặp](../../tft-sim/tests/test_macro_flex_pairs.py) trên 3 seed × 4 đầu vào tổng hợp. Đo phản ứng với HP/contest và tính ổn định với thay đổi trung tính; chưa đo thứ hạng.
+- Cổng 3030 chưa chạy ở cuối lần kiểm tra. OmniRoute bật được daemon local nhưng credential ứng dụng trả 401. Colab chưa có GPU session xác minh. Ba kênh này không nằm trên đường găng của baseline CPU.

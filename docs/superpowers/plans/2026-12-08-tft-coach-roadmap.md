@@ -57,4 +57,3 @@ Theo Product Owner ngày 08/12: 3 tài khoản Google AI Pro gồm 1 trả phí 
 2. Khi combat là nút thắt tốc độ, thử dự đoán phân phối sát thương bằng model nhẹ, so với resolver và dữ liệu trận mới. Nếu model làm đảo thứ tự nước đi ở ca quan trọng thì dùng resolver cho ca đó. [Thực nghiệm TFT của Riot](https://www.gdcvault.com/play/1028851/Machine-Learning-Simulating-Teamfight)
 3. Khi thành phần trên ổn định, huấn luyện với nhiều thế hệ và phong cách đối thủ. Giữ nhóm đối thủ ngoài giải huấn luyện để kiểm tra khả năng tổng quát. [AlphaStar của DeepMind](https://deepmind.google/blog/alphastar-grandmaster-level-in-starcraft-ii-using-multi-agent-reinforcement-learning/)
 4. M5 triển khai coach trong simulator luyện tập và replay. Riot hiện liệt kê chỉ dẫn động dựa trên trạng thái trận live vào nhóm ứng dụng không được phê duyệt. [Quy định TFT của Riot](https://developer.riotgames.com/docs/tft#game-policy_general-teamfight-tactics-policy)
-
