@@ -202,8 +202,6 @@ def main(argv: list[str] | None = None) -> int:
     if "holdout-sealed" in truth_str or "holdout_sealed" in truth_str:
         raise ValueError("Policy violation: refuse training from holdout-sealed path.")
 
-    from sklearn.neural_network import MLPClassifier  # noqa: PLC0415
-
     truth = json.loads(args.truth.read_text(encoding="utf-8"))
     prof = json.loads(args.profile.read_text(encoding="utf-8"))
     profiles_to_try = [prof]
@@ -238,6 +236,8 @@ def main(argv: list[str] | None = None) -> int:
         while sum(1 for y in balanced_y if y == d) < max_cnt:
             balanced_x.append(rng.choice(rows))
             balanced_y.append(d)
+
+    from sklearn.neural_network import MLPClassifier  # noqa: PLC0415
 
     clf = MLPClassifier(
         hidden_layer_sizes=(args.hidden,),
