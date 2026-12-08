@@ -265,7 +265,7 @@
       "id": "AI-M0",
       "wave": "AI M0",
       "title": "Resource checks, arena baseline and Set 19 fidelity",
-      "status": "in_progress",
+      "status": "done",
       "priority": 1,
       "owner_tier": "orchestrator",
       "branch": "codex/m0-readiness-20261209",
