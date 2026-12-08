@@ -17,7 +17,7 @@
 ## 2. Resource Pool & Execution Channels
 
 - 5 Business và 2 Plus: cả 7 profile local đã trả lời canary bằng gpt-6-luna. Codex Cloud B1 qua conpty-cloud với TFT Workspace trả session ID; chỉ tính là dispatch. Xem runbook trong [HANDOFF](../../HANDOFF.md).
-- Google AI Pro theo Product Owner: 1 trả phí có ưu đãi Colab, 2 trial, tổng 15 TB Drive. Đã đọc metadata thư mục TFT-Evidence qua một kết nối phụ. Chưa xác minh dung lượng trống hay GPU runtime.
+- Google AI Pro theo Product Owner: 1 trả phí có ưu đãi Colab, 2 trial, tổng 15 TB Drive. Đã đọc/ghi TFT-Evidence và đối chiếu checksum archive M0 qua một kết nối phụ. Chưa xác minh dung lượng trống hay GPU runtime.
 - Regular ChatGPT Web qua gpt-web-gateway là nguồn worker riêng. Kiểm tra /health và một prompt trước batch. Chi tiết cập nhật trong [biên bản ca](../agents/m0-resource-check.md).
 - GitHub Actions chạy CI; GitHub connector làm việc với PR. OmniRoute và AGY được kiểm tra riêng theo từng model.
 
@@ -31,7 +31,7 @@
 
 ---
 
-## 4. Drive IDs · snapshot lịch sử, ca này chỉ đọc metadata thư mục gốc
+## 4. Drive IDs · snapshot lịch sử; archive M0 mới nằm trong biên bản ca
 
 | Tài nguyên Drive | Drive ID | Trạng thái live gần nhất |
 |---|---|---|
