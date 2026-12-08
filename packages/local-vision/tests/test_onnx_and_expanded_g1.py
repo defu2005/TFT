@@ -95,8 +95,9 @@ class OnnxAndExpandedG1Tests(unittest.TestCase):
 
     def test_expanded_evaluate_holdout_scores_hp_stage_shop_and_detects_coercion(self) -> None:
         class _StubPipeline:
-            def __init__(self, *, coerce_negative: bool = False) -> None:
+            def __init__(self, *, coerce_negative: bool = False, null_gold_level: bool = False) -> None:
                 self._coerce_negative = coerce_negative
+                self._null_gold_level = null_gold_level
 
             def reset(self) -> None:
                 pass
@@ -107,6 +108,8 @@ class OnnxAndExpandedG1Tests(unittest.TestCase):
                     if self._coerce_negative:
                         return {"hudDetected": False, "gold": None, "level": None, "hp": 0, "stage": None, "shopPrices": [], "latency_ms": 1.0}
                     return {"hudDetected": False, "gold": None, "level": None, "hp": None, "stage": None, "shopPrices": [None, None], "latency_ms": 1.0}
+                if self._null_gold_level:
+                    return {"hudDetected": True, "gold": None, "level": None, "hp": None, "stage": None, "shopPrices": [3, None], "latency_ms": 1.5}
                 return {"hudDetected": True, "gold": 36, "level": 5, "hp": 84, "stage": "3-2", "shopPrices": [3, None], "latency_ms": 1.5}
 
         with tempfile.TemporaryDirectory() as tmp:
@@ -201,6 +204,37 @@ class OnnxAndExpandedG1Tests(unittest.TestCase):
             )
             self.assertEqual(null_extra_fail["decision"], "FAIL")
             self.assertGreaterEqual(null_extra_fail["unknown_coercion"], 1)
+
+            # Annotated shop_prices on a detected frame exempts it when gold/level/hp/stage are all null
+            shop_only_truth = tmp_dir / "shop_only_truth.json"
+            shop_only_truth.write_text(
+                json.dumps(
+                    [
+                        {
+                            "id": "f_shop_only",
+                            "image_path": str(pos_path),
+                            "hud_visible": True,
+                            "gold": None,
+                            "level": None,
+                            "hp": None,
+                            "stage": None,
+                            "shop_prices": [3, None],
+                        }
+                    ]
+                ),
+                encoding="utf-8",
+            )
+            shop_only_pass = evaluator.evaluate_holdout(
+                shop_only_truth,
+                split="synthetic-expanded",
+                evidence_kind="synthetic",
+                min_samples=1,
+                min_accuracy=1.0,
+                max_p95_ms=50.0,
+                pipeline=_StubPipeline(null_gold_level=True),
+            )
+            self.assertEqual(shop_only_pass["decision"], "PASS")
+            self.assertEqual(shop_only_pass["unknown_coercion"], 0)
 
 
 if __name__ == "__main__":

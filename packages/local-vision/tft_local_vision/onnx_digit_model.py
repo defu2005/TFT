@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import math
 from pathlib import Path
 from typing import Any
@@ -9,6 +10,7 @@ from typing import Any
 from PIL import Image, ImageOps
 
 from .digit_reader import DEFAULT_MODEL_PATH, DigitTemplateModel, PATCH_DIM, PATCH_H, PATCH_W
+from .mlp_digit_model import MLP_SCHEMA, MlpDigitClassifier
 
 
 def _load_onnxruntime() -> Any:
@@ -146,19 +148,42 @@ class OnnxDigitClassifier:
         return _score_logits(logits, min_score=min_score, min_margin=min_margin)
 
 
+def load_digit_model_from_path(
+    model_path: str | Path,
+    *,
+    image_size: tuple[int, int] | None = None,
+) -> OnnxDigitClassifier | MlpDigitClassifier | DigitTemplateModel:
+    """Load an ONNX, MLP JSON, or template-bank digit classifier by inspecting extension/schema."""
+    path = Path(model_path)
+    if path.suffix.lower() == ".onnx":
+        return OnnxDigitClassifier(path, image_size=image_size)
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(payload, dict):
+        raise ValueError("Digit model JSON payload must be an object")
+    if payload.get("schema") == MLP_SCHEMA:
+        return MlpDigitClassifier.from_payload(payload)
+    templates = payload.get("templates", {})
+    if not isinstance(templates, dict):
+        raise ValueError("Digit template model 'templates' field must be an object")
+    return DigitTemplateModel(templates)
+
+
 def load_digit_classifier(
     *,
     onnx_path: str | Path | None = None,
+    mlp_path: str | Path | None = None,
     template_path: str | Path | None = DEFAULT_MODEL_PATH,
     image_size: tuple[int, int] | None = None,
-) -> OnnxDigitClassifier | DigitTemplateModel:
-    """Return OnnxDigitClassifier if model and onnxruntime are ready, else fallback to DigitTemplateModel."""
+) -> OnnxDigitClassifier | MlpDigitClassifier | DigitTemplateModel:
+    """Return ONNX if ready, else MLP if provided, else fallback to shipped/given DigitTemplateModel."""
     if onnx_path is not None and Path(onnx_path).is_file():
         try:
             _load_onnxruntime()
             return OnnxDigitClassifier(onnx_path, image_size=image_size)
         except Exception:
             pass
+    if mlp_path is not None and Path(mlp_path).is_file():
+        return MlpDigitClassifier.from_file(mlp_path)
     if template_path is not None and Path(template_path).is_file():
-        return DigitTemplateModel.from_file(template_path)
+        return load_digit_model_from_path(template_path, image_size=image_size)
     return DigitTemplateModel({})
