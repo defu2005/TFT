@@ -110,7 +110,7 @@ export function analyzeMatchTimeline(timeline, options = {}) {
           : item?.component === true || item?.isComponent === true || item?.kind === "component" || item?.type === "component"
       ).length
       const hpDropping = finite(hp) && finite(previousHp) && hp < previousHp
-      const activeCombat = hpDropping || (finite(stage) && stage >= 3.1)
+      const activeCombat = !isCarousel(f) && (hpDropping || (finite(stage) && stage >= 3.1))
       const benchActive = count >= minComponents && activeCombat
       if (benchActive && previousBenchActive) {
         add("unslammed_components_leak", f, i, { componentCount: count })
@@ -135,7 +135,7 @@ export function analyzeMatchTimeline(timeline, options = {}) {
     const pivot = pivotValue === true
     const copies = get(contested, "minTotalCopies", "heldByAliveOpponents", "knownCopies")
     if (buys) {
-      if (contested == null || isMissingNum(copies) || isMissingNum(hitOdds) || pivotValue == null) {
+      if (contested == null || isMissingNum(copies) || isMissingNum(hitOdds) || isUnknown(pivotValue)) {
         skippedDueToUnknownCount++
       } else if (copies >= 6 && hitOdds < lowHitOddsThreshold && !pivot) {
         add("contested_tunnel_vision", f, i, { copies, hitOdds })
@@ -174,7 +174,7 @@ export function analyzeMatchTimeline(timeline, options = {}) {
       start = null
       continue
     }
-    if (stage < 3.1) {
+    if (stage < 3.1 || isCarousel(f)) {
       start = null
       continue
     }
