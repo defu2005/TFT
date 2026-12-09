@@ -10,6 +10,10 @@ Trên máy thử, Riot Client đã bắt đầu tải PBE và ở màn hình Sig
 
 Goal tự động báo usageLimited khi tiếp quản. Ca Sol vẫn thực hiện thủ công các bước có thể chạy. Trạng thái đó thuộc bộ điều phối công cụ, độc lập với kết quả nghiệm thu trên PBE.
 
+## Adapter foreground đã có trên PR 195
+
+Tại 7fd89eea, --pbe-single-action chạy một thao tác từ checkpoint và chờ biên nhận HUD. Adapter ghim tiến trình gameplay PBE tại đường dẫn cài trên máy thử. Trước khi dispatch, cần cửa sổ gameplay foreground, tham chiếu HUD đã gắn nhãn và thư mục bằng chứng mới. 20 test đích đã qua, gồm focus mất giữa lúc kéo, che mục tiêu và runner đối chiếu biên nhận một thao tác. Bằng chứng này dùng fixture. Trên máy thử, PBE vẫn thiếu executable gameplay khi kiểm, còn cửa sổ TFT 19.1 đang mở thuộc Live. Chờ lobby PBE được phép để đo vòng thao tác thật. [Quyết định và điều kiện chạy](https://github.com/defu2005/TFT/blob/7fd89eea/docs/technical-decisions.md).
+
 ## Năm phút đầu
 
 Chạy trong worktree sạch. Worktree chính của người dùng đang dành cho codex/ram-region-errors. Giữ nguyên native-combat/contracts/v1/. Đọc quy tắc claim trong [hướng dẫn agent](../agents/README.md).
