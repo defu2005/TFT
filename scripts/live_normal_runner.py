@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 from queue import Empty, Full, Queue
+import re
 import runpy
 import shutil
 import subprocess
@@ -24,6 +25,7 @@ SIZE = (1920, 1080)
 PLAY, NORMAL, START, MATCH_FOUND, ACCEPT = "PLAY", "NORMAL", "START", "MATCH FOUND", "ACCEPT!"
 EXIT_NOW = "EXIT NOW"
 PLAY_AGAIN = "PLAY AGAIN"
+READY_DECLINED = "READY_DECLINED"
 LABELS = {
     PLAY: (PLAY, (1668, 962, 1759, 997)),
     NORMAL: (NORMAL, (662, 483, 744, 510)),
@@ -36,10 +38,15 @@ LABELS = {
     "YOU_FINISHED": ("YOU FINISHED", (878, 274, 1044, 302)),
     PLAY_AGAIN: (PLAY_AGAIN, (1617, 967, 1800, 1011)),
     "NORMAL_RESULT": (NORMAL, (106, 9, 208, 41)),
+    READY_DECLINED: ("YOU HAVE DECLINED READY CHECK AND HAVE BEEN", (760, 475, 1160, 508)),
+    "GAME_ENTRY": ("1-1", (817, 4, 865, 32)),
+    "GAME_PING": (None, (1814, 2, 1918, 38)),
 }
 
 
 def lobby_step(visible):
+    if READY_DECLINED in visible:
+        return READY_DECLINED
     if {"NORMAL_OFFER", MATCH_FOUND, ACCEPT} <= visible:
         return ACCEPT
     if {"YOU_FINISHED", EXIT_NOW} <= visible:
@@ -55,13 +62,13 @@ def lobby_step(visible):
     return None
 
 
-def glyph_mask(frame, box):
-    return ImageOps.grayscale(frame.crop(box)).point([0]*170 + [255]*86)
+def glyph_mask(frame, box, threshold=170):
+    return ImageOps.grayscale(frame.crop(box)).point([0]*threshold + [255]*(256-threshold))
 
 
 def read_label(frame, key, tesseract):
     expected, box = LABELS[key]
-    mask = glyph_mask(frame, box)
+    mask = glyph_mask(frame, box, 120 if key == READY_DECLINED else 170)
     if not mask.histogram()[255]:
         return False
     tile = ImageOps.expand(ImageOps.invert(mask.resize((mask.width*3, mask.height*3))), border=16, fill=255)
@@ -69,7 +76,8 @@ def read_label(frame, key, tesseract):
     tile.save(pixels, format="PNG")
     result = subprocess.run([*tesseract, "stdin", "stdout", "--psm", "7"],
                             input=pixels.getvalue(), capture_output=True, check=True, timeout=5)
-    return " ".join(result.stdout.decode().upper().split()) == expected
+    seen = " ".join(result.stdout.decode().upper().split())
+    return bool(re.fullmatch(r"[0-9]{1,4}\s?MS", seen)) if key == "GAME_PING" else seen == expected
 
 
 def emit(log, **fields):
@@ -84,6 +92,8 @@ def join_normal(capture, mouse, tesseract, log, timeout, frame_sink=None):
     deadline = time.perf_counter() + timeout
     sent = set()
     loading_frames = 0
+    accepted_at = None
+    declined_count = 0
     while time.perf_counter() < deadline:
         frame = capture.read()
         if frame is None or frame.size != SIZE:
@@ -91,42 +101,61 @@ def join_normal(capture, mouse, tesseract, log, timeout, frame_sink=None):
         if frame_sink is not None:
             frame_sink(frame, time.perf_counter())
         if ACCEPT in sent:
-            # Require the post-accept screen to leave both the Normal lobby and ready prompt.
-            in_lobby = read_label(frame, "NORMAL_LOBBY", tesseract) or read_label(frame, MATCH_FOUND, tesseract)
-            loading_frames = 0 if in_lobby else loading_frames + 1
+            # A dismissed modal or returning to the lobby is not evidence of game entry.
+            in_game = read_label(frame, "GAME_ENTRY", tesseract) or read_label(frame, "GAME_PING", tesseract)
+            loading_frames = loading_frames + 1 if in_game else 0
             if loading_frames >= 2:
-                emit(log, event="left_normal_lobby_after_accept")
+                emit(log, event="left_normal_lobby_after_accept", verifiedGameEntryFrames=loading_frames)
                 return
+            if in_game:
+                continue
+        if read_label(frame, READY_DECLINED, tesseract):
+            visible = {READY_DECLINED}
+        elif ACCEPT in sent and time.perf_counter() - accepted_at < 12:
+            visible = set()
+        elif read_label(frame, ACCEPT, tesseract):
+            visible = {key for key in (ACCEPT, "NORMAL_OFFER", MATCH_FOUND) if read_label(frame, key, tesseract)}
+            if {ACCEPT, "NORMAL_OFFER", MATCH_FOUND} <= visible:
+                sent.discard(ACCEPT)
         else:
-            if START in sent or read_label(frame, ACCEPT, tesseract):
-                candidates = (ACCEPT, "NORMAL_OFFER", MATCH_FOUND)
+            if START in sent and ACCEPT not in sent:
+                candidates = ()
             else:
                 candidates = ("NORMAL_LOBBY", START, NORMAL, PLAY, PLAY_AGAIN, "NORMAL_RESULT", EXIT_NOW, "YOU_FINISHED")
             visible = {key for key in candidates if read_label(frame, key, tesseract)}
-            action = lobby_step(visible)
-            if action and action not in sent:
-                checks = {ACCEPT: (ACCEPT, "NORMAL_OFFER", MATCH_FOUND), START: (START, "NORMAL_LOBBY"),
-                          PLAY_AGAIN: (PLAY_AGAIN, "NORMAL_RESULT"),
-                          EXIT_NOW: (EXIT_NOW, "YOU_FINISHED")}.get(action, (action,))
-                fresh = capture.read()
-                if fresh is None or fresh.size != SIZE:
-                    raise RuntimeError("Lost the TFT Live lobby before dispatch")
-                # Limit differences in the visible text crops during the OCR pass.
-                if all(stable_mask(frame, fresh, LABELS[key][1]) for key in checks):
-                    _, (left, top, right, bottom) = LABELS[action]
-                    target = "normal-lobby:" + action
-                    point = ((left+right)//2, (top+bottom)//2)
-                    layout = {"size": SIZE, "targets": {target: point}}
-                    gesture = plan_gesture(layout, "click", target)
-                    mouse.dispatch({"gesture": gesture}, SIZE, press_seconds=.09)
+            if {START, "NORMAL_LOBBY"} <= visible:
+                sent.difference_update((START, ACCEPT))
+        action = lobby_step(visible)
+        if action and action not in sent:
+            checks = {ACCEPT: (ACCEPT, "NORMAL_OFFER", MATCH_FOUND), START: (START, "NORMAL_LOBBY"),
+                      PLAY_AGAIN: (PLAY_AGAIN, "NORMAL_RESULT"),
+                      EXIT_NOW: (EXIT_NOW, "YOU_FINISHED")}.get(action, (action,))
+            fresh = capture.read()
+            if fresh is None or fresh.size != SIZE:
+                raise RuntimeError("Lost the TFT Live lobby before dispatch")
+            if action == READY_DECLINED and declined_count >= 2:
+                raise TimeoutError("Normal ready check repeatedly returned to the lobby")
+            if all(stable_mask(frame, fresh, LABELS[key][1], 120 if key == READY_DECLINED else 170) for key in checks):
+                _, (left, top, right, bottom) = LABELS[action]
+                target = "normal-lobby:" + action
+                point = (960, 577) if action == READY_DECLINED else ((left+right)//2, (top+bottom)//2)
+                layout = {"size": SIZE, "targets": {target: point}}
+                gesture = plan_gesture(layout, "click", target)
+                mouse.dispatch({"gesture": gesture}, SIZE, press_seconds=.09)
+                if action == READY_DECLINED:
+                    sent.difference_update((START, ACCEPT))
+                    declined_count += 1
+                else:
                     sent.add(action)
-                    emit(log, event="lobby_dispatch", action=action, observedLabels=sorted(visible))
+                if action == ACCEPT:
+                    accepted_at = time.perf_counter()
+                emit(log, event="lobby_dispatch", action=action, observedLabels=sorted(visible))
         time.sleep(.2)
     raise TimeoutError("Normal lobby timed out before a match transition was verified")
 
 
-def stable_mask(before, after, box):
-    a, b = (glyph_mask(img, box).tobytes() for img in (before, after))
+def stable_mask(before, after, box, threshold=170):
+    a, b = (glyph_mask(img, box, threshold).tobytes() for img in (before, after))
     return sum(old != new for old, new in zip(a, b)) <= len(a)*.05
 
 

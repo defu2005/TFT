@@ -26,11 +26,13 @@ def test_lobby_only_joins_normal_and_accepts_a_normal_offer():
 
 
 def test_pinned_lobby_receives_only_the_normal_matchmaking_sequence(monkeypatch):
-    normal_result, normal_lobby, offer, loading = [Image.new("RGB", runner.SIZE) for _ in range(4)]
+    normal_result, normal_lobby, offer, declined, blank, loading = [Image.new("RGB", runner.SIZE) for _ in range(6)]
     labels = {id(normal_result): {"NORMAL_RESULT", runner.PLAY_AGAIN}, id(normal_lobby): {"NORMAL_LOBBY", START},
-              id(offer): {"NORMAL_OFFER", MATCH_FOUND, ACCEPT}, id(loading): set()}
+              id(offer): {"NORMAL_OFFER", MATCH_FOUND, ACCEPT}, id(declined): {runner.READY_DECLINED},
+              id(blank): set(), id(loading): {"GAME_ENTRY"}}
     capture = SimpleNamespace(read=None)
-    frames = iter((normal_result, normal_result, normal_lobby, normal_lobby, offer, offer, loading, loading))
+    frames = iter((normal_result, normal_result, normal_lobby, normal_lobby, offer, offer, blank, blank,
+                   declined, declined, normal_lobby, normal_lobby, offer, offer, loading, loading))
     capture.read = lambda: next(frames)
     monkeypatch.setattr(runner, "read_label", lambda frame, key, _: key in labels[id(frame)])
     monkeypatch.setattr(runner.time, "sleep", lambda _: None)
@@ -38,8 +40,10 @@ def test_pinned_lobby_receives_only_the_normal_matchmaking_sequence(monkeypatch)
     mouse = SimpleNamespace(dispatch=lambda action, _, **kwargs: dispatched.append(action["gesture"]["target"]))
     log = io.StringIO()
     runner.join_normal(capture, mouse, None, log, 30)
-    assert dispatched == ["normal-lobby:PLAY AGAIN", "normal-lobby:START", "normal-lobby:ACCEPT!"]
-    assert json.loads(log.getvalue().splitlines()[-1])["event"] == "left_normal_lobby_after_accept"
+    assert dispatched == ["normal-lobby:PLAY AGAIN", "normal-lobby:START", "normal-lobby:ACCEPT!",
+                          "normal-lobby:READY_DECLINED", "normal-lobby:START", "normal-lobby:ACCEPT!"]
+    terminal = json.loads(log.getvalue().splitlines()[-1])
+    assert terminal["event"] == "left_normal_lobby_after_accept" and terminal["verifiedGameEntryFrames"] == 2
 
 
 def test_audit_contains_only_compact_game_evidence_and_keeps_unconfirmed_actions():
