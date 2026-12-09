@@ -274,5 +274,24 @@
       {"kind": "observation_only", "seconds": 319.75, "sha256": "4cc5823fef86734cfd0fc1505c743089565041243ccd9f9e8c1febde44fad9d3"},
       {"kind": "confirmed_result", "seconds": 2.75, "sha256": "08f68e585aca86aa0119003c8d5b6cbad5ef176b3a08bec2c7b648ffb9273633"}
     ]
+  },
+  "xpRegressionPilot": {
+    "environment": "TFT Live Normal",
+    "singleRecorderFromLobbyToResult": true,
+    "autonomousGameplayToResult": false,
+    "samples": 4601,
+    "confirmedShopPurchases": 5,
+    "confirmedXpPurchases": [
+      {"dispatch": 2944, "receipt": 2945, "gold": [19, 15], "level": [4, 4], "xp": ["2/10", "6/10"]},
+      {"dispatch": 3131, "receipt": 3132, "gold": [16, 12], "level": [4, 5], "xp": ["6/10", "0/20"]}
+    ],
+    "dispatchStoppedReason": "view_unverified",
+    "unconfirmed": {"dispatch": 3134, "receipt": 3137, "action": "buy", "unit": "olaf"},
+    "placement": 1,
+    "resultFrames": [
+      {"frame": 4599, "sha256": "d47c6848513ff71065c230f28f9b42ac2aace6669d8618ae67c3d3c02fa50874"},
+      {"frame": 4600, "sha256": "de30ce7c09f0e4033e3b9f087ff5d54e61a1edcd32fa2439516e948bd9b723f7"}
+    ],
+    "video": {"seconds": 1130.5, "sha256": "04d3efac31c231067d13d277c09d092cb4f5c44cdb4ee27f9c55cd659b6fcf32"}
   }
 }
