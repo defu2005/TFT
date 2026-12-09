@@ -563,6 +563,27 @@ def verify_shop_text_after_ocr(fresh, checked, decision, profile, context):
     return None
 
 
+def verify_field_refresh(fresh, checked, field, destination, decision, profile, context):
+    """Revalidate a field intent from refreshed pixels without another full OCR pass."""
+    if fresh is None or fresh.size != checked.size:
+        return {"status": "replan", "reason": "capture_changed_during_ocr"}
+    if reason := context(fresh):
+        return {"status": "replan", "reason": reason}
+    latest = destination.plan(fresh, decision)
+    if latest.get("status") != "planned":
+        return latest
+    before, after = field["gesture"], latest["gesture"]
+    same_endpoints = (before["target"] == after["target"]
+                      and before["events"][-1]["at"] == after["events"][-1]["at"]
+                      and math.dist(before["events"][0]["at"], after["events"][0]["at"]) <= fresh.width*.006)
+    if not same_endpoints:
+        return {"status": "replan", "reason": "field_endpoints_changed"}
+    boxes = economy_boxes(profile) + profile["shop"] + profile["shop_price"]
+    if not hud_text_unchanged(fresh, checked, boxes):
+        return {"status": "replan", "reason": "field_hud_changed"}
+    return dict(latest, destinationBox=list(destination.box))
+
+
 def verify_changed_hud(fresh, original_hud, decision, read, model):
     from propose_hud_image import frame_proposal
     hud = read(fresh)
@@ -1161,26 +1182,15 @@ def main(*, local_canvas=None, argv=None, frame_sink=None, stop_requested=None, 
                     if observer.pending is None and decision.get("proposal", "").startswith("field_"):
                         destination, field = select_field_destination(destinations, image, decision)
                         if field["status"] == "planned":
-                            started = time.perf_counter()
                             latest = refresh_for_dispatch()
-                            if latest is None or not capture.same_window():
+                            field = verify_field_refresh(latest, image, field, destination, decision, profile, anchors.check)
+                            if not capture.same_window():
                                 field = {"status": "replan", "reason": "window_lost"}
-                            elif reason := anchors.check(latest):
-                                field = {"status": "replan", "reason": reason}
-                            else:
-                                fresh_plan = destination.plan(latest, decision)
-                                reason = None
-                                if fresh_plan.get("gesture") != field["gesture"]:
-                                    reason = "field_endpoints_changed"
-                                else:
-                                    reason = verify_captured_frame(latest, image, decision, recheck=lambda frame:
-                                        verify_changed_hud(frame, hud, decision, read, model))
-                                if not capture.same_window():
-                                    reason = "window_lost"
-                                if (time.perf_counter()-started)*1000 > args.max_refresh_age_ms:
-                                    reason = reason or "refresh_expired"
-                                if reason:
-                                    field = {"status": "replan", "reason": reason}
+                            elif field["status"] == "planned" and dispatch_refresh is not None:
+                                age = (time.perf_counter() - dispatch_refresh[1])*1000
+                                record["fieldRefreshAgeMs"] = round(age, 2)
+                                if age > args.max_refresh_age_ms:
+                                    field = {"status": "replan", "reason": "refresh_expired"}
                         if field["status"] == "planned":
                             pending_field = PendingField(index, decision["rosterTargets"], field["gesture"]["target"],
                                                          time.perf_counter(), destination)

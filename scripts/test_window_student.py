@@ -99,6 +99,27 @@ def test_live_field_allows_small_lighting_shift_and_rejects_an_occupied_cell():
     assert live.plan(occupied, decision)["reason"] == "empty_hex_unverified"
 
 
+def test_field_refresh_uses_new_bench_point_and_rejects_a_changed_hud():
+    checked = Image.new("RGB", (1280, 720))
+    profile = {"gold": [.5, .8, .55, .85], "level": [.15, .8, .2, .85],
+               "shop": [[.3, .95, .35, .99]], "shop_price": [[.35, .95, .38, .99]]}
+
+    def plan(source):
+        return {"status": "planned", "gesture": {
+            "target": "bench:1", "events": [{"at": source}, {"at": [500, 350]}],
+        }}
+
+    initial = plan([354, 510])
+    destination = SimpleNamespace(box=(480, 330, 520, 370), plan=lambda *_: plan([357, 512]))
+    verify = lambda fresh: module.verify_field_refresh(fresh, checked, initial, destination, {}, profile, lambda _: None)
+    assert verify(checked)["gesture"]["events"][0]["at"] == [357, 512]
+    changed = checked.copy()
+    ImageDraw.Draw(changed).point((660, 595), fill="white")
+    assert verify(changed)["reason"] == "field_hud_changed"
+    destination.plan = lambda *_: plan([375, 512])
+    assert verify(checked)["reason"] == "field_endpoints_changed"
+
+
 def test_field_outcome_requires_source_loss_and_one_new_bar_in_destination():
     from tft_local_vision.inspection_layout import robin_inspection_layout
     frame = Image.new("RGB", (1280,720))
