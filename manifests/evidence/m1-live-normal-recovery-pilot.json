@@ -81,5 +81,30 @@
       "verdict": "hold",
       "fileSha256": "6d9f493c32b14b69348ebee352f9d88b4f46ca91a9ba4fd2f98ce64e07321132"
     }
+  },
+  "firstConfirmedFieldLive": {
+    "runId": "live-20261209191806-38c7b7e9",
+    "round": "2-3",
+    "dispatch": 1148,
+    "receipt": 1150,
+    "source": "bench:0",
+    "destinationBox": [
+      1190,
+      607,
+      1245,
+      671
+    ],
+    "observedPoint": [
+      1230,
+      643
+    ],
+    "visualBoardCountBefore": "3/4",
+    "visualBoardCountAfter": "4/4",
+    "unitIdentityVerified": false,
+    "frameHashes": {
+      "1148": "33ace2626fa2d287defcf9505496cd2b2d98274e6a8b410d84450840a4570aba",
+      "1150": "2dfa251c18efe89abd134da615bfbcca14ef67335b6de14bb87bd50631dd53d6"
+    },
+    "scope": "One corroborated field move during an ongoing run. Later mouse pacing changes were not loaded in this process."
   }
 }
