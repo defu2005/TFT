@@ -1,7 +1,11 @@
 """Read XP and the displayed reroll cost from the English 16:9 Set 19 shop."""
 import re
 
-from PIL import ImageOps
+from statistics import median
+
+from PIL import Image, ImageOps
+
+from .set19_postprocess import is_empty_crop
 
 
 def read_shop_controls(image, reader):
@@ -28,3 +32,26 @@ def read_shop_controls(image, reader):
     if re.fullmatch(r"[0-9]", cost):
         unknown["rerollPrice"] = int(cost)
     return unknown
+
+def mark_empty_offers(image, slots):
+    """Require a dark card plus the inset rim and embossed center of an empty slot."""
+    if len(slots) != 5 or image.width * 9 != image.height * 16:
+        return slots
+    found = list(slots)
+    for index, card in enumerate(slots):
+        if card is not None:
+            continue
+        offset = round((index-2) * 134.7)
+        box = tuple(round(n * image.width / 1280) for n in (638+offset, 622, 758+offset, 713))
+        tile = image.crop(box).convert("L").resize((120, 91), Image.Resampling.BILINEAR)
+        if not is_empty_crop(tile, max_range=40):
+            continue
+        def middle(bounds):
+            return median(tile.crop(bounds).tobytes())
+        rim = max(middle((22,y,100,y+1)) for y in range(11,17))
+        outside = middle((22,3,100,9))
+        center = middle((51,31,69,61))
+        side = middle((20,31,35,61))
+        if rim >= outside+9 and center >= side+2 and side >= outside+3:
+            found[index] = {"kind": "empty"}
+    return found

@@ -164,7 +164,7 @@ def full_frame_reader(reader, unit_panel, shop_controls=False):
     if not (unit_panel or shop_controls):
         return reader.read
     from tft_hud_ocr.unit_panel import read_unit_panel
-    from tft_hud_ocr.shop_controls import read_shop_controls
+    from tft_hud_ocr.shop_controls import mark_empty_offers, read_shop_controls
     from tft_hud_ocr.player_hp import read_player_hp
     def read(image):
         hud = dict(reader.read(image))
@@ -172,6 +172,7 @@ def full_frame_reader(reader, unit_panel, shop_controls=False):
             hud['selectedUnit'] = read_unit_panel(image, reader)
         if shop_controls and hud.get('hudDetected'):
             hud.update(read_shop_controls(image, reader))
+            hud["shopSlots"] = mark_empty_offers(image, hud["shopSlots"])
             if hud.get('hp') is None:
                 hud['hp'] = read_player_hp(image, reader)
         return hud

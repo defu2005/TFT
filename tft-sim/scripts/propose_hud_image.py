@@ -20,8 +20,10 @@ def proposal(image, hud, weights):
     if hud.get("set") != 19 or hud.get("hudDetected") is not True or hud.get("rerollPrice") != 2:
         return {"missing": "standard Set 19 shop"}
     shop = hud["shopSlots"]
-    if len(shop) != 5 or any(not card or not card.get("id") or type(card.get("price")) is not int for card in shop):
-        return {"missing": "five priced offers"}
+    if len(shop) != 5 or any(card != {"kind": "empty"} and
+                             (not card or not card.get("id") or type(card.get("price")) is not int)
+                             for card in shop):
+        return {"missing": "shop slot identity or price"}
     gold, level = hud.get("gold"), hud.get("level")
     xp, hp = (hud.get("xp") or {}).get("current"), hud.get("hp")
     if any(type(i) is not int for i in (gold, level, xp)) or (hp is not None and type(hp) is not int):
@@ -30,7 +32,7 @@ def proposal(image, hud, weights):
         targets = robin_inspection_layout(frame)["targets"]
     board = sum(k.startswith("hex:") for k in targets)
     bench = len(targets)-board
-    prices = [c["price"] for c in shop]
+    prices = [c.get("price") for c in shop]
     picks = {pick(weights["w"], weights["v"], *hud_input(gold, h, level, xp, board, bench, prices))
              for h in ([hp] if hp is not None else range(1,101))}
     result = dict(imageSha256=digest, boardCandidates=board, benchCandidates=bench, observedHp=hp,
