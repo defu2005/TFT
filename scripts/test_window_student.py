@@ -263,10 +263,11 @@ def test_shop_loop_stops_after_contradiction_and_skips_final_new_dispatch(tmp_pa
     original_capture = module.bounded_capture
     for outcome, samples in (("final_sample", 2), ("contradiction", 5), ("timeout", 5),
                              ("pbe", 7), ("pbe_capture_stall", 5),
-                             ("live_combat", 5), ("live_other_board", 5), ("live_no_effect_transition", 6), ("live_observe", 8),
+                             ("live_combat", 5), ("live_other_board", 5), ("live_view_purchase", 5),
+                             ("live_no_effect_transition", 6), ("live_observe", 8),
                              ("live_observe_timeout", 8), ("live_observe_capture_stall", 8)):
         reads = iter([original, original, purchased, purchased, purchased_twice]
-                     if outcome in {"pbe", "live_combat"} else [original, original, other_slot])
+                     if outcome in {"pbe", "live_combat", "live_view_purchase"} else [original, original, other_slot])
         dispatched = []
         combat = frame.copy()
         ImageDraw.Draw(combat).point((40, 40) if outcome == "live_combat" else (20, 20), fill="black")
@@ -337,8 +338,13 @@ def test_shop_loop_stops_after_contradiction_and_skips_final_new_dispatch(tmp_pa
             assert final["liveReceipt"] == {"actionFrame": 1, "confirmed": True}
         elif outcome == "live_other_board":
             assert len(dispatched) == 1 and len(events) == 3
-            assert final["unresolvedPlan"]["reason"] == "view_unverified"
+            assert final["planningBlocked"] == "view_unverified"
+            assert final["shopPlan"]["observedOutcome"]["status"] == "different_purchase"
             assert final["liveReceipt"] == {"actionFrame": 1, "confirmed": False}
+        elif outcome == "live_view_purchase":
+            assert len(dispatched) == 1 and len(events) == 3
+            assert final["planningBlocked"] == "view_unverified"
+            assert final["liveReceipt"] == {"actionFrame": 1, "confirmed": True}
         elif outcome == "live_no_effect_transition":
             assert len(dispatched) == 1 and len(events) == 6
             receipt = events[4]["liveReceipt"]
@@ -352,7 +358,7 @@ def test_shop_loop_stops_after_contradiction_and_skips_final_new_dispatch(tmp_pa
             assert not any(row["executed"] for row in events[2:])
             summary = json.loads((evidence / "summary.json").read_text())
             expected = {"live_observe_timeout": "shop_feedback_timeout",
-                        "live_observe_capture_stall": "capture_timeout"}.get(outcome, "view_unverified")
+                        "live_observe_capture_stall": "capture_timeout"}.get(outcome, "different_purchase")
             assert summary["dispatchStoppedReason"] == expected
             assert summary["stopReason"] == "match_result_confirmed"
             assert summary["placement"] == 5

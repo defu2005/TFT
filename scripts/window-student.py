@@ -891,9 +891,11 @@ def main(*, local_canvas=None, argv=None, frame_sink=None):
                             record["augmentStage"], record["augmentChoices"])
                     record["unresolvedPlan"] = observer.finish("augment_choice_screen")
                     observer = ShopObserver(observer.boxes)
-                elif (reason := anchors.check(image)) not in (None, "phase_unverified") or (
-                        reason == "phase_unverified" and not (live_normal and shop_deadline is not None
-                                                               and observer.pending is not None)):
+                elif (reason := anchors.check(image)) and not (
+                        live_normal and shop_deadline is not None and observer.pending is not None
+                        and (reason == "phase_unverified" or (
+                            reason == "view_unverified" and observer.pending[1].startswith("shop:")
+                            and observer.unchanged_receipts < 2))):
                     record["missing"] = reason
                     preserve_evidence = (live_normal and reason == "view_unverified"
                                          and last_shop_receipt_frame_at is not None
@@ -1020,9 +1022,11 @@ def main(*, local_canvas=None, argv=None, frame_sink=None):
                     active_pbe_action = None
                     pilot_finished = (not (confirmed or known_no_effect) or confirmed_pbe_actions >= args.pbe_max_actions)
                     if pilot_finished:
-                        stop_reason = ("live_action_confirmed" if live_normal else "pbe_action_confirmed") if confirmed else (
-                                      receipt.get("reason") or record.get("missing") or
-                                      ("live_action_unconfirmed" if live_normal else "pbe_action_unconfirmed"))
+                        if confirmed:
+                            stop_reason = "live_action_confirmed" if live_normal else "pbe_action_confirmed"
+                        elif not shop_failed:
+                            stop_reason = (receipt.get("reason") or record.get("missing") or
+                                           ("live_action_unconfirmed" if live_normal else "pbe_action_unconfirmed"))
                     # An action proposed in the receipt frame still needs a fresh planning frame.
                     if observer.pending and observer.pending[0] == index:
                         observer.pending = None
