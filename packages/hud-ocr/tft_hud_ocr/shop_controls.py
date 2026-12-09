@@ -14,16 +14,25 @@ def read_shop_controls(image, reader):
     if width * 9 != height * 16:
         return unknown
 
-    def read(box, digits=False):
+    def read(box, digits=False, *, retry=False):
         scaled = tuple(round(n * width / 1280) for n in box)
         tile = ImageOps.grayscale(image.crop(scaled))
         if min(tile.size) < 2:
             return ""
-        tile = ImageOps.invert(tile.resize((tile.width * 4, tile.height * 4)))
+        scale = 6 if retry else 4
+        if retry:
+            tile = ImageOps.autocontrast(tile)
+        tile = ImageOps.invert(tile.resize((tile.width * scale, tile.height * scale), Image.Resampling.BICUBIC))
+        if retry:
+            tile = ImageOps.expand(tile, border=12, fill=255)
         text, confidence = reader.read_line(tile, digits=digits)
         return text.strip() if confidence >= max(80, reader.min_confidence) else ""
 
-    xp = re.fullmatch(r"(\d{1,3})\s*/\s*(\d{1,3})", read((309, 588, 344, 606)))
+    xp_box = (309, 588, 344, 606)
+    xp_pattern = r"(\d{1,3})\s*/\s*(\d{1,3})"
+    xp = re.fullmatch(xp_pattern, read(xp_box))
+    if xp is None:
+        xp = re.fullmatch(xp_pattern, read(xp_box, retry=True))
     if xp:
         current, needed = map(int, xp.groups())
         if current < needed:

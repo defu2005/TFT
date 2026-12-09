@@ -6,12 +6,15 @@ import time
 PBE_GAME = Path("C:/Riot Games/League of Legends (PBE)/Game/League of Legends.exe")
 
 
+LIVE_GAME = Path("C:/Riot Games/Teamfight Tactics/Live/TFT/Binaries/Win64/TFTClient-Win64-Shipping.exe")
+
+
 class DispatchRefused(RuntimeError):
     """The gesture could not be sent with a verified foreground target."""
 
 
 class PbeMouse:
-    def __init__(self, capture):
+    def __init__(self, capture, *, live_normal=False):
         import psutil
         import win32api
         import win32con
@@ -21,8 +24,10 @@ class PbeMouse:
         self.flags = win32con
         try:
             self.process = psutil.Process(capture.pid)
-            if Path(self.process.exe()).resolve() != PBE_GAME.resolve():
-                raise DispatchRefused("Expected the installed PBE gameplay executable")
+            expected = LIVE_GAME if live_normal else PBE_GAME
+            if Path(self.process.exe()).resolve() != expected.resolve():
+                name = "TFT Live Normal" if live_normal else "PBE"
+                raise DispatchRefused(f"Expected the installed {name} gameplay executable")
         except psutil.Error as error:
             raise DispatchRefused("Could not verify the PBE process") from error
 

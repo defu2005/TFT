@@ -275,6 +275,39 @@ class PendingField:
         return dict(outcome, plannedAt=self.index, elapsedMs=round(elapsed, 2))
 
 
+class AugmentBadge:
+    def __init__(self, image, box):
+        left, top, right, bottom = box
+        if not (0 <= left < right <= image.width and 0 <= top < bottom <= image.height):
+            raise ValueError("Augment badge crop is outside the screenshot")
+        self.size = image.size
+        self.box = box
+        self.glyph = PlanningAnchors.normalized(image.crop(box))
+        if self.glyph is None:
+            raise ValueError("Augment badge crop is uniform")
+
+    def matches(self, image):
+        if image.size != self.size:
+            return False
+        observed = PlanningAnchors.normalized(image.crop(self.box))
+        return observed is not None and float(self.glyph @ observed) >= .97
+
+
+class PendingAugment:
+    def __init__(self, index, badge, deadline):
+        self.index = index
+        self.badge = badge
+        self.deadline = deadline
+        self.matched = False
+
+    def observe(self, image, planning_visible):
+        matched = planning_visible and self.badge.matches(image)
+        confirmed = self.matched and matched
+        self.matched = matched
+        return dict(status="matches_proposal" if confirmed else "waiting",
+                    plannedAt=self.index, badgeMatched=matched)
+
+
 class PendingLoot:
     """Compare an observed walk with disappearance and a stable visible gold gain."""
 
@@ -352,6 +385,35 @@ def verify_captured_frame(fresh, original, decision, *, recheck=None, context=No
     return None
 
 
+def verify_shop_text_after_ocr(fresh, checked, decision, profile, context):
+    """Check stable HUD text in one final frame so a slow OCR read can never authorize a stale click."""
+    from tft_local_vision.inspection_layout import robin_inspection_layout
+
+    if fresh is None or fresh.size != checked.size:
+        return "capture_changed_during_ocr"
+    if reason := context(fresh):
+        return reason
+    width, height = fresh.size
+    proposal = decision["proposal"]
+    boxes = [profile["gold"], profile["level"], (309/1280, 588/720, 344/1280, 606/720)]
+    if proposal.startswith("buy_"):
+        slot = int(proposal.removeprefix("buy_")) - 1
+        boxes.extend((profile["shop"][slot], profile["shop_price"][slot]))
+    elif proposal in ("roll", "level"):
+        y = 691 if proposal == "roll" else 640
+        boxes.append((249/1280, y/720, 270/1280, (y+20)/720))
+        boxes.extend(profile["shop"])
+    for box in boxes:
+        rect = tuple(round(v*n) for v,n in zip(box,(width,height,width,height)))
+        masks = [image.crop(rect).convert("L").point([0]*185 + [255]*71) for image in (fresh,checked)]
+        if ImageChops.difference(*masks).getbbox():
+            return "shop_text_changed_after_ocr"
+    targets = robin_inspection_layout(fresh)["targets"]
+    if sorted(targets) != decision.get("rosterTargets"):
+        return "roster_changed_during_ocr"
+    return None
+
+
 def verify_changed_hud(fresh, original_hud, decision, read, model):
     from propose_hud_image import frame_proposal
     hud = read(fresh)
@@ -407,9 +469,9 @@ class SessionEvidence:
         self.log = (directory/"events.jsonl").open("x", encoding="utf-8")
 
     def save_action_frame(self, image, record, now):
-        receipt = record.get("pbeReceipt")
+        receipt = record.get("pbeReceipt") or record.get("liveReceipt")
         sent = record.get("executed")
-        if not self.mode.startswith("pbe_") or not (sent or receipt):
+        if not self.mode.startswith(("pbe_", "live_normal_")) or not (sent or receipt):
             return
         index = record["frame"]
         evidence = dict(frame=index, monotonicSeconds=now, kind="dispatch" if sent else "receipt",
@@ -434,12 +496,14 @@ class SessionEvidence:
         self.counts["samples"] += 1
         if record.get("executed"):
             self.counts["executed"] += 1
-            if record.get("decisionSource") == "loot_fallback":
+            if record.get("decisionSource") in ("loot_fallback", "augment_teacher_cache"):
                 self.counts["fallback"] += 1
         if record.get("dispatchSkipped"):
             self.counts["dispatchSkipped"] += 1
         if receipt := record.get("pbeReceipt"):
             self.counts["pbeConfirmed" if receipt["confirmed"] else "pbeUnconfirmed"] += 1
+        if receipt := record.get("liveReceipt"):
+            self.counts["liveConfirmed" if receipt["confirmed"] else "liveUnconfirmed"] += 1
         if (result := record.get("matchResult")) and result["confirmed"]:
             self.match_result = dict(result, frame=record["frame"], corroboratingFrame=record["frame"] - 1)
         for name in ("fieldPlan", "shopPlan"):
@@ -472,7 +536,7 @@ class SessionEvidence:
                        counts=dict(self.counts), executedActions=self.counts["executed"],
                        placement=self.match_result["placement"] if self.match_result else None,
                        interventions=None,
-                       fallbackActions=self.counts["fallback"] if self.mode.startswith("pbe_") else None,
+                       fallbackActions=self.counts["fallback"] if self.mode.startswith(("pbe_", "live_normal_")) else None,
                        finalFrames=evidence)
         if self.match_result:
             summary["matchResult"] = self.match_result
@@ -503,6 +567,10 @@ def main(*, local_canvas=None):
     pbe = p.add_mutually_exclusive_group()
     pbe.add_argument("--pbe-single-action", dest="pbe_max_actions", action="store_const", const=1,
                      help="send one gesture to the verified PBE game and wait for HUD feedback")
+    pbe.add_argument("--live-normal-single-action", action="store_true",
+                     help="send one gesture in the authorized TFT Live Normal match and await HUD feedback")
+    pbe.add_argument("--live-normal-max-actions", type=int,
+                     help="maximum verified gestures in the authorized TFT Live Normal match")
     pbe.add_argument("--pbe-max-actions", type=int,
                      help="maximum gestures in PBE, each gated by confirmation of the previous gesture")
     p.add_argument("--ocr-worker", action="store_true", help=argparse.SUPPRESS)
@@ -523,6 +591,7 @@ def main(*, local_canvas=None):
     p.add_argument("--evidence-dir", type=Path, help="new directory for events and sampled final window frames")
     p.add_argument("--additional-planning-reference", action="append", type=Path, default=[],
                    help="additional labeled self-planning image for the same layout")
+    p.add_argument("--pbe-augment-badges", type=Path, help="opt in with a JSON mapping of augment names to badge images and boxes")
     p.add_argument("--augment-teacher-cache", type=Path, help="offline stage and offer decisions from the teacher")
     p.add_argument("--pbe-pickup-loot", action="store_true", help="opt in to a calibrated PBE loot fallback")
     p.add_argument("--loot-reference", type=Path, help="screenshot containing one labeled blue loot orb")
@@ -538,6 +607,9 @@ def main(*, local_canvas=None):
     p.add_argument("--shop-feedback-ms", type=float, default=3000,
                    help="maximum wait for captured feedback after a local fixture shop gesture")
     args = p.parse_args()
+    live_normal = args.live_normal_single_action or args.live_normal_max_actions is not None
+    if live_normal:
+        args.pbe_max_actions = 1 if args.live_normal_single_action else args.live_normal_max_actions
     if args.ocr_worker:
         return ocr_worker()
     if not math.isfinite(args.max_refresh_age_ms) or args.max_refresh_age_ms <= 0:
@@ -596,7 +668,8 @@ def main(*, local_canvas=None):
     sys.path.insert(0, str(ROOT/"tft-sim/scripts"))
     from propose_hud_image import frame_proposal
     from replay_hud_purchase import ShopObserver
-    observer = ShopObserver(json.loads(PROFILE.read_text())["shop"])
+    profile = json.loads(PROFILE.read_text())
+    observer = ShopObserver(profile["shop"])
     from augment_teacher_cache import AugmentTeacherCache
     from pbe_mouse import DispatchRefused, PbeMouse
     from tft_hud_ocr.augment_choices import shows_augment_layout
@@ -605,12 +678,23 @@ def main(*, local_canvas=None):
         augment_teacher = AugmentTeacherCache(args.augment_teacher_cache) if args.augment_teacher_cache else None
     except (ValueError, OSError) as error:
         p.error(str(error))
+    augment_badges = {}
+    if args.pbe_augment_badges:
+        if not args.pbe_max_actions or augment_teacher is None:
+            p.error("Augment dispatch requires PBE action mode and a teacher cache")
+        try:
+            badge_path = args.pbe_augment_badges
+            for title, badge in json.loads(badge_path.read_bytes()).items():
+                with Image.open(badge_path.parent / badge["image"]) as image:
+                    augment_badges[title] = AugmentBadge(image, badge["box"])
+        except (ValueError, OSError, KeyError, TypeError, AttributeError) as error:
+            p.error(str(error))
     backend = "screen" if args.pbe_max_actions else "window"
     capture = runpy.run_path(str(ROOT/"scripts/hud-reader.py"))["WindowCapture"](backend, args.window_handle)
     pbe_mouse = None
     if args.pbe_max_actions:
         try:
-            pbe_mouse = PbeMouse(capture)
+            pbe_mouse = PbeMouse(capture, live_normal=True) if live_normal else PbeMouse(capture)
         except DispatchRefused as error:
             p.error(str(error))
     model_bytes = args.checkpoint.read_bytes()
@@ -619,9 +703,13 @@ def main(*, local_canvas=None):
         model = {k: saved[k] for k in ("w","v")}
         pending_field = None
         pending_loot = None
+        pending_augment = None
         shop_deadline = None
         mode = ("pbe_single_action" if args.pbe_max_actions == 1 else "pbe_batch") if pbe_mouse else (
             "local_fixture" if local_canvas is not None else "dry_run")
+        if live_normal:
+            mode = "live_normal_single_action" if args.pbe_max_actions == 1 else "live_normal_batch"
+        receipt_key = "liveReceipt" if live_normal else "pbeReceipt"
         active_pbe_action = None
         confirmed_pbe_actions = 0
         evidence = SessionEvidence(args.evidence_dir, checkpoint_hash, mode) if args.evidence_dir else None
@@ -637,6 +725,8 @@ def main(*, local_canvas=None):
                 deadline = min(deadline, pending_field.started + args.field_feedback_ms/1000)
             if pending_loot is not None:
                 deadline = min(deadline, pending_loot.deadline)
+            if pending_augment is not None:
+                deadline = min(deadline, pending_augment.deadline)
             return bounded_capture(capture.read, deadline)
 
         dispatch_refresh = None
@@ -676,7 +766,7 @@ def main(*, local_canvas=None):
                             record["unresolvedFieldPlan"] = dict(plannedAt=pending_field.index,
                                                                   status="unknown", reason=stop_reason)
                         if active_pbe_action is not None:
-                            record["pbeReceipt"] = {"actionFrame": active_pbe_action, "confirmed": False}
+                            record[receipt_key] = {"actionFrame": active_pbe_action, "confirmed": False}
                     evidence.observe(image, record, captured)
                     print(json.dumps(record), flush=True)
                     if result["confirmed"]:
@@ -687,6 +777,11 @@ def main(*, local_canvas=None):
                                          "window_lost" if capture.lost else "capture_unavailable")
                     if capture_error:
                         record["captureError"] = capture_error
+                elif pending_augment is not None:
+                    planning_visible = not shows_augment_layout(image) and not anchors.check(image)
+                    record["augmentOutcome"] = pending_augment.observe(image, planning_visible)
+                    if record["augmentOutcome"]["status"] == "matches_proposal":
+                        pending_augment = None
                 elif shows_augment_layout(image):
                     record["missing"] = "augment_choice_screen"
                     choice_hud = read(image, deadline=shop_deadline)
@@ -735,6 +830,12 @@ def main(*, local_canvas=None):
                         reason = verify_planning_frame(capture, image, decision, recheck=recheck,
                                                        context=anchors.check, read_frame=refresh_for_dispatch)
                         age_ms = (time.perf_counter()-refreshed_at)*1000
+                        if reason is None and age_ms > args.max_refresh_age_ms and dispatch_refresh is not None:
+                            checked, _ = dispatch_refresh
+                            latest = refresh_for_dispatch()
+                            reason = verify_shop_text_after_ocr(latest, checked, decision, profile, anchors.check)
+                            if latest is not None:
+                                age_ms = (time.perf_counter()-dispatch_refresh[1])*1000
                         record["refreshAgeMs"] = round(age_ms,2)
                         return reason or ("refresh_expired" if age_ms > args.max_refresh_age_ms else None)
                     plan = observer.feed(index, hud, decision, verify)
@@ -784,7 +885,8 @@ def main(*, local_canvas=None):
                             observer.pending = None
                         if pending_field and pending_field.index == index:
                             pending_field = None
-                field_feedback = record.get("fieldOutcome") or record.get("lootOutcome")
+                field_feedback = (record.get("augmentOutcome") or record.get("fieldOutcome")
+                                  or record.get("lootOutcome"))
                 pbe_receipt = active_pbe_action is not None and (
                     feedback or "missing" in record or (field_feedback and field_feedback["status"] != "waiting"))
                 pilot_finished = False
@@ -794,12 +896,13 @@ def main(*, local_canvas=None):
                                  and receipt.get("status") == "matches_proposal")
                     if confirmed:
                         confirmed_pbe_actions += 1
-                    record["pbeReceipt"] = {"actionFrame": active_pbe_action, "confirmed": confirmed}
+                    record[receipt_key] = {"actionFrame": active_pbe_action, "confirmed": confirmed}
                     active_pbe_action = None
                     pilot_finished = not confirmed or confirmed_pbe_actions >= args.pbe_max_actions
                     if pilot_finished:
-                        stop_reason = ("pbe_action_confirmed" if confirmed else
-                                       receipt.get("reason") or record.get("missing") or "pbe_action_unconfirmed")
+                        stop_reason = ("live_action_confirmed" if live_normal else "pbe_action_confirmed") if confirmed else (
+                                      receipt.get("reason") or record.get("missing") or
+                                      ("live_action_unconfirmed" if live_normal else "pbe_action_unconfirmed"))
                     # An action proposed in the receipt frame still needs a fresh planning frame.
                     if observer.pending and observer.pending[0] == index:
                         observer.pending = None
@@ -810,6 +913,24 @@ def main(*, local_canvas=None):
                 pbe_ready = pbe_mouse and active_pbe_action is None and not pbe_receipt
                 if (local_canvas is not None or pbe_ready) and not shop_failed:
                     action = record.get("fieldPlan") or record.get("shopPlan", {})
+                    choice = record.get("augmentDecision")
+                    badge = augment_badges.get(choice["title"]) if choice else None
+                    if badge is not None and index+1 < args.samples and not badge.matches(image):
+                        fresh = refresh_for_dispatch()
+                        if fresh is not None and shows_augment_layout(fresh) and not badge.matches(fresh):
+                            new_choices = read(fresh)
+                            renewed = augment_teacher.propose(new_choices.get("augmentStage"),
+                                                             new_choices.get("augmentChoices"))
+                            if (renewed == choice and new_choices.get("augmentStage") == record["augmentStage"]
+                                    and new_choices.get("augmentChoices") == record["augmentChoices"]
+                                    and (time.perf_counter()-dispatch_refresh[1])*1000 <= args.max_refresh_age_ms):
+                                from client_gesture import plan_gesture
+
+                                target = f"augment:{choice['slot']}"
+                                layout = {"size": list(fresh.size), "targets": {target: choice["point"]}}
+                                action = {"status": "planned", "gesture": plan_gesture(layout, "choose", target)}
+                                record["augmentPlan"] = action
+                                record["decisionSource"] = "augment_teacher_cache"
                     if (args.pbe_pickup_loot and index+1 < args.samples and action.get("status") != "planned"
                             and (candidate := record.get("lootCandidate"))
                             and hud.get("hudDetected") and type(hud.get("gold")) is int):
@@ -861,6 +982,8 @@ def main(*, local_canvas=None):
                                     shop_deadline = time.perf_counter() + args.shop_feedback_ms/1000
                                 elif action is record.get("lootPlan"):
                                     pending_loot = PendingLoot(index, hud, time.perf_counter()+3)
+                                elif action is record.get("augmentPlan"):
+                                    pending_augment = PendingAugment(index, badge, time.perf_counter()+3)
                                 if pbe_mouse and "decisionSource" not in record:
                                     record["decisionSource"] = "checkpoint"
                 record.update(captureMs=round((captured-start)*1000,2),
@@ -873,7 +996,7 @@ def main(*, local_canvas=None):
                                                      "reason": record.get("missing", "sample_limit")}
                     pending_field = None
                 if active_pbe_action is not None and index+1 == args.samples:
-                    record["pbeReceipt"] = {"actionFrame": active_pbe_action, "confirmed": False}
+                    record[receipt_key] = {"actionFrame": active_pbe_action, "confirmed": False}
                 record["captureMonotonicSeconds"] = captured
                 if evidence:
                     evidence.observe(image, record, captured, dispatch_refresh=dispatch_refresh)
@@ -896,7 +1019,7 @@ def main(*, local_canvas=None):
             if final := observer.finish(stop_reason):
                 record["unresolvedPlan"] = final
             if active_pbe_action is not None:
-                record["pbeReceipt"] = {"actionFrame": active_pbe_action, "confirmed": False}
+                record[receipt_key] = {"actionFrame": active_pbe_action, "confirmed": False}
             if evidence:
                 evidence.observe(image, record, captured)
             print(json.dumps(record), flush=True)

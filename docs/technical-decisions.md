@@ -260,3 +260,11 @@ Runner dùng các vùng tiêu đề trên ảnh Set 19 English 16:9 để nhận
 ## 2026-12-09 · Đề xuất nâng cấp từ teacher GPT Extra High
 
 Teacher qua gateway gắn nhãn ba bộ lựa chọn từ VOD theo thông tin nhìn thấy lúc chọn. Runner nhận cache qua --augment-teacher-cache. Chỉ tra khi hai cách OCR đồng ý về stage và cả ba tiêu đề khớp bộ lựa chọn đã lưu, cho phép thứ tự ô thay đổi. Chuẩn hóa lỗi OCR đuôi Il thành II. Báo tọa độ, nguồn, lý do và SHA256 cache. Ba bộ lựa chọn đã replay qua WSL OCR và trả đúng nhãn lưu. Đây là tra cứu offline phạm vi nhỏ và chưa dùng để bấm chọn. Checkpoint HUD hiện tại chỉ ra quyết định shop và field, còn model augment của simulator dùng tập đặc trưng khác. [Cache](../manifests/evidence/m1-augment-teacher-robin.json) · [Tra cứu](../tft-sim/scripts/augment_teacher_cache.py) · [Phiên teacher](https://chatgpt.com/c/6b1958ab-b788-83ec-b077-96c6f99f110e).
+
+## 2026-12-09 · Checkpoint điều khiển trên TFT Live Normal
+
+PO xác nhận phạm vi Riot cho phép bao gồm Normal trên TFT Live. Dùng cờ riêng --live-normal-single-action hoặc --live-normal-max-actions. Runner xác minh đường dẫn executable của TFT Live riêng và giữ mặc định PBE. Trên trận Live, sau lần chờ OCR chậm, thêm ảnh kiểm ngay trước thao tác để xác minh vùng chữ vàng/cấp/XP và tên/giá của mục tiêu. Kết quả thực tế gồm một lần mua Elise và chuỗi ba lần mua Kayn, Kennen, Ziggs. Mỗi lần mua nối đúng frame gửi với biên nhận ô shop trống và vàng giảm một, kèm hash ảnh. Chưa chạy trọn trận, chưa thay thế mốc PBE. [Biên bản kỹ thuật](../manifests/evidence/m1-live-normal-checkpoint-pilot.json) · [Runner](../scripts/window-student.py).
+
+## 2026-12-09 · Xác nhận biểu tượng nâng cấp đã nhận
+
+Runner nhận tùy chọn hiệu chuẩn badge nâng cấp PBE. Khi có nhãn teacher khớp stage, ba ô và ảnh badge cho chính lựa chọn, kiểm lại màn lựa chọn trước khi gửi rồi chờ hai frame lên bàn có badge tương ứng. Trên VOD, badge Radiant Rascal không khớp ở giây 700/704 trước lựa chọn và khớp ở 708/712/716 sau lựa chọn. Chưa gửi thao tác nâng cấp trên client thật. [Runner](../scripts/window-student.py).

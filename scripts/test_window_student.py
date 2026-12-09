@@ -481,3 +481,28 @@ def test_loot_disappearance_without_gold_gain_does_not_confirm():
     for state, gold in (("absent", 1), ("absent", 1), ("ambiguous", 3), ("absent", 3), ("visible", 3)):
         hud = {"hudDetected": True, "level": 3, "xp": {"current": 0}, "gold": gold}
         assert pending.observe(state, hud)["status"] == "waiting"
+
+
+def test_final_visual_check_rejects_changed_purchase_price():
+    import json
+
+    profile = json.loads(module.PROFILE.read_text())
+    checked = Image.new("RGB", (1280, 720))
+    fresh = checked.copy()
+    decision = {"proposal": "buy_2", "rosterTargets": []}
+    context = lambda _: None
+    assert module.verify_shop_text_after_ocr(fresh, checked, decision, profile, context) is None
+    ImageDraw.Draw(fresh).rectangle((610, 700, 620, 710), fill="white")
+    assert module.verify_shop_text_after_ocr(fresh, checked, decision, profile, context) == "shop_text_changed_after_ocr"
+
+
+def test_augment_receipt_needs_two_planning_frames_with_matching_badge():
+    frame = Image.new("RGB", (50, 50))
+    ImageDraw.Draw(frame).ellipse((10, 10, 30, 35), fill="white")
+    badge = module.AugmentBadge(frame, (8, 8, 33, 39))
+    pending = module.PendingAugment(4, badge, 10)
+    assert pending.observe(frame, False)["status"] == "waiting"
+    assert pending.observe(frame, True)["status"] == "waiting"
+    assert pending.observe(Image.new("RGB", frame.size), True)["status"] == "waiting"
+    assert pending.observe(frame, True)["status"] == "waiting"
+    assert pending.observe(frame, True)["status"] == "matches_proposal"

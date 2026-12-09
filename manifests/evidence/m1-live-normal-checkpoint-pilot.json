@@ -1,0 +1,106 @@
+{
+  "schema": "tft-live-normal-checkpoint-pilot-v1",
+  "date": "2026-12-09",
+  "environment": "TFT Live Normal",
+  "scope": "operator-confirmed Riot authorization for Live Normal: screen and ordinary mouse only",
+  "fullMatch": false,
+  "puppeteerFallback": false,
+  "runs": [
+    {
+      "mode": "live_normal_single_action",
+      "samples": 206,
+      "checkpointSha256": "b5c6ff237932ccdfc113b76deeab458cefbfc65efc6f4daba9e6e28caf8a20aa",
+      "reason": "live_action_confirmed",
+      "actions": [
+        {
+          "proposal": "buy_4",
+          "slot": 4,
+          "champion": "elise",
+          "goldBefore": 42,
+          "goldAfter": 41,
+          "source": "checkpoint",
+          "evidence": [
+            {
+              "kind": "dispatch",
+              "frame": 204,
+              "sha256": "7ddc2f5bdef1b14ff26e7ab81b1bbfecc834940486694cfadc52c41ce991f793"
+            },
+            {
+              "kind": "receipt",
+              "frame": 205,
+              "sha256": "ceba5eeb8810d7cc9e1c0d080872198a25f759813d8105d3d5cd85ec5ecd2355"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "mode": "live_normal_batch",
+      "samples": 7,
+      "checkpointSha256": "b5c6ff237932ccdfc113b76deeab458cefbfc65efc6f4daba9e6e28caf8a20aa",
+      "reason": "live_action_confirmed",
+      "actions": [
+        {
+          "proposal": "buy_3",
+          "slot": 3,
+          "champion": "kayn",
+          "goldBefore": 51,
+          "goldAfter": 50,
+          "source": "checkpoint",
+          "evidence": [
+            {
+              "kind": "dispatch",
+              "frame": 1,
+              "sha256": "eba384c500189826f7a81d50772ddcf76ae928811f576c34de338efdc983aa99"
+            },
+            {
+              "kind": "receipt",
+              "frame": 2,
+              "sha256": "4c9b2e2d033d71030f694b1ae914772dbb60fb3bcdf27cccf3c7f5c47c553633"
+            }
+          ]
+        },
+        {
+          "proposal": "buy_2",
+          "slot": 2,
+          "champion": "kennen",
+          "goldBefore": 50,
+          "goldAfter": 49,
+          "source": "checkpoint",
+          "evidence": [
+            {
+              "kind": "dispatch",
+              "frame": 3,
+              "sha256": "709ac18c1c2372ac97e3012c6e0a99489fe46e71fba8a0f451ffa9ddebda7a0e"
+            },
+            {
+              "kind": "receipt",
+              "frame": 4,
+              "sha256": "dbee93656e8ad19741dcad17c2cca79382fc1c0ab6886357489fadc7ff3f2223"
+            }
+          ]
+        },
+        {
+          "proposal": "buy_4",
+          "slot": 4,
+          "champion": "ziggs",
+          "goldBefore": 49,
+          "goldAfter": 48,
+          "source": "checkpoint",
+          "evidence": [
+            {
+              "kind": "dispatch",
+              "frame": 5,
+              "sha256": "9c9f794e1e44f6dfcbdbaef9a7388e97bda6f3ec95eac2f150b3968e14df71b0"
+            },
+            {
+              "kind": "receipt",
+              "frame": 6,
+              "sha256": "f7b511a64d8c7033bd2837a99d8397abdeeb038f6f9b9a4dcac24dd5395ec147"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
