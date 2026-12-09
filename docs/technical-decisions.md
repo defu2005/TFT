@@ -110,3 +110,6 @@ Bộ đọc crop theo layout trả các ô có chuỗi pixel thanh máu trên í
 
 ### 2026-12-09 — Đọc bảng thông tin quân Set 19
 Thêm --unit-panel cho CLI ảnh/video/full window. Dùng thanh HP trong panel làm mốc và hai lần OCR tên khớp catalog. Đọc glyph sao đơn màu đồng, đôi màu bạc trên bố cục đã kiểm. Khi panel không rõ trả unknown. So sáu frame 1080p có panel đọc được bằng mắt: đúng Olaf 1, Aphelios 1, Yorick 1, Aurora 1, Mel 2; bỏ qua Gwen. Đây là tập phát triển; nội dung panel chưa chứng minh slot hay chủ sở hữu. Chỉ dùng để quan sát, chưa gán vào bench tự động. [Bộ đọc](../packages/hud-ocr/tft_hud_ocr/unit_panel.py).
+
+### 2026-12-09 — Chạy checkpoint trên replay trước khi gửi thao tác
+Dùng cùng encoder, bộ lọc lệnh và trọng số như trong arena. Adapter chỉ đề xuất trên frame có dữ liệu bàn/ghế đầy đủ cùng timestamp, shop và kinh tế đọc được, có xác nhận các nút planning tiêu chuẩn và không có hộp chọn. Lệnh field giữ vị trí ghế vật lý kể cả khi giữa các quân có ô trống. Trace thực real-hud-trace.json gồm hai frame, cho 0 đề xuất vì còn thiếu thông tin; fixture xác nhận có đề xuất khi đủ dữ liệu và bỏ qua roster cũ. [Adapter](../tft-sim/scripts/replay_tool_student.py) · [Kiểm thử](../tft-sim/tests/test_replay_tool_student.py).
