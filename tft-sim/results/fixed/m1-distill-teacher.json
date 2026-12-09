@@ -1,0 +1,222 @@
+{
+  "prompt_sha256": "7d4dc3082d3c4064e5a535cab7cedf8be2600a58dffd76b5ae59c23a09bde132",
+  "verified_mode": "extra_high",
+  "teacher_seconds": 27.727451799997652,
+  "answers": [
+    {
+      "id": 0,
+      "rank": [
+        0,
+        2,
+        1
+      ],
+      "cue": "97 HP and four-win streak"
+    },
+    {
+      "id": 1,
+      "rank": [
+        0,
+        1
+      ],
+      "cue": "Only 3 gold"
+    },
+    {
+      "id": 2,
+      "rank": [
+        0,
+        2,
+        1
+      ],
+      "cue": "Eleven-win streak"
+    },
+    {
+      "id": 3,
+      "rank": [
+        0,
+        2,
+        1
+      ],
+      "cue": "Six-win streak"
+    },
+    {
+      "id": 4,
+      "rank": [
+        0,
+        2,
+        1
+      ],
+      "cue": "Recently reached level 6"
+    },
+    {
+      "id": 5,
+      "rank": [
+        0,
+        2,
+        1
+      ],
+      "cue": "Preserve 20-gold interest"
+    },
+    {
+      "id": 6,
+      "rank": [
+        0,
+        2,
+        1
+      ],
+      "cue": "Stable HP at 67"
+    },
+    {
+      "id": 7,
+      "rank": [
+        0,
+        2,
+        1
+      ],
+      "cue": "Loss streak just ended"
+    },
+    {
+      "id": 8,
+      "rank": [
+        1,
+        2,
+        0
+      ],
+      "cue": "Lost 18 HP last round"
+    },
+    {
+      "id": 9,
+      "rank": [
+        0,
+        2,
+        1
+      ],
+      "cue": "Healthy at 95 HP"
+    },
+    {
+      "id": 10,
+      "rank": [
+        1,
+        0,
+        2
+      ],
+      "cue": "Only 41 HP remaining"
+    },
+    {
+      "id": 11,
+      "rank": [
+        0,
+        1,
+        2
+      ],
+      "cue": "Fifteen-win streak at level 9"
+    },
+    {
+      "id": 12,
+      "rank": [
+        1,
+        0,
+        2
+      ],
+      "cue": "Lost 16 HP at level 9"
+    },
+    {
+      "id": 13,
+      "rank": [
+        0,
+        2,
+        1
+      ],
+      "cue": "Preserve 20-gold interest"
+    },
+    {
+      "id": 14,
+      "rank": [
+        0,
+        2,
+        1
+      ],
+      "cue": "Full HP after leveling"
+    },
+    {
+      "id": 15,
+      "rank": [
+        0,
+        1,
+        2
+      ],
+      "cue": "Two consecutive wins at level 9"
+    },
+    {
+      "id": 16,
+      "rank": [
+        0,
+        2,
+        1
+      ],
+      "cue": "Full HP in early game"
+    },
+    {
+      "id": 17,
+      "rank": [
+        1,
+        0,
+        2
+      ],
+      "cue": "Persistent two-loss streak"
+    },
+    {
+      "id": 18,
+      "rank": [
+        0,
+        1,
+        2
+      ],
+      "cue": "Sixteen-win streak at level 9"
+    },
+    {
+      "id": 19,
+      "rank": [
+        0,
+        2,
+        1
+      ],
+      "cue": "Three-win streak at full HP"
+    },
+    {
+      "id": 20,
+      "rank": [
+        0,
+        2,
+        1
+      ],
+      "cue": "Full HP after leveling"
+    },
+    {
+      "id": 21,
+      "rank": [
+        0,
+        2,
+        1
+      ],
+      "cue": "Empty bench limits immediate expansion"
+    },
+    {
+      "id": 22,
+      "rank": [
+        0,
+        1,
+        2
+      ],
+      "cue": "Five-win streak"
+    },
+    {
+      "id": 23,
+      "rank": [
+        2,
+        0,
+        1
+      ],
+      "cue": "Lost 10 HP at level 6"
+    }
+  ]
+}
