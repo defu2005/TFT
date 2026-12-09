@@ -214,6 +214,18 @@
         "420": "fec15e4e993a5003b9232593856de4b90996bf77abd2d595af5d4f7db5e8b2dd"
       }
     },
+    "fullBenchWithHiddenHealthBars": {
+      "frame": 1417,
+      "videoFrame": 2295,
+      "videoSeconds": 573.75,
+      "round": "2-5",
+      "visibleBenchUnits": 9,
+      "healthBarCandidates": 0,
+      "verifiedEmptyBenchSlots": [],
+      "checkpointProposal": "hold",
+      "dispatched": false,
+      "decodedVideoFramePngSha256": "e39f0f4a88c83d5ebc51141f63b3dca427167b0c07066b5c7727472db3de87ad"
+    },
     "augment": {
       "dispatch": 655,
       "receipt": 657,
