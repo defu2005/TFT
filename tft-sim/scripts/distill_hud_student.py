@@ -9,12 +9,13 @@ import numpy as np
 
 from combined_tool_student import combined
 from tool_student import match, tools_for, train
-from hud_policy import action_name, hud_input, pick
+from hud_policy import action_name, hud_input, pick, uses_shop_pairs
 
 
-def from_arena(o):
+def from_arena(o, shop_pairs=False):
     return hud_input(o.gold, o.hp, o.level, o.xp, len(o.board), len(o.bench),
-                     [s[1] if s else None for s in o.shop])
+                     [s[1] if s else None for s in o.shop],
+                     [s[0] if s else None for s in o.shop] if shop_pairs else None)
 
 
 def replay_vod(w, v):
@@ -29,7 +30,8 @@ def replay_vod(w, v):
                 or len(o.get("shop", [])) != 5 or not all(o["shop"])):
             continue
         x, legal = hud_input(o["gold"], o["hp"], o["level"], int(o["xp"].split("/")[0]),
-                             o["board_unit_count"], o["bench_count"], [s[1] for s in o["shop"]])
+                             o["board_unit_count"], o["bench_count"], [s[1] for s in o["shop"]],
+                             [s[0] for s in o["shop"]] if uses_shop_pairs(w) else None)
         candidates = [c for c in cases if c["seq"] == row["seq"]
                       and c.get("before", o).get("t_sec") == o["t_sec"]]
         vod.append(dict(second=o["t_sec"], proposal=action_name(pick(w, v, x, legal)),
@@ -41,6 +43,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("teacher", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--shop-pairs", action="store_true", help="include pairwise shop identity matches")
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
     with np.load(args.teacher, allow_pickle=False) as model:
@@ -52,7 +55,7 @@ def main():
             nonlocal skipped
             tool = combined(o, base, skill)
             a = next(a for a, c in tools_for(o).items() if c == tool)
-            x, legal = from_arena(o)
+            x, legal = from_arena(o, args.shop_pairs)
             if a in legal:
                 rows.append((x, legal, a))
             else:
@@ -71,11 +74,11 @@ def main():
         w, v = saved["w"], saved["v"]
     confusion = Counter((action_name(a), action_name(pick(w, v, x, legal))) for x, legal, a in test_rows)
     def student(o, _base):
-        x, legal = from_arena(o)
+        x, legal = from_arena(o, args.shop_pairs)
         return tools_for(o)[pick(w, v, x, legal)]
     games = [match(seed, bw, bv, True, select_tool=student) for seed in range(954100, 954108)]
     vod = replay_vod(w, v)
-    report = dict(teacher_sha256=hashlib.sha256(args.teacher.read_bytes()).hexdigest(),
+    report = dict(shop_pairs=args.shop_pairs, teacher_sha256=hashlib.sha256(args.teacher.read_bytes()).hexdigest(),
                   train_rows=len(train_rows), train_seeds=[954000,954023], train_skipped=train_skipped,
                   test_rows=len(test_rows), test_seeds=[954100,954107], test_skipped=test_skipped,
                   agreement=sum(n for (a,b),n in confusion.items() if a == b),
@@ -98,7 +101,7 @@ def main():
     for arm, weights in (("first",first_weights), ("aggregated",(w,v))):
         aw, av = weights
         def evaluate(o, _base):
-            x, legal = from_arena(o)
+            x, legal = from_arena(o, args.shop_pairs)
             return tools_for(o)[pick(aw, av, x, legal)]
         evaluated = [match(seed,bw,bv,True,select_tool=evaluate) for seed in final_seeds]
         report["fresh_eval"][arm] = dict(vod=replay_vod(aw, av), placements=[g["placement"] for g in evaluated],

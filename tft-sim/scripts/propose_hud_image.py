@@ -7,7 +7,7 @@ import sys
 
 import numpy as np
 from PIL import Image
-from hud_policy import action_name, hud_input, pick
+from hud_policy import action_name, hud_input, pick, uses_shop_pairs
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]/"packages/local-vision"))
 from tft_local_vision.inspection_layout import robin_inspection_layout
@@ -38,7 +38,8 @@ def frame_proposal(frame, hud, weights):
     board = sum(k.startswith("hex:") for k in targets)
     bench = len(targets)-board
     prices = [c.get("price") for c in shop]
-    picks = {pick(weights["w"], weights["v"], *hud_input(gold, h, level, xp, board, bench, prices))
+    ids = [c.get("id") for c in shop] if uses_shop_pairs(weights["w"]) else None
+    picks = {pick(weights["w"], weights["v"], *hud_input(gold, h, level, xp, board, bench, prices, ids))
              for h in ([hp] if hp is not None else range(1,101))}
     result = dict(boardCandidates=board, benchCandidates=bench, observedHp=hp,
                   possible=sorted(action_name(a) for a in picks))
