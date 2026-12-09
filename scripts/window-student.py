@@ -556,7 +556,7 @@ def hud_text_unchanged(fresh, checked, boxes):
     return True
 
 
-def verify_shop_text_after_ocr(fresh, checked, decision, profile, context):
+def verify_shop_text_after_ocr(fresh, checked, decision, profile, context, *, bench_vacancy=None):
     """Check stable HUD text in one final frame so a slow OCR read can never authorize a stale click."""
     from tft_local_vision.inspection_layout import robin_inspection_layout
 
@@ -569,6 +569,9 @@ def verify_shop_text_after_ocr(fresh, checked, decision, profile, context):
     if proposal.startswith("buy_"):
         slot = int(proposal.removeprefix("buy_")) - 1
         boxes.extend((profile["shop"][slot], profile["shop_price"][slot]))
+        if bench_vacancy is not None and not set(decision["verifiedEmptyBenchSlots"]).intersection(
+                bench_vacancy.empty_slots(fresh)):
+            return "bench_vacancy_changed"
     elif proposal in ("roll", "level"):
         y = 691 if proposal == "roll" else 640
         boxes.append((249/1280, y/720, 270/1280, (y+20)/720))
@@ -603,17 +606,21 @@ def verify_field_refresh(fresh, checked, field, destination, decision, profile, 
     return dict(latest, destinationBox=list(destination.box))
 
 
-def verify_changed_hud(fresh, original_hud, decision, read, model):
+def verify_changed_hud(fresh, original_hud, decision, read, model, *, bench_vacancy=None):
     from propose_hud_image import frame_proposal
     hud = read(fresh)
     if any(hud.get(key) != original_hud.get(key) for key in
            ("set", "hudDetected", "shopSlots", "gold", "level", "xp", "rerollPrice", "xpPrice")):
         return "hud_changed_during_ocr"
-    latest = frame_proposal(fresh, hud, model)
+    latest = (frame_proposal(fresh, hud, model, bench_vacancy=bench_vacancy) if bench_vacancy is not None
+              else frame_proposal(fresh, hud, model))
     if latest.get("proposal") != decision["proposal"]:
         return "proposal_changed_after_refresh"
     if latest.get("rosterTargets") != decision.get("rosterTargets"):
         return "roster_changed_during_ocr"
+    if (bench_vacancy is not None and decision["proposal"].startswith("buy_")
+            and not set(decision["verifiedEmptyBenchSlots"]).intersection(latest["verifiedEmptyBenchSlots"])):
+        return "bench_vacancy_changed"
     if any(latest[key] != decision[key] for key in ("boardCandidates", "benchCandidates")):
         return "roster_changed_during_ocr"
     return None
@@ -783,6 +790,7 @@ def main(*, local_canvas=None, argv=None, frame_sink=None, stop_requested=None, 
     p.add_argument("--samples", type=int, default=1)
     p.add_argument("--self-planning", action="store_true", help="operator has selected a self-planning window")
     p.add_argument("--planning-reference", type=Path, help="labeled own-board planning screenshot")
+    p.add_argument("--empty-bench-reference", type=Path, help="labeled own-board screenshot with an empty bench")
     p.add_argument("--view-box", type=int, nargs=4, help="own-board indicator L T R B in reference pixels")
     p.add_argument("--phase-box", type=int, nargs=4, help="planning indicator L T R B in reference pixels")
     p.add_argument("--empty-hex-box", type=int, nargs=4,
@@ -902,6 +910,20 @@ def main(*, local_canvas=None, argv=None, frame_sink=None, stop_requested=None, 
     from tft_hud_ocr.augment_choices import HEADER, TITLES, crop, shows_augment_layout
     from tft_hud_ocr.match_result import shows_match_result
     from tft_local_vision.loot_receipt import PickupReceipt
+    from tft_local_vision.inspection_layout import BenchVacancy
+
+    bench_vacancy = None
+    if args.empty_bench_reference:
+        try:
+            with Image.open(args.empty_bench_reference) as reference:
+                bench_vacancy = BenchVacancy(reference)
+        except (ValueError, OSError) as error:
+            p.error(str(error))
+
+    def propose(image, hud, model):
+        if bench_vacancy is None:
+            return frame_proposal(image, hud, model)
+        return frame_proposal(image, hud, model, bench_vacancy=bench_vacancy)
 
     try:
         augment_teacher = AugmentTeacherCache(args.augment_teacher_cache) if args.augment_teacher_cache else None
@@ -1061,7 +1083,7 @@ def main(*, local_canvas=None, argv=None, frame_sink=None, stop_requested=None, 
                             if capture_source == "screen":
                                 key = ("augment", *titles)
                         else:
-                            decision = frame_proposal(image, hud, model)
+                            decision = propose(image, hud, model)
                             if capture_source == "screen" and not anchors.check(image):
                                 key = hud_recovery_key(hud)
                     record["advisoryDecision"] = decision
@@ -1180,7 +1202,7 @@ def main(*, local_canvas=None, argv=None, frame_sink=None, stop_requested=None, 
                         record["lootCandidate"] = loot_orb.find(image, allow_multiple=args.live_normal_recover)
                     hud = read(image, deadline=shop_deadline) if shop_deadline is not None else read(image)
                     recognized = time.perf_counter()
-                    decision = (frame_proposal(image, hud, model) if capture.same_window()
+                    decision = (propose(image, hud, model) if capture.same_window()
                                 else {"missing": "window_lost"})
                     policy_end = time.perf_counter()
                     hud["resolution"] = list(image.size)
@@ -1188,7 +1210,7 @@ def main(*, local_canvas=None, argv=None, frame_sink=None, stop_requested=None, 
                         refreshed_at = time.perf_counter()
                         def recheck(fresh):
                             started = time.perf_counter()
-                            reason = verify_changed_hud(fresh, hud, decision, read, model)
+                            reason = verify_changed_hud(fresh, hud, decision, read, model, bench_vacancy=bench_vacancy)
                             record["refreshMs"] = round((time.perf_counter()-started)*1000,2)
                             if not capture.same_window():
                                 return "window_lost"
@@ -1199,7 +1221,8 @@ def main(*, local_canvas=None, argv=None, frame_sink=None, stop_requested=None, 
                         if reason is None and age_ms > args.max_refresh_age_ms and dispatch_refresh is not None:
                             checked, _ = dispatch_refresh
                             latest = refresh_for_dispatch()
-                            reason = verify_shop_text_after_ocr(latest, checked, decision, profile, anchors.check)
+                            reason = verify_shop_text_after_ocr(latest, checked, decision, profile, anchors.check,
+                                                               bench_vacancy=bench_vacancy)
                             if latest is not None:
                                 age_ms = (time.perf_counter()-dispatch_refresh[1])*1000
                         record["refreshAgeMs"] = round(age_ms,2)
@@ -1234,7 +1257,7 @@ def main(*, local_canvas=None, argv=None, frame_sink=None, stop_requested=None, 
                     if record["missing"] in {"view_unverified", "phase_unverified", "foreground_unavailable"}:
                         hud = read(image)
                         record["hud"] = hud
-                        record["advisoryDecision"] = frame_proposal(image, hud, model)
+                        record["advisoryDecision"] = propose(image, hud, model)
                 feedback = record.get("unresolvedPlan") or record.get("shopPlan", {}).get("observedOutcome")
                 shop_failed = False
                 if shop_deadline is not None and (feedback or "missing" in record):

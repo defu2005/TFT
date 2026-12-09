@@ -22,7 +22,7 @@ def proposal(image, hud, weights):
     return dict(result, imageSha256=digest)
 
 
-def frame_proposal(frame, hud, weights):
+def frame_proposal(frame, hud, weights, *, bench_vacancy=None):
     if hud.get("set") != 19 or hud.get("hudDetected") is not True:
         return {"missing": "standard Set 19 shop"}
     roll_cost = hud.get("rerollPrice")
@@ -48,18 +48,27 @@ def frame_proposal(frame, hud, weights):
     targets = robin_inspection_layout(frame)["targets"]
     board = sum(k.startswith("hex:") for k in targets)
     bench = len(targets)-board
+    vacant_slots = (None if bench_vacancy is None else
+                    [slot for slot in bench_vacancy.empty_slots(frame) if f"bench:{slot}" not in targets])
     prices = [c.get("price") for c in shop]
     ids = [c.get("id") for c in shop] if uses_shop_pairs(weights["w"]) else None
     price_vectors = [prices]
     if uncertain:
         slot = uncertain[0]
         price_vectors = [prices[:slot] + [price] + prices[slot+1:] for price in possible_prices]
-    picks = {pick(weights["w"], weights["v"], *hud_input(
-        gold, h, level, xp, board, bench, candidate, ids, shared=weights["w"].shape[0] == 14, roll_cost=roll_cost))
-        for candidate in price_vectors for h in ([hp] if hp is not None else range(1, 101))}
+    picks = set()
+    for candidate in price_vectors:
+        for h in ([hp] if hp is not None else range(1, 101)):
+            features, legal = hud_input(gold, h, level, xp, board, bench, candidate, ids,
+                                        shared=weights["w"].shape[0] == 14, roll_cost=roll_cost)
+            if vacant_slots == []:
+                legal = [action for action in legal if not 3 <= action <= 7]
+            picks.add(pick(weights["w"], weights["v"], features, legal))
     result = dict(boardCandidates=board, benchCandidates=bench, observedHp=hp,
                   possible=sorted(action_name(a) for a in picks))
     result["rosterTargets"] = sorted(targets)
+    if vacant_slots is not None:
+        result["verifiedEmptyBenchSlots"] = vacant_slots
     if uncertain:
         result["unknownPriceSlots"] = [slot + 1 for slot in uncertain]
     if len(picks) == 1:

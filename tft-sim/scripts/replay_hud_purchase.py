@@ -27,6 +27,9 @@ def prepare_shop_action(first, second, before, fresh, shop_boxes, *, independent
         return {"status": "replan", "reason": "roster_count_changed"}
     if first.get("rosterTargets") != second.get("rosterTargets"):
         return {"status": "replan", "reason": "roster_targets_changed"}
+    if (action.startswith("buy_") and "verifiedEmptyBenchSlots" in second
+            and not set(first.get("verifiedEmptyBenchSlots", ())).intersection(second["verifiedEmptyBenchSlots"])):
+        return {"status": "replan", "reason": "bench_vacancy_changed"}
     width, height = fresh["resolution"]
     if action in ("roll", "level"):
         is_roll = action == "roll"

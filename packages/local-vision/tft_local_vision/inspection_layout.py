@@ -10,6 +10,36 @@ from PIL import Image
 from .bench_bars import green_health_pixels
 
 
+class BenchVacancy:
+    """Verify exposed Robin bench floors against a labeled empty reference."""
+
+    def __init__(self, empty_reference):
+        self.size = empty_reference.size
+        if self.size != (1920, 1080) or any(
+                key.startswith("bench:") for key in robin_inspection_layout(empty_reference)["targets"]):
+            raise ValueError("Bench vacancy needs an empty Robin bench at 1920x1080")
+        self.boxes = [(center-31, 733, center+31, 816) for center in range(409, 1378, 121)]
+        self.templates = tuple(self._patch(empty_reference, box) for box in self.boxes)
+
+    @staticmethod
+    def _patch(image, box):
+        return np.asarray(image.crop(box).convert("RGB"), dtype=np.int16)
+
+    def empty_slots(self, image):
+        if image.size != self.size:
+            return ()
+        slots = []
+        for index, (box, template) in enumerate(zip(self.boxes, self.templates)):
+            delta = self._patch(image, box)-template
+            shift = np.median(delta, axis=(0, 1))
+            if np.abs(shift).max() > 34:
+                continue
+            difference = np.abs(delta-shift)
+            if difference.mean() <= 8 and (difference.max(axis=2) > 24).mean() <= .04:
+                slots.append(index)
+        return tuple(slots)
+
+
 def robin_capacity_highlight(image):
     """Detect the blue helmet highlight on the Robin 16:9 planning HUD."""
     if image.width * 9 != image.height * 16:

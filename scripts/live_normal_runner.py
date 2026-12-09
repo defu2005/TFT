@@ -594,6 +594,9 @@ def main():
                "--anchor-correlation", ".85", "--wsl-distro", args.wsl_distro]
     for reference in args.additional_planning_reference:
         student_args.extend(("--additional-planning-reference", str(reference.resolve())))
+    empty_bench = args.planning_reference.with_name("empty-bench-reference.png")
+    if empty_bench.is_file():
+        student_args.extend(("--empty-bench-reference", str(empty_bench)))
     if args.observe_only:
         student_args.append("--live-normal-observe-only")
     elif args.loot_manifest:
@@ -608,6 +611,8 @@ def main():
                              "--loot-search-box", *map(str, args.loot_search_box)))
     student = runpy.run_path(str(ROOT / "scripts/window-student.py"))["main"]
     with (output / "lobby.jsonl").open("x", encoding="utf-8") as lobby, record_match(output, ffmpeg) as submit:
+        if empty_bench.is_file():
+            emit(lobby, event="bench_reference_loaded", sha256=hashlib.sha256(empty_bench.read_bytes()).hexdigest())
         if previous:
             emit(lobby, event="resumed_normal_pilot", previousRun=previous.name)
         elif not join_normal(capture, mouse, ["wsl", "-d", args.wsl_distro, "--", "tesseract"], lobby,

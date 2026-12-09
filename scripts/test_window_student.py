@@ -14,6 +14,34 @@ module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
 
 
+def test_bench_vacancy_requires_empty_pixels_even_without_health_bars():
+    import numpy as np
+    from propose_hud_image import frame_proposal
+    from tft_local_vision.inspection_layout import BenchVacancy, robin_inspection_layout
+
+    reference = Image.new("RGB", (1920, 1080), (24, 48, 65))
+    draw = ImageDraw.Draw(reference)
+    for center in (409, 530, 651, 772, 893, 1014, 1135, 1256, 1377):
+        draw.rectangle((center - 12, 745, center + 12, 810), fill=(40, 71, 93))
+    bench = BenchVacancy(reference)
+    full_without_bars = reference.copy()
+    draw = ImageDraw.Draw(full_without_bars)
+    for center in (409, 530, 651, 772, 893, 1014, 1135, 1256, 1377):
+        draw.rectangle((center - 18, 740, center + 18, 815), fill=(127, 90, 43))
+    assert not robin_inspection_layout(full_without_bars)["targets"]
+    assert bench.empty_slots(full_without_bars) == ()
+    hud = {"set": 19, "hudDetected": True, "gold": 5, "level": 4, "hp": 100,
+           "shopSlots": [{"id": "elise", "price": 1}]*5, "xp": {"current": 2}, "rerollPrice": 2}
+    v = np.zeros((1, 26))
+    v[0, 3] = 2
+    model = {"w": np.ones((15, 1)), "v": v}
+    assert frame_proposal(full_without_bars, hud, model)["proposal"] == "buy_1"
+    assert frame_proposal(full_without_bars, hud, model, bench_vacancy=bench)["proposal"] == "hold"
+    full_without_bars.paste(reference.crop((1346, 733, 1408, 816)), (1346, 733))
+    assert bench.empty_slots(full_without_bars) == (8,)
+    assert frame_proposal(full_without_bars, hud, model, bench_vacancy=bench)["proposal"] == "buy_1"
+
+
 def test_failed_live_loot_suppression_expires_when_the_round_changes():
     frame = Image.new("RGB", (1920, 1080))
     ImageDraw.Draw(frame).rectangle((770, 10, 790, 20), fill="white")
