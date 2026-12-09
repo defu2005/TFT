@@ -32,6 +32,10 @@ Tại 1b311860, monorepo CI và Windows Live preflight xanh. Fixture shop với 
 
 Theo Riot, đăng nhập Riot Client bằng tài khoản PBE, chọn League of Legends rồi dùng mũi tên cạnh Play để chọn League of Legends PBE. Xác minh tải hoàn tất và lobby thử mở được trước khi lấy HWND gameplay. Lần kiểm tra gần nhất máy có tiến trình TFT Live và thư mục PBE/Game mới có một DLL, chưa có executable gameplay. PO đăng nhập trực tiếp trên client. [Hướng dẫn Riot](https://support.riotgames.com/en-us/league-of-legends/support-tools/league-of-legends-pbe-client-download).
 
+## Checkpoint đã gửi thao tác trên TFT Live Normal
+
+PO xác nhận phạm vi Riot cho phép bao gồm TFT Live Normal. Trên trận thật, đã kiểm một giao dịch và một chuỗi ba giao dịch do checkpoint tự chọn qua HUD, runner tự bấm và nối đủ bốn biên nhận vào frame gửi. Mã c6de819f. Giữ cờ Live riêng khỏi PBE. Phần Live xác minh đường điều khiển mua shop và chưa chạy trọn trận. Bài PBE vẫn cần client và lobby thử. [Biên bản gồm hash ảnh](https://github.com/defu2005/TFT/blob/c6de819f/manifests/evidence/m1-live-normal-checkpoint-pilot.json).
+
 ## Năm phút đầu
 
 Chạy trong worktree sạch. Worktree chính của người dùng đang dành cho codex/ram-region-errors. Giữ nguyên native-combat/contracts/v1/. Đọc quy tắc claim trong [hướng dẫn agent](../agents/README.md).
