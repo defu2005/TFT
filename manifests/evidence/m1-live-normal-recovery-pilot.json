@@ -164,5 +164,41 @@
       "804": "91859621dd3204210ef93e6d2b31354f23fa238e6baf630b2c4dcb0fbb23fbb6"
     },
     "scope": "Two consecutive single clicks in one live match, each confirmed by its own HUD receipt. The displayed level remained four."
+  },
+  "secondSingleProcessLobbyToResult": {
+    "runId": "live-20261209194652-43e7c6e8",
+    "runnerRevision": "c5016b40",
+    "fullMatchAccepted": false,
+    "recorderSegments": 1,
+    "lobbyActions": ["READY_DECLINED", "START", "ACCEPT!"],
+    "verifiedGameEntryFrames": 2,
+    "placement": 4,
+    "resultConfirmFrame": 2671,
+    "resultFrameSha256": "b6f3517685873ce44b90146b649fb27f022c33b6023b1aded200484179968b06",
+    "interventions": null,
+    "videoSeconds": 1301,
+    "videoFps": 4,
+    "encoderExitCode": 0,
+    "longestHeldVideoFrameSeconds": 3.5,
+    "longestForegroundUnavailableSeconds": 4.033,
+    "longestRecoveryWaitSeconds": 40.793,
+    "dispatchRecoveries": 2,
+    "fallbackActions": 3,
+    "totalActions": 41,
+    "confirmedActions": 32,
+    "confirmedCheckpointActions": {"buy": 13, "buy-xp": 18, "position": 1},
+    "unconfirmedActions": {
+      "buy": [2090, 2360, 2616, 2631],
+      "reroll": [2510, 2557],
+      "augmentTimeout": [442, 1370],
+      "augmentPanelResolvedWithIdentityUnverified": [2506]
+    },
+    "gateway": {
+      "status": "verified",
+      "thinkingMode": "extra_high",
+      "verdict": "hold",
+      "fileSha256": "78ab730acd8c2e50129758775591212324b781b3b161b29682d674ffa8a669a2",
+      "timedLocalEvidenceSha256": "666133bc3a4449dd8d65d36f9d8c03b54260edaf8054606fd64832b98d640dea"
+    }
   }
 }
