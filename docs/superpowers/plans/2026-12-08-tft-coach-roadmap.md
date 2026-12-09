@@ -20,6 +20,13 @@ Bảng này thay lịch khởi động tuần tự bên dưới. Các gói 1A–
 
 **Đường găng.** Thu đủ trận độc lập cùng patch, kiểm chứng chuyển trạng thái, chạy các thế hệ phụ thuộc checkpoint trước và lịch người chơi M4. Mỗi mốc phải có biên bản kể cả khi chưa đạt, kèm commit, phạm vi, bằng chứng, chi phí, reviewer độc lập và bước tiếp. M3–M5 giữ lịch tương đối bên dưới. [Định hướng đã duyệt](../../technology-direction.md) · [Bàn giao pilot](../../handoffs/m1-interaction-contract.md)
 
+## M1 · Thu thập và nhận thưởng trên bàn, cập nhật 10/12/2026
+
+- Phạm vi gồm orb trắng/xám, xanh, vàng, kim cương, vàng rời cần nhặt và vàng cộng trực tiếp. Kiểm đường orb mở ra vật phẩm, tướng, đe, bảng chọn, nhiều đích và vàng rời cần nhặt tiếp.
+- Khởi động song song bốn luồng dữ liệu, detector, runner/biên nhận và simulator/replay. Tích hợp qua hợp đồng quan sát và biên nhận chung. Rà bằng GPT Gateway xhigh rồi nghiệm thu theo loại trước khi tính vào khả năng tự chơi trọn trận.
+- Chỉ cập nhật khả năng mua/roll từ vàng HUD đã đọc và xác nhận. Theo dõi vàng trên bàn để ưu tiên đường nhặt. Trong replay phải giữ thứ tự nhặt → xác nhận số dư → mua/roll, kể cả hai thao tác xảy ra giữa hai mẫu VOD.
+- Báo cáo từng lớp với bằng chứng và phần chưa xác minh. Mốc dự kiến 2–3 ngày làm việc cho bản thử và 5–8 ngày cho phạm vi Set 19 đã cam kết nếu có đủ clip. [Kế hoạch loot và đường găng](2026-12-10-loot-pickup.md) · [Quyết định kỹ thuật](../../technical-decisions.md).
+
 ## Xuất phát điểm
 
 Repo đã có arena tám ghế, baseline scripted, behavior cloning, tìm kiếm hành động kinh tế và đo thứ hạng theo seed. README của sim ghi resolver chiến đấu theo tick chủ yếu cho Set 17, phạm vi trang bị và vị trí còn hạn chế. Một clone từng ngang teacher trong mô phỏng; đây chưa phải bằng chứng về sức chơi Set 19. Tái chạy benchmark trên máy hiện tại, ghi commit, patch, resolver, seed, thời gian và RAM trước khi dùng lại bất cứ con số hiệu năng nào.
