@@ -271,5 +271,23 @@
       "2676": "dbf789d96ff361bcbf7638d1b1ff54d34cf7f8fc49016941be7541bee5cbb160",
       "2682": "7e5e26b1ff38ecaa094b6c33eb54ab3201f788839e40c133cb1bddc28f5633ba"
     }
+  },
+  "secondBlueOrbInventoryPickup": {
+    "runId": "live-20261209210943-04a11b79",
+    "round": "3-2",
+    "dispatch": 2914,
+    "firstInventoriedFrame": 2920,
+    "receipt": 2921,
+    "videoCorroborationSeconds": 1016.75,
+    "waypoint": 0,
+    "originalReceipt": "target_disappeared",
+    "inventorySlotAdded": 4,
+    "goldBefore": 11,
+    "goldAfter": 11,
+    "frameHashes": {
+      "2914": "5584fcb43ded011a6311a2bfa68d6fedbe378975bd35ef92e563134b34943702",
+      "2921": "dc601c832034f19de21fb41fa723b7486cfc949dbdf3ac97619982200c86aac4"
+    },
+    "scope": "Inventory slot corroborated across recorded captures. The compressed corroborating video frame used round OCR for replay because its lossy pixels do not match the raw-frame round correlation threshold."
   }
 }
