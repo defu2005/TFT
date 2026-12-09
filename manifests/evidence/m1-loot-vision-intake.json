@@ -129,7 +129,19 @@
         "55": 61
       },
       "status": "shadow_only",
-      "limit": "One source with a stationary visible coin. Disappearance at 56s and gold changes are visually observed, no verified player input or independent pickup receipt."
+      "limit": "One source with a stationary visible coin. Disappearance at 56s and gold changes are visually observed, no verified player input or independent pickup receipt.",
+      "independentLiveSample": {
+        "runId": "live-20261209185219-76b53447",
+        "frame": 1204,
+        "bboxRunnerPixels": [
+          1090,
+          530,
+          1140,
+          574
+        ],
+        "calibratedScore": 0.948,
+        "limit": "The archive template did not match this Live variant. Added a second shadow crop. No live coin dispatch yet."
+      }
     }
   ],
   "unclassified": [
@@ -214,5 +226,57 @@
       "42": "915ecb579ce672bd337892afaf20df08f3226b9f5ed1a679bf81396ebde6d5e3"
     }
   },
-  "latestRegressionTests": 55
+  "latestRegressionTests": 55,
+  "controlledLiveBluePilot": {
+    "runId": "live-20261209185219-76b53447",
+    "kind": "blue",
+    "dispatchFrame": 1194,
+    "receiptFrame": 1204,
+    "point": [
+      608,
+      368
+    ],
+    "refreshAgeMs": 58.02,
+    "runnerReceipt": "loot_feedback_timeout",
+    "observations": [
+      {
+        "frames": [
+          1197,
+          1198,
+          1199,
+          1200,
+          1201,
+          1202
+        ],
+        "round": "3-7",
+        "gold": 88,
+        "targetAbsent": true
+      },
+      {
+        "frames": [
+          1204,
+          1208,
+          1210
+        ],
+        "round": "3-7",
+        "gold": 88,
+        "looseCoinsVisible": 3
+      },
+      {
+        "frames": [
+          1211,
+          1214
+        ],
+        "round": "4-1",
+        "gold": 102,
+        "looseCoinsVisible": 0
+      }
+    ],
+    "benchFullWarningVisibleAt": 1204,
+    "accepted": "Blue target became absent after right click. Three coins remained visible with unchanged HUD gold. No causal attribution for round-transition gold.",
+    "frameHashes": {
+      "1194": "5df9a78634b49bb55747d2fe48be37ee0612a65b186a791a30e8bbecc9b21427",
+      "1204": "6542aeb2a8680d95e486bc969bcd412e9b16a291e868db4830153481f664e2d3"
+    }
+  }
 }
