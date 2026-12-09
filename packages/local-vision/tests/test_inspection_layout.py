@@ -22,3 +22,12 @@ class InspectionTests(unittest.TestCase):
                         {"hex:new": [524, 256], "hex:other": [520, 256]},
                         {"bench:1": [523, 256]}):
             self.assertIsNone(refreshed_target(layout, dict(layout, targets=targets), key))
+
+    def test_partial_health_segments_join_only_across_narrow_dividers(self):
+        for scale in (1, 2):
+            frame = Image.new("RGB", (1280*scale,720*scale))
+            draw = ImageDraw.Draw(frame)
+            for left,right in ((584,600),(601,617),(618,625),(800,820),(825,845)):
+                draw.rectangle((left*scale,220*scale,right*scale-1,223*scale-1),fill="lime")
+            targets = robin_inspection_layout(frame)["targets"]
+            self.assertEqual(list(targets.values()), [[604*scale + scale//2,255*scale]])

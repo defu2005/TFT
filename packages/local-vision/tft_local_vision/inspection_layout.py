@@ -28,6 +28,13 @@ def robin_inspection_layout(image):
     scale = width / 1280
     left, top, right, bottom = (round(v * scale) for v in (235, 180, 971, 508))
     mask = green_health_pixels(image.crop((left, top, right, bottom)))
+    # Health segment dividers split a full green bar into shorter runs.
+    # Fill only horizontal gaps bounded by green on both sides.
+    raw = mask.copy()
+    for gap in range(1, max(1, round(scale)) + 1):
+        bounded = raw[:, :-(gap+1)] & raw[:, gap+1:]
+        for offset in range(1, gap+1):
+            mask[:, offset:offset+bounded.shape[1]] |= bounded
     targets = {}
     previous = []
     bench_candidates = {}
