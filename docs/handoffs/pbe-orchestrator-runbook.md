@@ -4,7 +4,7 @@
 
 ## Cập nhật ca Sol ngày 09/12
 
-PR 195 đã tiến tới 6578e0a9. Runner nay giới hạn chờ ghi/đọc OCR và ghi kết quả chưa xác nhận khi hết hạn. 19 test đích đã qua, gồm reader treo, lần cuối không gửi thao tác, HUD báo mua khác ô và OCR quá hạn sau click. Fixture WSL kiểm năm mẫu và xác nhận hai lần mua. Audit gateway đã gửi cho diff runtime tới d2d0a9e6. Kiểm audit toàn PR và CI tại HEAD mới trước khi nhận.
+PR 195 đã tiến tới 6578e0a9. Runner nay giới hạn chờ ghi/đọc OCR và ghi kết quả chưa xác nhận khi hết hạn. 19 test đích đã qua, gồm reader treo, lần cuối không gửi thao tác, HUD báo mua khác ô và OCR quá hạn sau click. Fixture WSL kiểm năm mẫu và xác nhận hai lần mua. CI monorepo và Windows preflight đều xanh trên 6578e0a9. Audit gateway cho diff runtime tới d2d0a9e6 hết hạn chờ phía client và chưa có kết quả kiểm chứng. GPT gateway đã nhận yêu cầu tích hợp foreground cho nhánh codex/gateway-pbe-foreground từ 6578e0a9. Kiểm lại SHA nhánh và hàng đợi trước khi giao lại. PR 195 vẫn chờ audit độc lập.
 
 Trên máy thử, Riot Client đã bắt đầu tải PBE và ở màn hình Sign in tại lần quan sát. PO cần đăng nhập tài khoản PBE trực tiếp trên client. Tiếp tục chuẩn bị tích hợp đầu vào foreground bằng nhánh riêng, giữ chính sách read-only của windows-coach. Mốc đầu vẫn cần thao tác do checkpoint chọn và biên nhận HUD trên client thật.
 
