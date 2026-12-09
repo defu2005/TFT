@@ -72,6 +72,64 @@
       "templateScoreComparison": 0.748,
       "status": "shadow_only",
       "limit": "Calibration and comparison from the same match. Checked one flying-coin negative and one no-loot negative; both abstained."
+    },
+    {
+      "class": "loose_coin",
+      "sourceUrl": "https://www.twitch.tv/videos/2947426334",
+      "projectArchiveUrl": "https://drive.google.com/file/d/1WfXzApyj_Y3L8Bkf0Glfed1gSVn7CvPM/view",
+      "archivePart": "Game03 Part007",
+      "recordedDate": null,
+      "region": null,
+      "exactPatch": null,
+      "originalResolution": [
+        1664,
+        936
+      ],
+      "calibrationAtSeconds": 44,
+      "comparisonSeconds": [
+        46,
+        48,
+        50,
+        52
+      ],
+      "bboxRunnerPixels": [
+        680,
+        284,
+        744,
+        347
+      ],
+      "scores": [
+        0.985,
+        0.986,
+        0.984,
+        0.982,
+        0.986
+      ],
+      "positionRangePixels": [
+        [
+          712,
+          315
+        ],
+        [
+          712,
+          317
+        ]
+      ],
+      "negativeOutcomes": [
+        "flying coin from a different Live recording abstained",
+        "gold orb from a different Live recording abstained"
+      ],
+      "goldObserved": {
+        "44": 57,
+        "46": 57,
+        "48": 57,
+        "50": 57,
+        "52": 57,
+        "54": 58,
+        "55": 61
+      },
+      "status": "shadow_only",
+      "limit": "One source with a stationary visible coin. Disappearance at 56s and gold changes are visually observed, no verified player input or independent pickup receipt."
     }
   ],
   "unclassified": [
@@ -88,8 +146,7 @@
   ],
   "notCalibrated": [
     "prismatic",
-    "component",
-    "loose_coin"
+    "component"
   ],
   "sourceQueue": [
     {
