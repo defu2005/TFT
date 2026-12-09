@@ -240,3 +240,7 @@ Audit GPT gateway kiểm revision 1b311860 và xác nhận một thao tác chờ
 ## 2026-12-09 · Hạn chờ chụp HUD trong phiên PBE
 
 Runner PBE chờ tối đa một giây cho từng ảnh desktop và rút ngắn theo hạn xác nhận hành động đang chờ. Khi capture hết hạn, runner ghi biên nhận chưa xác nhận và kết thúc phiên thay vì gửi tiếp. Dùng thread riêng để một lời gọi capture đang treo không giữ vòng điều khiển. Thread chụp đặt DPI vật lý như thread chính. Bài kiểm thử gây stall có kiểm soát và xác nhận không có lần gửi thứ hai. Vẫn cần đo trên phiên PBE thật. [Runner](../scripts/window-student.py) · [Kiểm thử](../scripts/test_window_student.py).
+
+## 2026-12-09 · Bằng chứng cho từng thao tác đã gửi
+
+Phiên PBE lưu ảnh được dùng để xác minh lại trước khi gửi và ảnh biên nhận tương ứng, kèm SHA256, thời điểm chụp và frame của hành động. Khi mất hình, log giữ lý do và không giả lập ảnh xác nhận. Biên nhận kéo quân yêu cầu hai frame liên tiếp cho thấy ô ghế nguồn trống và cùng một vị trí đáp bên trong ô đích. Kết quả vẫn ghi rõ chưa xác minh danh tính champion. Fixture kiểm chuỗi hai lần mua, liên kết ảnh với từng thao tác và kiểm checksum. [Runner](../scripts/window-student.py) · [Kiểm thử](../scripts/test_window_student.py).

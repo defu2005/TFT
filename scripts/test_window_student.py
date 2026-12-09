@@ -103,7 +103,8 @@ def test_delayed_field_feedback_handles_animation_and_expires_late_match():
     draw.rectangle((898,480,938,482), fill="black")
     assert pending.observe(frame,destination,10.2,1500)["observation"] == "source_disappeared"
     draw.rectangle((480,315,520,317), fill="lime")
-    assert pending.observe(frame,destination,10.3,1500)["status"] == "matches_proposal"
+    assert pending.observe(frame,destination,10.3,1500)["observation"] == "landing_needs_corroboration"
+    assert pending.observe(frame,destination,10.4,1500)["status"] == "matches_proposal"
     result = pending.observe(frame,destination,11.5,1500)
     assert (result["reason"],result["plannedAt"]) == ("field_feedback_timeout",2)
 
@@ -129,19 +130,19 @@ def test_window_loop_emits_one_drag_while_waiting_for_visual_feedback(tmp_path, 
     v = np.zeros((32,26))
     w[0,0] = v[0,17] = 1
     np.savez(checkpoint,w=w,v=v)
-    frames = iter([frame,frame,frame,transit,landed])
+    frames = iter([frame,frame,frame,transit,landed,landed])
     capture = SimpleNamespace(hwnd=1,pid=2,read=lambda:next(frames),same_window=lambda:True)
     monkeypatch.setattr(module.runpy,"run_path",lambda _: {"WindowCapture":lambda *_:capture})
     hud = dict(set=19,hudDetected=True,rerollPrice=2,gold=0,level=3,xp={"current":0},
                hp=100,shopSlots=[{"id":"yunara","price":1}]*5)
     monkeypatch.setattr(module,"open_reader",lambda _:nullcontext(lambda _: dict(hud)))
     monkeypatch.setattr(sys,"argv",["window-student","--window-handle","1","--checkpoint",str(checkpoint),
-        "--samples","4","--self-planning","--planning-reference",str(reference),"--view-box","18","18","23","23",
+        "--samples","5","--self-planning","--planning-reference",str(reference),"--view-box","18","18","23","23",
         "--phase-box","38","38","43","43","--empty-hex-box","480","330","520","370",
         "--max-refresh-age-ms","20000","--field-feedback-ms","20000"])
     module.main()
     records = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
-    assert [row["fieldOutcome"]["status"] for row in records[1:]] == ["waiting","waiting","matches_proposal"]
+    assert [row["fieldOutcome"]["status"] for row in records[1:]] == ["waiting","waiting","waiting","matches_proposal"]
     assert sum("fieldPlan" in row for row in records) == 1
     assert all("shopPlan" not in row for row in records[1:])
 
@@ -317,6 +318,12 @@ def test_shop_loop_stops_after_contradiction_and_skips_final_new_dispatch(tmp_pa
             summary = json.loads((evidence / "summary.json").read_text())
             assert summary["stopReason"] == "pbe_action_confirmed"
             assert summary["executedActions"] == summary["counts"]["pbeConfirmed"] == 2
+            action_evidence = summary["actionEvidence"]
+            assert [(row["kind"], row["frame"], row["actionFrame"]) for row in action_evidence] == [
+                ("dispatch", 1, 1), ("receipt", 2, 1), ("dispatch", 3, 3), ("receipt", 4, 3)]
+            import hashlib
+            for row in action_evidence:
+                assert hashlib.sha256((evidence / row["file"]).read_bytes()).hexdigest() == row["sha256"]
             assert summary["placement"] is None
 
 

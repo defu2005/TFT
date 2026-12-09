@@ -248,6 +248,7 @@ class PendingField:
         self.targets = targets
         self.source = source
         self.started = started
+        self.previous_landing = None
 
     def observe(self, image, destination, now, timeout_ms):
         elapsed = (now-self.started)*1000
@@ -255,8 +256,15 @@ class PendingField:
             outcome = {"status": "unknown", "reason": "field_feedback_timeout"}
         else:
             outcome = field_outcome(image, self.targets, self.source, destination)
-            if outcome["status"] in ("unchanged_roster", "source_disappeared", "destination_appeared"):
-                outcome = {"status": "waiting", "observation": outcome["status"]}
+            if outcome["status"] == "matches_proposal":
+                point = outcome["observedPoint"]
+                previous, self.previous_landing = self.previous_landing, point
+                if previous is None or any(abs(a - b) > image.width * .006 for a, b in zip(previous, point)):
+                    outcome = {"status": "waiting", "observation": "landing_needs_corroboration"}
+            else:
+                self.previous_landing = None
+                if outcome["status"] in ("unchanged_roster", "source_disappeared", "destination_appeared"):
+                    outcome = {"status": "waiting", "observation": outcome["status"]}
         return dict(outcome, plannedAt=self.index, elapsedMs=round(elapsed, 2))
 
 
@@ -364,9 +372,32 @@ class SessionEvidence:
         self.last_sample = None
         self.counts = Counter()
         self.match_result = None
+        self.action_evidence = []
         self.log = (directory/"events.jsonl").open("x", encoding="utf-8")
 
-    def observe(self, image, record, now):
+    def save_action_frame(self, image, record, now):
+        receipt = record.get("pbeReceipt")
+        sent = record.get("executed")
+        if not self.mode.startswith("pbe_") or not (sent or receipt):
+            return
+        index = record["frame"]
+        evidence = dict(frame=index, monotonicSeconds=now, kind="dispatch" if sent else "receipt",
+                        actionFrame=index if sent else receipt["actionFrame"])
+        if image is not None:
+            directory = self.directory / "actions"
+            directory.mkdir(exist_ok=True)
+            filename = f"actions/frame-{index}.png"
+            path = self.directory / filename
+            image.save(path)
+            evidence.update(file=filename, sha256=hashlib.sha256(path.read_bytes()).hexdigest())
+        self.action_evidence.append(evidence)
+
+    def observe(self, image, record, now, *, dispatch_refresh=None):
+        if dispatch_refresh is not None and record.get("executed"):
+            verified_image, verified_at = dispatch_refresh
+            self.save_action_frame(verified_image, record, verified_at)
+        else:
+            self.save_action_frame(image, record, now)
         self.log.write(json.dumps(record)+"\n")
         self.log.flush()
         self.counts["samples"] += 1
@@ -410,6 +441,8 @@ class SessionEvidence:
                        interventions=None, fallbackActions=None, finalFrames=evidence)
         if self.match_result:
             summary["matchResult"] = self.match_result
+        if self.action_evidence:
+            summary["actionEvidence"] = self.action_evidence
         (self.directory/"summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
 
 
@@ -544,8 +577,18 @@ def main(*, local_canvas=None):
                 deadline = min(deadline, pending_field.started + args.field_feedback_ms/1000)
             return bounded_capture(capture.read, deadline)
 
+        dispatch_refresh = None
+
+        def refresh_for_dispatch():
+            nonlocal dispatch_refresh
+            fresh = read_frame()
+            if fresh is not None:
+                dispatch_refresh = fresh, time.perf_counter()
+            return fresh
+
         try:
             for index in range(args.samples):
+                dispatch_refresh = None
                 start = time.perf_counter()
                 capture_error = None
                 capture_timed_out = False
@@ -610,7 +653,7 @@ def main(*, local_canvas=None):
                                 return "window_lost"
                             return reason
                         reason = verify_planning_frame(capture, image, decision, recheck=recheck,
-                                                       context=anchors.check, read_frame=read_frame)
+                                                       context=anchors.check, read_frame=refresh_for_dispatch)
                         age_ms = (time.perf_counter()-refreshed_at)*1000
                         record["refreshAgeMs"] = round(age_ms,2)
                         return reason or ("refresh_expired" if age_ms > args.max_refresh_age_ms else None)
@@ -620,7 +663,7 @@ def main(*, local_canvas=None):
                             "status": "replan", "reason": "empty_hex_reference_missing"}
                         if field["status"] == "planned":
                             started = time.perf_counter()
-                            latest = read_frame()
+                            latest = refresh_for_dispatch()
                             if latest is None or not capture.same_window():
                                 field = {"status": "replan", "reason": "window_lost"}
                             elif reason := anchors.check(latest):
@@ -731,7 +774,7 @@ def main(*, local_canvas=None):
                     record["pbeReceipt"] = {"actionFrame": active_pbe_action, "confirmed": False}
                 record["captureMonotonicSeconds"] = captured
                 if evidence:
-                    evidence.observe(image, record, captured)
+                    evidence.observe(image, record, captured, dispatch_refresh=dispatch_refresh)
                 print(json.dumps(record), flush=True)
                 if shop_failed or pilot_finished or dispatch_failed:
                     break
