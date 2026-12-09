@@ -47,3 +47,7 @@ Dùng cùng model và cùng mốc cho hai nhánh. Chỉ gửi quan sát của gh
 ## 2026-12-09 · Teacher v2 giải thích quyết định và dẫn dữ kiện
 
 Thay mặc định của pilot v1 bằng [prompt v2](../tft-sim/src/tft_sim/teacher_context.py). Bổ sung shop, số quân trên sân và ghế, hệ, số quân mang đồ, thời gian và số người còn sống ở chín mốc. Cho mua theo ô và đưa quân vào sân để tránh ép teacher chọn giữ vàng khi còn ô trống. Yêu cầu nêu lý do so với phương án khác, rủi ro, kế hoạch và điều kiện dừng, điều kiện đổi ý, dữ liệu thiếu và độ tin cậy tự đánh giá. Kiểm giá trị và mốc trích dẫn trước khi lưu và khi đọc cache. V1 chỉ dùng phát lại. [Dữ liệu](../manifests/evidence/m1-teacher-robin-rich.json) · [18 quyết định](../tft-sim/results/fixed/m1-teacher-robin-rich-ab.json) · [Kiểm thử](../tft-sim/tests/test_teacher_context.py).
+
+## 2026-12-09 · Đối chiếu hành động streamer với trạng thái sát thao tác
+
+Tách [kiểm tra điều kiện](../tft-sim/src/tft_sim/vod_legality.py) khỏi bộ chọn hành động của teacher. Một nước khác khuyến nghị có thể hợp lệ. Khi thấy xung đột, đối chiếu giá, HUD cùng góc nhìn, biến động trung gian và kết quả ngay sau thao tác. Một lần bấm bị từ chối khác với một hành động thành công nhưng sai với mô hình luật. Giữ giả thuyết mục tiêu, cách giải thích khác và bằng chứng cần kiểm tra riêng. Không dùng dữ liệu hậu kiểm làm đầu vào teacher hay tự động duyệt nhãn huấn luyện. [CLI](../tft-sim/scripts/vod_action_audit.py) · [Báo cáo](../tft-sim/results/fixed/m1-robin-action-audit.json) · [Kiểm thử](../tft-sim/tests/test_vod_legality.py).

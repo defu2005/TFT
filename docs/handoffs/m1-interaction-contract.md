@@ -63,3 +63,19 @@ Lệnh phát lại từ gốc repo sau khi đặt biến như trên
 - python -m pytest -q -rs tft-sim/tests
 
 66 test đạt, 1 bỏ qua do thiếu torch. Kiểm tra trích dẫn chỉ đối chiếu trường đơn với log. Độ tin cậy do model tự đánh giá. Chưa xác nhận mọi diễn giải, hiệu ứng riêng của từng lõi, tên và sao của từng quân, tên trang bị hoặc lịch sử scout. Bước sau cần bổ sung các trường đó và đánh giá chuỗi thao tác trên nhiều trận.
+
+## Cập nhật 2026-12-09 · Hậu kiểm hành động streamer
+
+Trên nền 17a1728b, hoàn tất pilot offline. Không còn job chạy. [Các cửa sổ HUD](../../manifests/evidence/m1-robin-action-windows.json) được đọc thủ công ở cùng POV. [Kết quả](../../tft-sim/results/fixed/m1-robin-action-audit.json) có 11 ca phù hợp điều kiện và 1 ca giải thích được nhờ cập nhật trạng thái. Không thấy bằng chứng client từ chối thao tác. Chưa có mask thật hay xác nhận phiên bản. Không dùng kết quả làm nhãn tự động.
+
+- Đính chính phân tích v1/v2 ở 6-3. Trong cửa sổ cũ có roll, nhưng nước kinh tế đầu tiên là mua Zeri ô 2. Vàng 16→11 ở 1478.8s, đổi shop 11→9 ở 1479s rồi mua Pyke ô 3 còn 4 ở 1481s. Chỉ so teacher tại đầu cửa sổ. Phương án phụ đúng tên hành động chưa chứng minh điều kiện chuyển hướng đã xảy ra.
+- Ở 4-2 lúc 725s có 1 vàng. Tới 727.5s có 4, 728.5s có 8, 729s còn 6 và shop đổi. Không quy nguồn thu nếu chưa xác minh. Đây là ca kiểm tra bổ sung, không gán cho teacher tại 710s.
+- Ở 710s và 1100s streamer đổi shop trước khi lấp ô cuối. Đến 725s và 1117s bàn đã đủ quân. Có thể đang tìm lựa chọn tốt hơn trước khi chốt bàn.
+- Tại 9 mốc có teacher history, 3 nhãn trùng chính, 3 trùng phụ, 3 khác cả hai. Hold chỉ phản ánh không quan sát thấy chi tiêu. Có thể đồng thời scout hoặc đổi vị trí. Không diễn giải số này thành độ chính xác hoặc sức chơi.
+
+Chạy lại từ gốc repo với PYTHONPATH như trên
+
+- python tft-sim/scripts/vod_action_audit.py manifests/evidence/m1-teacher-robin-rich.json tft-sim/results/fixed/m1-teacher-robin-rich-ab.json manifests/evidence/m1-robin-action-windows.json "$env:TEMP/robin-audit.json"
+- python -m pytest -q -rs tft-sim/tests
+
+73 test đạt, 1 bỏ qua do thiếu torch. Chưa triển khai tự nhận diện thao tác từ video. Đầu vào là các cửa sổ đã đánh dấu. Chỉ truyền mask_allowed khi có mask của đúng hành động, ghế và thời điểm. Chỉ đánh dấu client_rejected khi có bằng chứng client từ chối. Nếu gặp rule_conflict, kiểm tra cắt dựng, giá hiệu dụng, bán quân, ghép sao và phiên bản trước khi sửa luật. Bước tiếp theo cần đối chiếu nhiều trận, gồm những trường hợp có bằng chứng từ chối và lời bình của streamer.
