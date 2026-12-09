@@ -57,5 +57,29 @@
       "verdict": "hold",
       "fileSha256": "3046dc85ae2d9ba15c653c7e00a0bf374c5969f039ed737a26ee61a4793e5507"
     }
+  },
+  "secondMatch": {
+    "runId": "live-20261209180812-ca9086ad",
+    "code": "a9601a3a",
+    "placement": 4,
+    "fullMatchAccepted": false,
+    "videoSeconds": 1257.75,
+    "recorderSegments": 1,
+    "samples": 2657,
+    "totalActions": 12,
+    "confirmedActions": 9,
+    "dispatchRecoveries": 3,
+    "foregroundUnavailableSamples": 1593,
+    "actionCounts": {
+      "checkpoint:buy": 10,
+      "checkpoint:buy-xp": 1,
+      "augment_visible_fallback:choose": 1
+    },
+    "gateway": {
+      "status": "verified",
+      "thinkingMode": "extra_high",
+      "verdict": "hold",
+      "fileSha256": "6d9f493c32b14b69348ebee352f9d88b4f46ca91a9ba4fd2f98ce64e07321132"
+    }
   }
 }
