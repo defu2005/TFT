@@ -200,13 +200,22 @@ class PlanningReferences:
 class FieldDestination:
     """One operator-labeled empty board cell in the planning reference."""
 
-    def __init__(self, reference, box):
+    def __init__(self, reference, box, capacity_box=None):
         x, y, right, bottom = box
         if not (0 <= x < right <= reference.width and 0 <= y < bottom <= reference.height):
             raise ValueError("Field destination outside reference")
         self.size = reference.size
         self.box = box
         self.point = [(x+right)//2, (y+bottom)//2]
+        self.capacity_box = capacity_box
+        self.capacity_cue = None
+        if capacity_box is not None:
+            x1, y1, x2, y2 = capacity_box
+            if not (0 <= x1 < x2 <= reference.width and 0 <= y1 < y2 <= reference.height):
+                raise ValueError("Board capacity cue outside reference")
+            self.capacity_cue = reference.crop(capacity_box).convert("RGB")
+            if all(low == high for low, high in self.capacity_cue.getextrema()):
+                raise ValueError("Uniform board capacity cue")
         self.empty = reference.crop(box).convert("RGB")
         if all(low == high for low, high in self.empty.getextrema()):
             raise ValueError("Uniform field reference")
@@ -214,7 +223,14 @@ class FieldDestination:
     def plan(self, image, decision):
         from client_gesture import plan_gesture
         from tft_local_vision.inspection_layout import robin_capacity_highlight, robin_inspection_layout
-        if not robin_capacity_highlight(image):
+        if self.capacity_cue is None:
+            has_capacity = robin_capacity_highlight(image)
+        else:
+            # Match colored pixels, including brightness, so a dark full-board
+            # helmet cannot validate a reference with the same silhouette.
+            has_capacity = (image.size == self.size and not ImageChops.difference(
+                self.capacity_cue, image.crop(self.capacity_box).convert("RGB")).getbbox())
+        if not has_capacity:
             return {"status": "replan", "reason": "board_capacity_unverified"}
         if image.size != self.size or ImageChops.difference(self.empty, image.crop(self.box).convert("RGB")).getbbox():
             return {"status": "replan", "reason": "empty_hex_unverified"}
@@ -229,6 +245,18 @@ class FieldDestination:
         targets["hex:destination"] = self.point
         return {"status": "planned", "gesture": plan_gesture(layout,"position",bench[index],"hex:destination")}
 
+
+
+def select_field_destination(destinations, image, decision):
+    if not destinations:
+        return None, {"status": "replan", "reason": "empty_hex_reference_missing"}
+    for destination in destinations:
+        plan = destination.plan(image, decision)
+        if plan["status"] == "planned":
+            return destination, dict(plan, destinationBox=list(destination.box))
+        if plan["reason"] != "empty_hex_unverified":
+            return None, plan
+    return None, {"status": "replan", "reason": "empty_hex_unverified"}
 
 def field_outcome(frame, before_targets, source, destination):
     """Describe the first post-plan frame without attributing the move to an actor."""
@@ -255,7 +283,8 @@ def field_outcome(frame, before_targets, source, destination):
 
 
 class PendingField:
-    def __init__(self, index, targets, source, started):
+    def __init__(self, index, targets, source, started, destination=None):
+        self.destination = destination
         self.index = index
         self.targets = targets
         self.source = source
@@ -593,6 +622,10 @@ def main(*, local_canvas=None):
     p.add_argument("--phase-box", type=int, nargs=4, help="planning indicator L T R B in reference pixels")
     p.add_argument("--empty-hex-box", type=int, nargs=4,
                    help="labeled empty own-board cell in planning reference, L T R B with drop point at center")
+    p.add_argument("--field-capacity-box", type=int, nargs=4,
+                   help="labeled highlighted capacity cue L T R B on the same planning reference")
+    p.add_argument("--additional-empty-hex-box", action="append", type=int, nargs=4, default=[],
+                   help="additional labeled empty cell in the same reference, tried in argument order")
     p.add_argument("--field-feedback-ms", type=float, default=1500,
                    help="maximum time to associate observed movement with a dry-run drag plan")
     p.add_argument("--evidence-dir", type=Path, help="new directory for events and sampled final window frames")
@@ -635,7 +668,17 @@ def main(*, local_canvas=None):
         p.error("A PBE pilot requires a new evidence directory and at least three samples")
     with Image.open(args.planning_reference) as reference:
         references = [PlanningAnchors(reference, args.view_box, args.phase_box, args.anchor_correlation)]
-        destination = FieldDestination(reference, args.empty_hex_box) if args.empty_hex_box else None
+        boxes = ([args.empty_hex_box] if args.empty_hex_box else []) + args.additional_empty_hex_box
+        destinations = []
+        for box in boxes:
+            x1, y1, x2, y2 = box
+            if any(max(x1, prior.box[0]) < min(x2, prior.box[2]) and
+                   max(y1, prior.box[1]) < min(y2, prior.box[3]) for prior in destinations):
+                p.error("Field reference boxes must not overlap")
+            try:
+                destinations.append(FieldDestination(reference, box, args.field_capacity_box))
+            except ValueError as error:
+                p.error(str(error))
     for path in args.additional_planning_reference:
         with Image.open(path) as reference:
             references.append(PlanningAnchors(reference, args.view_box, args.phase_box, args.anchor_correlation))
@@ -817,7 +860,7 @@ def main(*, local_canvas=None):
                     if record["lootOutcome"]["status"] == "matches_proposal":
                         pending_loot = None
                 elif pending_field is not None:
-                    outcome = pending_field.observe(image, destination, captured, args.field_feedback_ms)
+                    outcome = pending_field.observe(image, pending_field.destination, captured, args.field_feedback_ms)
                     record["fieldOutcome"] = outcome
                     if outcome["status"] != "waiting":
                         pending_field = None
@@ -852,8 +895,7 @@ def main(*, local_canvas=None):
                         return reason or ("refresh_expired" if age_ms > args.max_refresh_age_ms else None)
                     plan = observer.feed(index, hud, decision, verify, wait_for_incomplete=shop_deadline is not None)
                     if observer.pending is None and decision.get("proposal", "").startswith("field_"):
-                        field = destination.plan(image, decision) if destination else {
-                            "status": "replan", "reason": "empty_hex_reference_missing"}
+                        destination, field = select_field_destination(destinations, image, decision)
                         if field["status"] == "planned":
                             started = time.perf_counter()
                             latest = refresh_for_dispatch()
@@ -864,7 +906,7 @@ def main(*, local_canvas=None):
                             else:
                                 fresh_plan = destination.plan(latest, decision)
                                 reason = None
-                                if fresh_plan != field:
+                                if fresh_plan.get("gesture") != field["gesture"]:
                                     reason = "field_endpoints_changed"
                                 else:
                                     reason = verify_captured_frame(latest, image, decision, recheck=lambda frame:
@@ -877,7 +919,7 @@ def main(*, local_canvas=None):
                                     field = {"status": "replan", "reason": reason}
                         if field["status"] == "planned":
                             pending_field = PendingField(index, decision["rosterTargets"], field["gesture"]["target"],
-                                                         time.perf_counter())
+                                                         time.perf_counter(), destination)
                         record["fieldPlan"] = field
                     record.update(hud=hud, decision=decision, shopPlan=plan, ocrMs=round((recognized-captured)*1000,2),
                                   policyMs=round((policy_end-recognized)*1000,2),

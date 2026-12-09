@@ -276,3 +276,7 @@ Trong lượt Live mở rộng, runner xác nhận ba lần mua, rồi giữ nư
 ## 2026-12-09 · Nhận hạng từ màn kết quả Live bằng OCR
 
 Màn kết quả chuẩn 16:9 tiếng Anh có tiêu đề You Finished và dòng thứ hạng. Runner kiểm độ sáng vùng dòng hạng trước, dùng OCR với xử lý tương phản cho tiêu đề và ngưỡng sáng cho hạng. Chỉ ghi kết quả khi hai ảnh liên tiếp đồng ý. Replay ảnh Live xác nhận hạng 7 ở mốc 4-3. Chạy runner trực tiếp trên màn kết quả cũng dừng sau hai ảnh, hạng 7, không gửi thao tác. Đây là kết quả của trận có các đợt checkpoint tự thao tác xen giữa thời gian runner đứng ngoài. Không dùng để đánh giá sức chơi trọn trận. [OCR](../packages/hud-ocr/tft_hud_ocr/match_result.py) · [Biên bản Live](../manifests/evidence/m1-live-normal-checkpoint-pilot.json).
+
+## 2026-12-09 · Hiệu chuẩn nhiều ô đích cho thao tác đưa quân lên bàn
+
+Runner nhận nhiều ô trống đã đánh dấu trên cùng ảnh tham chiếu. Khi ô ưu tiên không còn trống, thử ô tiếp theo. Kiểm lại chính ô đã chọn trước khi gửi và chờ biên nhận tại đó. Có thể gắn thêm vùng màu nhận diện bàn còn chỗ theo layout đang thử. Trên frame Live 1-3 thật, HUD 1/2 nhưng bộ nhận màu của VOD streamer trả về chưa xác minh. Hiệu chuẩn lại vùng mũ xanh của frame Live cho phép lập đường kéo từ bench:0 tới điểm ô đích 812,427 ở 1280×720. Đây là kiểm thử lập thao tác trên frame đã lưu. Chưa gửi cú kéo và chưa xác nhận một cú kéo trên client. [Runner](../scripts/window-student.py) · [Kiểm thử](../scripts/test_window_student.py).

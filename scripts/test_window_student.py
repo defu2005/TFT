@@ -511,3 +511,26 @@ def test_augment_receipt_needs_two_planning_frames_with_matching_badge():
     assert pending.observe(Image.new("RGB", frame.size), True)["status"] == "waiting"
     assert pending.observe(frame, True)["status"] == "waiting"
     assert pending.observe(frame, True)["status"] == "matches_proposal"
+
+
+def test_field_uses_another_calibrated_hex_when_first_is_occupied():
+    from tft_local_vision.inspection_layout import robin_inspection_layout
+
+    reference = Image.new("RGB", (1280, 720))
+    draw = ImageDraw.Draw(reference)
+    draw.rectangle((511, 158, 570, 192), outline="cyan", width=2)
+    draw.point((500, 350), fill="gray")
+    draw.point((600, 350), fill="gray")
+    draw.rectangle((898, 480, 938, 482), fill="lime")
+    first = module.FieldDestination(reference, (480, 330, 520, 370))
+    second = module.FieldDestination(reference, (580, 330, 620, 370))
+    occupied = reference.copy()
+    ImageDraw.Draw(occupied).rectangle((489, 340, 510, 360), fill="gray")
+    decision = dict(proposal="field_1", rosterTargets=sorted(robin_inspection_layout(occupied)["targets"]))
+    destination, action = module.select_field_destination([first, second], occupied, decision)
+    assert destination is second
+    assert action["destinationBox"] == [580, 330, 620, 370]
+    assert action["gesture"]["events"][-1]["at"] == [600, 350]
+    ImageDraw.Draw(occupied).rectangle((590, 340, 610, 360), fill="gray")
+    assert module.select_field_destination([first, second], occupied, decision) == (
+        None, {"status": "replan", "reason": "empty_hex_unverified"})
