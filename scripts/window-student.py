@@ -488,6 +488,9 @@ def main(*, local_canvas=None):
     p.add_argument("--evidence-dir", type=Path, help="new directory for events and sampled final window frames")
     p.add_argument("--additional-planning-reference", action="append", type=Path, default=[],
                    help="additional labeled self-planning image for the same layout")
+    p.add_argument("--loot-reference", type=Path, help="screenshot containing one labeled blue loot orb")
+    p.add_argument("--loot-reference-box", type=int, nargs=4, help="orb crop L T R B in the loot reference")
+    p.add_argument("--loot-search-box", type=int, nargs=4, help="board-only search area L T R B")
     p.add_argument("--result-reference", action="append", nargs=2, default=[], metavar=("PLACEMENT", "IMAGE"),
                    help="reference labeled with its visible result placement (1 through 8)")
     p.add_argument("--result-title-box", type=int, nargs=4,
@@ -539,6 +542,17 @@ def main(*, local_canvas=None):
             except (ValueError, OSError) as error:
                 p.error(str(error))
     match_result = MatchResult(result_references)
+    loot_orb = None
+    if any((args.loot_reference, args.loot_reference_box, args.loot_search_box)):
+        if not all((args.loot_reference, args.loot_reference_box, args.loot_search_box)):
+            p.error("Loot observation requires a reference, a loot crop and a board search area")
+        from tft_local_vision.loot_orb import BlueLootOrb
+
+        try:
+            with Image.open(args.loot_reference) as reference:
+                loot_orb = BlueLootOrb(reference, args.loot_reference_box, args.loot_search_box)
+        except (ValueError, OSError) as error:
+            p.error(str(error))
     import numpy as np
     sys.path.insert(0, str(ROOT/"tft-sim/scripts"))
     from propose_hud_image import frame_proposal
@@ -637,6 +651,8 @@ def main(*, local_canvas=None):
                     if outcome["status"] != "waiting":
                         pending_field = None
                 else:
+                    if loot_orb:
+                        record["lootCandidate"] = loot_orb.find(image)
                     hud = read(image, deadline=shop_deadline) if shop_deadline is not None else read(image)
                     recognized = time.perf_counter()
                     decision = (frame_proposal(image, hud, model) if capture.same_window()

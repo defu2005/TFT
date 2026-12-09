@@ -244,3 +244,7 @@ Runner PBE chờ tối đa một giây cho từng ảnh desktop và rút ngắn 
 ## 2026-12-09 · Bằng chứng cho từng thao tác đã gửi
 
 Phiên PBE lưu ảnh được dùng để xác minh lại trước khi gửi và ảnh biên nhận tương ứng, kèm SHA256, thời điểm chụp và frame của hành động. Khi mất hình, log giữ lý do và không giả lập ảnh xác nhận. Biên nhận kéo quân yêu cầu hai frame liên tiếp cho thấy ô ghế nguồn trống và cùng một vị trí đáp bên trong ô đích. Kết quả vẫn ghi rõ chưa xác minh danh tính champion. Fixture kiểm chuỗi hai lần mua, liên kết ảnh với từng thao tác và kiểm checksum. [Runner](../scripts/window-student.py) · [Kiểm thử](../scripts/test_window_student.py).
+
+## 2026-12-09 · Tọa độ loot xanh từ ảnh quan sát
+
+BlueLootOrb dùng mẫu màu của quả cầu từ một ảnh hiệu chuẩn và chỉ tìm trong vùng bàn đã đánh dấu. Khi có nhiều ứng viên tách biệt, trả trạng thái chưa xác định. Runner nhận ảnh mẫu qua --loot-reference cùng hai crop và ghi lootCandidate trong frame tự xem bàn ở pha chuẩn bị. Kiểm VOD 4-1 tại giây 631 và 631,5 tìm thấy cầu ở hai vị trí khác nhau. Giây 631,5 dùng làm mẫu hiệu chuẩn. Sáu ảnh 632 đến 634,5 không có kết quả, gồm lúc hiệu ứng nhặt che vùng bàn. Độ trễ 55–68 ms tại 1280×720 trên máy thử. Đây là đầu vào quan sát để nối thao tác đi nhặt và xác nhận vàng/đồ sau đó. Cần đo trên nhiều skin bàn cùng PBE trước khi chạy tự động. [Detector](../packages/local-vision/tft_local_vision/loot_orb.py) · [Runner](../scripts/window-student.py) · [Kiểm thử](../packages/local-vision/tests/test_loot_orb.py).
