@@ -12,6 +12,8 @@ Goal tự động báo usageLimited khi tiếp quản. Ca Sol vẫn thực hiệ
 
 ## Adapter foreground đã có trên PR 195
 
+Audit GPT gateway trên 1b311860 xác nhận giới hạn một thao tác đang chờ và ghép biên nhận đúng frame. HEAD ecb7ef5c xử lý biên nhận roll thiếu nhận diện và chặn lập kế hoạch khi màn hình kết quả rõ nhưng hạng mơ hồ. Multi-action vẫn HOLD vì chưa có ca xác minh nhận diện sau kéo, timeout chụp ảnh thật và môi trường lobby. [Audit gateway](https://chatgpt.com/c/6b195564-c90c-83ec-820c-9107a0192a61).
+
 Tại 001372d6, runner nhận --result-reference HẠNG ẢNH cùng --result-title-box và --result-rank-box. Cần ảnh kết quả thật của đúng layout. Hai frame liên tiếp phải xác nhận cùng hạng và cả hai được lưu kèm hash. Trong fixture đã có bằng chứng hạng mơ hồ và một mẫu lẻ không được ghi thành kết quả. VOD đối chiếu hiện cắt ở hoạt cảnh cuối. Việc tiếp theo khi mở được PBE là lấy ảnh kết quả dùng để hiệu chuẩn, kiểm fixture live và nối với trace thao tác.
 
 Từ 362e7860 có thêm --pbe-max-actions N. Sau khi qua bài một thao tác, dùng giới hạn thấp để đo chuỗi nước liên tiếp. Trace ghép biên nhận với frame gửi, nhận đủ xác nhận mới cho phép thao tác tiếp. Fixture đã kiểm hai nước mua, mỗi lần có một frame biên nhận. Bằng chứng kết quả trận và phạm vi các phase vẫn cần trên PBE.
