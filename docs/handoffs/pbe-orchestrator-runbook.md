@@ -12,6 +12,8 @@ Goal tự động báo usageLimited khi tiếp quản. Ca Sol vẫn thực hiệ
 
 ## Adapter foreground đã có trên PR 195
 
+Tại 001372d6, runner nhận --result-reference HẠNG ẢNH cùng --result-title-box và --result-rank-box. Cần ảnh kết quả thật của đúng layout. Hai frame liên tiếp phải xác nhận cùng hạng và cả hai được lưu kèm hash. Trong fixture đã có bằng chứng hạng mơ hồ và một mẫu lẻ không được ghi thành kết quả. VOD đối chiếu hiện cắt ở hoạt cảnh cuối. Việc tiếp theo khi mở được PBE là lấy ảnh kết quả dùng để hiệu chuẩn, kiểm fixture live và nối với trace thao tác.
+
 Từ 362e7860 có thêm --pbe-max-actions N. Sau khi qua bài một thao tác, dùng giới hạn thấp để đo chuỗi nước liên tiếp. Trace ghép biên nhận với frame gửi, nhận đủ xác nhận mới cho phép thao tác tiếp. Fixture đã kiểm hai nước mua, mỗi lần có một frame biên nhận. Bằng chứng kết quả trận và phạm vi các phase vẫn cần trên PBE.
 
 Tại 7fd89eea, --pbe-single-action chạy một thao tác từ checkpoint và chờ biên nhận HUD. Adapter ghim tiến trình gameplay PBE tại đường dẫn cài trên máy thử. Trước khi dispatch, cần cửa sổ gameplay foreground, tham chiếu HUD đã gắn nhãn và thư mục bằng chứng mới. 20 test đích đã qua, gồm focus mất giữa lúc kéo, che mục tiêu và runner đối chiếu biên nhận một thao tác. Bằng chứng này dùng fixture. Trên máy thử, PBE vẫn thiếu executable gameplay khi kiểm, còn cửa sổ TFT 19.1 đang mở thuộc Live. Chờ lobby PBE được phép để đo vòng thao tác thật. [Quyết định và điều kiện chạy](https://github.com/defu2005/TFT/blob/7fd89eea/docs/technical-decisions.md).
