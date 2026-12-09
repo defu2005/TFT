@@ -151,6 +151,7 @@ class ShopObserver:
         self.pending = None
         self.pending_baseline = None
         self.last_plan = None
+        self.unchanged_receipts = 0
 
     def feed(self, index, hud, decision, verify=None, *, wait_for_incomplete=False, receipt_only=False):
         previous = self.previous
@@ -167,6 +168,12 @@ class ShopObserver:
                 self.pending_baseline if wait_for_incomplete and self.pending_baseline else (prior_hud, prior_decision))
             outcome = (compare(target, baseline_hud, hud) if adjacent
                        else {"status": "unknown", "reason": "frame_gap"})
+            xp = hud.get("xp") or {}
+            identical = (outcome is None and receipt_only
+                         and all(baseline_hud.get(key) == hud.get(key) for key in ("gold", "level", "xp", "shopSlots"))
+                         and all(type(value) is int for value in (hud.get("gold"), hud.get("level"),
+                                                                 xp.get("current"), xp.get("needed"))))
+            self.unchanged_receipts = self.unchanged_receipts + 1 if identical else 0
             if outcome is not None:
                 if wait_for_incomplete and outcome.get("reason") == "incomplete_hud":
                     return {"from": prev_index, "to": index, "status": "waiting", "reason": "incomplete_hud"}
@@ -191,14 +198,18 @@ class ShopObserver:
                 self.last_plan = key
                 self.pending = index, result["gesture"]["target"]
                 self.pending_baseline = hud, decision
+                self.unchanged_receipts = 0
         if outcome is not None:
             result["observedOutcome"] = outcome
         return {"from": prev_index, "to": index, **result}
 
-    def finish(self, reason):
+    def finish(self, reason, *, allow_no_effect=False):
         if self.pending is not None:
             index, target = self.pending
             self.pending = None
+            if allow_no_effect and self.unchanged_receipts >= 2:
+                return {"plannedAt": index, "proposedTarget": target, "status": "no_observed_effect",
+                        "reason": "unchanged_visible_hud", "corroboratingSamples": self.unchanged_receipts}
             return {"plannedAt": index, "proposedTarget": target, "status": "unknown", "reason": reason}
 
 

@@ -767,6 +767,7 @@ def main(*, local_canvas=None, argv=None, frame_sink=None):
         pending_loot = None
         pending_augment = None
         shop_deadline = None
+        last_shop_receipt_frame_at = None
         mode = ("pbe_single_action" if args.pbe_max_actions == 1 else "pbe_batch") if pbe_mouse else (
             "local_fixture" if local_canvas is not None else "dry_run")
         if live_normal:
@@ -896,12 +897,15 @@ def main(*, local_canvas=None, argv=None, frame_sink=None):
                     record["missing"] = reason
                     record["unresolvedPlan"] = observer.finish(reason)
                     observer = ShopObserver(observer.boxes)
-                elif shop_deadline is not None and captured >= shop_deadline:
-                    record["unresolvedPlan"] = observer.finish("shop_feedback_timeout")
+                elif shop_deadline is not None and (captured >= shop_deadline or (
+                        live_normal and observer.unchanged_receipts >= 2 and captured >= shop_deadline - .35)):
+                    record["unresolvedPlan"] = observer.finish("shop_feedback_timeout", allow_no_effect=(
+                        live_normal and last_shop_receipt_frame_at is not None and captured-last_shop_receipt_frame_at <= 1))
                 elif live_normal and shop_deadline is not None and observer.pending is not None:
                     if reason:
                         record["planningBlocked"] = reason
                     receipt_hud = read(image, deadline=shop_deadline)
+                    last_shop_receipt_frame_at = captured
                     receipt_hud["resolution"] = list(image.size)
                     record.update(hud=receipt_hud, shopPlan=observer.feed(
                         index, receipt_hud, {}, wait_for_incomplete=True, receipt_only=True))
@@ -980,7 +984,7 @@ def main(*, local_canvas=None, argv=None, frame_sink=None):
                 shop_failed = False
                 if shop_deadline is not None and (feedback or "missing" in record):
                     shop_deadline = None
-                    shop_failed = not feedback or feedback["status"] != "matches_proposal"
+                    shop_failed = not feedback or feedback["status"] not in ("matches_proposal", "no_observed_effect")
                     if shop_failed:
                         stop_reason = (feedback or {}).get("reason") or record.get("missing") or feedback["status"]
                         for name in ("shopPlan", "fieldPlan"):
@@ -1000,11 +1004,15 @@ def main(*, local_canvas=None, argv=None, frame_sink=None):
                     receipt = feedback or field_feedback or {}
                     confirmed = (receipt.get("plannedAt") == active_pbe_action
                                  and receipt.get("status") == "matches_proposal")
+                    known_no_effect = (live_normal and receipt.get("plannedAt") == active_pbe_action
+                                       and receipt.get("status") == "no_observed_effect")
                     if confirmed:
                         confirmed_pbe_actions += 1
                     record[receipt_key] = {"actionFrame": active_pbe_action, "confirmed": confirmed}
+                    if known_no_effect:
+                        record[receipt_key]["outcome"] = "no_observed_effect"
                     active_pbe_action = None
-                    pilot_finished = not confirmed or confirmed_pbe_actions >= args.pbe_max_actions
+                    pilot_finished = (not (confirmed or known_no_effect) or confirmed_pbe_actions >= args.pbe_max_actions)
                     if pilot_finished:
                         stop_reason = ("live_action_confirmed" if live_normal else "pbe_action_confirmed") if confirmed else (
                                       receipt.get("reason") or record.get("missing") or
@@ -1086,6 +1094,7 @@ def main(*, local_canvas=None, argv=None, frame_sink=None):
                                 record["executed"] = True
                                 if action is record.get("shopPlan"):
                                     shop_deadline = time.perf_counter() + args.shop_feedback_ms/1000
+                                    last_shop_receipt_frame_at = None
                                 elif action is record.get("lootPlan"):
                                     pending_loot = PendingLoot(index, hud, time.perf_counter()+3)
                                 elif action is record.get("augmentPlan"):

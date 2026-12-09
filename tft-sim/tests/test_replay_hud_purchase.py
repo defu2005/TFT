@@ -47,6 +47,22 @@ def test_roll_and_xp_need_the_matching_visual_transition():
     assert compare_control("control:xp", hud, leveled)["status"] == "matches_proposal"
     assert compare_control("control:xp", hud, dict(leveled,shopSlots=offers))["status"] == "unknown"
 
+
+def test_unchanged_complete_hud_can_close_a_live_receipt_without_confirmation():
+    from replay_hud_purchase import ShopObserver
+
+    hud = dict(resolution=[1280, 720], hudDetected=True, shopSlots=[{"id": "yunara", "price": 1}] * 5,
+               gold=28, level=4, xp={"current": 6, "needed": 10}, xpPrice=4)
+    decision = dict(proposal="level", boardCandidates=3, benchCandidates=2)
+    observer = ShopObserver([])
+    observer.feed(0, hud, decision, lambda: None)
+    assert observer.feed(1, hud, decision, lambda: None)["status"] == "planned"
+    for index in (2, 3):
+        observer.feed(index, hud, {}, wait_for_incomplete=True, receipt_only=True)
+    assert observer.finish("shop_feedback_timeout", allow_no_effect=True)["status"] == "no_observed_effect"
+    observer.feed(4, hud, decision, lambda: None)
+    assert observer.feed(5, hud, decision, lambda: None)["status"] == "unchanged_plan"
+
 def test_observed_purchase_labels_pre_action_frame_even_when_policy_abstains():
     from replay_hud_purchase import observed_purchase_example
     old = dict(hudDetected=True, resolution=[1280,720], gold=5, shopSlots=[{"id":"senna","price":3}]*5)
