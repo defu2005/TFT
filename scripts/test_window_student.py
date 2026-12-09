@@ -789,6 +789,29 @@ def test_augment_receipt_needs_two_planning_frames_with_matching_badge():
     assert pending.observe(frame, True)["status"] == "matches_proposal"
 
 
+def test_live_augment_badge_identifies_the_clicked_card_and_rejects_other_icons():
+    before = Image.new("RGB", (1920, 1080))
+    draw = ImageDraw.Draw(before)
+    draw.polygon(((490, 380), (569, 422), (490, 462)), fill="white")
+    draw.ellipse((921, 382, 999, 460), fill="white")
+    draw.polygon(((1429, 380), (1350, 422), (1429, 462)), fill="white")
+    verify = module.VisibleChoiceBadge.from_menu(before, 1)
+    assert verify is not None
+    selected = before.copy()
+    ImageDraw.Draw(selected).polygon(((498, 235), (524, 247), (498, 259)), fill="white")
+    other = before.copy()
+    ImageDraw.Draw(other).ellipse((498, 235, 524, 259), fill="white")
+    assert verify.matches(selected)
+    assert not verify.matches(other)
+    assert module.VisibleChoiceBadge.from_menu(selected, 1) is None
+    pending = module.PendingAugment(8, verify, 10)
+    assert pending.observe(selected, True)["status"] == "waiting"
+    assert pending.observe(selected, True)["status"] == "matches_proposal"
+    pending = module.PendingAugment(9, verify, 10)
+    assert pending.observe(other, True)["status"] == "waiting"
+    assert pending.observe(other, True)["status"] == "panel_resolved"
+
+
 def test_field_uses_another_calibrated_hex_when_first_is_occupied():
     from tft_local_vision.inspection_layout import robin_inspection_layout
 

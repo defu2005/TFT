@@ -413,6 +413,41 @@ class AugmentBadge:
         return observed is not None and float(self.glyph @ observed) >= .97
 
 
+class VisibleChoiceBadge:
+    """Compare a new first-badge icon with the three on-screen augment icons."""
+
+    badge_box = (492, 228, 530, 265)
+
+    def __init__(self, glyphs, chosen):
+        self.glyphs = glyphs
+        self.chosen = chosen
+
+    @staticmethod
+    def glyph(image, box, minimum_size):
+        import numpy as np
+
+        mask = image.crop(box).convert("L").point([0]*111 + [255]*145)
+        bounds = mask.getbbox()
+        if bounds is None or min(bounds[2]-bounds[0], bounds[3]-bounds[1]) < minimum_size:
+            return None
+        values = np.asarray(mask.crop(bounds).resize((28, 28)), dtype=np.float32).ravel()
+        return values / np.linalg.norm(values)
+
+    @classmethod
+    def from_menu(cls, image, slot):
+        if image.size != (1920, 1080) or cls.glyph(image, cls.badge_box, 8) is not None:
+            return None
+        glyphs = [cls.glyph(image, (x-76, 346, x+76, 501), 33) for x in (530, 960, 1390)]
+        return cls(glyphs, slot-1) if all(glyph is not None for glyph in glyphs) else None
+
+    def matches(self, image):
+        if image.size != (1920, 1080) or (observed := self.glyph(image, self.badge_box, 8)) is None:
+            return False
+        scores = [float(glyph @ observed) for glyph in self.glyphs]
+        return scores[self.chosen] >= .88 and all(
+            scores[self.chosen]-score >= .16 for index, score in enumerate(scores) if index != self.chosen)
+
+
 def visible_augment_menu(hud):
     choices = hud.get("augmentChoices") or []
     if len(choices) != 3 or [choice.get("slot") for choice in choices] != [1, 2, 3]:
@@ -428,14 +463,20 @@ class PendingAugment:
         self.badge = badge
         self.deadline = deadline
         self.matched = False
+        self.planning_visible = False
+        self.panel_receipt_allowed = badge is None or isinstance(badge, VisibleChoiceBadge)
 
     def observe(self, image, planning_visible):
         matched = planning_visible and (self.badge is None or self.badge.matches(image))
         confirmed = self.matched and matched
+        panel_resolved = self.planning_visible and planning_visible and self.panel_receipt_allowed
         self.matched = matched
+        self.planning_visible = planning_visible
         status = "waiting"
         if confirmed:
             status = "panel_resolved" if self.badge is None else "matches_proposal"
+        elif panel_resolved:
+            status = "panel_resolved"
         return dict(status=status, plannedAt=self.index, badgeMatched=matched and self.badge is not None)
 
 
@@ -1117,7 +1158,7 @@ def main(*, local_canvas=None, argv=None, frame_sink=None, stop_requested=None, 
                         record["captureError"] = capture_error
                 elif pending_augment is not None:
                     planning_visible = not shows_augment_layout(image) and not anchors.check(image)
-                    if not planning_visible and pending_augment.badge is None and not shows_augment_layout(image):
+                    if not planning_visible and pending_augment.panel_receipt_allowed and not shows_augment_layout(image):
                         feedback_hud = read(image, deadline=time.perf_counter()+.5)
                         planning_visible = feedback_hud.get("hudDetected") is True and not feedback_hud.get("augmentChoices")
                     record["augmentOutcome"] = pending_augment.observe(image, planning_visible)
@@ -1341,6 +1382,7 @@ def main(*, local_canvas=None, argv=None, frame_sink=None, stop_requested=None, 
                             action = {"status": "planned", "gesture": plan_gesture(layout, "choose", target)}
                             record["augmentPlan"] = action
                             record["decisionSource"] = "augment_visible_fallback"
+                            badge = VisibleChoiceBadge.from_menu(fresh, option["slot"])
                     candidate = record.get("lootCandidate")
                     if candidate and last_loot_no_effect and last_loot_no_effect.matches_target(image, candidate):
                         record["lootSkip"] = "unchanged_target_after_no_effect"
