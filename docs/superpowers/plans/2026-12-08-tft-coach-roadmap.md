@@ -100,7 +100,7 @@ Mỗi báo cáo dùng bảng **Chỉ tiêu đã khóa | Thực tế | Cỡ mẫu
 **Lệnh kiểm nhanh.** Từ gốc repo, trong môi trường đã cài dependency theo [README simulator](../../../tft-sim/README.md) và revision TFT_GOAT ghi trong [receipt M0](../../../tft-sim/results/fixed/m0-local-arena-20261209.json):
 
 ~~~powershell
-$env:PYTHONPATH = 'tft-sim/src'
+$env:PYTHONPATH = @((Resolve-Path 'tft-sim/src').Path, $env:PYTHONPATH) -ne '' -join [IO.Path]::PathSeparator
 python -m pytest tft-sim/tests/test_macro_flex_pairs.py tft-sim/tests/test_belief_search.py
 python tft-sim/scripts/local_arena_pilot.py --first-seed 193000 --lobbies 16
 ~~~
