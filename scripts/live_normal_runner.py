@@ -263,6 +263,15 @@ def record_match(output, ffmpeg):
             emit(log, event="video_finished", encoderExitCode=encoder.returncode, droppedFrames=dropped)
 
 
+def audit_economy(hud):
+    if not hud:
+        return None
+    xp = hud.get("xp") or {}
+    return {"level": hud.get("level"), "hp": hud.get("hp"), "xp": xp.get("current"),
+            "xpNeeded": xp.get("needed"), "shop": [offer.get("id") if offer else None
+                                                   for offer in (hud.get("shopSlots") or [])]}
+
+
 def audit_payload(summary, events):
     actions = {}
     failures = Counter()
@@ -304,6 +313,8 @@ def audit_payload(summary, events):
                     actions[event["frame"]]["lootWaypoint"] = plan["lootWaypoint"]
                     actions[event["frame"]]["lootPoint"] = plan["lootPoint"]
                     actions[event["frame"]]["walkPoint"] = gesture["events"][0]["at"]
+                if gesture["action"] in {"buy-xp", "reroll"}:
+                    actions[event["frame"]]["observedBefore"] = audit_economy(event.get("hud"))
                 break
         if (receipt := event.get("liveReceipt")) and receipt["actionFrame"] in actions:
             observed = (event.get("unresolvedPlan") or (event.get("shopPlan") or {}).get("observedOutcome")
@@ -319,6 +330,8 @@ def audit_payload(summary, events):
             if "observedPoint" in observed:
                 actions[receipt["actionFrame"]]["receipt"].update(
                     observedPoint=observed["observedPoint"], unitIdentityVerified=observed.get("unitIdentityVerified"))
+            if "observedBefore" in actions[receipt["actionFrame"]]:
+                actions[receipt["actionFrame"]]["receipt"]["observedAfter"] = audit_economy(event.get("hud"))
     ordered = sorted(actions.values(), key=lambda action: action["frame"])
     unconfirmed = [item for item in ordered if not item.get("receipt", {}).get("confirmed")]
     counts = Counter(f"{item['source']}:{item['action']}" for item in ordered)
