@@ -98,3 +98,6 @@ purchase_replay nhận trực tiếp tft.runtime.observation.v1 qua runtime_fram
 
 ### 2026-12-09 — Lecture des titres de shop Set 19
 CLI HUD dùng catalog do profile chọn và gắn đúng set. Khi vàng, cấp và ít nhất một quân đã nhận diện, thử lại ô chưa rõ bằng hai biến thể grayscale; yêu cầu tên khớp roster, hai lần đọc cùng tên và đủ confidence. Không suy giá từ tier. Trên frame W26 8s dùng để phát triển, số tên đúng tăng từ 1/5 lên 3/5 (Kayn 1, Yorick 4, Ziggs giá chưa rõ). Ở 4s vẫn trả unknown. Đây là kiểm tra ca cụ thể; độ chính xác trên lobby độc lập chưa đo. [Bộ đọc](../packages/hud-ocr/tft_hud_ocr/hud_ocr.py) · [Ảnh đối chiếu](agents/set19-m0-fidelity.md).
+
+### 2026-12-09 — Kiểm số bản qua lần mua và ghép sao
+Bộ kiểm giao dịch có thể nhận roster đồng bộ của bàn mình, đếm bản theo sao và theo dõi đúng quân kể cả khi ô shop trống sau mua. Ô che hoặc danh tính thiếu khiến tổng chưa xác minh; sao chưa rõ của quân khác không làm mất bằng chứng cho mục tiêu đã xác định. Sửa producer runtime để chuyển timeBase thực của context cùng PTS/frame đến consumer. Kiểm trên hợp đồng HUD và roster tổng hợp. Chưa nghiệm thu nhận diện roster tự động trên client. [Bộ kiểm](../tools/windows-coach/purchase_replay.py).

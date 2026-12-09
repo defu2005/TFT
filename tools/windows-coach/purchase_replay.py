@@ -6,7 +6,34 @@ from pathlib import Path
 from client_gesture import plan_gesture
 
 
-def runtime_purchase_frame(observation, inventory=None):
+def roster_copies(roster, targets):
+    """Count one-star equivalents for known targets on a fully enumerated self HUD."""
+    result = {name: 0 for name in targets}
+    if roster.get("view") != "self":
+        return {}
+    for zone in ("board", "bench"):
+        group = roster.get(zone) or {}
+        units = group.get("units")
+        if group.get("complete") is not True or not isinstance(units, list):
+            return {}
+        positions = set()
+        for unit in units:
+            position = unit.get("slot")
+            if type(position) is not int or not 0 <= position < (9 if zone == "bench" else 28) or position in positions:
+                return {}
+            positions.add(position)
+            name, stars = unit.get("id"), unit.get("stars")
+            if not isinstance(name, str) or not name:
+                return {}
+            if name in result:
+                if type(stars) is int and 1 <= stars <= 4:
+                    result[name] += 3 ** (stars-1)
+                else:
+                    del result[name]
+    return result
+
+
+def runtime_purchase_frame(observation, inventory=None, *, tracked_units=()):
     """Adapt synchronized runtime HUD output; absent shop keys mean unreadable."""
     if observation.get("schemaVersion") != "tft.runtime.observation.v1":
         raise ValueError("Unsupported HUD observation")
@@ -40,8 +67,12 @@ def runtime_purchase_frame(observation, inventory=None):
         aux = {}
     own_planning = (context.get("eligible") is True and context.get("view") == "self"
                     and context.get("phase") == "planning" and same_capture(context.get("at", {})))
+    copies = aux.get("copies", {})
+    if "roster" in aux:
+        units = set(tracked_units) | {card[0] for card in shop.values() if card}
+        copies = roster_copies(aux["roster"], units) if own_planning else {}
     return dict(frame=frame, shop=shop, gold=observed(observation["gold"]),
-                planning=own_planning, window=aux.get("window"), copies=aux.get("copies", {}),
+                planning=own_planning, window=aux.get("window"), copies=copies,
                 can_buy=aux.get("can_buy") is True, layout=aux.get("layout"))
 
 
@@ -84,7 +115,15 @@ if __name__ == "__main__":
     args = parser.parse_args()
     trace = json.loads(args.trace.read_text(encoding="utf-8-sig"))
     if "runtime_frames" in trace:
-        frames = [runtime_purchase_frame(**row) for row in trace["runtime_frames"]]
+        frames = []
+        tracked = set()
+        for row in trace["runtime_frames"]:
+            frame = runtime_purchase_frame(**row, tracked_units=tracked)
+            frames.append(frame)
+            if len(frames) == 1:
+                offer = frame["shop"].get(f"shop:{trace['slot']}")
+                if offer:
+                    tracked.add(offer[0])
         if len(frames) < 2:
             parser.error("Need decision and pre-click frames")
         trace = dict(slot=trace["slot"], decision=frames[0], latest=frames[1], following=frames[2:])

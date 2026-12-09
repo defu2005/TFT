@@ -41,3 +41,17 @@ class RuntimeAdapterTests(unittest.TestCase):
         self.assertTrue(frame["planning"])
         self.assertIsNone(runtime_purchase_frame(obs,dict(inv,at=dict(at,pts=41)))["window"])
         self.assertEqual(runtime_purchase_frame(obs)["copies"], {})
+
+    def test_counts_merge_and_partial_evidence(self):
+        from purchase_replay import roster_copies
+        bench = {"complete":True,"units":[{"slot":0,"id":"kayn","stars":1}]}
+        board = {"complete":True,"units":[{"slot":0,"id":"kayn","stars":1}]}
+        roster = dict(view="self",bench=bench,board=board)
+        self.assertEqual(roster_copies(roster, ["kayn","ziggs"]), {"kayn":2,"ziggs":0})
+        board["units"][0]["stars"] = 2
+        bench["units"].clear()
+        self.assertEqual(roster_copies(roster, ["kayn"]), {"kayn":3})
+        board["units"][0]["stars"] = None
+        self.assertEqual(roster_copies(roster, ["kayn","ziggs"]), {"ziggs":0})
+        bench["complete"] = False
+        self.assertEqual(roster_copies(roster, ["ziggs"]), {})

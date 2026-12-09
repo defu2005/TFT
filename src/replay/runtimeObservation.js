@@ -24,7 +24,7 @@ export function runtimeObservation(hud, context) {
       ...(captureStartedAtMs == null ? {} : { captureStartedAtMs, capturedAtMs }) },
     context: context ? {
       phase: context.phase, view: context.view, eligible: context.eligible,
-      reason: context.reason, at: { frame: context.frame, pts: context.pts },
+      reason: context.reason, at: { frame: context.frame, pts: context.pts, timeBase: context.timeBase ?? null },
     } : null,
     set: hud.set ?? null, patch: hud.patch ?? null,
     stage: read(hud.stage, "stage"),

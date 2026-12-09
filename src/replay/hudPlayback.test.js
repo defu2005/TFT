@@ -691,6 +691,7 @@ test("replay and screen samples publish the same observation contract and keep e
     assert.equal(observation.source, source)
     assert.deepEqual(observation.at, { frame: 0, pts: 90000, timeBase: [1, 1000], mediaTimeMs: 0,
       ...(source === "screen" && { captureStartedAtMs: 1000, capturedAtMs: 1010 }) })
+    assert.deepEqual(observation.context.at, { frame: 0, pts: 90000, timeBase: [1, 1000] })
     assert.equal(observation.context.phase, "planning")
     assert.equal(observation.shop.length, 5)
     assert.deepEqual(observation.shop[0], { status: "observed", value: { kind: "empty" }, reason: null })
