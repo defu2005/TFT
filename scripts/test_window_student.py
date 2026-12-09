@@ -260,11 +260,17 @@ def test_shop_loop_stops_after_contradiction_and_skips_final_new_dispatch(tmp_pa
     purchased = dict(original, gold=4, shopSlots=[{"kind": "empty"}, *original["shopSlots"][1:]])
     purchased_twice = dict(purchased, gold=3, shopSlots=[
         purchased["shopSlots"][0], {"kind": "empty"}, *purchased["shopSlots"][2:]])
+    original_capture = module.bounded_capture
     for outcome, samples in (("final_sample", 2), ("contradiction", 5), ("timeout", 5),
-                             ("pbe", 7), ("pbe_capture_stall", 5)):
+                             ("pbe", 7), ("pbe_capture_stall", 5),
+                             ("live_combat", 5), ("live_other_board", 5)):
         reads = iter([original, original, purchased, purchased, purchased_twice]
-                     if outcome == "pbe" else [original, original, other_slot])
+                     if outcome in {"pbe", "live_combat"} else [original, original, other_slot])
         dispatched = []
+        combat = frame.copy()
+        ImageDraw.Draw(combat).point((40, 40) if outcome == "live_combat" else (20, 20), fill="black")
+        action_mode = outcome.startswith(("pbe", "live"))
+        capture.read = lambda: combat if dispatched and outcome.startswith("live") else frame
 
         def read(_, *, deadline=None):
             if outcome == "timeout" and deadline is not None:
@@ -278,22 +284,22 @@ def test_shop_loop_stops_after_contradiction_and_skips_final_new_dispatch(tmp_pa
             "--samples", str(samples), "--self-planning", "--planning-reference", str(reference),
             "--view-box", "18", "18", "23", "23", "--phase-box", "38", "38", "43", "43",
         ]
-        if outcome.startswith("pbe"):
+        if action_mode:
             evidence = tmp_path / outcome
-            argv.extend(["--pbe-max-actions", "2", "--evidence-dir", str(evidence)])
-            monkeypatch.setattr(pbe_mouse, "PbeMouse", lambda _: SimpleNamespace(
+            argv.extend(["--live-normal-single-action"] if outcome.startswith("live") else ["--pbe-max-actions", "2"])
+            argv.extend(["--evidence-dir", str(evidence)])
+            monkeypatch.setattr(pbe_mouse, "PbeMouse", lambda _, **kwargs: SimpleNamespace(
                 dispatch=lambda plan, size: dispatched.append(plan)))
         monkeypatch.setattr(sys, "argv", argv)
         if outcome == "pbe_capture_stall":
-            original_capture = module.bounded_capture
-
             def stalled_after_dispatch(read_frame, deadline):
                 if dispatched:
                     raise module.CaptureTimeout
                 return original_capture(read_frame, deadline)
 
             monkeypatch.setattr(module, "bounded_capture", stalled_after_dispatch)
-        module.main(local_canvas=None if outcome.startswith("pbe") else object())
+        module.main(local_canvas=None if action_mode else object())
+        monkeypatch.setattr(module, "bounded_capture", original_capture)
         events = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
         final = events[-1]
         assert not final["executed"]
@@ -310,6 +316,14 @@ def test_shop_loop_stops_after_contradiction_and_skips_final_new_dispatch(tmp_pa
             assert len(dispatched) == 1 and len(events) == 3
             assert final["pbeReceipt"] == {"actionFrame": 1, "confirmed": False}
             assert final["unresolvedPlan"]["reason"] == "capture_timeout"
+        elif outcome == "live_combat":
+            assert len(dispatched) == 1 and len(events) == 3
+            assert final["planningBlocked"] == "phase_unverified"
+            assert final["liveReceipt"] == {"actionFrame": 1, "confirmed": True}
+        elif outcome == "live_other_board":
+            assert len(dispatched) == 1 and len(events) == 3
+            assert final["unresolvedPlan"]["reason"] == "view_unverified"
+            assert final["liveReceipt"] == {"actionFrame": 1, "confirmed": False}
         else:
             assert [plan["gesture"]["target"] for plan in dispatched] == ["shop:1", "shop:2"]
             assert [row["frame"] for row in events if row["executed"]] == [1, 3]

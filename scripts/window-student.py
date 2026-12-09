@@ -848,9 +848,19 @@ def main(*, local_canvas=None):
                     record["unresolvedPlan"] = observer.finish("augment_choice_screen")
                     observer = ShopObserver(observer.boxes)
                 elif reason := anchors.check(image):
-                    record["missing"] = reason
-                    record["unresolvedPlan"] = observer.finish(reason)
-                    observer = ShopObserver(observer.boxes)
+                    # The shop can remain visible across combat. Resolve a pending
+                    # purchase on our own board without letting the policy act here.
+                    if (live_normal and reason == "phase_unverified" and shop_deadline is not None
+                            and observer.pending is not None and observer.pending[1].startswith("shop:")
+                            and captured < shop_deadline):
+                        receipt_hud = read(image, deadline=shop_deadline)
+                        receipt_hud["resolution"] = list(image.size)
+                        record.update(planningBlocked=reason, hud=receipt_hud, shopPlan=observer.feed(
+                            index, receipt_hud, {}, wait_for_incomplete=True, receipt_only=True))
+                    else:
+                        record["missing"] = reason
+                        record["unresolvedPlan"] = observer.finish(reason)
+                        observer = ShopObserver(observer.boxes)
                 elif shop_deadline is not None and captured >= shop_deadline:
                     record["unresolvedPlan"] = observer.finish("shop_feedback_timeout")
                 elif pending_loot is not None:

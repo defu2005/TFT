@@ -284,3 +284,7 @@ Runner nhận nhiều ô trống đã đánh dấu trên cùng ảnh tham chiế
 ## 2026-12-09 · Dùng TFT Live Normal để nghiệm thu tự chơi
 
 PO cho phép chủ động chạy các lượt Normal trên TFT Live để hoàn thiện goal. Một trận đạt khi checkpoint điều khiển từ đầu đến màn kết quả và có log nối các bước quan sát, hành động và xác nhận. Ghi riêng fallback, can thiệp và thứ hạng. Đầu vào là ảnh HUD công khai mà người chơi nhìn thấy. Khi thử đọc lại ảnh Live, OCR một dòng bỏ sót 77 HP. Giữ ngưỡng tin cậy hiện tại và chỉ thử nhận dạng như một từ ở giữa badge khi cách đọc đầu chưa xác nhận được. Kết quả trên ảnh đã lưu đọc đúng 30, 72, 77 và để trống ở hai ảnh bị che bằng cả backend Tesseract native và CLI. [Mã OCR](../packages/hud-ocr/tft_hud_ocr/player_hp.py) · [Kiểm thử](../packages/hud-ocr/tests/test_player_hp.py).
+
+## 2026-12-09 · Đọc biên nhận mua tướng khi HUD đổi pha
+
+Trong lượt Normal chạy từ màn tải trận, checkpoint mua Elise và dừng vì frame tiếp theo mất dấu hiệu của pha chuẩn bị. Đọc lại cặp ảnh gốc xác nhận đúng ô shop số 2 trống và vàng giảm 2 xuống 1. Cho phép kiểm biên nhận mua đang chờ trong hạn khi vẫn xác minh được bàn của mình và shop đủ rõ. Vòng lặp bỏ qua lập hành động mới ở frame đó. Nếu mất dấu hiệu bàn của mình, biên nhận vẫn là chưa xác nhận. [Runner](../scripts/window-student.py) · [Kiểm thử](../scripts/test_window_student.py).

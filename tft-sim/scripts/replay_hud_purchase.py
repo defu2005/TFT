@@ -152,7 +152,7 @@ class ShopObserver:
         self.pending_baseline = None
         self.last_plan = None
 
-    def feed(self, index, hud, decision, verify=None, *, wait_for_incomplete=False):
+    def feed(self, index, hud, decision, verify=None, *, wait_for_incomplete=False, receipt_only=False):
         previous = self.previous
         self.previous = index, hud, decision
         if previous is None:
@@ -174,9 +174,12 @@ class ShopObserver:
                     outcome["benchEvidence"] = bench_transition(baseline_decision, decision)
                 outcome.update(plannedAt=planned_at, proposedTarget=target)
                 self.pending = None
-        result = (prepare_shop_action(prior_decision, decision, prior_hud, hud, self.boxes,
-                                      independent_capture=verify is not None) if adjacent
-                  else {"status": "replan", "reason": "frame_gap"})
+        if receipt_only:
+            result = {"status": "receipt_only"}
+        else:
+            result = (prepare_shop_action(prior_decision, decision, prior_hud, hud, self.boxes,
+                                          independent_capture=verify is not None) if adjacent
+                      else {"status": "replan", "reason": "frame_gap"})
         if result["status"] == "planned":
             key = (decision["proposal"], hud["shopSlots"], hud["gold"], hud["level"], hud["xp"],
                    decision["boardCandidates"], decision["benchCandidates"], hud["resolution"])
