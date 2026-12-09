@@ -142,7 +142,9 @@ class FieldDestination:
 
     def plan(self, image, decision):
         from client_gesture import plan_gesture
-        from tft_local_vision.inspection_layout import robin_inspection_layout
+        from tft_local_vision.inspection_layout import robin_capacity_highlight, robin_inspection_layout
+        if not robin_capacity_highlight(image):
+            return {"status": "replan", "reason": "board_capacity_unverified"}
         if image.size != self.size or ImageChops.difference(self.empty, image.crop(self.box).convert("RGB")).getbbox():
             return {"status": "replan", "reason": "empty_hex_unverified"}
         layout = robin_inspection_layout(image)

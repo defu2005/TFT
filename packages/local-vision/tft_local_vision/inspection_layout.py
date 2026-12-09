@@ -10,6 +10,17 @@ from PIL import Image
 from .bench_bars import green_health_pixels
 
 
+def robin_capacity_highlight(image):
+    """Detect the blue helmet highlight on the Robin 16:9 planning HUD."""
+    if image.width * 9 != image.height * 16:
+        return False
+    box = tuple(round(n * image.width / 1280) for n in (500, 146, 585, 206))
+    tile = image.crop(box).convert("RGB")
+    r, g, b = np.asarray(tile, dtype=np.int16).transpose(2, 0, 1)
+    highlight = (g > 170) & (b > 220) & (b-r > 50) & (g-r > 10)
+    return float(highlight.mean()) >= .04
+
+
 def robin_inspection_layout(image):
     width, height = image.size
     if width * 9 != height * 16:

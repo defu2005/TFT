@@ -63,6 +63,7 @@ def test_field_ordinal_resolves_sparse_bench_and_rechecks_empty_cell():
     from tft_local_vision.inspection_layout import robin_inspection_layout
     frame = Image.new("RGB", (1280,720))
     draw = ImageDraw.Draw(frame)
+    draw.rectangle((511,158,570,192), outline="cyan", width=2)
     draw.point((500,350), fill="gray")
     for x in (354,918):
         draw.rectangle((x-20,480,x+20,482), fill="lime")
@@ -113,6 +114,7 @@ def test_window_loop_emits_one_drag_while_waiting_for_visual_feedback(tmp_path, 
 
     frame = Image.new("RGB", (1280,720))
     draw = ImageDraw.Draw(frame)
+    draw.rectangle((511,158,570,192), outline="cyan", width=2)
     for point in ((20,20),(40,40),(500,350)):
         draw.point(point,fill="gray")
     draw.rectangle((898,480,938,482),fill="lime")
@@ -174,3 +176,15 @@ def test_correlated_planning_anchors_require_both_cues_from_one_reference():
     assert refs.check(Image.new("RGB",(40,20))) == "view_unverified"
     dimmed.paste(second.crop((20,0,40,20)),(20,0))
     assert refs.check(dimmed) == "phase_unverified"
+
+def test_field_rechecks_capacity_when_bench_and_destination_stay_unchanged():
+    frame = Image.new("RGB", (1280,720))
+    draw = ImageDraw.Draw(frame)
+    draw.point((500,350), fill="gray")
+    draw.rectangle((898,480,938,482), fill="lime")
+    destination = module.FieldDestination(frame,(480,330,520,370))
+    decision = dict(proposal="field_1",rosterTargets=["bench:8"])
+    draw.rectangle((511,158,570,192), outline="cyan", width=2)
+    assert destination.plan(frame,decision)["status"] == "planned"
+    draw.rectangle((511,158,570,192), fill="black")
+    assert destination.plan(frame,decision)["reason"] == "board_capacity_unverified"
