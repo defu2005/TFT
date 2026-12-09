@@ -39,11 +39,15 @@ def prepare_shop_action(first, second, before, fresh, shop_boxes, *, independent
                                "reroll" if is_roll else "buy-xp", target)
         return {"status": "planned", "price": price, "gesture": gesture}
     slot = int(action.removeprefix("buy_"))
+    offer = fresh["shopSlots"][slot-1]
+    if (not isinstance(offer, dict) or not offer.get("id") or type(offer.get("price")) is not int
+            or not 0 <= offer["price"] <= fresh["gold"]):
+        return {"status": "replan", "reason": "purchase_price_unconfirmed"}
     x1, y1, x2, y2 = shop_boxes[slot-1]
     point = [round(width*(x1+x2)/2), round(height*(y1+y2)/2)]
     target = f"shop:{slot}"
     gesture = plan_gesture({"size": [width,height], "targets": {target: point}}, "buy", target)
-    return {"status": "planned", "offer": fresh["shopSlots"][slot-1], "gesture": gesture}
+    return {"status": "planned", "offer": offer, "gesture": gesture}
 
 
 def compare_control(target, before, after):
@@ -85,10 +89,14 @@ def compare_purchase(pending, before, after):
             or before.get("resolution") != after.get("resolution")
             or not all(isinstance(shop, list) and len(shop) == 5 for shop in (old, new))
             or any(card != {"kind": "empty"} and
-                   (not isinstance(card, dict) or not card.get("id") or type(card.get("price")) is not int)
+                   (not isinstance(card, dict) or not card.get("id") or
+                    (card.get("price") is not None and type(card["price"]) is not int))
                    for shop in (old, new) for card in shop)):
         return {"status": "unknown", "reason": "incomplete_hud"}
-    changed = [i for i in range(5) if old[i] != new[i]]
+    changed = [i for i, (prior, current) in enumerate(zip(old, new))
+               if prior.get("id") != current.get("id") or
+               (type(prior.get("price")) is type(current.get("price")) is int
+                and prior["price"] != current["price"])]
     if not changed and remaining == balance:
         return None
     if len(changed) == 1:
@@ -97,8 +105,14 @@ def compare_purchase(pending, before, after):
         if (new[i] == {"kind": "empty"} and card.get("id") and type(card.get("price")) is int
                 and remaining == balance-card["price"]):
             status = "matches_proposal" if pending == f"shop:{i+1}" else "different_purchase"
-            return {"status": status, "observedSlot": i+1, "observedUnit": card["id"],
-                    "goldBefore": balance, "goldAfter": remaining, "rosterVerified": False}
+            unread_other_prices = [j+1 for j, (prior, current) in enumerate(zip(old, new))
+                                   if j != i and prior.get("id") and
+                                   (prior.get("price") is None or current.get("price") is None)]
+            receipt = {"status": status, "observedSlot": i+1, "observedUnit": card["id"],
+                       "goldBefore": balance, "goldAfter": remaining, "rosterVerified": False}
+            if unread_other_prices:
+                receipt["unreadOtherPriceSlots"] = unread_other_prices
+            return receipt
     return {"status": "unknown", "reason": "ambiguous_transition"}
 
 

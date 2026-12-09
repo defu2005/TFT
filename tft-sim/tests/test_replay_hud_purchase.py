@@ -75,3 +75,42 @@ def test_shared_offer_scores_follow_units_for_every_shop_permutation():
         ids, prices = zip(*offers)
         x, legal = hud_input(5,100,4,2,4,3,prices,ids,shared=True)
         assert ids[pick(w,v,x,legal)-3] == "akali"
+
+
+def test_unknown_shop_price_only_allows_an_invariant_action_at_a_priced_target(monkeypatch):
+    import numpy as np
+    from PIL import Image
+    import propose_hud_image as module
+
+    monkeypatch.setattr(module, "robin_inspection_layout", lambda _: {"targets": {}})
+    frame = Image.new("RGB", (20, 20))
+    hud = dict(set=19, hudDetected=True, gold=7, hp=100, level=4, xp={"current": 2}, rerollPrice=2,
+               shopSlots=[{"id": "senna", "price": None}] + [{"id": "lux", "price": 2}] * 4)
+    weights = {"w": np.zeros((15, 1)), "v": np.zeros((1, 26))}
+    monkeypatch.setattr(module, "pick", lambda *args: 3)
+    result = module.frame_proposal(frame, hud, weights)
+    assert result["possible"] == ["buy_1"] and "proposal" not in result
+    monkeypatch.setattr(module, "pick", lambda w, v, features, legal: 4 if features[10] >= 1 else 3)
+    result = module.frame_proposal(frame, hud, weights)
+    assert result["possible"] == ["buy_1", "buy_2"] and "proposal" not in result
+    monkeypatch.setattr(module, "pick", lambda *args: 4)
+    result = module.frame_proposal(frame, hud, weights)
+    assert result["proposal"] == "buy_2" and result["unknownPriceSlots"] == [1]
+
+
+def test_purchase_receipt_tolerates_an_unread_unrelated_price_only():
+    from replay_hud_purchase import compare_purchase
+
+    before = dict(hudDetected=True, resolution=[1280, 720], gold=5, shopSlots=[
+        {"id": "senna", "price": 3}, {"id": "lux", "price": None},
+        *[{"id": "akali", "price": 4}] * 3,
+    ])
+    after = dict(before, gold=2, shopSlots=[
+        {"kind": "empty"}, {"id": "lux", "price": 2}, *before["shopSlots"][2:],
+    ])
+    receipt = compare_purchase("shop:1", before, after)
+    assert receipt["status"] == "matches_proposal" and receipt["unreadOtherPriceSlots"] == [2]
+    unknown_purchase = dict(before, shopSlots=[
+        {"id": "senna", "price": None}, *before["shopSlots"][1:],
+    ])
+    assert compare_purchase("shop:1", unknown_purchase, after)["status"] == "unknown"

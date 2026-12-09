@@ -26,9 +26,17 @@ def frame_proposal(frame, hud, weights):
     if hud.get("set") != 19 or hud.get("hudDetected") is not True or hud.get("rerollPrice") != 2:
         return {"missing": "standard Set 19 shop"}
     shop = hud["shopSlots"]
-    if len(shop) != 5 or any(card != {"kind": "empty"} and
-                             (not card or not card.get("id") or type(card.get("price")) is not int)
+    if len(shop) != 5 or any(card != {"kind": "empty"} and (not card or not card.get("id"))
                              for card in shop):
+        return {"missing": "shop slot identity or price"}
+    # The Set 19 lexicons price normal offers at up to seven gold.
+    # Include zero and intermediate values when checking a missing OCR result.
+    possible_prices = range(8)
+    uncertain = [i for i, card in enumerate(shop)
+                 if card != {"kind": "empty"} and card.get("price") is None]
+    if len(uncertain) > 1 or any(
+            card.get("price") is not None and
+            (type(card["price"]) is not int or card["price"] not in possible_prices) for card in shop):
         return {"missing": "shop slot identity or price"}
     gold, level = hud.get("gold"), hud.get("level")
     xp, hp = (hud.get("xp") or {}).get("current"), hud.get("hp")
@@ -39,13 +47,22 @@ def frame_proposal(frame, hud, weights):
     bench = len(targets)-board
     prices = [c.get("price") for c in shop]
     ids = [c.get("id") for c in shop] if uses_shop_pairs(weights["w"]) else None
-    picks = {pick(weights["w"], weights["v"], *hud_input(gold, h, level, xp, board, bench, prices, ids, shared=weights["w"].shape[0] == 14))
-             for h in ([hp] if hp is not None else range(1,101))}
+    price_vectors = [prices]
+    if uncertain:
+        slot = uncertain[0]
+        price_vectors = [prices[:slot] + [price] + prices[slot+1:] for price in possible_prices]
+    picks = {pick(weights["w"], weights["v"], *hud_input(
+        gold, h, level, xp, board, bench, candidate, ids, shared=weights["w"].shape[0] == 14))
+        for candidate in price_vectors for h in ([hp] if hp is not None else range(1, 101))}
     result = dict(boardCandidates=board, benchCandidates=bench, observedHp=hp,
                   possible=sorted(action_name(a) for a in picks))
     result["rosterTargets"] = sorted(targets)
+    if uncertain:
+        result["unknownPriceSlots"] = [slot + 1 for slot in uncertain]
     if len(picks) == 1:
-        result["proposal"] = result["possible"][0]
+        action = next(iter(picks))
+        if action - 3 not in uncertain:
+            result["proposal"] = action_name(action)
     return result
 
 
