@@ -184,10 +184,12 @@ def test_audit_includes_lobby_receipts_and_recorder_gaps(tmp_path):
         {"frame": 4, "videoSeconds": 1, "capturedMonotonicSeconds": 21},
         {"event": "video_finished", "encoderExitCode": 0, "droppedFrames": 0},
     ])
+    write("operator-events.jsonl", [{"event": "orchestrator_focus_restore", "private": "discard"}])
     payload = runner.read_audit_payload(tmp_path)
     assert payload["lobbyEvidence"] == {"normalDispatches": [START, ACCEPT], "verifiedGameEntryFrames": 2}
     assert payload["videoEvidence"] == {"encoderExitCode": 0, "droppedFrames": 0,
                                         "lastVideoSeconds": 1, "longestHeldVideoFrameSeconds": .75}
+    assert payload["recordedOperatorActions"] == {"orchestrator_focus_restore": 1}
     assert "private" not in str(payload)
 
 

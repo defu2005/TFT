@@ -289,5 +289,22 @@
       "2921": "dc601c832034f19de21fb41fa723b7486cfc949dbdf3ac97619982200c86aac4"
     },
     "scope": "Inventory slot corroborated across recorded captures. The compressed corroborating video frame used round OCR for replay because its lossy pixels do not match the raw-frame round correlation threshold."
+  },
+  "series02FirstMatch": {
+    "runId": "live-20261209210943-04a11b79",
+    "placement": 2,
+    "resultConfirmFrame": 4896,
+    "resultFrameSha256": "a44d55eabd5c0782c46acf0608ceb881b6a264dbdc8cd86e47becf4a4d972d03",
+    "totalActions": 33,
+    "confirmedActions": 27,
+    "fallbackActions": 4,
+    "videoSeconds": 1724.5,
+    "longestForegroundUnavailableSeconds": 231.852,
+    "dispatchRecoveries": 1,
+    "orchestratorFocusRestores": 1,
+    "lastForegroundUnavailableFrameBeforeRestore": 4703,
+    "gateway": {"status": "unavailable", "error": "TimeoutError"},
+    "seriesAdvancedAutomatically": false,
+    "fullMatchAccepted": false
   }
 }
