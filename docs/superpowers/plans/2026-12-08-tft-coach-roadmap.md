@@ -152,3 +152,7 @@ Theo PO, client test/PBE là đích tích hợp đầu tiên, sau đó hướng 
 ## Teacher ban đầu và hiệu chỉnh chuyên nghiệp
 
 B5 dùng một LLM mạnh làm teacher ngoại tuyến ngay từ M1. Cho teacher xem quan sát trước quyết định và danh sách hành động hợp lệ; yêu cầu chọn một nước, một phương án thay thế và dấu hiệu khiến nó đổi ý. Cho phép trả về thiếu dữ kiện. Lưu phiên bản model/prompt cùng câu trả lời. Tách đề xuất của teacher khỏi thao tác thật trong replay và khỏi tập đánh giá. Đo student bằng kết quả trong arena trước baseline. Sang giai đoạn chuyên nghiệp, dùng các ca bất đồng để tuyển thủ hiệu chỉnh; giữ riêng trận đối chứng cuối.
+
+## Teacher quan sát xuyên suốt trận
+
+B3 lưu sự kiện mà chính ghế đã thấy theo thứ tự thông tin đến: shop/board, thay đổi tài nguyên, scout kèm thời điểm, hành động đã quan sát và kết quả các round trước. B5 tạo prompt từ tất cả sự kiện đã ghi đến quyết định hiện tại. Không trộn trường kết quả cuối trận, nhãn chọn nước hoặc dữ kiện biết sau vào payload quan sát. Yêu cầu teacher dẫn số thứ tự sự kiện và ghi điều kiện đổi ý. Khi chấm tác dụng của lịch sử, giữ nguyên snapshot cuối, model, tập hành động và ngân sách. Nếu log dài vượt cửa sổ model, thử tóm tắt phần cũ chỉ từ prefix, giữ chi tiết round gần nhất và đánh giá so với full prefix trước khi áp dụng.

@@ -35,3 +35,7 @@ Theo PO, dùng chung mô tả click/drag/scout, hiệu chuẩn từng build từ
 ## 2026-12-09 · Teacher ban đầu và layout dùng chung
 
 Theo PO, dùng LLM mạnh làm teacher trước khi hiệu chỉnh với tuyển thủ. Ưu tiên tái sử dụng layout đã kiểm trên PBE, chỉ chỉnh các điểm neo sai trong môi trường đích. [Roadmap](superpowers/plans/2026-12-08-tft-coach-roadmap.md).
+
+## 2026-12-09 · Teacher nhận diễn biến trận đến thời điểm quyết định
+
+Theo PO, dùng chuỗi quan sát của một ghế; snapshot đơn làm đối chứng. Lý do là hai bàn có cùng HP/vàng nhưng khác lịch sử ổn định hoặc mất máu có thể cần nước khác nhau. [Bộ dựng prompt](../tft-sim/src/tft_sim/teacher_context.py) · [Pilot tổng hợp](../tft-sim/results/fixed/m1-teacher-history-pilot.json).

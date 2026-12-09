@@ -1,0 +1,154 @@
+{
+  "evidence_kind": "synthetic",
+  "model_requested": "gpt-6.2-sol",
+  "weights_updated": false,
+  "choices": [
+    "hold",
+    "roll",
+    "level",
+    "scout",
+    "abstain"
+  ],
+  "records": [
+    {
+      "case": "snapshot",
+      "events": [
+        {
+          "match_id": "snapshot",
+          "seat": 0,
+          "seq": 3,
+          "observation": {
+            "stage": "4-2",
+            "hp": 46,
+            "gold": 50,
+            "level": 7,
+            "shop": "no immediate upgrade",
+            "scout": "not inspected this round"
+          }
+        }
+      ],
+      "output": {
+        "action": "scout",
+        "alternative": "hold",
+        "evidence_seq": [
+          3
+        ],
+        "switch_if": "Hold if fresh scouting shows your board is likely to stay competitive through the next fight and the shop still offers no immediate upgrade."
+      }
+    },
+    {
+      "case": "stabilized",
+      "events": [
+        {
+          "match_id": "stabilized",
+          "seat": 0,
+          "seq": 0,
+          "observation": {
+            "stage": "1-1",
+            "hp": 100
+          }
+        },
+        {
+          "match_id": "stabilized",
+          "seat": 0,
+          "seq": 1,
+          "observation": {
+            "stage": "3-6",
+            "hp": 46,
+            "result": "narrow win after upgrading frontline"
+          }
+        },
+        {
+          "match_id": "stabilized",
+          "seat": 0,
+          "seq": 2,
+          "observation": {
+            "stage": "4-1",
+            "hp": 46,
+            "result": "won comfortably"
+          }
+        },
+        {
+          "match_id": "stabilized",
+          "seat": 0,
+          "seq": 3,
+          "observation": {
+            "stage": "4-2",
+            "hp": 46,
+            "gold": 50,
+            "level": 7,
+            "shop": "no immediate upgrade",
+            "scout": "not inspected this round"
+          }
+        }
+      ],
+      "output": {
+        "action": "hold",
+        "alternative": "scout",
+        "evidence_seq": [
+          1,
+          2,
+          3
+        ],
+        "switch_if": "Choose scout if you need a fresh read on opposing boards before committing gold. The last fight was a comfortable win, the current shop offers no immediate upgrade, and opponents have not been inspected this round."
+      }
+    },
+    {
+      "case": "bleeding",
+      "events": [
+        {
+          "match_id": "bleeding",
+          "seat": 0,
+          "seq": 0,
+          "observation": {
+            "stage": "1-1",
+            "hp": 100
+          }
+        },
+        {
+          "match_id": "bleeding",
+          "seat": 0,
+          "seq": 1,
+          "observation": {
+            "stage": "3-6",
+            "hp": 64,
+            "result": "heavy loss"
+          }
+        },
+        {
+          "match_id": "bleeding",
+          "seat": 0,
+          "seq": 2,
+          "observation": {
+            "stage": "4-1",
+            "hp": 46,
+            "result": "heavy loss, frontline collapsed"
+          }
+        },
+        {
+          "match_id": "bleeding",
+          "seat": 0,
+          "seq": 3,
+          "observation": {
+            "stage": "4-2",
+            "hp": 46,
+            "gold": 50,
+            "level": 7,
+            "shop": "no immediate upgrade",
+            "scout": "not inspected this round"
+          }
+        }
+      ],
+      "output": {
+        "action": "roll",
+        "alternative": "scout",
+        "evidence_seq": [
+          1,
+          2,
+          3
+        ],
+        "switch_if": "Switch to scout if you have no clear frontline upgrade targets to roll for and can inspect opponents before committing gold."
+      }
+    }
+  ]
+}
