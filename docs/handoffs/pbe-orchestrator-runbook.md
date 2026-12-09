@@ -2,6 +2,14 @@
 
 **ACTIVE · 2026-12-09 19:39 +07 · defu2005/TFT**. PO xác nhận đã có client, tài khoản, lobby thử và phạm vi thao tác. Đích của ca là một checkpoint tự chơi từ đầu trận tới màn hình kết quả trên PBE. Coach realtime dùng lại policy sau. Đây là hướng dẫn tiếp quản cho cả người chưa đọc chat.
 
+## Cập nhật ca Sol ngày 09/12
+
+PR 195 đã tiến tới 6578e0a9. Runner nay giới hạn chờ ghi/đọc OCR và ghi kết quả chưa xác nhận khi hết hạn. 19 test đích đã qua, gồm reader treo, lần cuối không gửi thao tác, HUD báo mua khác ô và OCR quá hạn sau click. Fixture WSL kiểm năm mẫu và xác nhận hai lần mua. Audit gateway đã gửi cho diff runtime tới d2d0a9e6. Kiểm audit toàn PR và CI tại HEAD mới trước khi nhận.
+
+Trên máy thử, Riot Client đã bắt đầu tải PBE và ở màn hình Sign in tại lần quan sát. PO cần đăng nhập tài khoản PBE trực tiếp trên client. Tiếp tục chuẩn bị tích hợp đầu vào foreground bằng nhánh riêng, giữ chính sách read-only của windows-coach. Mốc đầu vẫn cần thao tác do checkpoint chọn và biên nhận HUD trên client thật.
+
+Goal tự động báo usageLimited khi tiếp quản. Ca Sol vẫn thực hiện thủ công các bước có thể chạy. Trạng thái đó thuộc bộ điều phối công cụ, độc lập với kết quả nghiệm thu trên PBE.
+
 ## Năm phút đầu
 
 Chạy trong worktree sạch. Worktree chính của người dùng đang dành cho codex/ram-region-errors. Giữ nguyên native-combat/contracts/v1/. Đọc quy tắc claim trong [hướng dẫn agent](../agents/README.md).
