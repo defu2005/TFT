@@ -12,6 +12,8 @@ Goal tự động báo usageLimited khi tiếp quản. Ca Sol vẫn thực hiệ
 
 ## Adapter foreground đã có trên PR 195
 
+Tại c8047cb0, summary PBE liệt kê các ảnh trước khi gửi và ảnh nhận kết quả theo từng actionFrame, kèm hash. Khi đặt quân, runner cần hai frame cho thấy quân rời ghế và đáp trong ô đích. Biên nhận còn ghi chưa xác minh danh tính champion. Fixture đã kiểm liên kết và hash ảnh của chuỗi hai lần mua.
+
 Tại 56f17713, chụp screen PBE có hạn một giây và dùng hạn còn lại của thao tác nếu ngắn hơn. 25 test đã qua. Bài stall sau khi gửi ghi unconfirmed và không gửi tiếp. Cửa sổ thử Windows được chụp qua worker trong 131,8 ms. Chưa đo trên PBE.
 
 Audit GPT gateway trên 1b311860 xác nhận giới hạn một thao tác đang chờ và ghép biên nhận đúng frame. HEAD ecb7ef5c xử lý biên nhận roll thiếu nhận diện và chặn lập kế hoạch khi màn hình kết quả rõ nhưng hạng mơ hồ. Multi-action vẫn HOLD vì chưa có ca xác minh nhận diện sau kéo, timeout chụp ảnh thật và môi trường lobby. [Audit gateway](https://chatgpt.com/c/6b195564-c90c-83ec-820c-9107a0192a61).
