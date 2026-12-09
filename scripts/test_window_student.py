@@ -159,3 +159,18 @@ def test_session_retains_last_frame_before_window_loss_without_inferring_placeme
     assert final["frame"] == 29
     assert hashlib.sha256((output/final["file"]).read_bytes()).hexdigest() == final["sha256"]
     assert len((output/"events.jsonl").read_text().splitlines()) == 31
+
+def test_correlated_planning_anchors_require_both_cues_from_one_reference():
+    first = Image.new("RGB",(40,20))
+    second = first.copy()
+    for x in (0,20):
+        ImageDraw.Draw(first).rectangle((x,0,x+8,19),fill="white")
+        ImageDraw.Draw(second).rectangle((x,0,x+19,8),fill="white")
+    refs = module.PlanningReferences([
+        module.PlanningAnchors(frame,(0,0,20,20),(20,0,40,20),.85)
+        for frame in (first,second)])
+    dimmed = first.point(lambda value: value//2)
+    assert refs.check(dimmed) is None
+    assert refs.check(Image.new("RGB",(40,20))) == "view_unverified"
+    dimmed.paste(second.crop((20,0,40,20)),(20,0))
+    assert refs.check(dimmed) == "phase_unverified"

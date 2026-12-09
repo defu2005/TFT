@@ -65,8 +65,11 @@ def open_reader(distro):
 class PlanningAnchors:
     """Compare two HUD indicators against operator-labeled crops at native resolution."""
 
-    def __init__(self, reference, view_box, phase_box):
+    def __init__(self, reference, view_box, phase_box, min_correlation=None):
         self.size = reference.size
+        self.min_correlation = min_correlation
+        if min_correlation is not None and not 0 < min_correlation <= 1:
+            raise ValueError("Anchor correlation must be in (0, 1]")
         self.anchors = []
         for reason, box in (("view_unverified", view_box), ("phase_unverified", phase_box)):
             x, y, right, bottom = box
@@ -75,17 +78,52 @@ class PlanningAnchors:
             crop = reference.crop(box).convert("RGB")
             if all(low == high for low, high in crop.getextrema()):
                 raise ValueError(f"{reason}: uniform anchor")
+            if min_correlation is not None:
+                crop = self.normalized(crop)
+                if crop is None:
+                    raise ValueError(f"{reason}: uniform grayscale anchor")
             self.anchors.append((reason, box, crop))
         if view_box == phase_box:
             raise ValueError("View and phase require distinct indicators")
+
+    @staticmethod
+    def normalized(image):
+        import numpy as np
+        values = np.asarray(image.convert("L"), dtype=np.float32).ravel()
+        values -= values.mean()
+        length = np.linalg.norm(values)
+        return values / length if length else None
 
     def check(self, frame):
         if frame.size != self.size:
             return "context_resolution_changed"
         for reason, box, expected in self.anchors:
-            if ImageChops.difference(expected, frame.crop(box).convert("RGB")).getbbox():
-                return reason
+            current = frame.crop(box).convert("RGB")
+            if self.min_correlation is None:
+                if ImageChops.difference(expected, current).getbbox():
+                    return reason
+            else:
+                observed = self.normalized(current)
+                if observed is None or float(expected @ observed) < self.min_correlation:
+                    return reason
         return None
+
+
+class PlanningReferences:
+    """Both cues must match the same labeled image."""
+
+    def __init__(self, references):
+        self.references = references
+
+    def check(self, frame):
+        failure = "context_resolution_changed"
+        for reference in self.references:
+            reason = reference.check(frame)
+            if reason is None:
+                return None
+            if reason == "phase_unverified" or failure == "context_resolution_changed":
+                failure = reason
+        return failure
 
 
 class FieldDestination:
@@ -270,6 +308,9 @@ def main():
     p.add_argument("--field-feedback-ms", type=float, default=1500,
                    help="maximum time to associate observed movement with a dry-run drag plan")
     p.add_argument("--evidence-dir", type=Path, help="new directory for events and sampled final window frames")
+    p.add_argument("--additional-planning-reference", action="append", type=Path, default=[],
+                   help="additional labeled self-planning image for the same layout")
+    p.add_argument("--anchor-correlation", type=float, help="opt in to normalized grayscale matching (0,1]")
     args = p.parse_args()
     if args.ocr_worker:
         return ocr_worker()
@@ -282,8 +323,12 @@ def main():
     if not args.planning_reference or not args.view_box or not args.phase_box:
         p.error("Supply a labeled --planning-reference, --view-box and --phase-box")
     with Image.open(args.planning_reference) as reference:
-        anchors = PlanningAnchors(reference, args.view_box, args.phase_box)
+        references = [PlanningAnchors(reference, args.view_box, args.phase_box, args.anchor_correlation)]
         destination = FieldDestination(reference, args.empty_hex_box) if args.empty_hex_box else None
+    for path in args.additional_planning_reference:
+        with Image.open(path) as reference:
+            references.append(PlanningAnchors(reference, args.view_box, args.phase_box, args.anchor_correlation))
+    anchors = PlanningReferences(references)
     import numpy as np
     sys.path.insert(0, str(ROOT/"tft-sim/scripts"))
     from propose_hud_image import frame_proposal
