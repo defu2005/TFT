@@ -13,19 +13,38 @@ def player_hp_box(image):
     strip = strip.resize((104, 720), Image.Resampling.BILINEAR).convert("RGB")
     px = strip.load()
 
-    def gold(x, y):
-        r, g, b = px[x, y]
-        return r > g > b and r > 85 and r-b > 48
+    # A bit denotes a possible chevron pixel at x. Dilate each row by one
+    # pixel on either side, just like the three-pixel edge probe.
+    rows = [0] * 582
+    for y in range(53, 582):
+        mask = 0
+        for x in range(3, 23):
+            r, g, b = px[x, y]
+            if r > g > b and r > 85 and r-b > 48:
+                mask |= 1 << x
+        rows[y] = mask | (mask >> 1) | (mask << 1)
 
     candidates = []
+    offsets = ((0,0),(3,-4),(6,-8),(10,-12),(3,4),(6,8),(10,12))
+    eligible = sum(1 << x for x in range(4, 12))
     for y in range(65, 570):
+        perfect = eligible
+        one_missing = 0
+        for dx, dy in offsets:
+            hit = rows[y+dy] >> dx
+            one_missing = (one_missing & hit) | (perfect & ~hit)
+            perfect &= hit
+            if not (perfect | one_missing):
+                break
+        if not (perfect | one_missing):
+            continue
         best = 0
         best_x = None
         for x in range(4, 12):
-            edge = sum(any(gold(x+dx+offset, y+dy) for offset in (-1,0,1))
-                       for dx,dy in ((0,0),(3,-4),(6,-8),(10,-12),(3,4),(6,8),(10,12)))
-            if edge < 6:
+            bit = 1 << x
+            if not (perfect | one_missing) & bit:
                 continue
+            edge = 7 if perfect & bit else 6
             dark = sum(max(px[x+dx, y+dy]) < 90 for dx in (16,22,28,34) for dy in (-8,8))
             if dark >= 7 and edge+dark > best:
                 best, best_x = edge+dark, x
