@@ -136,3 +136,9 @@ Lưu một bản theo từng mốc vào `docs/handoffs/acceptance/<mốc>.md`. M
 | Ví dụ M1: 0 hành động không hợp lệ trong batch đã đăng ký | Điền số action sai / tổng action và số lobby hoàn tất / dự kiến | Điền phiên bản thực chạy | Điền sau kiểm | Link JSON, seed, PR |
 
 Cuối phiếu ghi: **quyết định chuyển mốc**, phạm vi được phép tuyên bố, giờ CPU/GPU thực dùng, ETA dự kiến/thực tế, seat thực hiện và seat audit. Mỗi mục chưa đạt có nguyên nhân đã kiểm, việc sửa, owner, ngày thử lại. Orchestrator cập nhật backlog/handoff và gửi PO trong chat tóm tắt kết quả cùng link phiếu; không phải chờ PO hỏi tiến độ.
+
+## Xác định patch từ VOD và thời điểm dùng dữ liệu người chơi
+
+B3 tự thu URL/ID bản livestream gốc, thời điểm bắt đầu cùng múi giờ, offset trận và bằng chứng về server đang chơi (gồm live/PBE hoặc tournament realm). Tính thời điểm trận rồi đối chiếu cửa sổ triển khai patch/hotfix đúng server bằng nguồn Riot. Lưu cả hai nguồn và ghi mức xác minh. Ngày đăng highlight, nơi ở của streamer hoặc ngày công bố patch chỉ là manh mối. Nếu thiếu giờ triển khai, trùng cửa sổ cập nhật hoặc có nhiều patch phù hợp, lưu danh sách ứng viên và để hotfix unknown. Ưu tiên xác nhận bằng build trên màn hình hoặc phiên bản của đúng trận nếu có.
+
+M1 có thể thu demonstration được phép dùng và phản hồi của người chơi ngay. Lần học bắt chước đầu tiên cần ca có quan sát trước hành động, thao tác xác nhận được và tách tập theo trận. M2 so policy đã học với baseline trên tập giữ riêng. Pilot tương tác người–AI trong simulator có thể chạy khi cả hai có cùng quan sát, bộ hành động, thời hạn và replay tái lập. Đấu cao thủ để công bố sức chơi vẫn theo protocol M4. Với client chính thức, chỉ triển khai điều khiển khi có môi trường và quyền tự động hóa tương ứng từ Riot.
