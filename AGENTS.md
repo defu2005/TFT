@@ -1,5 +1,9 @@
 # Maximum Advisor Utilization Policy
 
+## Quyền ghi định hướng công nghệ
+
+Chỉ người hoặc agent được Product Owner giao đồng thời hai vai trò **Chief Architect kiêm Orchestrator** mới được tạo, sửa, ghi bổ sung, thay thế, đổi tên hoặc xóa `docs/technology-direction.md`. Worker, reviewer và agent khác được đọc và gửi đề xuất qua issue hoặc nhận xét PR. Người giữ cả hai vai trò trực tiếp viết thay đổi, kể cả khi tích hợp đóng góp từ workstream khác.
+
 > Quy tắc làm việc chung cho các agent (nhánh, claim, bàn giao, kiểm thử): xem [`docs/agents/README.md`](docs/agents/README.md). Đọc trước khi sửa vùng nóng.
 
 You must prioritize using the Advisor tool as frequently as possible throughout every task.
@@ -41,3 +45,7 @@ For complex tasks, introduce additional checkpoints whenever a meaningful decisi
 Treat Advisor consultation as a default part of your workflow, not an optional escalation.
 When deciding between proceeding independently and requesting another useful Advisor consultation, prefer consulting Advisor.
 Goal: Maximize the number of meaningful Advisor consultations per task while maintaining correctness, compliance with tool constraints, and successful task completion.
+
+## Nghiệm thu giai đoạn TFT AI
+
+Mỗi khi kết thúc một giai đoạn M0–M5, Chief Architect kiêm Orchestrator phải lập báo cáo mục tiêu so với thực tế, lấy audit độc lập, cập nhật backlog và handoff, rồi báo Product Owner trong chat kể cả khi chưa đạt. [Mẫu báo cáo, trạng thái và điều kiện chuyển mốc](docs/superpowers/plans/2026-12-08-tft-coach-roadmap.md#báo-cáo-bắt-buộc-khi-kết-thúc-mỗi-giai-đoạn).

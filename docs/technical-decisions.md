@@ -15,3 +15,15 @@ Bổ sung quyết định AI tự chơi trước: đo hạng tổng thể, khả
 ## 2026-12-09 · Bổ sung GPT Chat thường vào phân bổ nguồn lực
 
 Theo xác nhận của Product Owner, B3 dùng ChatGPT Web qua gpt-web-gateway cho nhãn nháp trên VOD; P1 kiểm chất lượng. Theo dõi công suất thực tế của gateway riêng để dự toán tốc độ tạo dữ liệu. [Kế hoạch](superpowers/plans/2026-12-08-tft-coach-roadmap.md) · [Runbook gateway](../HANDOFF.md).
+
+## 2026-12-09 · Lựa chọn nền công nghệ cho TFT AI
+
+Ưu tiên arena có thể tái lập, quan sát riêng từng ghế và benchmark thứ hạng trên thế khó/dễ trước khi tăng compute. Đề xuất thử policy có trí nhớ, search có ngân sách và league self-play theo từng phép đối chứng. Viết lại simulator hoặc đưa LLM vào mỗi nước đi sẽ được cân nhắc khi profiling và đối chứng có bằng chứng tương ứng. [Định hướng, lý do và điều kiện đánh giá](technology-direction.md).
+
+## 2026-12-09 · Quyền ghi định hướng công nghệ
+
+Theo Product Owner, quyền ghi `docs/technology-direction.md` thuộc riêng Chief Architect kiêm Orchestrator để định hướng công nghệ có một đầu mối chịu trách nhiệm. Các workstream gửi đề xuất qua review. [Quy tắc sở hữu](agents/ownership.md) · [Định hướng](technology-direction.md).
+
+## 2026-12-09 · Nghiệm thu mỗi giai đoạn
+
+Product Owner yêu cầu orchestrator báo nghiệm thu từng giai đoạn theo kế hoạch. Mỗi kết luận phải gắn với chỉ tiêu khóa trước, kết quả đo, audit độc lập và quyết định có chuyển mốc. [Kế hoạch và mẫu báo cáo](superpowers/plans/2026-12-08-tft-coach-roadmap.md).
