@@ -31,3 +31,7 @@ Product Owner yêu cầu orchestrator báo nghiệm thu từng giai đoạn theo
 ## 2026-12-09 · Đích thao tác là giao diện Riot test/PBE
 
 Theo PO, dùng chung mô tả click/drag/scout, hiệu chuẩn từng build từ ảnh và kiểm hậu điều kiện ở lần quan sát kế tiếp. Bước đầu xuất gesture theo layout trong replay. Quyền gửi input thật và độ tương thích live cần xác minh riêng. [CLI](../tools/windows-coach/client_gesture.py) · [Roadmap](superpowers/plans/2026-12-08-tft-coach-roadmap.md).
+
+## 2026-12-09 · Teacher ban đầu và layout dùng chung
+
+Theo PO, dùng LLM mạnh làm teacher trước khi hiệu chỉnh với tuyển thủ. Ưu tiên tái sử dụng layout đã kiểm trên PBE, chỉ chỉnh các điểm neo sai trong môi trường đích. [Roadmap](superpowers/plans/2026-12-08-tft-coach-roadmap.md).

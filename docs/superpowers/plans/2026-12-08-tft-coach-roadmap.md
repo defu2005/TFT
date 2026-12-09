@@ -145,6 +145,10 @@ M1 có thể thu demonstration được phép dùng và phản hồi của ngư�
 
 ## Client Riot · chuẩn bị thao tác cho M1
 
-Theo PO, client test/PBE là đích tích hợp đầu tiên, sau đó hướng tới thi đấu có tổ chức với tuyển thủ trong môi trường chính thức. Dùng một schema thao tác nhưng hiệu chuẩn riêng theo build, ngôn ngữ, viewport và HUD scale. Lưu server thi đấu thật và thời điểm trận khi đối chiếu patch. PBE và live có thể chạy build khác nhau trong cùng ngày.
+Theo PO, client test/PBE là đích tích hợp đầu tiên, sau đó hướng tới thi đấu có tổ chức với tuyển thủ trong môi trường chính thức. Theo giả định giao diện chung của PO, ưu tiên tái sử dụng layout PBE cho môi trường thi đấu. Kiểm nhanh các điểm neo trên ảnh đích; chỉ hiệu chỉnh khi phát hiện lệch do bố cục, viewport hoặc HUD scale. Lưu server thi đấu thật và thời điểm trận khi đối chiếu patch. PBE và live có thể chạy build khác nhau trong cùng ngày.
 
 Đầu vào CLI là layout JSON hiệu chuẩn trên **một ảnh**, ví dụ tổng hợp: `{"size":[100,60],"targets":{"bench:2":[12,40],"hex:2,1":[40,20],"opponent:3":[90,15]}}`. Chạy `python tools/windows-coach/client_gesture.py layout.json drag bench:2 hex:2,1` để xuất chuỗi down/move/up. Kết quả dùng cho replay; chưa gửi input vào client. Seat vision cần cấp layout trên frame hiện hành. Gói tích hợp tiếp theo phải kiểm viewport còn mới và quan sát hậu điều kiện (vị trí quân hoặc danh tính bàn sau scout). Ghi riêng kết quả dry-run, thao tác thật và thao tác đã xác nhận. Kích hoạt backend gửi lệnh trên client Riot khi có quyền thử automation cho môi trường đó. Đối chứng với tuyển thủ dùng checkpoint đóng băng và protocol M4.
+
+## Teacher ban đầu và hiệu chỉnh chuyên nghiệp
+
+B5 dùng một LLM mạnh làm teacher ngoại tuyến ngay từ M1. Cho teacher xem quan sát trước quyết định và danh sách hành động hợp lệ; yêu cầu chọn một nước, một phương án thay thế và dấu hiệu khiến nó đổi ý. Cho phép trả về thiếu dữ kiện. Lưu phiên bản model/prompt cùng câu trả lời. Tách đề xuất của teacher khỏi thao tác thật trong replay và khỏi tập đánh giá. Đo student bằng kết quả trong arena trước baseline. Sang giai đoạn chuyên nghiệp, dùng các ca bất đồng để tuyển thủ hiệu chỉnh; giữ riêng trận đối chứng cuối.
