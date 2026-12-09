@@ -5,6 +5,7 @@ from PIL import Image, ImageOps
 TITLE = (585, 180, 695, 201)
 PLACEMENT = (537, 203, 744, 236)
 PLACEMENT_DIGIT = (546, 203, 566, 236)
+PLACEMENT_WORD = (626, 203, 742, 236)
 LABELS = {f"{i}{suffix} place": i for i, suffix in enumerate(
     ("st", "nd", "rd", "th", "th", "th", "th", "th"), start=1)}
 
@@ -47,4 +48,9 @@ def read_match_result(frame, reader):
     if placement is None and ordinal[:1].isalpha() and ordinal[1:] in ("st place", "nd place", "rd place", "th place"):
         digit = text(PLACEMENT_DIGIT, rank=True, digits=True)
         placement = LABELS.get(digit + ordinal[1:])
+    elif not ordinal and text(PLACEMENT_WORD, rank=True) == "place":
+        # A low-confidence ordinal can spoil the whole line even when its
+        # placement digit and the following word are both legible in isolation.
+        digit = text(PLACEMENT_DIGIT, rank=True, digits=True)
+        placement = int(digit) if len(digit) == 1 and digit in "12345678" else None
     return {"placement": placement}

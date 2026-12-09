@@ -244,5 +244,26 @@
         "499e71a325dc19a47175d70c3d547a420f1b7325e975fe252801f9a355ef733c"
       ]
     }
+  },
+  "automatedLobbyPilot": {
+    "queueActions": ["PLAY AGAIN", "START", "ACCEPT!"],
+    "continuousCoverage": false,
+    "onlineConfirmed": {"buyChampion": 8},
+    "unconfirmed": {"action": "buy-xp", "goldBefore": 28, "goldAfterReplay": 28, "reason": "shop_feedback_timeout"},
+    "observedResult": {
+      "stage": "4-1",
+      "placement": 3,
+      "captureSamples": 2,
+      "frameSha256": [
+        "16e1a29697800f2c3bb22d298184f0f82d14e87bd956e3f374b741225db46f70",
+        "276310ee4cc05812cf28ced5ed165c94fc389b0bbfc86e03d66ebbeedfd99855"
+      ]
+    },
+    "videoSegments": [
+      {"kind": "lobby_and_load", "seconds": 55.25, "sha256": "675515c8db61c9d41613c11e53408c93b9f70f504c383a55815aa5c5de909afb"},
+      {"kind": "checkpoint_play", "seconds": 385.5, "sha256": "b533e3770f8977b6e1eb04f208cd6ae1c9354582667f21489718bca134fa0496"},
+      {"kind": "observation_only", "seconds": 319.75, "sha256": "4cc5823fef86734cfd0fc1505c743089565041243ccd9f9e8c1febde44fad9d3"},
+      {"kind": "confirmed_result", "seconds": 2.75, "sha256": "08f68e585aca86aa0119003c8d5b6cbad5ef176b3a08bec2c7b648ffb9273633"}
+    ]
   }
 }

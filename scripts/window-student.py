@@ -749,7 +749,10 @@ def main(*, local_canvas=None, argv=None, frame_sink=None):
         except (ValueError, OSError, KeyError, TypeError, AttributeError) as error:
             p.error(str(error))
     backend = "screen" if args.pbe_max_actions else "window"
-    capture = runpy.run_path(str(ROOT/"scripts/hud-reader.py"))["WindowCapture"](backend, args.window_handle)
+    capture_type = runpy.run_path(str(ROOT/"scripts/hud-reader.py"))["WindowCapture"]
+    capture = capture_type(backend, args.window_handle)
+    observation_capture = (capture_type("window", args.window_handle)
+                           if args.live_normal_observe_only or args.live_normal_observe_after_stop else None)
     pbe_mouse = None
     if args.pbe_max_actions:
         try:
@@ -788,7 +791,10 @@ def main(*, local_canvas=None, argv=None, frame_sink=None):
                 deadline = min(deadline, pending_loot.deadline)
             if pending_augment is not None:
                 deadline = min(deadline, pending_augment.deadline)
-            return bounded_capture(capture.read, deadline)
+            reader = capture.read
+            if dispatch_stopped_reason is not None and observation_capture is not None:
+                reader = lambda: capture.read() or observation_capture.read()
+            return bounded_capture(reader, deadline)
 
         dispatch_refresh = None
 

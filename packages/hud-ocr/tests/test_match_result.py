@@ -21,3 +21,5 @@ def test_match_result_requires_the_heading_and_a_valid_ordinal():
         readings = iter([("YOU FINISHED", 96), ("STH PLACE", 95), (digit, 95)])
         reader.read_line = lambda *args, **kwargs: next(readings)
         assert read_match_result(frame, reader) == {"placement": expected}
+    readings = iter([("YOU FINISHED", 96), ("35RD PLACE", 40), ("PLACE", 95), ("3", 96)])
+    assert read_match_result(frame, reader) == {"placement": 3}
