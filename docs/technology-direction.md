@@ -1,5 +1,7 @@
 # Định hướng công nghệ TFT AI
 
+**Quyền ghi** thuộc riêng Chief Architect kiêm Orchestrator được Product Owner giao nhiệm vụ. [Quy tắc sở hữu](agents/ownership.md).
+
 **Ngày 09/12/2026 · Đề xuất kiến trúc cho giai đoạn sau M0**
 
 Mục tiêu là xây AI tự chơi trọn trận TFT và hướng tới sức chơi vượt những người chơi mạnh nhất. Coach là ứng dụng sau của cùng bộ chọn hành động (policy). Câu hỏi đầu tiên cần trả lời là liệu AI có chọn nước giúp cải thiện thứ hạng trên nhiều thế trận, trong thời gian một người chơi thực sự có để hành động.

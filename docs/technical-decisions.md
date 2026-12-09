@@ -19,3 +19,7 @@ Theo xác nhận của Product Owner, B3 dùng ChatGPT Web qua gpt-web-gateway c
 ## 2026-12-09 · Lựa chọn nền công nghệ cho TFT AI
 
 Ưu tiên arena có thể tái lập, quan sát riêng từng ghế và benchmark thứ hạng trên thế khó/dễ trước khi tăng compute. Đề xuất thử policy có trí nhớ, search có ngân sách và league self-play theo từng phép đối chứng. Viết lại simulator hoặc đưa LLM vào mỗi nước đi sẽ được cân nhắc khi profiling và đối chứng có bằng chứng tương ứng. [Định hướng, lý do và điều kiện đánh giá](technology-direction.md).
+
+## 2026-12-09 · Quyền ghi định hướng công nghệ
+
+Theo Product Owner, quyền ghi tài liệu này thuộc riêng Chief Architect kiêm Orchestrator để định hướng công nghệ có một đầu mối chịu trách nhiệm. Các workstream gửi đề xuất qua review. [Quy tắc sở hữu](agents/ownership.md) · [Định hướng](technology-direction.md).

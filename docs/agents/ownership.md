@@ -14,6 +14,10 @@ Mỗi workstream có một thư mục chính. Agent của workstream đó là ch
 | Tài liệu sản phẩm | `docs/` (trừ `docs/agents/`) | Có thể xung đột khi nhiều agent cùng sửa một tài liệu |
 | Quy tắc agent | `docs/agents/`, `CLAUDE.md`, `AGENTS.md` | Chỉ sửa qua người điều phối. **Ngoại lệ:** `docs/agents/requests/`, `docs/agents/responses/`, `docs/agents/contracts/` do mỗi workstream ghi trên nhánh của chính mình, không ghi lên nhánh khác |
 
+## Tài liệu định hướng công nghệ
+
+Chỉ người hoặc agent được Product Owner giao đồng thời hai vai trò **Chief Architect kiêm Orchestrator** mới được tạo, sửa, ghi bổ sung, thay thế, đổi tên hoặc xóa `docs/technology-direction.md`. Worker, reviewer và agent khác được đọc và gửi đề xuất qua issue hoặc nhận xét PR. Người giữ cả hai vai trò trực tiếp viết thay đổi, kể cả khi tích hợp đóng góp từ workstream khác.
+
 ## ID workstream
 
 Khi gọi nhau trong yêu cầu dữ liệu hoặc bàn giao, dùng ID cố định, không dùng tên nhánh (xem `data-contracts.md`):

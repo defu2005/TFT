@@ -1,5 +1,9 @@
 # Maximum Advisor Utilization Policy
 
+## Quyền ghi định hướng công nghệ
+
+Chỉ người hoặc agent được Product Owner giao đồng thời hai vai trò **Chief Architect kiêm Orchestrator** mới được tạo, sửa, ghi bổ sung, thay thế, đổi tên hoặc xóa `docs/technology-direction.md`. Worker, reviewer và agent khác được đọc và gửi đề xuất qua issue hoặc nhận xét PR. Người giữ cả hai vai trò trực tiếp viết thay đổi, kể cả khi tích hợp đóng góp từ workstream khác.
+
 > Quy tắc làm việc chung cho các agent (nhánh, claim, bàn giao, kiểm thử): xem [`docs/agents/README.md`](docs/agents/README.md). Đọc trước khi sửa vùng nóng.
 
 You must prioritize using the Advisor tool as frequently as possible throughout every task.
