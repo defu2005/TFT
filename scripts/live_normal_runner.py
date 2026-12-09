@@ -590,6 +590,7 @@ def main():
                "--self-planning", "--checkpoint", str(args.checkpoint.resolve()), "--evidence-dir", str(output / "runner"),
                "--planning-reference", str(args.planning_reference.resolve()), "--view-box", "130", "110", "260", "200",
                "--phase-box", "347", "1013", "490", "1071", "--empty-hex-box", "1190", "607", "1245", "671",
+               "--additional-empty-hex-box", "937", "607", "992", "671",
                "--anchor-correlation", ".85", "--wsl-distro", args.wsl_distro]
     for reference in args.additional_planning_reference:
         student_args.extend(("--additional-planning-reference", str(reference.resolve())))

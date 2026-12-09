@@ -402,3 +402,7 @@ Trong lượt `live-20261209194652-43e7c6e8`, frame 442 ghi đã gửi cú chọ
 ## 2026-12-10 — Đưa thời gian gián đoạn và bằng chứng lobby vào audit Live
 
 Gửi danh sách thao tác Normal đã ghi, số ảnh xác nhận vào trận, mã thoát encoder và đoạn giữ khung hình dài nhất. Dùng đồng hồ đơn điệu trong log để đo khoảng từ ảnh đầu mất quyền thao tác hoặc chờ phục hồi đến ảnh đầu thoát trạng thái. Với đoạn chưa đóng ở cuối log, ghi thời lượng đã quan sát và cờ mở. Loại thời gian chờ này ra khỏi cách tính của bộ ghi hình. Số lần can thiệp để trống nếu chưa đo được. Khi đối chiếu lại trận hạng 5, lần chờ phục hồi dài nhất là 95,582 giây đến ảnh thoát trạng thái và đoạn giữ hình dài nhất là 4,5 giây. [Audit](../scripts/live_normal_runner.py) · [Kiểm thử](../scripts/test_live_normal_runner.py).
+
+## 2026-12-10 — Thêm ô đưa quân thứ hai cho runner Live
+
+Ảnh Live frame 1041 của `live-20261209194652-43e7c6e8` cho thấy một quân đứng ở hàng thiên về phía người chơi, tọa độ thanh máu quy đổi `[964, 651]`. Dùng vùng `[937, 607, 992, 671]` quanh ô này làm đích thứ hai trên ảnh tham chiếu Robin 1920×1080, giữ kiểm tra sức chứa bàn, ảnh ô trống và roster trước khi kéo. Chạy lại ảnh frame 512 của trận trước cho thấy ô đầu bị từ chối và ô hai lập được thao tác. Frame 1041 với bàn 5/5 vẫn từ chối cả hai. Đây là kiểm tra trên ảnh Live đã lưu. Cử chỉ vào ô hai chưa được thử trong client. [Cấu hình runner](../scripts/live_normal_runner.py) · [Kiểm thử nhiều ô](../scripts/test_window_student.py).
