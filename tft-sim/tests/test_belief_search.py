@@ -61,6 +61,27 @@ class BeliefSearchTests(unittest.TestCase):
         self.assertGreater(first["value_of_information"], 0)
         self.assertTrue(first["next_opponent_probs"])
 
+    def test_self_observation_is_excluded_from_public_lobby_pressure(self):
+        state = {
+            "gold": 30, "level": 7, "hp": 70,
+            "target_champion": "Ahri", "target_cost": 4,
+        }
+        baseline = OpponentTracker()
+        baseline.ingest_lobby_hp([{"player": "opp", "hp": 80}], t_sec=1)
+
+        with_self_alias = OpponentTracker()
+        with_self_alias.ingest_lobby_hp([
+            {"player": "opp", "hp": 80},
+            {"player": "my-board-label", "hp": 70, "is_self": True},
+        ], t_sec=1)
+
+        expected = evaluate_macro_actions(state, baseline, self_player="self", now_s=1, seed=123)
+        actual = evaluate_macro_actions(state, with_self_alias, self_player="self", now_s=1, seed=123)
+        self.assertEqual(actual, expected)
+        self.assertEqual(actual["recommended_scout_targets"], expected["recommended_scout_targets"])
+        self.assertNotIn("my-board-label", actual["next_opponent_probs"])
+        self.assertNotIn("my-board-label", actual["recommended_scout_targets"])
+
     def test_audit_regressions_unknown_target_cost_seed_validation_and_high_hp_pivot(self):
         # target_cost=None or False abstains instead of defaulting silently to 3.
         for bad_cost in (None, False, 9):

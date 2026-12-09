@@ -55,3 +55,7 @@
 - **Evidence discipline:** `synthetic != real`, `unknown` tuyệt đối không ép thành `0`, `candidate != verified`.
 - **Git & PR hygiene:** Không bao giờ commit `.mp4`, `.png`, khóa API, OAuth token, hay đường dẫn máy cá nhân vào Git.
 - **Safety:** Chỉ đọc / tư vấn / phân tích offline; không làm bot tự điều khiển game client hay vượt anti-cheat.
+
+### M1 · Đợt song song từ edc75fe2
+
+B2 sửa xử lý alias của chính người chơi, B4 bổ sung kiểm thử flex tổng hợp, B3 kiểm ca kinh tế W26. Xem [bằng chứng thao tác](../agents/m1-economy-evidence.md). M1 đang chạy. Tiếp theo lấy đoạn liên tục có patch xác minh, kiểm luật shop/pool và biên quan sát riêng từng ghế trước khi chấm thứ hạng.

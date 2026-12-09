@@ -281,7 +281,7 @@ class OpponentTracker:
         """Summarize contest risk, trait overlap, and useful scouting choices."""
         self_key = _key(self_player)
         alive = [state["player"] for key, state in self.players.items()
-                 if not state["eliminated"] and key != self_key]
+                 if not state["eliminated"] and not state["is_self"] and key != self_key]
         alive_with_self = [self_player] + alive
         probabilities = self.predict_next_opponents(
             self_player,
@@ -312,7 +312,7 @@ class OpponentTracker:
         own_traits = {_key(name) for item in self_traits if (name := _trait_name(item))}
         trait_overlap: list[dict[str, Any]] = []
         for key, state in self.players.items():
-            if key == self_key or state["eliminated"]:
+            if key == self_key or state["is_self"] or state["eliminated"]:
                 continue
             seen = state["last_scouted_s"]
             if seen is None or float(now_s) - seen > max_staleness_s:
@@ -326,7 +326,7 @@ class OpponentTracker:
 
         ranked_alive = [
             (key, state) for key, state in self.players.items()
-            if key != self_key and not state["eliminated"]
+            if key != self_key and not state["is_self"] and not state["eliminated"]
         ]
 
         def scout_rank(item: tuple[str, dict[str, Any]]) -> tuple[float, float, float, str]:
