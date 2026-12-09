@@ -1,16 +1,40 @@
-"""Locate a calibrated blue loot orb in visible Set 19 board screenshots."""
+"""Locate calibrated loot in visible board screenshots."""
+import json
+from math import dist
+from pathlib import Path
+
 import numpy as np
+from PIL import Image
 
 
-def cyan_pixels(image):
-    red, green, blue = np.asarray(image.convert("RGB"), dtype=np.int16).transpose(2, 0, 1)
+LOOT_KINDS = frozenset(("white_gray", "blue", "gold", "prismatic", "component", "loose_coin"))
+
+
+def cyan_pixels(image, step=1):
+    red, green, blue = np.asarray(image.convert("RGB"))[::step, ::step].astype(np.int16).transpose(2, 0, 1)
     return (green > 145) & (blue > 185) & (green - red > 55) & (blue - red > 65)
 
 
-class BlueLootOrb:
-    """Match a cyan silhouette from an operator-labeled loot screenshot."""
+def loot_pixels(image, kind, step=1):
+    if kind == "blue":
+        return cyan_pixels(image, step)
+    red, green, blue = np.asarray(image.convert("RGB"))[::step, ::step].astype(np.int16).transpose(2, 0, 1)
+    high, low = np.maximum(np.maximum(red, green), blue), np.minimum(np.minimum(red, green), blue)
+    if kind == "white_gray":
+        return (low >= 128) & (high-low <= 65)
+    if kind in ("gold", "loose_coin"):
+        return (red >= 150) & (green >= 108) & (red-blue >= 42) & (green-blue >= 25)
+    return (high >= 205) & (high-low >= 55)
 
-    def __init__(self, reference, orb_box, search_box, min_score=.60):
+
+class LootTemplate:
+    """Match a silhouette calibrated from an operator-labeled crop."""
+
+    def __init__(self, reference, orb_box, search_box, min_score=.60, *, kind, sample_step=1):
+        if kind not in LOOT_KINDS or not 0 < min_score <= 1 or sample_step not in (1, 2):
+            raise ValueError("Invalid loot template kind or threshold")
+        self.kind = kind
+        self.sample_step = sample_step
         self.size = reference.size
         self.search_box = search_box
         self.min_score = min_score
@@ -18,23 +42,27 @@ class BlueLootOrb:
             left, top, right, bottom = box
             if not (0 <= left < right <= reference.width and 0 <= top < bottom <= reference.height):
                 raise ValueError("Loot calibration crop is outside the screenshot")
-        self.template = cyan_pixels(reference.crop(orb_box))
+        self.template = loot_pixels(reference.crop(orb_box), self.kind, sample_step)
         self.template_area = int(self.template.sum())
         self.height, self.width = self.template.shape
         left, top, right, bottom = search_box
-        if not self.template_area or self.width > right - left or self.height > bottom - top:
-            raise ValueError("Loot calibration needs a visible cyan template inside a larger search area")
-        full_shape = bottom - top + self.height - 1, right - left + self.width - 1
+        search_h, search_w = ((bottom-top+sample_step-1)//sample_step, (right-left+sample_step-1)//sample_step)
+        if not self.template_area or self.width > search_w or self.height > search_h:
+            raise ValueError("Loot calibration needs a visible template inside a larger search area")
+        full_shape = search_h + self.height - 1, search_w + self.width - 1
         self.fft_shape = tuple(1 << (size - 1).bit_length() for size in full_shape)
         self.template_fft = np.fft.rfft2(self.template[::-1, ::-1], s=self.fft_shape, axes=(0, 1))
 
     def find(self, frame, **options):
         return self.observe(frame, **options)[1]
 
-    def observe(self, frame, *, near=None, allow_multiple=False):
+    def observe(self, frame, *, near=None, allow_multiple=False, expected=None):
+        if expected and expected != self.kind:
+            return "unknown", None
         if frame.size != self.size:
             return "unknown", None
-        mask = cyan_pixels(frame.crop(self.search_box))
+        step = self.sample_step
+        mask = loot_pixels(frame.crop(self.search_box), self.kind, step)
         hits = np.fft.irfft2(np.fft.rfft2(mask, s=self.fft_shape, axes=(0, 1)) *
                              self.template_fft, s=self.fft_shape, axes=(0, 1))
         hits = np.rint(hits[self.height-1:mask.shape[0], self.width-1:mask.shape[1]])
@@ -46,9 +74,9 @@ class BlueLootOrb:
         if near is not None:
             # A different visible orb cannot prove this target was still present.
             center_x, center_y = near
-            xs = np.arange(scores.shape[1]) + left + w//2
-            ys = np.arange(scores.shape[0]) + top + h//2
-            within_target = (abs(ys-center_y)[:, None] <= h//3) & (abs(xs-center_x)[None, :] <= w//3)
+            xs = left + (np.arange(scores.shape[1]) + w//2) * step
+            ys = top + (np.arange(scores.shape[0]) + h//2) * step
+            within_target = (abs(ys-center_y)[:, None] <= h*step//3) & (abs(xs-center_x)[None, :] <= w*step//3)
             scores = np.where(within_target, scores, 0)
         y, x = np.unravel_index(scores.argmax(), scores.shape)
         score = float(scores[y, x])
@@ -58,5 +86,88 @@ class BlueLootOrb:
         scores[max(0, y-h//2):y+h//2+1, max(0, x-w//2):x+w//2+1] = 0
         if not allow_multiple and scores.max() >= self.min_score:
             return "ambiguous", None
-        return "visible", {"target": "loot:blue_orb", "point": [int(left + x + w//2), int(top + y + h//2)],
+        target = f"loot:{self.kind}_orb" if self.kind != "loose_coin" else "loot:loose_coin"
+        return "visible", {"target": target, "point": [int(left + (x + w//2) * step), int(top + (y + h//2) * step)],
                 "score": round(score, 3)}
+
+
+class BlueLootOrb(LootTemplate):
+    def __init__(self, reference, orb_box, search_box, min_score=.60):
+        super().__init__(reference, orb_box, search_box, min_score, kind="blue")
+
+
+class LootRegistry:
+    """Combine available calibrations without authorizing shadow-only classes."""
+
+    def __init__(self, templates, *, margin=.12, overlap_radius=20):
+        if not templates or not 0 < margin <= 1 or overlap_radius <= 0:
+            raise ValueError("Invalid loot registry")
+        if any(type(enabled) is not bool for _, enabled in templates):
+            raise ValueError("Loot calibrations need a boolean dispatch flag")
+        if len({template.size for template, _ in templates}) != 1:
+            raise ValueError("Loot templates require the same input resolution")
+        self.templates = templates
+        self.margin = margin
+        self.overlap_radius = overlap_radius
+
+    @classmethod
+    def load(cls, manifest):
+        manifest = Path(manifest).resolve()
+        data = json.loads(manifest.read_text(encoding="utf-8"))
+        templates = []
+        for entry in data["templates"]:
+            name = entry["reference"]
+            if not isinstance(name, str) or Path(name).name != name or name in (".", ".."):
+                raise ValueError("Loot reference must name a file beside the manifest")
+            with Image.open(manifest.parent / name) as image:
+                detector = LootTemplate(image, tuple(entry["referenceBox"]), tuple(entry["searchBox"]),
+                                        entry.get("minScore", .60), kind=entry["kind"], sample_step=entry.get("sampleStep", 1))
+            templates.append((detector, entry.get("dispatchable", False)))
+        return cls(templates)
+
+    def find(self, frame, **options):
+        return self.observe(frame, **options)[1]
+
+    def _scan(self, frame, near, allow_multiple, expected):
+        candidates = []
+        unclear = False
+        for template, enabled in self.templates:
+            state, candidate = template.observe(frame, near=near, allow_multiple=allow_multiple)
+            if state in ("unknown", "ambiguous"):
+                unclear = True
+            if candidate:
+                candidates.append(dict(candidate, kind=template.kind, dispatchable=enabled))
+        return unclear, candidates
+
+    def _select(self, candidates, near, allow_multiple, expected, actionable_only):
+        selected = [item for item in candidates if (expected is None or expected == item["kind"])
+                    and (not actionable_only or item["dispatchable"])]
+        if not selected:
+            # A different class at the tracked location is not proof of disappearance.
+            return ("ambiguous" if candidates and near is not None else "absent"), None
+        best = max(selected, key=lambda item: item["score"])
+        if not allow_multiple and expected is None and any(
+                dist(item["point"], best["point"]) > self.overlap_radius for item in selected):
+            return "ambiguous", None
+        for contender in candidates:
+            if contender["kind"] != best["kind"] and dist(contender["point"], best["point"]) <= self.overlap_radius:
+                if best["score"] - contender["score"] < self.margin:
+                    return "ambiguous", None
+        return "visible", best
+
+    def observe(self, frame, *, near=None, allow_multiple=False, expected=None, actionable_only=False):
+        if expected and not any(template.kind == expected for template, _ in self.templates):
+            return "unknown", None
+        unclear, candidates = self._scan(frame, near, allow_multiple, expected)
+        if unclear:
+            return "unknown", None
+        return self._select(candidates, near, allow_multiple, expected, actionable_only)
+
+    def planning_candidates(self, frame, *, allow_multiple=False):
+        unclear, candidates = self._scan(frame, None, allow_multiple, None)
+        if unclear:
+            return None, None
+        approved = self._select(candidates, None, allow_multiple, None, True)[1]
+        all_classes = self._select(candidates, None, allow_multiple, None, False)[1]
+        shadow = all_classes if all_classes and not all_classes["dispatchable"] else None
+        return approved, shadow

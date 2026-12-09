@@ -1,0 +1,61 @@
+"""Evidence for one visible loot attempt, independent of capture and mouse dispatch."""
+
+
+class PickupReceipt:
+    def __init__(self, frame, hud, *, target):
+        if (not target or hud.get("hudDetected") is not True or type(hud.get("gold")) is not int
+                or type(hud.get("level")) is not int or not isinstance(hud.get("xp"), dict)):
+            raise ValueError("Loot receipt needs a visible economy baseline")
+        self.frame = frame
+        self.target = target
+        self.gold = hud["gold"]
+        self.economy = (hud["level"], hud["xp"])
+        self.previous = None
+        self.last_frame = frame
+        self.ambiguous = False
+        self.absent_frames = 0
+        self.last_visible_gold = None
+        self.settled = False
+
+    def update(self, frame, state, hud, *, same_round, spawned_coin=False, expired=False, gold_source_verified=False):
+        result = {"status": "waiting", "plannedAt": self.frame, "target": self.target,
+                  "targetState": state, "goldBefore": self.gold}
+        if self.settled:
+            result["status"] = "already_settled"
+            return result
+        if frame <= self.last_frame:
+            return result
+        self.last_frame = frame
+        if same_round is not True:
+            self.ambiguous = True
+        self.absent_frames = self.absent_frames + 1 if state == "absent" else 0
+        gold = hud.get("gold")
+        economy = (hud.get("level"), hud.get("xp"))
+        valid = state == "absent" and hud.get("hudDetected") is True and type(gold) is int
+        previous = self.previous
+        self.previous = (gold, economy, spawned_coin, gold_source_verified) if valid else None
+        if valid:
+            self.last_visible_gold = gold
+            if economy != self.economy:
+                self.ambiguous = True
+        if valid and self.previous == previous:
+            result["goldAfter"] = gold
+            if self.ambiguous or gold < self.gold:
+                result["status"] = "ambiguous_reward"
+            else:
+                if gold > self.gold:
+                    result["goldObservedDelta"] = gold - self.gold
+                    if gold_source_verified:
+                        result["goldDelta"] = gold - self.gold
+                if spawned_coin:
+                    result["status"] = "coins_pending"
+                elif gold > self.gold:
+                    result["status"] = "matches_proposal" if gold_source_verified else "gold_source_unverified"
+                elif expired:
+                    result["status"] = "target_disappeared"
+        if expired and result["status"] == "waiting" and self.absent_frames >= 2:
+            result["status"] = "target_disappeared"
+            if self.last_visible_gold is not None:
+                result["goldAfter"] = self.last_visible_gold
+        self.settled = result["status"] != "waiting"
+        return result

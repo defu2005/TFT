@@ -270,6 +270,8 @@ def audit_payload(summary, events):
                 "reason": (event.get("unresolvedPlan") or {}).get("reason") or event.get("missing"),
                 "goldBefore": observed.get("goldBefore"), "goldAfter": observed.get("goldAfter"),
                 "status": observed.get("status"),
+                "lootTarget": observed.get("target"), "goldDelta": observed.get("goldDelta"),
+                "goldObservedDelta": observed.get("goldObservedDelta"),
             }
     ordered = list(actions.values())
     unconfirmed = [item for item in ordered if not item.get("receipt", {}).get("confirmed")]
@@ -295,7 +297,10 @@ def read_audit_payload(output):
         summary = json.loads(summary_path.read_text(encoding="utf-8"))
     else:
         summary = {"stopReason": "no_finalized_runner_summary"}
-    with (runner / "events.jsonl").open(encoding="utf-8") as events:
+    events_path = runner / "events.jsonl"
+    if not events_path.is_file():
+        return audit_payload(summary, ())
+    with events_path.open(encoding="utf-8") as events:
         return audit_payload(summary, (json.loads(line) for line in events))
 
 
@@ -366,6 +371,29 @@ def verify_resume(previous, capture, *, observe_only=False, recovery=False):
             and (0 <= elapsed <= 3600 if observe_only else 0 <= elapsed <= 1500 and uninterrupted_dispatch))
 
 
+def verify_unstarted_resume(previous, capture, *, now, process_started):
+    """A prior Normal accepted the game before its checkpoint runner could initialize."""
+    if (previous / "runner").exists() or not capture.same_window():
+        return False
+    console = previous / "runner-console.log"
+    if not console.is_file() or console.stat().st_size:
+        return False
+    with (previous / "lobby.jsonl").open(encoding="utf-8") as source:
+        rows = [json.loads(line) for line in source]
+    entry = next((row for row in rows if row["event"] == "left_normal_lobby_after_accept"), None)
+    if (not entry or entry.get("verifiedGameEntryFrames", 0) < 2
+            or not process_started <= entry["monotonicSeconds"] <= now
+            or now - entry["monotonicSeconds"] > 180
+            or rows[-1]["event"] != "checkpoint_runner_started"):
+        return False
+    with (previous / "video-frames.jsonl").open(encoding="utf-8") as source:
+        last_record = None
+        for line in source:
+            last_record = json.loads(line)
+    return bool(last_record and last_record.get("event") == "video_finished"
+                and last_record.get("encoderExitCode") == 0)
+
+
 def closed_recovery_seed(previous, checkpoint):
     summary = json.loads((previous / "runner/summary.json").read_text(encoding="utf-8"))
     if summary.get("checkpointSha256") != hashlib.sha256(checkpoint.read_bytes()).hexdigest():
@@ -378,7 +406,13 @@ def closed_recovery_seed(previous, checkpoint):
                 dispatch, receipt = last, None
             elif dispatch and (seen := last.get("liveReceipt")) and seen["actionFrame"] == dispatch["frame"]:
                 receipt = seen
-    if not last or not dispatch or not 0 <= time.perf_counter()-last["captureMonotonicSeconds"] <= 180:
+    if not last or not 0 <= time.perf_counter()-last["captureMonotonicSeconds"] <= 180:
+        return None
+    if summary.get("stopReason") == "operator_stop" and (
+            dispatch is None or receipt and (receipt["confirmed"] or receipt.get("outcome") in
+                                             {"no_observed_effect", "panel_resolved"})):
+        return {}
+    if dispatch is None:
         return None
     waiting = last.get("recovery", {}).get("status") == "waiting"
     interrupted_after_dispatch = summary.get("stopReason") == "interrupted" and receipt is None
@@ -402,6 +436,7 @@ def main():
     parser.add_argument("--checkpoint", type=Path)
     parser.add_argument("--planning-reference", type=Path)
     parser.add_argument("--additional-planning-reference", type=Path, action="append", default=[])
+    parser.add_argument("--loot-manifest", type=Path)
     parser.add_argument("--loot-reference", type=Path)
     parser.add_argument("--loot-reference-box", type=int, nargs=4)
     parser.add_argument("--loot-search-box", type=int, nargs=4)
@@ -449,9 +484,21 @@ def main():
             raise TimeoutError("Open the TFT Live client and bring it to the foreground before the timer expires")
     capture = reader["WindowCapture"]("screen", args.window_handle)
     mouse = PbeMouse(capture, live_normal=True)
-    if previous and not verify_resume(previous, capture, observe_only=args.observe_only, recovery=args.resume_recovery):
-        parser.error("Resume requires a verified Normal on this pinned TFT window")
-    recovery_seed = closed_recovery_seed(previous, args.checkpoint) if args.resume_recovery else None
+    recovery_seed = None
+    if previous and args.resume_recovery and not (previous / "runner").exists():
+        import psutil
+
+        now = time.perf_counter()
+        process_started = now - (time.time() - psutil.Process(capture.pid).create_time())
+        if verify_unstarted_resume(previous, capture, now=now, process_started=process_started):
+            recovery_seed = {}
+        else:
+            parser.error("Cannot verify the accepted Normal before checkpoint startup")
+    elif previous:
+        if not verify_resume(previous, capture, observe_only=args.observe_only, recovery=args.resume_recovery):
+            parser.error("Resume requires a verified Normal on this pinned TFT window")
+        if args.resume_recovery:
+            recovery_seed = closed_recovery_seed(previous, args.checkpoint)
     if args.resume_recovery and recovery_seed is None:
         parser.error("Recovery handoff requires a stopped recent recovery trace with the same checkpoint")
     student_args = ["--live-normal-max-actions", str(args.action_limit),
@@ -464,6 +511,10 @@ def main():
         student_args.extend(("--additional-planning-reference", str(reference.resolve())))
     if args.observe_only:
         student_args.append("--live-normal-observe-only")
+    elif args.loot_manifest:
+        if not args.loot_manifest.is_file() or args.loot_reference:
+            parser.error("Provide a loot manifest without a legacy reference")
+        student_args.extend(("--pbe-pickup-loot", "--loot-manifest", str(args.loot_manifest.resolve())))
     elif args.loot_reference:
         if not args.loot_reference.is_file() or not args.loot_reference_box or not args.loot_search_box:
             parser.error("Loot pickup requires the calibrated reference image and its two boxes")

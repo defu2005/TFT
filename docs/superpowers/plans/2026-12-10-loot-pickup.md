@@ -10,7 +10,7 @@
 
 | Nhóm | Ca cần có |
 |---|---|
-| Orb | Trắng/xám, xanh, vàng, kim cương (Prismatic), và biến thể có cùng hình/khác nguồn. Nhiều orb đồng thời, cùng màu, che nhau, di chuyển hoặc mất khỏi ảnh do góc nhìn. |
+| Orb | Trắng/xám, xanh, vàng, kim cương (Prismatic), orb mảnh nếu ảnh xác nhận là lớp riêng, và biến thể có cùng hình/khác nguồn. Nhiều orb đồng thời, cùng màu, che nhau, di chuyển hoặc mất khỏi ảnh do góc nhìn. |
 | Kinh tế | Vàng tự cộng, vàng rời cần nhặt, orb mở ra nhiều đồng, nhặt nhiều đợt rồi roll, đồng chưa nhặt, thu nhập hoặc bán quân sát thời điểm nhặt, vàng không đọc được và đếm đôi sau khi mất/khôi phục góc nhìn. |
 | Phần thưởng | Vàng, item/mảnh, quân vào bench, tiêu hao, đe mảnh/đe trang bị, màn chọn, hỗn hợp. Xác minh theo bề mặt hiện có, cả bench hoặc khu item đầy. Nếu còn chờ lựa chọn hoặc phần thưởng chưa vào kho thì ghi trạng thái đang chờ. |
 | Nhiễu và nguồn loot | PvE, encounter/portal, trait/augment và biến thể đã quan sát theo patch. Phân biệt ánh sáng, kỹ năng, hiệu ứng đồng, shop và bàn đối thủ. Dùng nhãn chưa biết cho biến thể chưa đọc ra, đưa vào danh sách cần mẫu. |
@@ -36,3 +36,11 @@ Ghi kết quả riêng theo loại phần thưởng và nguồn. Mỗi mục ti�
 **2–3 ngày làm việc** cho bản thử từ ảnh đã có. **5–8 ngày làm việc** để nghiệm thu phạm vi đã liệt kê nếu sớm có clip trước/sau cho orb kim cương, vàng rời và cả hai loại đe. Nếu các lớp hiếm thiếu clip đúng patch, dự trù thêm **2–5 ngày** thu thập/đối chiếu, tùy thời điểm xuất hiện. Nếu phải tự đợi các sự kiện hiếm trong nhiều lượt Live, dự kiến **2–3 tuần lịch** cho nghiệm thu đủ lớp. Có thể nghiệm thu và bật từng lớp trước. Đây là ước lượng riêng cho loot, giả định bốn luồng kỹ thuật có thể tiến hành đồng thời.
 
 Điểm không rút ngắn bằng thêm agent là có ca thật đúng phiên bản, chờ chuỗi phần thưởng giải quyết trên màn hình, và thời gian chạy trận Live/PBE đầy đủ. Trận đối chứng gần nhất ghi khoảng 21 phút từ lobby đến kết quả. Hai lượt đối chứng liên tục cần TFT ở tiền cảnh để nghiệm thu thao tác, đồng thời dùng replay độc lập cho ca hiếm. Có thể chạy replay của nhiều loại song song và triển khai detector/runner bằng fixture ngay khi giao việc. [Biên bản trận đối chứng](../../../manifests/evidence/m1-live-normal-recovery-pilot.json).
+
+
+### Kết quả gói đầu
+
+- [x] Registry và hợp đồng fixture đã chạy; chỉ xanh có cờ chạy. Trắng/xám được ghi shadow. Hai lớp đã được đối chiếu trên ảnh thực, chưa có bộ holdout đủ lớp.
+- [x] Replay kiểm vàng trực tiếp, orb sinh hai đồng, nhặt lần lượt, mơ hồ do nguồn khác và nhận biên nhận lặp.
+- [ ] Tìm ảnh trước/sau đúng patch cho đồng rời, orb vàng, kim cương, orb mảnh và hai loại đe. Tài liệu cộng đồng gọi riêng nhóm component orb, dùng làm đầu mối tìm footage. Clip tiêu đề Prismatic chưa xác minh được timestamp trong trận, khu vực hoặc bản client. [Bảng tham khảo](https://tftez.gg/info/rounds-loot/) · [Clip cần xem](https://www.youtube.com/watch?v=IXOoNVo1hQc)
+- [ ] Nghiệm thu click Live, biên nhận đồ/tướng/đe và ca còn vàng trên bàn trước khi roll.

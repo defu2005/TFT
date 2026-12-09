@@ -1,0 +1,161 @@
+{
+  "schema": "tft-loot-vision-intake-v1",
+  "date": "2026-12-10",
+  "scope": "Set 19 Live Normal screen recordings. Exact build and account region unverified for these clips.",
+  "observedClasses": [
+    {
+      "class": "white_gray",
+      "runId": "live-20261209174653-e4565fc0",
+      "recordingSeconds": 239,
+      "sourceResolution": [
+        960,
+        540
+      ],
+      "runnerResolution": [
+        1920,
+        1080
+      ],
+      "calibrationBoxRunnerPixels": [
+        454,
+        423,
+        516,
+        489
+      ],
+      "status": "shadow_only",
+      "limit": "Template matched its calibration object. A nearby white orb with a different silhouette missed. No held-out positive yet.",
+      "heldout": {
+        "runId": "live-20261209184909-c2e37bb8",
+        "frames": [
+          54,
+          71,
+          87
+        ],
+        "point": [
+          984,
+          475
+        ],
+        "scores": [
+          0.661,
+          0.652,
+          0.591
+        ],
+        "status": "manually_corroborated_in_different_match"
+      }
+    },
+    {
+      "class": "blue",
+      "runId": "live-20261209180812-ca9086ad",
+      "round": "1-3",
+      "sourceResolution": [
+        1920,
+        1080
+      ],
+      "calibrationBoxRunnerPixels": [
+        574,
+        346,
+        641,
+        414
+      ],
+      "status": "previously_armed_requires_live_pickup"
+    },
+    {
+      "class": "gold",
+      "runId": "live-20261209184909-c2e37bb8",
+      "calibrationFrame": 54,
+      "comparisonFrame": 71,
+      "calibrationBoxRunnerPixels": [
+        923,
+        333,
+        1011,
+        420
+      ],
+      "templateScoreComparison": 0.748,
+      "status": "shadow_only",
+      "limit": "Calibration and comparison from the same match. Checked one flying-coin negative and one no-loot negative; both abstained."
+    }
+  ],
+  "unclassified": [
+    {
+      "runId": "live-20261209180812-ca9086ad",
+      "recordingSecondsApproximate": 200,
+      "observation": "Yellow beam in intake overview. Bracketing extracted frames did not show an identifiable yellow orb or coin."
+    },
+    {
+      "runId": "20261209-231628-receipt-recovery-full",
+      "recordingSecondsApproximate": 686,
+      "observation": "Coin sprites visibly in flight over the board. Pickup requirement not established; used as a negative for the orb template."
+    }
+  ],
+  "notCalibrated": [
+    "prismatic",
+    "component",
+    "loose_coin"
+  ],
+  "sourceQueue": [
+    {
+      "kind": "prismatic",
+      "url": "https://www.youtube.com/watch?v=IXOoNVo1hQc",
+      "status": "title_only",
+      "publicationDate": "2026-12-01",
+      "recordedDate": null,
+      "region": null,
+      "patch": null
+    },
+    {
+      "kind": "component",
+      "url": "https://tftez.gg/info/rounds-loot/",
+      "status": "community_table_for_triage_only",
+      "requiresObservedAppearance": true
+    }
+  ],
+  "benchmark": {
+    "fixtures": 4,
+    "repeatsPerMode": 20,
+    "resolution": [
+      1920,
+      1080
+    ],
+    "fullResolutionMs": {
+      "p50": 199.9,
+      "p95": 340.4
+    },
+    "sampleEveryTwoPixelsMs": {
+      "p50": 50.0,
+      "p95": 73.0
+    },
+    "maxCoordinateDeltaPixelsPerAxis": 1,
+    "matchedClassAgreement": "4/4 fixtures including one without targets",
+    "limit": "Local detector timing only. No independent estimate of accuracy."
+  },
+  "controlledLivePilot": {
+    "runId": "live-20261209185219-76b53447",
+    "kind": "white_gray",
+    "dispatchFrame": 32,
+    "receiptFrame": 42,
+    "point": [
+      984,
+      476
+    ],
+    "refreshAgeMs": 77.37,
+    "observations": {
+      "targetAbsentAcrossFrames": [
+        36,
+        37,
+        38,
+        39,
+        40,
+        41,
+        42
+      ],
+      "goldBefore": 19,
+      "goldAfterObserved": 19
+    },
+    "runnerReceipt": "loot_feedback_timeout",
+    "accepted": "single click and visible target disappearance only; reward contents not verified",
+    "frameHashes": {
+      "32": "aee8dbf3091fbde08412d0588d1374b0c5008fa3dca44455d934b7f27cebbe40",
+      "42": "915ecb579ce672bd337892afaf20df08f3226b9f5ed1a679bf81396ebde6d5e3"
+    }
+  },
+  "latestRegressionTests": 55
+}

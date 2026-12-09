@@ -1,6 +1,6 @@
 from PIL import Image, ImageDraw
 
-from tft_local_vision.loot_orb import BlueLootOrb
+from tft_local_vision.loot_orb import BlueLootOrb, LootRegistry, LootTemplate
 
 
 def test_loot_detection_tracks_one_candidate_and_rejects_ambiguous_or_missing_evidence():
@@ -31,3 +31,24 @@ def test_tracking_one_orb_can_distinguish_it_from_others():
     assert detector.find(both, near=[100, 60])["point"] == [100, 60]
     assert detector.observe(reference, near=[100, 60])[0] == "absent"
     assert detector.observe(reference, near=[30, 30])[0] == "visible"
+
+
+def test_registry_abstains_on_identical_gold_and_coin_masks():
+    frame = Image.new("RGB", (180, 120))
+    ImageDraw.Draw(frame).ellipse((22, 22, 37, 37), fill=(240, 190, 25))
+    box, area = (20, 20, 40, 40), (10, 10, 160, 100)
+    orb = LootTemplate(frame, box, area, kind="gold")
+    coin = LootTemplate(frame, box, area, kind="loose_coin")
+    detector = LootRegistry([(orb, True), (coin, True)])
+    assert detector.observe(frame, allow_multiple=True)[0] == "ambiguous"
+    assert detector.observe(frame, near=(30, 30), expected="loose_coin")[0] == "ambiguous"
+
+
+def test_shadow_class_can_be_observed_but_cannot_supply_a_click_target():
+    frame = Image.new("RGB", (180, 120))
+    ImageDraw.Draw(frame).ellipse((22, 22, 37, 37), fill="white")
+    detector = LootRegistry([(LootTemplate(frame, (20, 20, 40, 40), (10, 10, 160, 100),
+                                          kind="white_gray"), False)])
+    assert detector.find(frame, allow_multiple=True)["kind"] == "white_gray"
+    assert detector.find(frame, allow_multiple=True, actionable_only=True) is None
+    assert detector.observe(frame, expected="prismatic") == ("unknown", None)

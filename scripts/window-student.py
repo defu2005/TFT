@@ -21,6 +21,7 @@ ROOT = Path(__file__).resolve().parents[1]
 HUD_OCR = ROOT / "packages/hud-ocr"
 PROFILE = HUD_OCR / "profiles/set19-1080p.json"
 sys.path.insert(0, str(HUD_OCR))
+sys.path.insert(0, str(ROOT / "packages/local-vision"))
 
 
 def ocr_worker():
@@ -432,11 +433,19 @@ class PendingAugment:
         return dict(status=status, plannedAt=self.index, badgeMatched=matched and self.badge is not None)
 
 
+def loot_round_crop(frame):
+    scale = frame.width / 1920
+    return frame.crop(tuple(round(value * scale) for value in (752, 4, 814, 32)))
+
+
 class PendingLoot:
     """Compare an observed walk with disappearance and a stable visible gold gain."""
 
-    def __init__(self, index, hud, deadline, point=None):
+    def __init__(self, index, hud, deadline, point=None, *, attempt=None, round_crop=None, coin=None):
         self.index = index
+        self.attempt = attempt
+        self.round_crop = round_crop
+        self.coin = coin
         self.gold = hud["gold"]
         self.economy = hud["level"], hud["xp"]
         self.deadline = deadline
@@ -515,6 +524,20 @@ def verify_captured_frame(fresh, original, decision, *, recheck=None, context=No
     return None
 
 
+def economy_boxes(profile):
+    return [profile["gold"], profile["level"], (309/1280, 588/720, 344/1280, 606/720)]
+
+
+def hud_text_unchanged(fresh, checked, boxes):
+    sizes = (*fresh.size, *fresh.size)
+    for box in boxes:
+        rect = tuple(round(v*n) for v,n in zip(box, sizes))
+        masks = [image.crop(rect).convert("L").point([0]*185 + [255]*71) for image in (fresh, checked)]
+        if ImageChops.difference(*masks).getbbox():
+            return False
+    return True
+
+
 def verify_shop_text_after_ocr(fresh, checked, decision, profile, context):
     """Check stable HUD text in one final frame so a slow OCR read can never authorize a stale click."""
     from tft_local_vision.inspection_layout import robin_inspection_layout
@@ -523,9 +546,8 @@ def verify_shop_text_after_ocr(fresh, checked, decision, profile, context):
         return "capture_changed_during_ocr"
     if reason := context(fresh):
         return reason
-    width, height = fresh.size
     proposal = decision["proposal"]
-    boxes = [profile["gold"], profile["level"], (309/1280, 588/720, 344/1280, 606/720)]
+    boxes = economy_boxes(profile)
     if proposal.startswith("buy_"):
         slot = int(proposal.removeprefix("buy_")) - 1
         boxes.extend((profile["shop"][slot], profile["shop_price"][slot]))
@@ -533,11 +555,8 @@ def verify_shop_text_after_ocr(fresh, checked, decision, profile, context):
         y = 691 if proposal == "roll" else 640
         boxes.append((249/1280, y/720, 270/1280, (y+20)/720))
         boxes.extend(profile["shop"])
-    for box in boxes:
-        rect = tuple(round(v*n) for v,n in zip(box,(width,height,width,height)))
-        masks = [image.crop(rect).convert("L").point([0]*185 + [255]*71) for image in (fresh,checked)]
-        if ImageChops.difference(*masks).getbbox():
-            return "shop_text_changed_after_ocr"
+    if not hud_text_unchanged(fresh, checked, boxes):
+        return "shop_text_changed_after_ocr"
     targets = robin_inspection_layout(fresh)["targets"]
     if sorted(targets) != decision.get("rosterTargets"):
         return "roster_changed_during_ocr"
@@ -740,6 +759,7 @@ def main(*, local_canvas=None, argv=None, frame_sink=None, stop_requested=None, 
     p.add_argument("--pbe-augment-badges", type=Path, help="opt in with a JSON mapping of augment names to badge images and boxes")
     p.add_argument("--augment-teacher-cache", type=Path, help="offline stage and offer decisions from the teacher")
     p.add_argument("--pbe-pickup-loot", action="store_true", help="opt in to a calibrated PBE loot fallback")
+    p.add_argument("--loot-manifest", type=Path, help="per-class local loot templates and dispatch eligibility")
     p.add_argument("--loot-reference", type=Path, help="screenshot containing one labeled blue loot orb")
     p.add_argument("--loot-reference-box", type=int, nargs=4, help="orb crop L T R B in the loot reference")
     p.add_argument("--loot-search-box", type=int, nargs=4, help="board-only search area L T R B")
@@ -811,6 +831,14 @@ def main(*, local_canvas=None, argv=None, frame_sink=None, stop_requested=None, 
                 p.error(str(error))
     match_result = MatchResult(result_references)
     loot_orb = None
+    if args.loot_manifest and args.loot_reference:
+        p.error("Choose a loot manifest or one legacy blue loot reference")
+    if args.loot_manifest:
+        from tft_local_vision.loot_orb import LootRegistry
+        try:
+            loot_orb = LootRegistry.load(args.loot_manifest)
+        except (ValueError, OSError, KeyError, TypeError) as error:
+            p.error(str(error))
     if any((args.loot_reference, args.loot_reference_box, args.loot_search_box)):
         if not all((args.loot_reference, args.loot_reference_box, args.loot_search_box)):
             p.error("Loot observation requires a reference, a loot crop and a board search area")
@@ -833,6 +861,7 @@ def main(*, local_canvas=None, argv=None, frame_sink=None, stop_requested=None, 
     from pbe_mouse import DispatchRefused, PbeMouse
     from tft_hud_ocr.augment_choices import HEADER, TITLES, crop, shows_augment_layout
     from tft_hud_ocr.match_result import shows_match_result
+    from tft_local_vision.loot_receipt import PickupReceipt
 
     try:
         augment_teacher = AugmentTeacherCache(args.augment_teacher_cache) if args.augment_teacher_cache else None
@@ -1072,9 +1101,21 @@ def main(*, local_canvas=None, argv=None, frame_sink=None, stop_requested=None, 
                     record.update(hud=receipt_hud, shopPlan=observer.feed(
                         index, receipt_hud, {}, wait_for_incomplete=True, receipt_only=True))
                 elif pending_loot is not None:
-                    state, _ = loot_orb.observe(image, near=pending_loot.point)
+                    state, _ = loot_orb.observe(image, near=pending_loot.point, allow_multiple=args.live_normal_recover,
+                                                expected=getattr(pending_loot, "kind", None))
                     hud = read(image, deadline=pending_loot.deadline) if state == "absent" else {}
-                    record["lootOutcome"] = pending_loot.observe(state, hud)
+                    if pending_loot.attempt is not None:
+                        coin = None
+                        if state == "absent":
+                            coin = loot_orb.find(image, expected="loose_coin", allow_multiple=True)
+                        spawned_coin = bool(coin and pending_loot.attempt.target != "loot:loose_coin"
+                                            and pending_loot.coin is None
+                                            and math.dist(coin["point"], pending_loot.point) <= image.width * .05)
+                        record["lootOutcome"] = pending_loot.attempt.update(
+                            index, state, hud, same_round=PlanningAnchors.compare(pending_loot.round_crop, loot_round_crop(image), .98),
+                            spawned_coin=spawned_coin, expired=time.perf_counter() >= pending_loot.deadline)
+                    else:
+                        record["lootOutcome"] = pending_loot.observe(state, hud)
                     if captured >= pending_loot.deadline and record["lootOutcome"]["status"] == "waiting":
                         record["lootOutcome"].update(status="unknown", reason="loot_feedback_timeout")
                     if record["lootOutcome"]["status"] != "waiting":
@@ -1085,7 +1126,10 @@ def main(*, local_canvas=None, argv=None, frame_sink=None, stop_requested=None, 
                     if outcome["status"] != "waiting":
                         pending_field = None
                 else:
-                    if loot_orb:
+                    if loot_orb and args.loot_manifest:
+                        record["lootCandidate"], record["lootShadowCandidate"] = loot_orb.planning_candidates(
+                            image, allow_multiple=args.live_normal_recover)
+                    elif loot_orb:
                         record["lootCandidate"] = loot_orb.find(image, allow_multiple=args.live_normal_recover)
                     hud = read(image, deadline=shop_deadline) if shop_deadline is not None else read(image)
                     recognized = time.perf_counter()
@@ -1178,7 +1222,9 @@ def main(*, local_canvas=None, argv=None, frame_sink=None, stop_requested=None, 
                     if confirmed:
                         confirmed_pbe_actions += 1
                     record[receipt_key] = {"actionFrame": active_pbe_action, "confirmed": confirmed}
-                    visible_transition = live_normal and receipt.get("status") in {"panel_resolved", "target_disappeared"}
+                    visible_transition = live_normal and receipt.get("status") in {
+                        "panel_resolved", "target_disappeared", "coins_pending", "ambiguous_reward", "gold_source_unverified",
+                    }
                     if known_no_effect or visible_transition:
                         record[receipt_key]["outcome"] = receipt["status"]
                     active_pbe_action = None
@@ -1231,18 +1277,24 @@ def main(*, local_canvas=None, argv=None, frame_sink=None, stop_requested=None, 
                             record["augmentPlan"] = action
                             record["decisionSource"] = "augment_visible_fallback"
                     if (args.pbe_pickup_loot and index+1 < args.samples and action.get("status") != "planned"
-                            and (candidate := record.get("lootCandidate"))
-                            and hud.get("hudDetected") and type(hud.get("gold")) is int):
+                            and (candidate := record.get("lootCandidate")) and candidate.get("dispatchable", True)
+                            and hud.get("hudDetected") and type(hud.get("gold")) is int
+                            and (not args.loot_manifest or (type(hud.get("level")) is int and isinstance(hud.get("xp"), dict)))):
                         fresh = refresh_for_dispatch()
                         refreshed = (loot_orb.find(fresh, near=candidate["point"] if args.live_normal_recover else None,
-                                                   allow_multiple=args.live_normal_recover)
+                                                   allow_multiple=args.live_normal_recover, expected=candidate.get("kind"))
                                      if fresh is not None and not anchors.check(fresh) else None)
                         if refreshed and all(abs(a-b) <= image.width * .008
                                              for a,b in zip(candidate["point"], refreshed["point"])):
-                            same_hud = read(fresh)
-                            if (same_hud.get("hudDetected") and all(same_hud.get(key) == hud.get(key)
-                                    for key in ("gold", "level", "xp"))
-                                    and (time.perf_counter()-dispatch_refresh[1])*1000 <= args.max_refresh_age_ms):
+                            if args.loot_manifest:
+                                stable = hud_text_unchanged(fresh, image, economy_boxes(profile))
+                            else:
+                                same_hud = read(fresh)
+                                stable = same_hud.get("hudDetected") and all(
+                                    same_hud.get(key) == hud.get(key) for key in ("gold", "level", "xp"))
+                            age = (time.perf_counter()-dispatch_refresh[1])*1000
+                            record["lootCheck"] = {"economyUnchanged": bool(stable), "ageMs": round(age, 2)}
+                            if stable and age <= args.max_refresh_age_ms:
                                 from client_gesture import plan_gesture
 
                                 target = refreshed["target"]
@@ -1250,6 +1302,8 @@ def main(*, local_canvas=None, argv=None, frame_sink=None, stop_requested=None, 
                                 action = {"status": "planned", "gesture": plan_gesture(layout, "walk", target)}
                                 if args.live_normal_recover:
                                     action["lootPoint"] = refreshed["point"]
+                                if refreshed.get("kind"):
+                                    action["lootClass"] = refreshed["kind"]
                                 record["lootPlan"] = action
                                 record["decisionSource"] = "loot_fallback"
                     if action.get("status") == "planned":
@@ -1292,7 +1346,15 @@ def main(*, local_canvas=None, argv=None, frame_sink=None, stop_requested=None, 
                                     shop_deadline = time.perf_counter() + args.shop_feedback_ms/1000
                                     last_shop_receipt_frame_at = None
                                 elif action is record.get("lootPlan"):
-                                    pending_loot = PendingLoot(index, hud, time.perf_counter()+3, action.get("lootPoint"))
+                                    attempt = round_crop = existing_coin = None
+                                    if kind := action.get("lootClass"):
+                                        attempt = PickupReceipt(index, hud, target=action["gesture"]["target"])
+                                        round_crop = loot_round_crop(dispatch_refresh[0])
+                                        existing_coin = loot_orb.find(dispatch_refresh[0], expected="loose_coin", allow_multiple=True)
+                                    timeout = 4.5 if attempt else 3
+                                    pending_loot = PendingLoot(index, hud, time.perf_counter()+timeout, action.get("lootPoint"),
+                                                               attempt=attempt, round_crop=round_crop, coin=existing_coin)
+                                    pending_loot.kind = kind
                                 elif action is record.get("augmentPlan"):
                                     pending_augment = PendingAugment(index, badge, time.perf_counter()+8)
                                 if pbe_mouse and "decisionSource" not in record:

@@ -138,3 +138,19 @@ def test_explicit_recovery_requires_recent_trace_same_checkpoint_and_clean_stop(
     monkeypatch.setattr(runner.time, "perf_counter", lambda: 240)
     checkpoint.write_bytes(b"different checkpoint")
     assert runner.closed_recovery_seed(tmp_path, checkpoint) is None
+
+
+def test_resume_after_normal_entry_without_started_checkpoint(tmp_path):
+    source = [
+        {"event": "left_normal_lobby_after_accept", "verifiedGameEntryFrames": 2, "monotonicSeconds": 100},
+        {"event": "checkpoint_runner_started", "monotonicSeconds": 101},
+    ]
+    (tmp_path / "lobby.jsonl").write_text("".join(json.dumps(row) + "\n" for row in source))
+    (tmp_path / "runner-console.log").touch()
+    (tmp_path / "video-frames.jsonl").write_text('{"event":"video_finished","encoderExitCode":0}\n')
+    capture = SimpleNamespace(same_window=lambda: True)
+    assert runner.verify_unstarted_resume(tmp_path, capture, now=130, process_started=80)
+    assert not runner.verify_unstarted_resume(tmp_path, capture, now=130, process_started=110)
+    assert not runner.verify_unstarted_resume(tmp_path, capture, now=300, process_started=80)
+    (tmp_path / "runner-console.log").write_text('{"executed": true}\n')
+    assert not runner.verify_unstarted_resume(tmp_path, capture, now=130, process_started=80)
