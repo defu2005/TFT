@@ -421,12 +421,14 @@ class PendingAugment:
 class PendingLoot:
     """Compare an observed walk with disappearance and a stable visible gold gain."""
 
-    def __init__(self, index, hud, deadline):
+    def __init__(self, index, hud, deadline, point=None):
         self.index = index
         self.gold = hud["gold"]
         self.economy = hud["level"], hud["xp"]
         self.deadline = deadline
+        self.point = point
         self.previous_gain = None
+        self.previously_absent = False
 
     def observe(self, state, hud):
         gain = None
@@ -434,8 +436,12 @@ class PendingLoot:
             if (hud.get("level"), hud.get("xp")) == self.economy and hud["gold"] > self.gold:
                 gain = hud["gold"] - self.gold
         matches = gain is not None and gain == self.previous_gain
+        visible_only = (self.point is not None and state == "absent" and self.previously_absent
+                        and gain is None and hud.get("hudDetected") is True)
+        self.previously_absent = state == "absent" and hud.get("hudDetected") is True
         self.previous_gain = gain
-        outcome = dict(status="matches_proposal" if matches else "waiting", plannedAt=self.index,
+        status = "matches_proposal" if matches else "target_disappeared" if visible_only else "waiting"
+        outcome = dict(status=status, plannedAt=self.index,
                        orbState=state, goldBefore=self.gold)
         if gain is not None:
             outcome.update(goldAfter=hud["gold"], goldDelta=gain)
@@ -881,7 +887,7 @@ def main(*, local_canvas=None, argv=None, frame_sink=None, stop_requested=None, 
                 deadline = min(deadline, shop_deadline)
             if pending_field is not None:
                 deadline = min(deadline, pending_field.started + args.field_feedback_ms/1000)
-            if pending_loot is not None:
+            if pending_loot is not None and not args.live_normal_recover:
                 deadline = min(deadline, pending_loot.deadline)
             if pending_augment is not None and pending_augment.badge is not None:
                 deadline = min(deadline, pending_augment.deadline)
@@ -1052,10 +1058,12 @@ def main(*, local_canvas=None, argv=None, frame_sink=None, stop_requested=None, 
                     record.update(hud=receipt_hud, shopPlan=observer.feed(
                         index, receipt_hud, {}, wait_for_incomplete=True, receipt_only=True))
                 elif pending_loot is not None:
-                    state, _ = loot_orb.observe(image)
+                    state, _ = loot_orb.observe(image, near=pending_loot.point)
                     hud = read(image, deadline=pending_loot.deadline) if state == "absent" else {}
                     record["lootOutcome"] = pending_loot.observe(state, hud)
-                    if record["lootOutcome"]["status"] == "matches_proposal":
+                    if captured >= pending_loot.deadline and record["lootOutcome"]["status"] == "waiting":
+                        record["lootOutcome"].update(status="unknown", reason="loot_feedback_timeout")
+                    if record["lootOutcome"]["status"] != "waiting":
                         pending_loot = None
                 elif pending_field is not None:
                     outcome = pending_field.observe(image, pending_field.destination, captured, args.field_feedback_ms)
@@ -1064,7 +1072,7 @@ def main(*, local_canvas=None, argv=None, frame_sink=None, stop_requested=None, 
                         pending_field = None
                 else:
                     if loot_orb:
-                        record["lootCandidate"] = loot_orb.find(image)
+                        record["lootCandidate"] = loot_orb.find(image, allow_multiple=args.live_normal_recover)
                     hud = read(image, deadline=shop_deadline) if shop_deadline is not None else read(image)
                     recognized = time.perf_counter()
                     decision = (frame_proposal(image, hud, model) if capture.same_window()
@@ -1156,11 +1164,11 @@ def main(*, local_canvas=None, argv=None, frame_sink=None, stop_requested=None, 
                     if confirmed:
                         confirmed_pbe_actions += 1
                     record[receipt_key] = {"actionFrame": active_pbe_action, "confirmed": confirmed}
-                    panel_resolved = live_normal and receipt.get("status") == "panel_resolved"
-                    if known_no_effect or panel_resolved:
+                    visible_transition = live_normal and receipt.get("status") in {"panel_resolved", "target_disappeared"}
+                    if known_no_effect or visible_transition:
                         record[receipt_key]["outcome"] = receipt["status"]
                     active_pbe_action = None
-                    pilot_finished = (not (confirmed or known_no_effect or panel_resolved)
+                    pilot_finished = (not (confirmed or known_no_effect or visible_transition)
                                       or confirmed_pbe_actions >= args.pbe_max_actions)
                     if pilot_finished:
                         if confirmed:
@@ -1212,7 +1220,9 @@ def main(*, local_canvas=None, argv=None, frame_sink=None, stop_requested=None, 
                             and (candidate := record.get("lootCandidate"))
                             and hud.get("hudDetected") and type(hud.get("gold")) is int):
                         fresh = refresh_for_dispatch()
-                        refreshed = loot_orb.find(fresh) if fresh is not None and not anchors.check(fresh) else None
+                        refreshed = (loot_orb.find(fresh, near=candidate["point"] if args.live_normal_recover else None,
+                                                   allow_multiple=args.live_normal_recover)
+                                     if fresh is not None and not anchors.check(fresh) else None)
                         if refreshed and all(abs(a-b) <= image.width * .008
                                              for a,b in zip(candidate["point"], refreshed["point"])):
                             same_hud = read(fresh)
@@ -1224,6 +1234,8 @@ def main(*, local_canvas=None, argv=None, frame_sink=None, stop_requested=None, 
                                 target = refreshed["target"]
                                 layout = {"size": list(fresh.size), "targets": {target: refreshed["point"]}}
                                 action = {"status": "planned", "gesture": plan_gesture(layout, "walk", target)}
+                                if args.live_normal_recover:
+                                    action["lootPoint"] = refreshed["point"]
                                 record["lootPlan"] = action
                                 record["decisionSource"] = "loot_fallback"
                     if action.get("status") == "planned":
@@ -1266,7 +1278,7 @@ def main(*, local_canvas=None, argv=None, frame_sink=None, stop_requested=None, 
                                     shop_deadline = time.perf_counter() + args.shop_feedback_ms/1000
                                     last_shop_receipt_frame_at = None
                                 elif action is record.get("lootPlan"):
-                                    pending_loot = PendingLoot(index, hud, time.perf_counter()+3)
+                                    pending_loot = PendingLoot(index, hud, time.perf_counter()+3, action.get("lootPoint"))
                                 elif action is record.get("augmentPlan"):
                                     pending_augment = PendingAugment(index, badge, time.perf_counter()+8)
                                 if pbe_mouse and "decisionSource" not in record:

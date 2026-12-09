@@ -17,3 +17,17 @@ def test_loot_detection_tracks_one_candidate_and_rejects_ambiguous_or_missing_ev
     current.paste(template, (100, 50))
     assert detector.find(current) is None
     assert detector.find(current.resize((80, 60))) is None
+
+
+def test_tracking_one_orb_can_distinguish_it_from_others():
+    reference = Image.new("RGB", (180, 120))
+    ImageDraw.Draw(reference).ellipse((22, 22, 37, 37), fill="cyan")
+    detector = BlueLootOrb(reference, (20, 20, 40, 40), (10, 10, 160, 100))
+    both = reference.copy()
+    ImageDraw.Draw(both).ellipse((92, 52, 107, 67), fill="cyan")
+    assert detector.observe(both)[0] == "ambiguous"
+    first = detector.find(both, allow_multiple=True)
+    assert first["point"] in ([30, 30], [100, 60])
+    assert detector.find(both, near=[100, 60])["point"] == [100, 60]
+    assert detector.observe(reference, near=[100, 60])[0] == "absent"
+    assert detector.observe(reference, near=[30, 30])[0] == "visible"

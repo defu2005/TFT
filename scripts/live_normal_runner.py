@@ -264,7 +264,7 @@ def audit_payload(summary, events):
                                          "source": event.get("decisionSource"), "gold": (event.get("hud") or {}).get("gold")}
                 break
         if (receipt := event.get("liveReceipt")) and receipt["actionFrame"] in actions:
-            observed = (event.get("shopPlan") or {}).get("observedOutcome") or event.get("fieldOutcome") or event.get("augmentOutcome") or {}
+            observed = (event.get("shopPlan") or {}).get("observedOutcome") or event.get("fieldOutcome") or event.get("augmentOutcome") or event.get("lootOutcome") or {}
             actions[receipt["actionFrame"]]["receipt"] = {
                 "frame": event["frame"], "confirmed": receipt["confirmed"],
                 "reason": (event.get("unresolvedPlan") or {}).get("reason") or event.get("missing"),
@@ -402,6 +402,9 @@ def main():
     parser.add_argument("--checkpoint", type=Path)
     parser.add_argument("--planning-reference", type=Path)
     parser.add_argument("--additional-planning-reference", type=Path, action="append", default=[])
+    parser.add_argument("--loot-reference", type=Path)
+    parser.add_argument("--loot-reference-box", type=int, nargs=4)
+    parser.add_argument("--loot-search-box", type=int, nargs=4)
     parser.add_argument("--wsl-distro", default="Ubuntu-24.04")
     parser.add_argument("--lobby-timeout", type=int, default=180)
     parser.add_argument("--action-limit", type=int, default=300)
@@ -461,6 +464,12 @@ def main():
         student_args.extend(("--additional-planning-reference", str(reference.resolve())))
     if args.observe_only:
         student_args.append("--live-normal-observe-only")
+    elif args.loot_reference:
+        if not args.loot_reference.is_file() or not args.loot_reference_box or not args.loot_search_box:
+            parser.error("Loot pickup requires the calibrated reference image and its two boxes")
+        student_args.extend(("--pbe-pickup-loot", "--loot-reference", str(args.loot_reference.resolve()),
+                             "--loot-reference-box", *map(str, args.loot_reference_box),
+                             "--loot-search-box", *map(str, args.loot_search_box)))
     student = runpy.run_path(str(ROOT / "scripts/window-student.py"))["main"]
     with (output / "lobby.jsonl").open("x", encoding="utf-8") as lobby, record_match(output, ffmpeg) as submit:
         if previous:

@@ -28,10 +28,10 @@ class BlueLootOrb:
         self.fft_shape = tuple(1 << (size - 1).bit_length() for size in full_shape)
         self.template_fft = np.fft.rfft2(self.template[::-1, ::-1], s=self.fft_shape, axes=(0, 1))
 
-    def find(self, frame):
-        return self.observe(frame)[1]
+    def find(self, frame, **options):
+        return self.observe(frame, **options)[1]
 
-    def observe(self, frame):
+    def observe(self, frame, *, near=None, allow_multiple=False):
         if frame.size != self.size:
             return "unknown", None
         mask = cyan_pixels(frame.crop(self.search_box))
@@ -42,14 +42,21 @@ class BlueLootOrb:
         h, w = self.height, self.width
         area = counts[h:, w:] - counts[:-h, w:] - counts[h:, :-w] + counts[:-h, :-w]
         scores = hits / (area + self.template_area - hits)
+        left, top, _, _ = self.search_box
+        if near is not None:
+            # A different visible orb cannot prove this target was still present.
+            center_x, center_y = near
+            xs = np.arange(scores.shape[1]) + left + w//2
+            ys = np.arange(scores.shape[0]) + top + h//2
+            within_target = (abs(ys-center_y)[:, None] <= h//3) & (abs(xs-center_x)[None, :] <= w//3)
+            scores = np.where(within_target, scores, 0)
         y, x = np.unravel_index(scores.argmax(), scores.shape)
         score = float(scores[y, x])
         if score < self.min_score:
             return "absent", None
         # Adjacent offsets represent the same glyph. Reject another separated candidate.
         scores[max(0, y-h//2):y+h//2+1, max(0, x-w//2):x+w//2+1] = 0
-        if scores.max() >= self.min_score:
+        if not allow_multiple and scores.max() >= self.min_score:
             return "ambiguous", None
-        left, top, _, _ = self.search_box
         return "visible", {"target": "loot:blue_orb", "point": [int(left + x + w//2), int(top + y + h//2)],
                 "score": round(score, 3)}

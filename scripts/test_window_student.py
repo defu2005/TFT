@@ -639,6 +639,16 @@ def test_pbe_loot_walk_is_counted_only_after_disappearance_and_repeated_gold_gai
     assert summary["fallbackActions"] == summary["counts"]["pbeConfirmed"] == 1
 
 
+def test_live_loot_target_disappearing_without_gold_allows_unconfirmed_continuation():
+    before = dict(hudDetected=True, gold=5, level=4, xp={"current": 2})
+    pending = module.PendingLoot(9, before, 30, point=[600, 400])
+    assert pending.observe("absent", before)["status"] == "waiting"
+    assert pending.observe("visible", {})["status"] == "waiting"
+    assert pending.observe("absent", before)["status"] == "waiting"
+    outcome = pending.observe("absent", before)
+    assert outcome["status"] == "target_disappeared" and "goldAfter" not in outcome
+
+
 def test_loot_disappearance_without_gold_gain_does_not_confirm():
     pending = module.PendingLoot(0, {"level": 3, "xp": {"current": 0}, "gold": 1}, 10)
     for state, gold in (("absent", 1), ("absent", 1), ("ambiguous", 3), ("absent", 3), ("visible", 3)):

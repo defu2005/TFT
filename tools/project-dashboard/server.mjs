@@ -139,6 +139,15 @@ function start(kind, resume = false) {
   if (kind === 'live' && fs.existsSync(additional)) {
     args.push('--additional-planning-reference', additional);
   }
+  if (kind === 'live') {
+    const loot = readJson(path.join(directory, 'loot-calibration.json'));
+    const lootReference = path.join(directory, 'loot-blue-1920.png');
+    const boxes = [loot?.referenceBox, loot?.searchBox];
+    if (fs.existsSync(lootReference) && boxes.every(box => Array.isArray(box) && box.length === 4 && box.every(Number.isSafeInteger))) {
+      args.push('--loot-reference', lootReference, '--loot-reference-box', ...loot.referenceBox.map(String),
+        '--loot-search-box', ...loot.searchBox.map(String));
+    }
+  }
   let fd, child;
   try {
     fd = fs.openSync(logFile(job), 'wx');
