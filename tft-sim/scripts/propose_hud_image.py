@@ -17,6 +17,12 @@ def proposal(image, hud, weights):
     digest = hashlib.sha256(image.read_bytes()).hexdigest()
     if hud.get("source") != "image" or hud.get("imageSha256") != digest:
         raise ValueError("OCR and image must refer to the same still frame")
+    with Image.open(image) as frame:
+        result = frame_proposal(frame, hud, weights)
+    return dict(result, imageSha256=digest)
+
+
+def frame_proposal(frame, hud, weights):
     if hud.get("set") != 19 or hud.get("hudDetected") is not True or hud.get("rerollPrice") != 2:
         return {"missing": "standard Set 19 shop"}
     shop = hud["shopSlots"]
@@ -28,14 +34,13 @@ def proposal(image, hud, weights):
     xp, hp = (hud.get("xp") or {}).get("current"), hud.get("hp")
     if any(type(i) is not int for i in (gold, level, xp)) or (hp is not None and type(hp) is not int):
         return {"missing": "economy or health"}
-    with Image.open(image) as frame:
-        targets = robin_inspection_layout(frame)["targets"]
+    targets = robin_inspection_layout(frame)["targets"]
     board = sum(k.startswith("hex:") for k in targets)
     bench = len(targets)-board
     prices = [c.get("price") for c in shop]
     picks = {pick(weights["w"], weights["v"], *hud_input(gold, h, level, xp, board, bench, prices))
              for h in ([hp] if hp is not None else range(1,101))}
-    result = dict(imageSha256=digest, boardCandidates=board, benchCandidates=bench, observedHp=hp,
+    result = dict(boardCandidates=board, benchCandidates=bench, observedHp=hp,
                   possible=sorted(action_name(a) for a in picks))
     if len(picks) == 1:
         result["proposal"] = result["possible"][0]
