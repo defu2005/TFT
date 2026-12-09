@@ -324,10 +324,14 @@ def verify_resume(previous, capture, *, observe_only=False):
         first = json.loads(next(events))
     summary = json.loads((previous / "runner/summary.json").read_text(encoding="utf-8"))
     elapsed = time.perf_counter() - first["captureMonotonicSeconds"]
-    uninterrupted_dispatch = summary.get("executedActions") == 0 and summary.get("placement") is None
+    sent = summary.get("executedActions")
+    confirmed = (summary.get("counts") or {}).get("liveConfirmed", 0)
+    clean_capture_stop = (summary.get("stopReason") in {"capture_unavailable", "capture_timeout"}
+                          and sent == confirmed and not summary.get("dispatchStoppedReason"))
+    uninterrupted_dispatch = summary.get("placement") is None and (sent == 0 or clean_capture_stop)
     return ("left_normal_lobby_after_accept" in transitions and first.get("mode") == "live_normal_batch"
             and first.get("windowHandle") == capture.hwnd and first.get("windowPid") == capture.pid
-            and (0 <= elapsed <= 3600 if observe_only else 0 <= elapsed <= 300 and uninterrupted_dispatch))
+            and (0 <= elapsed <= 3600 if observe_only else 0 <= elapsed <= 1500 and uninterrupted_dispatch))
 
 
 def main():
@@ -369,7 +373,7 @@ def main():
     capture = runpy.run_path(str(ROOT / "scripts/hud-reader.py"))["WindowCapture"]("screen", args.window_handle)
     mouse = PbeMouse(capture, live_normal=True)
     if previous and not verify_resume(previous, capture, observe_only=args.observe_only):
-        parser.error("Resume requires logged acceptance on this exact TFT window; action resume requires zero earlier clicks")
+        parser.error("Resume requires this TFT window's Normal acceptance and no unresolved earlier clicks")
     student_args = ["--live-normal-max-actions", str(args.action_limit),
                "--live-normal-observe-after-stop", "--window-handle", str(args.window_handle), "--samples", "24000",
                "--self-planning", "--checkpoint", str(args.checkpoint.resolve()), "--evidence-dir", str(output / "runner"),

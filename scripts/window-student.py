@@ -779,7 +779,10 @@ def main(*, local_canvas=None, argv=None, frame_sink=None):
         dispatch_stopped_reason = "observation_requested" if args.live_normal_observe_only else None
         capture_gap_started = None
 
-        def read_frame():
+        capture_source = backend
+
+        def read_frame(*, allow_window_capture=False):
+            nonlocal capture_source
             if not pbe_mouse:
                 return capture.read()
             deadline = time.perf_counter() + (1.5 if live_normal else 1)
@@ -791,10 +794,14 @@ def main(*, local_canvas=None, argv=None, frame_sink=None):
                 deadline = min(deadline, pending_loot.deadline)
             if pending_augment is not None:
                 deadline = min(deadline, pending_augment.deadline)
-            reader = capture.read
-            if dispatch_stopped_reason is not None and observation_capture is not None:
-                reader = lambda: capture.read() or observation_capture.read()
-            return bounded_capture(reader, deadline)
+            def read_with_source():
+                foreground = capture.read()
+                if foreground is not None or not allow_window_capture or observation_capture is None:
+                    return foreground, "screen"
+                return observation_capture.read(), "window"
+
+            image, capture_source = bounded_capture(read_with_source, deadline)
+            return image
 
         dispatch_refresh = None
 
@@ -812,7 +819,7 @@ def main(*, local_canvas=None, argv=None, frame_sink=None):
                 capture_error = None
                 capture_timed_out = False
                 try:
-                    image = read_frame()
+                    image = read_frame(allow_window_capture=True)
                 except CaptureTimeout as error:
                     image, capture_error = None, str(error)
                     capture_timed_out = True
@@ -824,7 +831,8 @@ def main(*, local_canvas=None, argv=None, frame_sink=None):
                 if image is None and capture_gap_started is None:
                     capture_gap_started = captured
                 record = dict(frame=index, windowHandle=capture.hwnd, windowPid=capture.pid,
-                              checkpointSha256=checkpoint_hash, executed=False, mode=mode)
+                              checkpointSha256=checkpoint_hash, executed=False, mode=mode,
+                              captureSource=capture_source if image is not None else None)
                 if image is not None and capture_gap_started is not None:
                     record["captureGapRecoveredMs"] = round((captured - capture_gap_started)*1000)
                     capture_gap_started = None
@@ -857,7 +865,12 @@ def main(*, local_canvas=None, argv=None, frame_sink=None):
                     print(json.dumps(record), flush=True)
                     time.sleep(.25)
                     continue
-                if image is None:
+                if image is not None and live_normal and capture_source == "window":
+                    record["missing"] = "foreground_unavailable"
+                    if observer.pending is not None:
+                        record["unresolvedPlan"] = observer.finish(record["missing"])
+                    observer = ShopObserver(observer.boxes)
+                elif image is None:
                     record["missing"] = ("capture_timeout" if capture_timed_out else
                                          "window_lost" if capture.lost else "capture_unavailable")
                     if capture_error:
@@ -1130,7 +1143,7 @@ def main(*, local_canvas=None, argv=None, frame_sink=None):
                 with open_reader(args.wsl_distro) as result_reader:
                     for passive_index in range(index + 1, args.samples):
                         try:
-                            image = read_frame()
+                            image = read_frame(allow_window_capture=True)
                             captured = time.perf_counter()
                             if frame_sink is not None:
                                 frame_sink(image, captured)
