@@ -144,5 +144,25 @@
       "reconciledActionDetails": 26,
       "reconciledPayloadSha256": "b1987dc0d1ae519c8ce82c895a8f01d4dbb702beb503d28ba59388b8cd1dddea"
     }
+  },
+  "repeatedXpAfterLootPriorityFix": {
+    "runId": "live-20261209194652-43e7c6e8",
+    "runnerRevision": "c5016b40",
+    "source": "checkpoint",
+    "fieldDispatch": 796,
+    "fieldReceipt": 798,
+    "purchases": [
+      {"dispatch": 800, "receipt": 801, "goldBefore": 18, "goldAfter": 14, "xpBefore": 0, "xpAfter": 4},
+      {"dispatch": 803, "receipt": 804, "goldBefore": 14, "goldAfter": 10, "xpBefore": 4, "xpAfter": 8}
+    ],
+    "visibleLevel": 4,
+    "xpNeeded": 10,
+    "frameHashes": {
+      "800": "90495026142384ffc45a5a836f629f6e7f79962702015faa00b4456da189b6c6",
+      "801": "378831812f2c59b9835e190bb3ff24a4aa40d04c3d9d331a4d63bdb1caceea37",
+      "803": "8dc2603cd793de6a3a23b8420a00fd1bc278ecbfac4b30bb1f6f7251776b8e99",
+      "804": "91859621dd3204210ef93e6d2b31354f23fa238e6baf630b2c4dcb0fbb23fbb6"
+    },
+    "scope": "Two consecutive single clicks in one live match, each confirmed by its own HUD receipt. The displayed level remained four."
   }
 }
