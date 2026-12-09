@@ -62,3 +62,16 @@ def test_same_count_bench_move_invalidates_shop_plan():
     hud = dict(resolution=[1280,720], shopSlots=[{"id":"senna","price":3}]*5,
                gold=5, level=4, xp={"current":2})
     assert prepare_shop_action(old,new,hud,hud,[])["reason"] == "roster_targets_changed"
+
+def test_shared_offer_scores_follow_units_for_every_shop_permutation():
+    import itertools
+    import numpy as np
+    from hud_policy import hud_input, pick
+    w = np.zeros((14,32))
+    v = np.zeros((32,26))
+    w[12,0] = v[0,3] = 1
+    shop = [("zed",3), ("akali",3), ("lux",1), ("lux",1), (None,None)]
+    for offers in itertools.permutations(shop):
+        ids, prices = zip(*offers)
+        x, legal = hud_input(5,100,4,2,4,3,prices,ids,shared=True)
+        assert ids[pick(w,v,x,legal)-3] == "akali"

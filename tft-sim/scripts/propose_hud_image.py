@@ -39,7 +39,7 @@ def frame_proposal(frame, hud, weights):
     bench = len(targets)-board
     prices = [c.get("price") for c in shop]
     ids = [c.get("id") for c in shop] if uses_shop_pairs(weights["w"]) else None
-    picks = {pick(weights["w"], weights["v"], *hud_input(gold, h, level, xp, board, bench, prices, ids))
+    picks = {pick(weights["w"], weights["v"], *hud_input(gold, h, level, xp, board, bench, prices, ids, shared=weights["w"].shape[0] == 14))
              for h in ([hp] if hp is not None else range(1,101))}
     result = dict(boardCandidates=board, benchCandidates=bench, observedHp=hp,
                   possible=sorted(action_name(a) for a in picks))

@@ -12,10 +12,10 @@ from tool_student import match, tools_for, train
 from hud_policy import action_name, hud_input, pick, uses_shop_pairs
 
 
-def from_arena(o, shop_pairs=False):
+def from_arena(o, shop_pairs=False, shared=False):
     return hud_input(o.gold, o.hp, o.level, o.xp, len(o.board), len(o.bench),
                      [s[1] if s else None for s in o.shop],
-                     [s[0] if s else None for s in o.shop] if shop_pairs else None)
+                     [s[0] if s else None for s in o.shop] if shop_pairs or shared else None, shared=shared)
 
 
 def replay_vod(w, v):
@@ -31,7 +31,7 @@ def replay_vod(w, v):
             continue
         x, legal = hud_input(o["gold"], o["hp"], o["level"], int(o["xp"].split("/")[0]),
                              o["board_unit_count"], o["bench_count"], [s[1] for s in o["shop"]],
-                             [s[0] for s in o["shop"]] if uses_shop_pairs(w) else None)
+                             [s[0] for s in o["shop"]] if uses_shop_pairs(w) else None, shared=w.shape[0] == 14)
         candidates = [c for c in cases if c["seq"] == row["seq"]
                       and c.get("before", o).get("t_sec") == o["t_sec"]]
         vod.append(dict(second=o["t_sec"], proposal=action_name(pick(w, v, x, legal)),
@@ -39,12 +39,48 @@ def replay_vod(w, v):
     return vod
 
 
+def train_shared(rows):
+    inputs = np.asarray([row[0] for row in rows])
+    labels = np.asarray([row[2] for row in rows])
+    mask = np.zeros((len(rows), 26), dtype=bool)
+    for i, (_, legal, _) in enumerate(rows):
+        mask[i, legal] = True
+    rng = np.random.default_rng(19)
+    w = rng.normal(0, .15, (inputs.shape[-1], 32))
+    v = rng.normal(0, .15, (32, 26))
+    for _ in range(20):
+        for ids in np.array_split(rng.permutation(len(rows)), max(1, len(rows)//64)):
+            batch = inputs[ids]
+            hidden = np.tanh(batch @ w)
+            scores = hidden[:, 0] @ v
+            scores[:, 3:8] = hidden[:, 1:] @ v[:, 3]
+            scores[~mask[ids]] = -np.inf
+            prob = np.exp(scores - scores.max(axis=1, keepdims=True))
+            prob /= prob.sum(axis=1, keepdims=True)
+            prob[np.arange(len(ids)), labels[ids]] -= 1
+            prob /= len(ids)
+            # Route all five purchase gradients through the same output column.
+            gradient = np.zeros((len(ids), 6, 26))
+            gradient[:, 0] = prob
+            gradient[:, 0, 3:8] = 0
+            gradient[:, 1:, 3] = prob[:, 3:8]
+            flat = gradient.reshape(-1, 26)
+            dh = (flat @ v.T) * (1 - hidden.reshape(-1, 32)**2)
+            v -= .25 * (hidden.reshape(-1, 32).T @ flat)
+            w -= .25 * (batch.reshape(-1, w.shape[0]).T @ dh)
+    return w, v
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("teacher", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--shop-pairs", action="store_true", help="include pairwise shop identity matches")
+    parser.add_argument("--shared-offers", action="store_true", help="tie the five shop scorers")
     args = parser.parse_args()
+    if args.shared_offers and args.shop_pairs:
+        parser.error("Choose one shop representation")
+    fit = train_shared if args.shared_offers else lambda rows: train(rows, [], [])
     args.output.mkdir(parents=True, exist_ok=True)
     with np.load(args.teacher, allow_pickle=False) as model:
         bw, bv, skill = (model[k] for k in ("w", "v", "skill"))
@@ -55,7 +91,7 @@ def main():
             nonlocal skipped
             tool = combined(o, base, skill)
             a = next(a for a, c in tools_for(o).items() if c == tool)
-            x, legal = from_arena(o, args.shop_pairs)
+            x, legal = from_arena(o, args.shop_pairs, args.shared_offers)
             if a in legal:
                 rows.append((x, legal, a))
             else:
@@ -67,18 +103,18 @@ def main():
         return rows, games, skipped
     train_rows, _, train_skipped = collect(range(954000, 954024))
     test_rows, reference, test_skipped = collect(range(954100, 954108))
-    w, v = train(train_rows, [], [])
+    w, v = fit(train_rows)
     checkpoint = args.output/"hud-student.npz"
     np.savez(checkpoint, w=w, v=v)
     with np.load(checkpoint, allow_pickle=False) as saved:
         w, v = saved["w"], saved["v"]
     confusion = Counter((action_name(a), action_name(pick(w, v, x, legal))) for x, legal, a in test_rows)
     def student(o, _base):
-        x, legal = from_arena(o, args.shop_pairs)
+        x, legal = from_arena(o, args.shop_pairs, args.shared_offers)
         return tools_for(o)[pick(w, v, x, legal)]
     games = [match(seed, bw, bv, True, select_tool=student) for seed in range(954100, 954108)]
     vod = replay_vod(w, v)
-    report = dict(shop_pairs=args.shop_pairs, teacher_sha256=hashlib.sha256(args.teacher.read_bytes()).hexdigest(),
+    report = dict(shared_offers=args.shared_offers, shop_pairs=args.shop_pairs, teacher_sha256=hashlib.sha256(args.teacher.read_bytes()).hexdigest(),
                   train_rows=len(train_rows), train_seeds=[954000,954023], train_skipped=train_skipped,
                   test_rows=len(test_rows), test_seeds=[954100,954107], test_skipped=test_skipped,
                   agreement=sum(n for (a,b),n in confusion.items() if a == b),
@@ -92,7 +128,7 @@ def main():
         first_seed = 955000 + iteration * 8
         visited, _, skipped = collect(range(first_seed, first_seed+8), rollout=(w, v))
         aggregated.extend(visited)
-        w, v = train(aggregated, [], [])
+        w, v = fit(aggregated)
         report.setdefault("aggregation", []).append(dict(first_seed=first_seed, rows=len(visited), skipped=skipped))
     np.savez(args.output/"hud-student-aggregated.npz", w=w, v=v)
     final_seeds = range(956000,956008)
@@ -101,7 +137,7 @@ def main():
     for arm, weights in (("first",first_weights), ("aggregated",(w,v))):
         aw, av = weights
         def evaluate(o, _base):
-            x, legal = from_arena(o, args.shop_pairs)
+            x, legal = from_arena(o, args.shop_pairs, args.shared_offers)
             return tools_for(o)[pick(aw, av, x, legal)]
         evaluated = [match(seed,bw,bv,True,select_tool=evaluate) for seed in final_seeds]
         report["fresh_eval"][arm] = dict(vod=replay_vod(aw, av), placements=[g["placement"] for g in evaluated],
