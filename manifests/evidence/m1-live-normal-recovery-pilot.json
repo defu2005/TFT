@@ -105,6 +105,44 @@
       "1148": "33ace2626fa2d287defcf9505496cd2b2d98274e6a8b410d84450840a4570aba",
       "1150": "2dfa251c18efe89abd134da615bfbcca14ef67335b6de14bb87bd50631dd53d6"
     },
-    "scope": "One corroborated field move during an ongoing run. Later mouse pacing changes were not loaded in this process."
+    "scope": "One corroborated field move. Later mouse pacing changes were not loaded in this process."
+  },
+  "singleProcessLobbyToResult": {
+    "runId": "live-20261209191806-38c7b7e9",
+    "checkpointSha256": "b5c6ff237932ccdfc113b76deeab458cefbfc65efc6f4daba9e6e28caf8a20aa",
+    "fullMatchAccepted": false,
+    "recorderSegments": 1,
+    "lobbyActions": ["PLAY AGAIN", "START", "ACCEPT!"],
+    "verifiedGameEntryFrames": 2,
+    "placement": 5,
+    "resultConfirmFrame": 2603,
+    "resultFrameSha256": "aa92093d370b6e6e457d74a9cc6b5d8f26ddd5ff2adf0854938484e81bb773c7",
+    "interventions": null,
+    "samples": 2604,
+    "videoSeconds": 1172.25,
+    "videoFps": 4,
+    "encoderExitCode": 0,
+    "longestHeldVideoFrameSeconds": 4.5,
+    "longestRecoveryWaitObservedSeconds": 94.9,
+    "dispatchRecoveries": 12,
+    "fallbackActions": 11,
+    "totalActions": 26,
+    "confirmedActions": 11,
+    "confirmedCheckpointActions": {"buy": 10, "position": 1},
+    "actionCounts": {
+      "checkpoint:buy": 13,
+      "checkpoint:position": 2,
+      "augment_visible_fallback:choose": 2,
+      "loot_fallback:walk": 9
+    },
+    "gateway": {
+      "status": "verified",
+      "thinkingMode": "extra_high",
+      "verdict": "hold",
+      "fileSha256": "28a444f1b56c23316f631eeb3029ea25c7f3daf0505873b7ccee8b5754437912",
+      "initialPayloadActionDetails": 25,
+      "reconciledActionDetails": 26,
+      "reconciledPayloadSha256": "b1987dc0d1ae519c8ce82c895a8f01d4dbb702beb503d28ba59388b8cd1dddea"
+    }
   }
 }

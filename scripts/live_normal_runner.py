@@ -262,21 +262,31 @@ def audit_payload(summary, events):
                 actions[event["frame"]] = {"frame": event["frame"], "action": gesture["action"],
                                          "target": gesture["target"], "unit": (plan.get("offer") or {}).get("id"),
                                          "source": event.get("decisionSource"), "gold": (event.get("hud") or {}).get("gold")}
+                if "destinationBox" in plan:
+                    actions[event["frame"]]["destinationBox"] = plan["destinationBox"]
                 break
         if (receipt := event.get("liveReceipt")) and receipt["actionFrame"] in actions:
-            observed = (event.get("shopPlan") or {}).get("observedOutcome") or event.get("fieldOutcome") or event.get("augmentOutcome") or event.get("lootOutcome") or {}
+            observed = (event.get("unresolvedPlan") or (event.get("shopPlan") or {}).get("observedOutcome")
+                        or event.get("fieldOutcome") or event.get("augmentOutcome") or event.get("lootOutcome") or {})
             actions[receipt["actionFrame"]]["receipt"] = {
                 "frame": event["frame"], "confirmed": receipt["confirmed"],
-                "reason": (event.get("unresolvedPlan") or {}).get("reason") or event.get("missing"),
+                "reason": observed.get("reason") or event.get("missing"),
                 "goldBefore": observed.get("goldBefore"), "goldAfter": observed.get("goldAfter"),
                 "status": observed.get("status"),
                 "lootTarget": observed.get("target"), "goldDelta": observed.get("goldDelta"),
                 "goldObservedDelta": observed.get("goldObservedDelta"),
             }
-    ordered = list(actions.values())
+            if "observedPoint" in observed:
+                actions[receipt["actionFrame"]]["receipt"].update(
+                    observedPoint=observed["observedPoint"], unitIdentityVerified=observed.get("unitIdentityVerified"))
+    ordered = sorted(actions.values(), key=lambda action: action["frame"])
     unconfirmed = [item for item in ordered if not item.get("receipt", {}).get("confirmed")]
     counts = Counter(f"{item['source']}:{item['action']}" for item in ordered)
-    selected = {item["frame"]: item for item in ordered[:12] + ordered[-12:] + unconfirmed[:12]}
+    if len(ordered) <= 36:
+        selected = ordered
+    else:
+        selected_frames = {item["frame"] for item in ordered[:12] + ordered[-12:] + unconfirmed[:12]}
+        selected = [action for action in ordered if action["frame"] in selected_frames]
     return {"checkpointSha256": summary.get("checkpointSha256"), "stopReason": summary.get("stopReason"),
             "dispatchStoppedReason": summary.get("dispatchStoppedReason"),
             "placement": summary.get("placement"), "interventions": summary.get("interventions"),
@@ -285,7 +295,8 @@ def audit_payload(summary, events):
             "actionCounts": dict(counts),
             "failureCounts": dict(failures), "abstentionCounts": dict(abstentions),
             "totalActions": len(ordered), "unconfirmedActions": len(unconfirmed),
-            "actions": list(selected.values()), "requiresLocalReview": bool(
+            "confirmedActions": len(ordered) - len(unconfirmed), "omittedActions": len(ordered) - len(selected),
+            "actions": selected, "requiresLocalReview": bool(
                 unconfirmed or summary.get("placement") is None or summary.get("dispatchStoppedReason")
                 or not ordered or summary.get("interventions") is None)}
 

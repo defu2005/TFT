@@ -73,6 +73,29 @@ def test_audit_contains_only_compact_game_evidence_and_keeps_unconfirmed_actions
     assert payload["requiresLocalReview"]
 
 
+def test_audit_short_match_lists_all_actions_in_order_with_field_evidence():
+    events = []
+    for i in range(26):
+        frame = i * 2
+        plan = {"gesture": {"action": "buy", "target": "shop:0"}}
+        key = "shopPlan"
+        if i == 12:
+            key = "fieldPlan"
+            plan = {"gesture": {"action": "position", "target": "bench:0"},
+                    "destinationBox": [1190, 607, 1245, 671]}
+        events.append({"frame": frame, "executed": True, "decisionSource": "checkpoint", key: plan})
+        receipt = {"frame": frame + 1, "liveReceipt": {"actionFrame": frame, "confirmed": True}}
+        if i == 12:
+            receipt["fieldOutcome"] = {"plannedAt": frame, "status": "matches_proposal",
+                                       "observedPoint": [1230, 643], "unitIdentityVerified": False}
+        events.append(receipt)
+    payload = audit_payload({"placement": 5, "interventions": 0}, events)
+    assert [item["frame"] for item in payload["actions"]] == list(range(0, 52, 2))
+    assert payload["omittedActions"] == 0 and payload["confirmedActions"] == 26
+    assert payload["actions"][12]["destinationBox"] == [1190, 607, 1245, 671]
+    assert payload["actions"][12]["receipt"]["observedPoint"] == [1230, 643]
+
+
 def test_video_retains_capture_timeline_across_hud_processing_gaps(tmp_path):
     ffmpeg, ffprobe = shutil.which("ffmpeg"), shutil.which("ffprobe")
     if not ffmpeg or not ffprobe:
