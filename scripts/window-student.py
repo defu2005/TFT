@@ -1,5 +1,6 @@
 """Observe a pinned Windows planning window and evaluate the HUD student in memory."""
 import argparse
+from collections import Counter, deque
 from contextlib import contextmanager
 import hashlib
 import io
@@ -203,6 +204,54 @@ def verify_changed_hud(fresh, original_hud, decision, read, model):
     return None
 
 
+class SessionEvidence:
+    """Bounded visual evidence for a pinned window, including non-planning frames."""
+
+    def __init__(self, directory, checkpoint):
+        directory.mkdir(parents=True, exist_ok=False)
+        self.directory = directory
+        self.checkpoint = checkpoint
+        self.frames = deque(maxlen=12)
+        self.last_sample = None
+        self.counts = Counter()
+        self.log = (directory/"events.jsonl").open("x", encoding="utf-8")
+
+    def observe(self, image, record, now):
+        self.log.write(json.dumps(record)+"\n")
+        self.log.flush()
+        self.counts["samples"] += 1
+        for name in ("fieldPlan", "shopPlan"):
+            if record.get(name, {}).get("status") == "planned":
+                self.counts[name] += 1
+        for result in (record.get("fieldOutcome"), record.get("shopPlan", {}).get("observedOutcome"),
+                       record.get("unresolvedFieldPlan"), record.get("unresolvedPlan")):
+            if result and result["status"] != "waiting":
+                self.counts[result["status"]] += 1
+        if image is None:
+            return
+        sample = (record["frame"], now, image)
+        if self.last_sample is None or now-self.last_sample >= 0.5:
+            self.frames.append(sample)
+            self.last_sample = now
+        self.latest = sample
+
+    def finish(self, reason):
+        self.log.close()
+        if self.frames and self.frames[-1][0] != self.latest[0]:
+            self.frames.append(self.latest)
+        evidence = []
+        for index, timestamp, image in self.frames:
+            filename = f"frame-{index}.png"
+            path = self.directory/filename
+            image.save(path)
+            evidence.append(dict(frame=index, monotonicSeconds=timestamp, file=filename,
+                                 sha256=hashlib.sha256(path.read_bytes()).hexdigest()))
+        summary = dict(mode="dry_run", checkpointSha256=self.checkpoint, stopReason=reason,
+                       counts=dict(self.counts), executedActions=0, placement=None,
+                       interventions=None, fallbackActions=None, finalFrames=evidence)
+        (self.directory/"summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--ocr-worker", action="store_true", help=argparse.SUPPRESS)
@@ -220,6 +269,7 @@ def main():
                    help="labeled empty own-board cell in planning reference, L T R B with drop point at center")
     p.add_argument("--field-feedback-ms", type=float, default=1500,
                    help="maximum time to associate observed movement with a dry-run drag plan")
+    p.add_argument("--evidence-dir", type=Path, help="new directory for events and sampled final window frames")
     args = p.parse_args()
     if args.ocr_worker:
         return ocr_worker()
@@ -245,87 +295,99 @@ def main():
     with np.load(io.BytesIO(model_bytes), allow_pickle=False) as saved, open_reader(args.wsl_distro) as read:
         model = {k: saved[k] for k in ("w","v")}
         pending_field = None
-        for index in range(args.samples):
-            start = time.perf_counter()
-            image = capture.read()
-            captured = time.perf_counter()
-            record = dict(frame=index, windowHandle=capture.hwnd, windowPid=capture.pid,
-                          checkpointSha256=checkpoint_hash, executed=False)
-            if image is None:
-                record["missing"] = "window_lost" if capture.lost else "capture_unavailable"
-            elif reason := anchors.check(image):
-                record["missing"] = reason
-                record["unresolvedPlan"] = observer.finish(reason)
-                observer = ShopObserver(observer.boxes)
-            elif pending_field is not None:
-                outcome = pending_field.observe(image, destination, captured, args.field_feedback_ms)
-                record["fieldOutcome"] = outcome
-                if outcome["status"] != "waiting":
-                    pending_field = None
-            else:
-                hud = read(image)
-                recognized = time.perf_counter()
-                decision = (frame_proposal(image, hud, model) if capture.same_window()
-                            else {"missing": "window_lost"})
-                policy_end = time.perf_counter()
-                hud["resolution"] = list(image.size)
-                def verify():
-                    refreshed_at = time.perf_counter()
-                    def recheck(fresh):
-                        started = time.perf_counter()
-                        reason = verify_changed_hud(fresh, hud, decision, read, model)
-                        record["refreshMs"] = round((time.perf_counter()-started)*1000,2)
-                        if not capture.same_window():
-                            return "window_lost"
-                        return reason
-                    reason = verify_planning_frame(capture, image, decision, recheck=recheck, context=anchors.check)
-                    age_ms = (time.perf_counter()-refreshed_at)*1000
-                    record["refreshAgeMs"] = round(age_ms,2)
-                    return reason or ("refresh_expired" if age_ms > args.max_refresh_age_ms else None)
-                plan = observer.feed(index, hud, decision, verify)
-                if decision.get("proposal", "").startswith("field_"):
-                    field = destination.plan(image, decision) if destination else {
-                        "status": "replan", "reason": "empty_hex_reference_missing"}
-                    if field["status"] == "planned":
-                        started = time.perf_counter()
-                        latest = capture.read()
-                        if latest is None or not capture.same_window():
-                            field = {"status": "replan", "reason": "window_lost"}
-                        elif reason := anchors.check(latest):
-                            field = {"status": "replan", "reason": reason}
-                        else:
-                            fresh_plan = destination.plan(latest, decision)
-                            reason = None
-                            if fresh_plan != field:
-                                reason = "field_endpoints_changed"
-                            else:
-                                reason = verify_captured_frame(latest, image, decision, recheck=lambda frame:
-                                    verify_changed_hud(frame, hud, decision, read, model))
+        evidence = SessionEvidence(args.evidence_dir, checkpoint_hash) if args.evidence_dir else None
+        stop_reason = "interrupted"
+        try:
+            for index in range(args.samples):
+                start = time.perf_counter()
+                image = capture.read()
+                captured = time.perf_counter()
+                record = dict(frame=index, windowHandle=capture.hwnd, windowPid=capture.pid,
+                              checkpointSha256=checkpoint_hash, executed=False)
+                if image is None:
+                    record["missing"] = "window_lost" if capture.lost else "capture_unavailable"
+                elif reason := anchors.check(image):
+                    record["missing"] = reason
+                    record["unresolvedPlan"] = observer.finish(reason)
+                    observer = ShopObserver(observer.boxes)
+                elif pending_field is not None:
+                    outcome = pending_field.observe(image, destination, captured, args.field_feedback_ms)
+                    record["fieldOutcome"] = outcome
+                    if outcome["status"] != "waiting":
+                        pending_field = None
+                else:
+                    hud = read(image)
+                    recognized = time.perf_counter()
+                    decision = (frame_proposal(image, hud, model) if capture.same_window()
+                                else {"missing": "window_lost"})
+                    policy_end = time.perf_counter()
+                    hud["resolution"] = list(image.size)
+                    def verify():
+                        refreshed_at = time.perf_counter()
+                        def recheck(fresh):
+                            started = time.perf_counter()
+                            reason = verify_changed_hud(fresh, hud, decision, read, model)
+                            record["refreshMs"] = round((time.perf_counter()-started)*1000,2)
                             if not capture.same_window():
-                                reason = "window_lost"
-                            if (time.perf_counter()-started)*1000 > args.max_refresh_age_ms:
-                                reason = reason or "refresh_expired"
-                            if reason:
+                                return "window_lost"
+                            return reason
+                        reason = verify_planning_frame(capture, image, decision, recheck=recheck, context=anchors.check)
+                        age_ms = (time.perf_counter()-refreshed_at)*1000
+                        record["refreshAgeMs"] = round(age_ms,2)
+                        return reason or ("refresh_expired" if age_ms > args.max_refresh_age_ms else None)
+                    plan = observer.feed(index, hud, decision, verify)
+                    if decision.get("proposal", "").startswith("field_"):
+                        field = destination.plan(image, decision) if destination else {
+                            "status": "replan", "reason": "empty_hex_reference_missing"}
+                        if field["status"] == "planned":
+                            started = time.perf_counter()
+                            latest = capture.read()
+                            if latest is None or not capture.same_window():
+                                field = {"status": "replan", "reason": "window_lost"}
+                            elif reason := anchors.check(latest):
                                 field = {"status": "replan", "reason": reason}
-                    if field["status"] == "planned":
-                        pending_field = PendingField(index, decision["rosterTargets"], field["gesture"]["target"],
-                                                     time.perf_counter())
-                    record["fieldPlan"] = field
-                record.update(hud=hud, decision=decision, shopPlan=plan, ocrMs=round((recognized-captured)*1000,2),
-                              policyMs=round((policy_end-recognized)*1000,2),
-                              planMs=round((time.perf_counter()-policy_end)*1000,2))
-            record.update(captureMs=round((captured-start)*1000,2),
-                          totalMs=round((time.perf_counter()-start)*1000,2))
-            if image is None or index+1 == args.samples:
-                if final := observer.finish(record.get("missing", "sample_limit")):
-                    record["unresolvedPlan"] = final
-            if pending_field and ("missing" in record or index+1 == args.samples):
-                record["unresolvedFieldPlan"] = {"plannedAt": pending_field.index, "status": "unknown",
-                                                 "reason": record.get("missing", "sample_limit")}
-                pending_field = None
-            print(json.dumps(record), flush=True)
-            if image is None:
-                break
+                            else:
+                                fresh_plan = destination.plan(latest, decision)
+                                reason = None
+                                if fresh_plan != field:
+                                    reason = "field_endpoints_changed"
+                                else:
+                                    reason = verify_captured_frame(latest, image, decision, recheck=lambda frame:
+                                        verify_changed_hud(frame, hud, decision, read, model))
+                                if not capture.same_window():
+                                    reason = "window_lost"
+                                if (time.perf_counter()-started)*1000 > args.max_refresh_age_ms:
+                                    reason = reason or "refresh_expired"
+                                if reason:
+                                    field = {"status": "replan", "reason": reason}
+                        if field["status"] == "planned":
+                            pending_field = PendingField(index, decision["rosterTargets"], field["gesture"]["target"],
+                                                         time.perf_counter())
+                        record["fieldPlan"] = field
+                    record.update(hud=hud, decision=decision, shopPlan=plan, ocrMs=round((recognized-captured)*1000,2),
+                                  policyMs=round((policy_end-recognized)*1000,2),
+                                  planMs=round((time.perf_counter()-policy_end)*1000,2))
+                record.update(captureMs=round((captured-start)*1000,2),
+                              totalMs=round((time.perf_counter()-start)*1000,2))
+                if image is None or index+1 == args.samples:
+                    if final := observer.finish(record.get("missing", "sample_limit")):
+                        record["unresolvedPlan"] = final
+                if pending_field and ("missing" in record or index+1 == args.samples):
+                    record["unresolvedFieldPlan"] = {"plannedAt": pending_field.index, "status": "unknown",
+                                                     "reason": record.get("missing", "sample_limit")}
+                    pending_field = None
+                record["captureMonotonicSeconds"] = captured
+                if evidence:
+                    evidence.observe(image, record, captured)
+                print(json.dumps(record), flush=True)
+                if image is None:
+                    stop_reason = record["missing"]
+                    break
+            else:
+                stop_reason = "sample_limit"
+        finally:
+            if evidence:
+                evidence.finish(stop_reason)
 
 
 if __name__ == "__main__":

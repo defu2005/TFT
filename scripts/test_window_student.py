@@ -142,3 +142,20 @@ def test_window_loop_emits_one_drag_while_waiting_for_visual_feedback(tmp_path, 
     assert [row["fieldOutcome"]["status"] for row in records[1:]] == ["waiting","waiting","matches_proposal"]
     assert sum("fieldPlan" in row for row in records) == 1
     assert all("shopPlan" not in row for row in records[1:])
+
+def test_session_retains_last_frame_before_window_loss_without_inferring_placement(tmp_path):
+    import json
+    import hashlib
+    output = tmp_path/"session"
+    evidence = module.SessionEvidence(output,"checkpoint")
+    for i in range(30):
+        evidence.observe(Image.new("RGB",(10,10),(i,0,0)),{"frame":i},i*0.3)
+    evidence.observe(None,{"frame":30,"missing":"window_lost"},9)
+    evidence.finish("window_lost")
+    summary = json.loads((output/"summary.json").read_text())
+    assert summary["placement"] is None and summary["stopReason"] == "window_lost"
+    assert len(summary["finalFrames"]) == 12
+    final = summary["finalFrames"][-1]
+    assert final["frame"] == 29
+    assert hashlib.sha256((output/final["file"]).read_bytes()).hexdigest() == final["sha256"]
+    assert len((output/"events.jsonl").read_text().splitlines()) == 31
