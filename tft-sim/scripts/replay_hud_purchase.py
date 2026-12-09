@@ -40,6 +40,17 @@ def prepare_shop_action(first, second, before, fresh, shop_boxes, *, independent
         point = [round(width*290/1280), round(height*(691 if is_roll else 640)/720)]
         gesture = plan_gesture({"size": [width,height], "targets": {target:point}},
                                "reroll" if is_roll else "buy-xp", target)
+        if not is_roll:
+            repeats = second.get("xpClicks", 1)
+            if (type(repeats) is not int or not 1 <= repeats <= 8 or repeats != first.get("xpClicks", 1)
+                    or repeats * price > fresh["gold"]):
+                return {"status": "replan", "reason": "xp_count_unconfirmed"}
+            if repeats > 1:
+                xp = fresh.get("xp") or {}
+                current, needed = xp.get("current"), xp.get("needed")
+                if (type(current) is not int or type(needed) is not int or current+4*(repeats-1) >= needed):
+                    return {"status": "replan", "reason": "xp_batch_crosses_level_boundary"}
+                gesture["repeats"] = repeats
         return {"status": "planned", "price": price, "gesture": gesture}
     slot = int(action.removeprefix("buy_"))
     offer = fresh["shopSlots"][slot-1]
@@ -53,7 +64,7 @@ def prepare_shop_action(first, second, before, fresh, shop_boxes, *, independent
     return {"status": "planned", "offer": offer, "gesture": gesture}
 
 
-def compare_control(target, before, after):
+def compare_control(target, before, after, *, repeats=1):
     old, new = before.get("shopSlots"), after.get("shopSlots")
     balance, remaining = before.get("gold"), after.get("gold")
     xp, next_xp = before.get("xp") or {}, after.get("xp") or {}
@@ -79,12 +90,16 @@ def compare_control(target, before, after):
         matches = (same_xp and "empty" not in second and changed_cards >= 2
                    and type(cost) is int and cost in (0, 2) and remaining == balance-cost)
     else:
-        total = xp["current"] + 4
+        total = xp["current"] + 4*repeats
         expected = (level+1, total-xp["needed"]) if total >= xp["needed"] else (level, total)
-        matches = (same_shop and before.get("xpPrice") == 4 and remaining == balance-4
+        matches = (same_shop and before.get("xpPrice") == 4 and remaining == balance-4*repeats
                    and (next_level, next_xp["current"]) == expected
                    and (next_level != level or next_xp["needed"] == xp["needed"]))
-    return {"status":"matches_proposal" if matches else "unknown", "goldBefore":balance, "goldAfter":remaining}
+    result = {"status":"matches_proposal" if matches else "unknown", "goldBefore":balance, "goldAfter":remaining}
+    if repeats > 1:
+        result["xpClicks"] = repeats
+        result["xpBefore"], result["xpAfter"] = xp["current"], next_xp["current"]
+    return result
 
 
 def compare_purchase(pending, before, after):
@@ -153,6 +168,7 @@ class ShopObserver:
         self.boxes = boxes
         self.previous = None
         self.pending = None
+        self.pending_repeats = 1
         self.pending_baseline = None
         self.last_plan = None
         self.unchanged_receipts = 0
@@ -170,7 +186,8 @@ class ShopObserver:
             compare = compare_control if target.startswith("control:") else compare_purchase
             baseline_hud, baseline_decision = (
                 self.pending_baseline if wait_for_incomplete and self.pending_baseline else (prior_hud, prior_decision))
-            outcome = (compare(target, baseline_hud, hud) if adjacent
+            options = {"repeats": self.pending_repeats} if target.startswith("control:") else {}
+            outcome = (compare(target, baseline_hud, hud, **options) if adjacent
                        else {"status": "unknown", "reason": "frame_gap"})
             xp = hud.get("xp") or {}
             identical = (outcome is None and receipt_only
@@ -201,6 +218,7 @@ class ShopObserver:
             else:
                 self.last_plan = key
                 self.pending = index, result["gesture"]["target"]
+                self.pending_repeats = result["gesture"].get("repeats", 1)
                 self.pending_baseline = hud, decision
                 self.unchanged_receipts = 0
         if outcome is not None:

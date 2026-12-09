@@ -594,9 +594,11 @@ def economy_boxes(profile):
     return [profile["gold"], profile["level"], (309/1280, 588/720, 344/1280, 606/720)]
 
 
-def allows_loot_fallback(decision, *, live_normal):
+def allows_loot_fallback(decision, *, live_normal, field=None):
     # A fallback opens a receipt window and can reset planning before frame two.
-    return not live_normal or decision.get("proposal") in (None, "hold")
+    return (not live_normal or decision.get("proposal") in (None, "hold")
+            or (field or {}).get("reason") in {"empty_hex_unverified", "board_capacity_unverified",
+                                               "unchanged_field_after_no_effect"})
 
 
 def hud_text_unchanged(fresh, checked, boxes):
@@ -665,10 +667,13 @@ def verify_changed_hud(fresh, original_hud, decision, read, model, *, bench_vaca
     if any(hud.get(key) != original_hud.get(key) for key in
            ("set", "hudDetected", "shopSlots", "gold", "level", "xp", "rerollPrice", "xpPrice")):
         return "hud_changed_during_ocr"
-    latest = (frame_proposal(fresh, hud, model, bench_vacancy=bench_vacancy) if bench_vacancy is not None
+    latest = (frame_proposal(fresh, hud, model, bench_vacancy=bench_vacancy, plan_xp_batch="xpClicks" in decision)
+              if bench_vacancy is not None or "xpClicks" in decision
               else frame_proposal(fresh, hud, model))
     if latest.get("proposal") != decision["proposal"]:
         return "proposal_changed_after_refresh"
+    if latest.get("xpClicks", 1) != decision.get("xpClicks", 1):
+        return "xp_count_changed_after_refresh"
     if latest.get("rosterTargets") != decision.get("rosterTargets"):
         return "roster_changed_during_ocr"
     if (bench_vacancy is not None and decision["proposal"].startswith("buy_")
@@ -974,9 +979,9 @@ def main(*, local_canvas=None, argv=None, frame_sink=None, stop_requested=None, 
             p.error(str(error))
 
     def propose(image, hud, model):
-        if bench_vacancy is None:
+        if bench_vacancy is None and not live_normal:
             return frame_proposal(image, hud, model)
-        return frame_proposal(image, hud, model, bench_vacancy=bench_vacancy)
+        return frame_proposal(image, hud, model, bench_vacancy=bench_vacancy, plan_xp_batch=live_normal)
 
     try:
         augment_teacher = AugmentTeacherCache(args.augment_teacher_cache) if args.augment_teacher_cache else None
@@ -1412,7 +1417,8 @@ def main(*, local_canvas=None, argv=None, frame_sink=None, stop_requested=None, 
                         record["lootSkip"] = "nearby_waypoints_exhausted"
                         candidate = None
                     if (args.pbe_pickup_loot and index+1 < args.samples and action.get("status") != "planned"
-                            and allows_loot_fallback(record.get("decision", {}), live_normal=live_normal)
+                            and allows_loot_fallback(record.get("decision", {}), live_normal=live_normal,
+                                                     field=record.get("fieldPlan"))
                             and candidate and candidate.get("dispatchable", True)
                             and hud.get("hudDetected") and type(hud.get("gold")) is int
                             and (not args.loot_manifest or (type(hud.get("level")) is int and isinstance(hud.get("xp"), dict)))):

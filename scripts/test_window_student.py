@@ -420,7 +420,7 @@ def test_shop_loop_stops_after_contradiction_and_skips_final_new_dispatch(tmp_pa
     capture = SimpleNamespace(hwnd=1, pid=2, read=lambda: frame, same_window=lambda: True, lost=False)
     monkeypatch.setattr(module.runpy, "run_path", lambda _: {"WindowCapture": lambda *_: capture})
     monkeypatch.setattr(module, "verify_planning_frame", lambda *args, **kwargs: None)
-    monkeypatch.setattr(propose_hud_image, "frame_proposal", lambda image, hud, model:
+    monkeypatch.setattr(propose_hud_image, "frame_proposal", lambda image, hud, model, **options:
                         dict(proposal="buy_2" if hud["shopSlots"][0].get("kind") == "empty" else "buy_1",
                              boardCandidates=0, benchCandidates=0))
     original = dict(set=19, hudDetected=True, gold=5, level=4, xp={"current": 2, "needed": 10},
@@ -630,6 +630,9 @@ def test_pbe_mouse_rejects_focus_and_occlusion_and_releases_partial_drag(monkeyp
     mouse.dispatch({"gesture": xp}, (100, 100))
     assert state.sent[-2:] == [2, 4] and xp["cursorParked"]
     assert timings[:2] == [.08, .09]
+    multi_xp = {**xp, "executed": False, "repeats": 3}
+    mouse.dispatch({"gesture": multi_xp}, (100, 100))
+    assert state.sent[-6:] == [2, 4, 2, 4, 2, 4] and multi_xp["cursorParked"]
     timings.clear()
     choose = {"action": "choose", "executed": False, "events": [
         {"event": event, "at": (20, 20)} for event in ("down", "up")]}
@@ -786,6 +789,8 @@ def test_live_loot_yields_to_a_checkpoint_intent_while_it_is_being_checked():
     assert module.allows_loot_fallback({"proposal": "hold"}, live_normal=True)
     assert module.allows_loot_fallback({"missing": "shop slot identity or price"}, live_normal=True)
     assert module.allows_loot_fallback({"proposal": "level"}, live_normal=False)
+    assert module.allows_loot_fallback({"proposal": "field_1"}, live_normal=True,
+                                       field={"reason": "empty_hex_unverified"})
 
 
 def test_augment_receipt_needs_two_planning_frames_with_matching_badge():

@@ -22,7 +22,7 @@ def proposal(image, hud, weights):
     return dict(result, imageSha256=digest)
 
 
-def frame_proposal(frame, hud, weights, *, bench_vacancy=None):
+def frame_proposal(frame, hud, weights, *, bench_vacancy=None, plan_xp_batch=False):
     if hud.get("set") != 19 or hud.get("hudDetected") is not True:
         return {"missing": "standard Set 19 shop"}
     roll_cost = hud.get("rerollPrice")
@@ -56,14 +56,15 @@ def frame_proposal(frame, hud, weights, *, bench_vacancy=None):
     if uncertain:
         slot = uncertain[0]
         price_vectors = [prices[:slot] + [price] + prices[slot+1:] for price in possible_prices]
-    picks = set()
-    for candidate in price_vectors:
-        for h in ([hp] if hp is not None else range(1, 101)):
-            features, legal = hud_input(gold, h, level, xp, board, bench, candidate, ids,
-                                        shared=weights["w"].shape[0] == 14, roll_cost=roll_cost)
-            if vacant_slots == []:
-                legal = [action for action in legal if not 3 <= action <= 7]
-            picks.add(pick(weights["w"], weights["v"], features, legal))
+    def choose(balance, experience, health, candidate):
+        features, legal = hud_input(balance, health, level, experience, board, bench, candidate, ids,
+                                    shared=weights["w"].shape[0] == 14, roll_cost=roll_cost)
+        if vacant_slots == []:
+            legal = [action for action in legal if not 3 <= action <= 7]
+        return pick(weights["w"], weights["v"], features, legal)
+
+    picks = {choose(gold, xp, h, candidate) for candidate in price_vectors
+             for h in ([hp] if hp is not None else range(1, 101))}
     result = dict(boardCandidates=board, benchCandidates=bench, observedHp=hp,
                   possible=sorted(action_name(a) for a in picks))
     result["rosterTargets"] = sorted(targets)
@@ -75,6 +76,13 @@ def frame_proposal(frame, hud, weights, *, bench_vacancy=None):
         action = next(iter(picks))
         if action - 3 not in uncertain:
             result["proposal"] = action_name(action)
+        needed = (hud.get("xp") or {}).get("needed")
+        if plan_xp_batch and action == 2 and hp is not None and not uncertain and type(needed) is int and needed > xp:
+            count = 1
+            while (count < 8 and xp+4*count < needed and gold-4*count >= 4
+                   and choose(gold-4*count, xp+4*count, hp, prices) == 2):
+                count += 1
+            result["xpClicks"] = count
     return result
 
 

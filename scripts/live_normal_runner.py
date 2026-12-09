@@ -315,6 +315,8 @@ def audit_payload(summary, events):
                     actions[event["frame"]]["walkPoint"] = gesture["events"][0]["at"]
                 if gesture["action"] in {"buy-xp", "reroll"}:
                     actions[event["frame"]]["observedBefore"] = audit_economy(event.get("hud"))
+                if "repeats" in gesture:
+                    actions[event["frame"]]["xpClicksRequested"] = gesture["repeats"]
                 break
         if (receipt := event.get("liveReceipt")) and receipt["actionFrame"] in actions:
             observed = (event.get("unresolvedPlan") or (event.get("shopPlan") or {}).get("observedOutcome")

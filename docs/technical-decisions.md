@@ -438,3 +438,9 @@ Khi đã thử hết điểm quanh một vật vẫn còn hiện, bỏ vùng c�
 ## 2026-12-10 — Biên nhận phần thưởng qua ô kho đồ mới
 
 Trong trận `live-20261209210943-04a11b79`, runner đi tới orb xanh ở frame 2676. Vật biến mất trong cùng vòng 2-7, ảnh frame 2681 và 2682 thấy ô kho số 3 có vật phẩm mới, hai ô cũ giữ nguyên và vàng vẫn 20. Dùng hai lần đọc độc lập với kết quả trùng nhau, trong cùng round, giữ nguyên XP và vàng, một ô mới và không mất ô cũ. Kho chỉ chứng minh có vật mới, danh tính vật phẩm vẫn cần detector riêng. Chạy replay trên ảnh đã ghi nhận biên nhận mới là `matches_proposal`; trận gốc vẫn ghi `target_disappeared`. [Biên bản](../manifests/evidence/m1-live-normal-recovery-pilot.json) · [Biên nhận](../packages/local-vision/tft_local_vision/loot_receipt.py).
+
+## 2026-12-10 — Gom lệnh XP theo quyết định lặp của checkpoint
+
+Từ trạng thái HUD rõ, nếu checkpoint chọn XP, chạy lại policy trên dự báo vàng và XP sau từng lượt. Gom tới 8 click trong một lệnh, dừng ở thao tác làm đổi cấp hoặc khi policy đổi quyết định. Hai ảnh trước khi bấm phải đồng ý về lượng XP và số click. Giữ kiểm tra cửa sổ, hình học và trạng thái con trỏ ở từng lần nhấn. Biên nhận đối chiếu tổng vàng và XP của cả nhóm. Ở ảnh hạng 4 frame 2069, phép dự báo tĩnh chọn 8 click. Trận cũ gửi từng click và sau 7 lượt xác nhận vàng từ 49 xuống 21, XP từ 2 lên 30. Phép dự báo lấy một ảnh làm đầu vào nên có thể khác quyết định từng click khi HUD thực thay đổi. Bản gom cần xác minh trên Live. [Checkpoint](../tft-sim/scripts/propose_hud_image.py) · [Biên nhận](../tft-sim/scripts/replay_hud_purchase.py) · [Điều khiển](../scripts/pbe_mouse.py).
+
+Cho phép xem xét nhặt orb khi model muốn đưa quân nhưng runner báo không xác nhận được ô trống, sức chứa hoặc vừa thấy thao tác xếp quân không có hiệu lực trên cùng trạng thái. Các ca này từng chặn lệnh nhặt dù lệnh đưa quân không thể gửi. Vẫn giữ lượt nhặt ở sau các lệnh game thực sự có thể gửi. [Runner](../scripts/window-student.py).

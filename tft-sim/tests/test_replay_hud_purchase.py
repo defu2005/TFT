@@ -65,6 +65,22 @@ def test_free_reroll_uses_visible_zero_cost_and_requires_a_shop_change():
     assert compare_control("control:reroll", hud, dict(refreshed, gold=1))["status"] == "unknown"
 
 
+def test_xp_batch_requires_a_stable_count_and_verifies_the_full_transition():
+    from replay_hud_purchase import ShopObserver
+
+    hud = dict(resolution=[1920, 1080], hudDetected=True, shopSlots=[{"id": "yunara", "price": 1}]*5,
+               gold=24, level=5, xp={"current": 10, "needed": 20}, xpPrice=4)
+    decision = dict(proposal="level", boardCandidates=5, benchCandidates=2, xpClicks=3)
+    assert prepare_shop_action(decision, dict(decision, xpClicks=2), hud, hud, [],
+                               independent_capture=True)["reason"] == "xp_count_unconfirmed"
+    observer = ShopObserver([])
+    observer.feed(0, hud, decision, lambda: None)
+    assert observer.feed(1, hud, decision, lambda: None)["gesture"]["repeats"] == 3
+    after = dict(hud, gold=12, level=6, xp={"current": 2, "needed": 36})
+    outcome = observer.feed(2, after, {}, receipt_only=True, wait_for_incomplete=True)["observedOutcome"]
+    assert outcome["status"] == "matches_proposal" and outcome["xpClicks"] == 3
+
+
 def test_unchanged_complete_hud_can_close_a_live_receipt_without_confirmation():
     from replay_hud_purchase import ShopObserver
 

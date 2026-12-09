@@ -39,6 +39,10 @@ class PbeMouse:
             raise DispatchRefused("Expected a fresh click or drag")
         capture, api, flags = self.capture, self.api, self.flags
         action = gesture.get("action")
+        repeats = gesture.get("repeats", 1)
+        if (type(repeats) is not int or not 1 <= repeats <= 8
+                or (repeats != 1 and (action != "buy-xp" or sequence != ("down", "up")))):
+            raise DispatchRefused("Only Buy XP supports a bounded repeated click")
         settle_before_down = action in ("buy-xp", "choose") or (action == "position" and "move" in sequence)
         if settle_before_down:
             press_seconds = max(press_seconds, .09)
@@ -75,7 +79,7 @@ class PbeMouse:
         held = False
         gesture["mouseDownSent"] = False
         try:
-            for event, point in zip(events, points):
+            for event, point in zip(events*repeats, points*repeats):
                 verify(event["at"])
                 api.SetCursorPos(point)
                 if settle_before_down and event["event"] == "down":
