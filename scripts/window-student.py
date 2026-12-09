@@ -838,7 +838,7 @@ def main(*, local_canvas=None):
                                 age_ms = (time.perf_counter()-dispatch_refresh[1])*1000
                         record["refreshAgeMs"] = round(age_ms,2)
                         return reason or ("refresh_expired" if age_ms > args.max_refresh_age_ms else None)
-                    plan = observer.feed(index, hud, decision, verify)
+                    plan = observer.feed(index, hud, decision, verify, wait_for_incomplete=shop_deadline is not None)
                     if observer.pending is None and decision.get("proposal", "").startswith("field_"):
                         field = destination.plan(image, decision) if destination else {
                             "status": "replan", "reason": "empty_hex_reference_missing"}

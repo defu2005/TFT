@@ -88,3 +88,11 @@ class PbeMouse:
             if held:
                 api.mouse_event(mouse_up, 0, 0, 0, 0)
         gesture["executed"] = True
+        if gesture.get("action") == "buy":
+            # The hover glow can hide the empty-card outline immediately after a purchase.
+            try:
+                neutral = verify((round(width * .10), round(height * .09)))
+                api.SetCursorPos(neutral)
+                gesture["cursorParked"] = api.GetCursorPos() == neutral
+            except (DispatchRefused, capture.error):
+                gesture["cursorParked"] = False

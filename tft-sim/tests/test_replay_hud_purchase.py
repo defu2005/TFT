@@ -116,3 +116,22 @@ def test_purchase_receipt_tolerates_an_unread_unrelated_price_only():
         {"id": "senna", "price": None}, *before["shopSlots"][1:],
     ])
     assert compare_purchase("shop:1", unknown_purchase, after)["status"] == "unknown"
+
+
+def test_dispatched_purchase_keeps_baseline_through_incomplete_receipt_frame():
+    from replay_hud_purchase import ShopObserver
+
+    decision = dict(proposal="buy_1", boardCandidates=0, benchCandidates=1)
+    before = dict(resolution=[1280, 720], hudDetected=True, gold=5, level=3,
+                  xp={"current": 2, "needed": 6}, shopSlots=[{"id": "yunara", "price": 1}] * 5)
+    observer = ShopObserver([[.3, .96, .36, .99]] * 5)
+    observer.feed(0, before, decision)
+    assert observer.feed(1, before, decision, lambda: None)["status"] == "planned"
+    unread = dict(before, gold=4, shopSlots=[None, *before["shopSlots"][1:]])
+    waiting = observer.feed(2, unread, {}, wait_for_incomplete=True)
+    assert waiting["status"] == "waiting" and observer.pending == (1, "shop:1")
+    after = dict(before, gold=4, shopSlots=[{"kind": "empty"}, *before["shopSlots"][1:]])
+    receipt = observer.feed(3, after, {}, wait_for_incomplete=True)["observedOutcome"]
+    assert (receipt["status"], receipt["plannedAt"], receipt["goldBefore"], receipt["goldAfter"]) == (
+        "matches_proposal", 1, 5, 4)
+    assert observer.pending is None

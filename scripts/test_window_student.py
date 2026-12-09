@@ -377,6 +377,11 @@ def test_pbe_mouse_rejects_focus_and_occlusion_and_releases_partial_drag(monkeyp
         {"event": event, "button": "right", "at": (20, 20)} for event in ("down", "up")]}
     mouse.dispatch({"gesture": walk}, (100, 100))
     assert state.sent[-2:] == [8, 16] and walk["executed"]
+    mouse.api.mouse_event = lambda flag, *_: state.sent.append(flag)
+    buy = {"action": "buy", "executed": False, "events": [
+        {"event": event, "at": (20, 20)} for event in ("down", "up")]}
+    mouse.dispatch({"gesture": buy}, (100, 100))
+    assert state.sent[-2:] == [2, 4] and buy["cursorParked"] and state.cursor == (10, 9)
 
 
 def test_match_result_requires_two_consecutive_frames_and_keeps_evidence(tmp_path):

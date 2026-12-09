@@ -64,13 +64,15 @@ def compare_control(target, before, after):
         return [(c.get("id") or "empty") if isinstance(c, dict) and (c.get("id") or c == {"kind":"empty"})
                 else None for c in shop]
     first, second = identities(old), identities(new)
-    same_shop = None not in first and first == second
+    if None in first + second:
+        return {"status": "unknown", "reason": "incomplete_hud"}
+    same_shop = first == second
     same_xp = xp == next_xp and level == next_level
     if same_shop and same_xp and remaining == balance:
         return None
     if target == "control:reroll":
         changed_cards = sum(a != b for a,b in zip(first,second) if a and b and b != "empty")
-        matches = (same_xp and "empty" not in second and None not in first + second and changed_cards >= 2
+        matches = (same_xp and "empty" not in second and changed_cards >= 2
                    and before.get("rerollPrice") == 2 and remaining == balance-2)
     else:
         total = xp["current"] + 4
@@ -147,9 +149,10 @@ class ShopObserver:
         self.boxes = boxes
         self.previous = None
         self.pending = None
+        self.pending_baseline = None
         self.last_plan = None
 
-    def feed(self, index, hud, decision, verify=None):
+    def feed(self, index, hud, decision, verify=None, *, wait_for_incomplete=False):
         previous = self.previous
         self.previous = index, hud, decision
         if previous is None:
@@ -160,11 +163,15 @@ class ShopObserver:
         if self.pending is not None:
             planned_at, target = self.pending
             compare = compare_control if target.startswith("control:") else compare_purchase
-            outcome = (compare(target, prior_hud, hud) if adjacent
+            baseline_hud, baseline_decision = (
+                self.pending_baseline if wait_for_incomplete and self.pending_baseline else (prior_hud, prior_decision))
+            outcome = (compare(target, baseline_hud, hud) if adjacent
                        else {"status": "unknown", "reason": "frame_gap"})
             if outcome is not None:
+                if wait_for_incomplete and outcome.get("reason") == "incomplete_hud":
+                    return {"from": prev_index, "to": index, "status": "waiting", "reason": "incomplete_hud"}
                 if "observedSlot" in outcome:
-                    outcome["benchEvidence"] = bench_transition(prior_decision, decision)
+                    outcome["benchEvidence"] = bench_transition(baseline_decision, decision)
                 outcome.update(plannedAt=planned_at, proposedTarget=target)
                 self.pending = None
         result = (prepare_shop_action(prior_decision, decision, prior_hud, hud, self.boxes,
@@ -180,6 +187,7 @@ class ShopObserver:
             else:
                 self.last_plan = key
                 self.pending = index, result["gesture"]["target"]
+                self.pending_baseline = hud, decision
         if outcome is not None:
             result["observedOutcome"] = outcome
         return {"from": prev_index, "to": index, **result}

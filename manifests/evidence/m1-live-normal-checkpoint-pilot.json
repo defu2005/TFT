@@ -102,5 +102,93 @@
         }
       ]
     }
-  ]
+  ],
+  "extendedRun": {
+    "samples": 214,
+    "checkpointSha256": "b5c6ff237932ccdfc113b76deeab458cefbfc65efc6f4daba9e6e28caf8a20aa",
+    "reason": "incomplete_hud",
+    "actions": [
+      {
+        "champion": "olaf",
+        "target": "shop:5",
+        "goldBefore": 84,
+        "goldAfter": 83,
+        "confirmedByRunner": true,
+        "reason": null,
+        "evidence": [
+          {
+            "kind": "dispatch",
+            "frame": 206,
+            "sha256": "3cfbafdeca1087aa0e9697062ace865492eae5e816496e449a4326391c4ecf02"
+          },
+          {
+            "kind": "receipt",
+            "frame": 207,
+            "sha256": "f8c4f82d086136654e00f4be5cb640b34c767c4c93d4d5111e15408589b1eeea"
+          }
+        ]
+      },
+      {
+        "champion": "taric",
+        "target": "shop:2",
+        "goldBefore": 83,
+        "goldAfter": 82,
+        "confirmedByRunner": true,
+        "reason": null,
+        "evidence": [
+          {
+            "kind": "dispatch",
+            "frame": 208,
+            "sha256": "a29a99bc07b48c66a52a81a9a440f21f60f7659a3385a0f4b8b5a6c68e5098fd"
+          },
+          {
+            "kind": "receipt",
+            "frame": 209,
+            "sha256": "a87141bb1dccb87d0f787e09f34bcd8107cc27f0ca66f55bd323e0b4c0ca74e0"
+          }
+        ]
+      },
+      {
+        "champion": "yunara",
+        "target": "shop:1",
+        "goldBefore": 82,
+        "goldAfter": 81,
+        "confirmedByRunner": true,
+        "reason": null,
+        "evidence": [
+          {
+            "kind": "dispatch",
+            "frame": 210,
+            "sha256": "d458126c87e70b783270e91934456de21e32fb091b60087a5294b5488b7d4b67"
+          },
+          {
+            "kind": "receipt",
+            "frame": 211,
+            "sha256": "bf11ba83cecba9aeda6d42fd9d8565a7df4dba25d4139aadb829e5f353bc59a8"
+          }
+        ]
+      },
+      {
+        "champion": "ezreal",
+        "target": "shop:4",
+        "goldBefore": 81,
+        "goldAfter": 79,
+        "confirmedByRunner": false,
+        "reason": "incomplete_hud",
+        "evidence": [
+          {
+            "kind": "dispatch",
+            "frame": 212,
+            "sha256": "be6eadb5d6bd5ad682a3b0993f53a8df30f84811c510bd0782f06a665b76e4f7"
+          },
+          {
+            "kind": "receipt",
+            "frame": 213,
+            "sha256": "cc06249c3bf353475cd9f17e67829028959836cd5b145cba03714aa941154a8c"
+          }
+        ]
+      }
+    ],
+    "diagnostic": "The fourth purchase was visually corroborated by an emptied Ezreal slot and 81 to 79 gold. The first receipt frame failed empty-slot detection while the cursor still hovered it."
+  }
 }

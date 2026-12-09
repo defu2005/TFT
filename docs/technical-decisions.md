@@ -268,3 +268,7 @@ PO xác nhận phạm vi Riot cho phép bao gồm Normal trên TFT Live. Dùng c
 ## 2026-12-09 · Xác nhận biểu tượng nâng cấp đã nhận
 
 Runner nhận tùy chọn hiệu chuẩn badge nâng cấp PBE. Khi có nhãn teacher khớp stage, ba ô và ảnh badge cho chính lựa chọn, kiểm lại màn lựa chọn trước khi gửi rồi chờ hai frame lên bàn có badge tương ứng. Trên VOD, badge Radiant Rascal không khớp ở giây 700/704 trước lựa chọn và khớp ở 708/712/716 sau lựa chọn. Chưa gửi thao tác nâng cấp trên client thật. [Runner](../scripts/window-student.py).
+
+## 2026-12-09 · Đợi HUD hết hiệu ứng sau khi mua shop
+
+Trong lượt Live mở rộng, runner xác nhận ba lần mua, rồi giữ nước tiếp khi ảnh biên nhận của lần mua Ezreal còn thiếu nhận diện. Ảnh người xem thấy ô Ezreal trống và vàng 81 xuống 79, nhưng hiệu ứng hover làm detector ô trống bỏ qua. Adapter dời con trỏ về nền sau click mua. Observer giữ nguyên dữ liệu trước hành động và chờ frame hợp lệ trong hạn có sẵn nếu OCR thiếu. Khi biên nhận đọc rõ nhưng mâu thuẫn, runner kết thúc phiên. Không gửi mua lại trong khi chờ. [Biên bản Live](../manifests/evidence/m1-live-normal-checkpoint-pilot.json) · [Observer](../tft-sim/scripts/replay_hud_purchase.py) · [Kiểm thử](../tft-sim/tests/test_replay_hud_purchase.py).
