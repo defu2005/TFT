@@ -79,3 +79,6 @@ Add a third arm with teacher weight 1.0 to isolate how much of the cached rankin
 
 ### 2026-12-09 — Shop Set 19.1 có tier và giá mua riêng
 Dùng fixture shop riêng đọc lexicon ghim checksum, gán cost theo giá giao dịch và shop_tier theo tier của tướng. Pool dùng shop_tier; dữ liệu các set cũ mặc định về cost. Dùng fixture để kiểm giao dịch độc lập với combat, unlock và odds. [Loader](../tft-sim/src/tft_sim/set19_shop.py) · [Test](../tft-sim/tests/test_set19_shop.py).
+
+### 2026-12-09 — Pipeline distillation từ GPT gateway
+Tách tập theo seed lobby trước khi thu mẫu; lưu cache Teacher Extra High theo hash prompt từng lobby để tiếp tục sau lỗi và chạy offline. So ba mức trọng số teacher bằng checkpoint được nạp lại, báo riêng độ khớp teacher trên validation và thứ hạng arena. [CLI](../tft-sim/scripts/gateway_distillation.py) · [Hướng dẫn](../tft-sim/README.md).

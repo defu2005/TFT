@@ -532,3 +532,14 @@ foreach ($name in 'tft-goat-inventory.patch', 'tft-goat-shop-tier.patch') {
 }
 ~~~
 Các benchmark trước bản vá vẫn mô tả engine cũ. Chạy lại baseline trước khi so thứ hạng với phiên bản mới.
+
+### Distillation từ GPT Web gateway
+
+Từ gốc repo, thiết lập PYTHONPATH và TFT_GOAT theo phần cài engine phía trên. Client dùng GPT_WEB_GATEWAY_API_KEY cho gateway local. Mỗi lệnh cần một thư mục kết quả mới. Cache có thể dùng chung giữa các lần chạy.
+
+~~~powershell
+python tft-sim/scripts/gateway_distillation.py --cache ./runs/teacher-cache --output ./runs/train-01
+python tft-sim/scripts/gateway_distillation.py --cache ./runs/teacher-cache --output ./runs/replay-01 --offline
+~~~
+
+Mỗi lobby nguồn tạo một batch. Teacher Extra High nhận lịch sử đầu vòng của ghế, shop, quân trên sân và bench tại thời điểm quyết định. Ba Student dùng đặc trưng kinh tế local giống nhau. Train và validation tách theo seed trận; các lobby kiểm tra hạng dùng dải seed thứ ba. report.json ghi kết quả khớp Teacher trên validation, hạng và top 4/bottom 2 theo từng arm. examples.json lưu ví dụ và thứ tự nhãn. Ba checkpoint NPZ lưu w/v và được nạp lại trước khi chấm. Tham số --samples, --seed, --train-lobbies, --validation-lobbies và --arena-lobbies điều chỉnh kích thước. Dữ liệu hiện là arena tổng hợp; đổi checkpoint cần đánh giá độc lập đúng patch.

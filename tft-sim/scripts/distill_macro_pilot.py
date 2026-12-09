@@ -2,8 +2,10 @@
 import argparse
 import hashlib
 import json
+import os
 import sys
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 from time import perf_counter
 from random import Random
 
@@ -33,10 +35,12 @@ def features(row):
     return np.array([*now, now[1]-prev[1], now[3]-prev[3], 1.0]) / [40, 50, 10, 100, 10, 10, 9, 30, 30, 1]
 
 
-def macro_policy(choose):
+def macro_policy(choose, *, teacher_context=False):
     def policy(o, legal, memory, rng):
         now = state(o)
         if memory.get("round") != now[0]:
+            if teacher_context:
+                memory.setdefault("round_starts", []).append(now)
             memory["prev"] = memory.get("start", now)
             memory["round"], memory["start"] = now[0], now
         baseline = tempo_public(o, legal, memory, rng)
@@ -45,6 +49,9 @@ def macro_policy(choose):
             return baseline
         memory["done"] = now[0]
         row = dict(now=now, previous_round=memory["prev"], legal=[a for a in range(3) if a in legal])
+        if teacher_context:
+            row["round_starts"] = list(memory["round_starts"])
+            row["shop"], row["board_units"], row["bench_units"] = o.shop, o.board, o.bench
         return choose(row, baseline)
     return policy
 
@@ -56,31 +63,39 @@ def lobby(seed, policy, opponent):
     return game.placements_a, len(rejects)
 
 
-def collect():
+def collect(seeds=range(745000, 745004), *, samples=6, teacher_context=False):
     rows = []
-    for seed in range(745000, 745004):
+    for seed in seeds:
         pool = []
         def record(row, action):
             pool.append(dict(row, demo=action))
             return action
-        lobby(seed, macro_policy(record), random_public)
-        rows.extend(Random(seed).sample(pool, 6))
+        lobby(seed, macro_policy(record, teacher_context=teacher_context), random_public)
+        rows.extend(Random(seed).sample(pool, min(samples, len(pool))))
     return rows
 
 
-def labels(rows):
+def labels(rows, *, cache_dir=None, offline=False):
     queries = [dict(id=i, **{k:v for k,v in row.items() if k != "demo"}) for i,row in enumerate(rows)]
     prompt = ("Act as TFT macro Teacher on synthetic eight-seat games. Rank each legal action for expected placement. "
               "0=end planning, 1=pay 2 to reroll, 2=pay 4 for XP. Other actions use a fixed tempo script. "
               "Each example independent. now and previous_round are ordered " + str(FIELDS) +
               ". Return only a JSON array of objects with id, rank (all legal integer IDs best first), "
               "and cue (one short observable factor). Examples: " + json.dumps(queries))
+    if cache_dir is not None:
+        prompt = ("Synthetic macro Teacher v2. round_starts lists public snapshots in chronological "
+                  "order through the decision. Shop slots are (unit, price); board_units and bench_units "
+                  "are (unit, star, equipped count, item ids). Use only supplied evidence. " + prompt)
     digest = hashlib.sha256(prompt.encode()).hexdigest()
-    if CACHE.exists():
-        cached = json.loads(CACHE.read_text(encoding="utf8"))
+    path = CACHE if cache_dir is None else cache_dir / (digest + ".json")
+    hit = path.exists()
+    if hit:
+        cached = json.loads(path.read_text(encoding="utf8"))
         if cached["prompt_sha256"] != digest or cached["verified_mode"] != "extra_high":
             raise ValueError("Teacher cache does not match the experiment")
     else:
+        if offline:
+            raise ValueError(f"Missing offline Teacher batch {digest}")
         start = perf_counter()
         reply = complete(prompt, thinking_mode="extra_high", timeout_s=300)
         applied = reply["applied"]
@@ -95,14 +110,29 @@ def labels(rows):
         raw = raw[first:last+1]
         cached = dict(prompt_sha256=digest, verified_mode="extra_high", teacher_seconds=perf_counter()-start,
                       answers=json.loads(raw))
+    for answer in cached["answers"]:
+        if (type(answer["id"]) is not int or not isinstance(answer["rank"], list)
+                or any(type(a) is not int for a in answer["rank"])
+                or not isinstance(answer.get("cue"), str) or not answer["cue"].strip()):
+            raise ValueError("Invalid Teacher answer")
     by_id = {v["id"]:v["rank"] for v in cached["answers"]}
     if len(cached["answers"]) != len(rows) or set(by_id) != set(range(len(rows))):
         raise ValueError("Invalid answer IDs")
     for i,row in enumerate(rows):
         if sorted(by_id[i]) != row["legal"]:
             raise ValueError(f"Invalid ranking at {i}")
-    CACHE.write_text(json.dumps(cached, indent=2)+"\n", encoding="utf8")
-    return by_id, cached
+    if not hit:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with NamedTemporaryFile("w", encoding="utf8", dir=path.parent, delete=False) as out:
+            json.dump(cached, out, indent=2)
+        try:
+            os.link(out.name, path)
+        except FileExistsError:
+            # A concurrent run published its verified result for this exact prompt first.
+            return labels(rows, cache_dir=cache_dir, offline=True)
+        finally:
+            Path(out.name).unlink(missing_ok=True)
+    return by_id, dict(cached, cache_hit=hit)
 
 
 def train(rows, ranks, teacher_weight):
