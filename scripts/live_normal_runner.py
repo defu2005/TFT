@@ -282,7 +282,11 @@ def audit_payload(summary, events):
 
 def read_audit_payload(output):
     runner = output / "runner"
-    summary = json.loads((runner / "summary.json").read_text(encoding="utf-8"))
+    summary_path = runner / "summary.json"
+    if summary_path.is_file():
+        summary = json.loads(summary_path.read_text(encoding="utf-8"))
+    else:
+        summary = {"stopReason": "no_finalized_runner_summary"}
     with (runner / "events.jsonl").open(encoding="utf-8") as events:
         return audit_payload(summary, (json.loads(line) for line in events))
 

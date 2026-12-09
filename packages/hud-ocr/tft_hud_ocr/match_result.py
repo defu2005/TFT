@@ -6,6 +6,9 @@ TITLE = (585, 180, 695, 201)
 PLACEMENT = (537, 203, 744, 236)
 PLACEMENT_DIGIT = (546, 203, 566, 236)
 PLACEMENT_WORD = (626, 203, 742, 236)
+SCOREBOARD_MODE = (70, 6, 140, 28)
+SCOREBOARD_RANK = (168, 5, 268, 28)
+PLAY_AGAIN = (1078, 645, 1200, 674)
 LABELS = {f"{i}{suffix} place": i for i, suffix in enumerate(
     ("st", "nd", "rd", "th", "th", "th", "th", "th"), start=1)}
 
@@ -22,7 +25,12 @@ def shows_match_result(frame):
     rank = ImageOps.grayscale(crop(frame, PLACEMENT))
     if not rank.width or not rank.height:
         return False
-    return sum(rank.histogram()[215:]) >= .045 * rank.width * rank.height
+    return sum(rank.histogram()[215:]) >= .045 * rank.width * rank.height or shows_scoreboard(frame)
+
+
+def shows_scoreboard(frame):
+    play = ImageOps.grayscale(crop(frame, PLAY_AGAIN))
+    return bool(play.width and play.height and sum(play.histogram()[215:]) >= .045 * play.width * play.height)
 
 
 def read_match_result(frame, reader):
@@ -40,6 +48,9 @@ def read_match_result(frame, reader):
             value, confidence = reader.read_line(tile)
         return " ".join(value.casefold().split()) if confidence >= max(78, reader.min_confidence) else ""
 
+    if shows_scoreboard(frame) and text(PLAY_AGAIN) == "play again" and text(SCOREBOARD_MODE) == "normal":
+        if placement := LABELS.get(text(SCOREBOARD_RANK)):
+            return {"placement": placement}
     if text(TITLE) != "you finished":
         return None
     ordinal = text(PLACEMENT, rank=True)

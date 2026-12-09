@@ -2,7 +2,7 @@ from types import SimpleNamespace
 
 from PIL import Image, ImageDraw
 
-from tft_hud_ocr.match_result import PLACEMENT, read_match_result
+from tft_hud_ocr.match_result import PLACEMENT, PLAY_AGAIN, read_match_result
 
 
 def test_match_result_requires_the_heading_and_a_valid_ordinal():
@@ -23,3 +23,15 @@ def test_match_result_requires_the_heading_and_a_valid_ordinal():
         assert read_match_result(frame, reader) == {"placement": expected}
     readings = iter([("YOU FINISHED", 96), ("35RD PLACE", 40), ("PLACE", 95), ("3", 96)])
     assert read_match_result(frame, reader) == {"placement": 3}
+
+
+def test_normal_scoreboard_can_confirm_rank_after_the_result_overlay_dismisses():
+    frame = Image.new("RGB", (1280, 720))
+    left, top, right, bottom = PLAY_AGAIN
+    ImageDraw.Draw(frame).rectangle((left, top + 1, right, bottom - 1), fill="white")
+    readings = iter([("PLAY AGAIN", 96), ("NORMAL", 94), ("1ST PLACE", 95)])
+    reader = SimpleNamespace(min_confidence=80, read_line=lambda _: next(readings))
+    assert read_match_result(frame, reader) == {"placement": 1}
+
+    readings = iter([("PLAY AGAIN", 96), ("RANKED", 94), ("Other screen", 95)])
+    assert read_match_result(frame, reader) is None
