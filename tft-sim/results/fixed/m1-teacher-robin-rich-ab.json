@@ -1,0 +1,925 @@
+{
+  "schema": "v2",
+  "match_id": "robin-pov-01",
+  "input_sha256": "65a740caa0a8f57459e76961adb9b6bbf973fa21b90feac6f33fe6ac06a2e6e6",
+  "model": "gpt-6.2-sol",
+  "comparisons": [
+    {
+      "seq": 3,
+      "snapshot": {
+        "cache_key": "c908081a3661ae58d533cbc0986039334ceaca741cde7b4449b513c6650b6b5d",
+        "cache_hit": false,
+        "output": {
+          "action": "buy_1",
+          "alternative": "hold",
+          "rationale": "Hai Yunara trong shop cho phép tạo cặp với 2 vàng. Ở 2-2, đang có chuỗi thắng +1, cơ hội lên 2 sao đáng hơn giữ cả 5 vàng.",
+          "risk": "Cặp Yunara chưa tăng sức mạnh ngay và có thể làm chậm mốc 10 vàng.",
+          "plan": "Mua tiếp ô 4 rồi dừng chi, không roll.",
+          "switch_if": "Giữ vàng nếu đội hình và ghế dự bị đã có cặp khác gần lên 2 sao hơn, còn Yunara không có chỗ vào sân.",
+          "confidence": "medium",
+          "unknowns": [
+            "Tướng và cấp sao trên sân",
+            "Tướng trên ghế dự bị",
+            "Trang bị cụ thể"
+          ],
+          "facts": [
+            {
+              "seq": 3,
+              "field": "gold",
+              "value": 5
+            },
+            {
+              "seq": 3,
+              "field": "stage",
+              "value": "2-2"
+            },
+            {
+              "seq": 3,
+              "field": "streak",
+              "value": 1
+            }
+          ],
+          "evidence_seq": [
+            3
+          ]
+        },
+        "billed_run_usage": {
+          "input_tokens": 28890,
+          "cached_input_tokens": 15232,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 350,
+          "reasoning_output_tokens": 80
+        }
+      },
+      "history": {
+        "cache_key": "94a4fca31e5bc1af09652b686ed86c24a33cb6f7857247ee8d57c6fa5c1ab4dc",
+        "cache_hit": false,
+        "output": {
+          "action": "buy_1",
+          "alternative": "hold",
+          "rationale": "Có 5 vàng, chưa tới mốc lãi 10. Mua Yunara giá 1 mở đường lấy đôi ngay trong shop này, còn giữ vàng không tạo thêm cơ hội nâng cấp.",
+          "risk": "Bàn đã đủ 4/4, nên Yunara có thể chỉ nằm ghế chờ và làm chậm mốc 10 vàng.",
+          "plan": "Kiểm tra số bản Yunara đang có. Cân nhắc mua ô 4 nếu tạo đôi hoặc lên 2 sao. Dừng sau đó, không roll.",
+          "switch_if": "Giữ vàng nếu dự kiến chạm 10 vàng ở kỳ tính lãi tới chỉ khi không mua.",
+          "confidence": "medium",
+          "unknowns": [
+            "Tướng và số sao trên bàn",
+            "Tướng trên ghế chờ",
+            "Vàng nhận ở kỳ tính lãi tới"
+          ],
+          "facts": [
+            {
+              "seq": 3,
+              "field": "gold",
+              "value": 5
+            },
+            {
+              "seq": 3,
+              "field": "board_unit_count",
+              "value": 4
+            },
+            {
+              "seq": 3,
+              "field": "board_capacity",
+              "value": 4
+            }
+          ],
+          "evidence_seq": [
+            3
+          ]
+        },
+        "billed_run_usage": {
+          "input_tokens": 29044,
+          "cached_input_tokens": 15232,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 440,
+          "reasoning_output_tokens": 149
+        }
+      },
+      "changed": false
+    },
+    {
+      "seq": 7,
+      "snapshot": {
+        "cache_key": "506face361ca21cd03070dabd8a1a7fd3f9993b08967bfa2a07195b9a58c7c75",
+        "cache_hit": false,
+        "output": {
+          "action": "hold",
+          "alternative": "buy_3",
+          "rationale": "Ở 3-2, còn 88 máu và bàn đã đủ 6 quân. Giữ 35 vàng tốt hơn mua Katarina khi chưa thấy giao dịch này tạo nâng cấp.",
+          "risk": "Có thể bỏ lỡ hai bản Katarina giá 1 vàng trong cùng cửa hàng.",
+          "plan": "Kiểm tra hàng chờ trong 7 giây còn lại. Nếu không có nâng cấp ngay, dừng mua và tích lên 40 vàng.",
+          "switch_if": "Mua ô 3 nếu xác nhận đã có một Katarina 1 sao và còn đủ chỗ mua cả ô 4 để lên 2 sao.",
+          "confidence": "medium",
+          "unknowns": [
+            "Quân và cấp sao trên bàn, hàng chờ",
+            "Sức mạnh đối thủ sắp gặp"
+          ],
+          "facts": [
+            {
+              "seq": 7,
+              "field": "stage",
+              "value": "3-2"
+            },
+            {
+              "seq": 7,
+              "field": "hp",
+              "value": 88
+            },
+            {
+              "seq": 7,
+              "field": "gold",
+              "value": 35
+            },
+            {
+              "seq": 7,
+              "field": "board_unit_count",
+              "value": 6
+            }
+          ],
+          "evidence_seq": [
+            7
+          ]
+        },
+        "billed_run_usage": {
+          "input_tokens": 28909,
+          "cached_input_tokens": 15232,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 499,
+          "reasoning_output_tokens": 202
+        }
+      },
+      "history": {
+        "cache_key": "c72feda4e954488652524a033b6f6e6fc77bf0e7d914f6a46b12d24407b924d0",
+        "cache_hit": false,
+        "output": {
+          "action": "hold",
+          "alternative": "buy_3",
+          "rationale": "Đội hình đủ 6 quân, còn 88 máu và vừa thắng. Giữ 35 vàng linh hoạt hơn mua Katarina khi chưa biết có thể nâng sao ngay.",
+          "risk": "Có thể bỏ lỡ cơ hội nâng sao rẻ từ hai Katarina trong shop.",
+          "plan": "Giữ vàng qua vòng này và kiểm tra bàn cùng ghế dự bị ở lượt chuẩn bị sau. Dừng tích vàng nếu bắt đầu thua liên tiếp.",
+          "switch_if": "Nếu thấy sẵn một Katarina 1 sao và còn đủ thời gian mua cả ô 3 lẫn ô 4, chọn buy_3 trước.",
+          "confidence": "medium",
+          "unknowns": [
+            "Tướng và số sao trên bàn và ghế dự bị",
+            "Đội hình đối thủ sắp gặp"
+          ],
+          "facts": [
+            {
+              "seq": 7,
+              "field": "gold",
+              "value": 35
+            },
+            {
+              "seq": 7,
+              "field": "hp",
+              "value": 88
+            },
+            {
+              "seq": 7,
+              "field": "streak",
+              "value": 1
+            },
+            {
+              "seq": 7,
+              "field": "board_unit_count",
+              "value": 6
+            }
+          ],
+          "evidence_seq": [
+            7
+          ]
+        },
+        "billed_run_usage": {
+          "input_tokens": 29316,
+          "cached_input_tokens": 15232,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 425,
+          "reasoning_output_tokens": 128
+        }
+      },
+      "changed": false
+    },
+    {
+      "seq": 9,
+      "snapshot": {
+        "cache_key": "7a3cc842540df939e0c13d7ab68ee8e9f91366560c4611405c9be71474ab1def",
+        "cache_hit": false,
+        "output": {
+          "action": "level",
+          "alternative": "hold",
+          "rationale": "Ở 4-1, bàn cấp 6 đã đầy và có 110 vàng. Lên cấp 7 mở thêm ô để giữ chuỗi 3 thắng, trong khi vẫn còn dư vàng.",
+          "risk": "Nếu ghế dự bị thiếu quân phù hợp, ô mới chưa giúp bàn mạnh lên ngay.",
+          "plan": "Đưa quân dự bị có tác động lớn nhất vào ô mới nếu có, rồi dừng chi vàng vòng này.",
+          "switch_if": "Chọn hold nếu kiểm tra ghế dự bị và thấy không có quân nào đáng đưa vào ô mới ngay vòng này.",
+          "confidence": "high",
+          "unknowns": [
+            "Danh tính và cấp sao của 5 quân dự bị",
+            "Sức mạnh bàn đối thủ kế tiếp"
+          ],
+          "facts": [
+            {
+              "seq": 9,
+              "field": "gold",
+              "value": 110
+            },
+            {
+              "seq": 9,
+              "field": "streak",
+              "value": 3
+            },
+            {
+              "seq": 9,
+              "field": "board_unit_count",
+              "value": 6
+            },
+            {
+              "seq": 9,
+              "field": "board_capacity",
+              "value": 6
+            }
+          ],
+          "evidence_seq": [
+            9
+          ]
+        },
+        "billed_run_usage": {
+          "input_tokens": 28901,
+          "cached_input_tokens": 15232,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 347,
+          "reasoning_output_tokens": 63
+        }
+      },
+      "history": {
+        "cache_key": "2ac3f3e478a82799347822b4178e4b7e16c0a8b3eb69acac1b386d81d0f03ce1",
+        "cache_hit": false,
+        "output": {
+          "action": "level",
+          "alternative": "hold",
+          "rationale": "Ở 4-1, có 110 vàng và còn thiếu 26 XP lên cấp 7. Lên cấp mở ô thứ bảy để củng cố chuỗi thắng đang tăng từ 2 lên 3, đồng thời vẫn giữ được trên 50 vàng.",
+          "risk": "Nếu hàng chờ thiếu quân phù hợp, lên cấp sẽ tốn vàng mà sức mạnh vòng này tăng ít.",
+          "plan": "Sau khi lên cấp, đưa quân phù hợp từ hàng chờ vào ô trống nếu được phép. Dừng chi vàng khi đã lấp ô hoặc không có quân đáng đưa vào.",
+          "switch_if": "Giữ vàng nếu kiểm tra hàng chờ và cửa hàng hiện tại mà không thấy quân nào có thể tăng sức mạnh ngay khi vào ô thứ bảy.",
+          "confidence": "medium",
+          "unknowns": [
+            "Danh sách và cấp sao của quân trên sân và hàng chờ",
+            "Đội hình đối thủ vòng tới"
+          ],
+          "facts": [
+            {
+              "seq": 9,
+              "field": "gold",
+              "value": 110
+            },
+            {
+              "seq": 9,
+              "field": "xp",
+              "value": "10/36"
+            },
+            {
+              "seq": 8,
+              "field": "streak",
+              "value": 2
+            },
+            {
+              "seq": 9,
+              "field": "streak",
+              "value": 3
+            }
+          ],
+          "evidence_seq": [
+            8,
+            9
+          ]
+        },
+        "billed_run_usage": {
+          "input_tokens": 29503,
+          "cached_input_tokens": 15232,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 492,
+          "reasoning_output_tokens": 165
+        }
+      },
+      "changed": false
+    },
+    {
+      "seq": 10,
+      "snapshot": {
+        "cache_key": "1c727f5829fd6cc07785a7cabc3eb5388202c120fe70f6ad937d929fcc714a55",
+        "cache_hit": false,
+        "output": {
+          "action": "field_unit",
+          "alternative": "roll",
+          "rationale": "Bàn còn một ô trống và ghế có 8 tướng. Thêm quân ngay để giữ chuỗi +3 hiệu quả hơn làm mới shop với 14 giây chuẩn bị.",
+          "risk": "Tướng trên ghế có thể đóng góp ít nếu yếu hoặc lệch hệ.",
+          "plan": "Điền ô trống bằng tướng hỗ trợ bàn tốt nhất, chỉnh vị trí rồi dừng tiêu vàng vòng này.",
+          "switch_if": "Chọn roll nếu kiểm tra thấy ghế không có quân tăng sức mạnh đáng kể và shop hiện tại không có nâng cấp mua được ngay.",
+          "confidence": "high",
+          "unknowns": [
+            "Danh sách và cấp sao của tướng trên bàn và ghế",
+            "Vị trí đội hình",
+            "Sức mạnh đối thủ"
+          ],
+          "facts": [
+            {
+              "seq": 10,
+              "field": "board_unit_count",
+              "value": 6
+            },
+            {
+              "seq": 10,
+              "field": "board_capacity",
+              "value": 7
+            },
+            {
+              "seq": 10,
+              "field": "bench_count",
+              "value": 8
+            },
+            {
+              "seq": 10,
+              "field": "streak",
+              "value": 3
+            }
+          ],
+          "evidence_seq": [
+            10
+          ]
+        },
+        "billed_run_usage": {
+          "input_tokens": 28976,
+          "cached_input_tokens": 15232,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 292,
+          "reasoning_output_tokens": 0
+        }
+      },
+      "history": {
+        "cache_key": "fceb40505eb8d9d23fe4d4a4d7b7d105adc7b298842cb022d906589d6a7e7223",
+        "cache_hit": false,
+        "output": {
+          "action": "field_unit",
+          "alternative": "level",
+          "rationale": "Ở 4-1, bàn có 6/7 tướng và 8 tướng dự bị. Lấp ô trống ngay giúp giữ chuỗi 3 thắng mà vẫn giữ 84 vàng. Lên cấp lúc này tốn vàng khi ô cấp 7 còn trống.",
+          "risk": "Tướng dự bị có thể ít tác dụng nếu thiếu chống chịu hoặc không khớp tộc hệ.",
+          "plan": "Đưa tướng dự bị bổ sung chống chịu hoặc kích hệ tốt nhất vào bàn, rồi dừng chi vàng khi đủ 7/7.",
+          "switch_if": "Chọn lên cấp khi đã đủ 7/7, có tướng thứ tám giúp bàn mạnh rõ rệt và vẫn giữ được ít nhất 50 vàng sau khi lên.",
+          "confidence": "high",
+          "unknowns": [
+            "Tướng và số sao trên bàn, hàng chờ",
+            "Sức mạnh của đối thủ kế tiếp"
+          ],
+          "facts": [
+            {
+              "seq": 10,
+              "field": "board_unit_count",
+              "value": 6
+            },
+            {
+              "seq": 10,
+              "field": "board_capacity",
+              "value": 7
+            },
+            {
+              "seq": 10,
+              "field": "bench_count",
+              "value": 8
+            },
+            {
+              "seq": 10,
+              "field": "streak",
+              "value": 3
+            }
+          ],
+          "evidence_seq": [
+            10
+          ]
+        },
+        "billed_run_usage": {
+          "input_tokens": 29651,
+          "cached_input_tokens": 15232,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 322,
+          "reasoning_output_tokens": 0
+        }
+      },
+      "changed": false
+    },
+    {
+      "seq": 13,
+      "snapshot": {
+        "cache_key": "cbebd685e79545195690915ece441194548b19afa3fbf137cdc9d17eea71cc30",
+        "cache_hit": false,
+        "output": {
+          "action": "field_unit",
+          "alternative": "scout",
+          "rationale": "Sân có 7/8 quân và ghế có 5 quân. Lấp ô ngay không tốn vàng, tăng sức đánh để giữ chuỗi thắng +4. Scout trước chỉ thêm thông tin.",
+          "risk": "Quân ghế được đưa vào có thể đóng góp ít nếu không hợp đội hình.",
+          "plan": "Điều chỉnh vị trí sau khi lấp ô, rồi dừng chi vàng khi sân đủ 8 quân.",
+          "switch_if": "Nếu quan sát mới cho thấy sân đã đủ 8 quân, scout để chỉnh vị trí.",
+          "confidence": "high",
+          "unknowns": [
+            "Quân và cấp sao trên ghế",
+            "Vị trí đội hình đối thủ"
+          ],
+          "facts": [
+            {
+              "seq": 13,
+              "field": "board_unit_count",
+              "value": 7
+            },
+            {
+              "seq": 13,
+              "field": "board_capacity",
+              "value": 8
+            },
+            {
+              "seq": 13,
+              "field": "bench_count",
+              "value": 5
+            },
+            {
+              "seq": 13,
+              "field": "streak",
+              "value": 4
+            }
+          ],
+          "evidence_seq": [
+            13
+          ]
+        },
+        "billed_run_usage": {
+          "input_tokens": 28955,
+          "cached_input_tokens": 15232,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 275,
+          "reasoning_output_tokens": 0
+        }
+      },
+      "history": {
+        "cache_key": "c9de18d2a85c893a5b2d94416ef606b1863d06edd0444c52d68dbb37918586c1",
+        "cache_hit": false,
+        "output": {
+          "action": "field_unit",
+          "alternative": "roll",
+          "rationale": "Đang thắng 4 trận liên tiếp và sân còn một ô trống. Đưa quân dự bị phù hợp vào giúp giữ nhịp mà vẫn giữ 44 vàng. Đổi cửa hàng tốn 2 vàng và chưa chắc có nâng cấp.",
+          "risk": "Quân dự bị có thể đóng góp ít nếu yếu hoặc lệch đội hình.",
+          "plan": "Điền ô thứ tám, rồi giữ vàng nếu chưa thấy nâng cấp rõ ràng.",
+          "switch_if": "Đổi cửa hàng nếu kiểm tra thấy không có quân dự bị nào phù hợp và đã có cặp quân chủ lực cần hoàn tất.",
+          "confidence": "high",
+          "unknowns": [
+            "Danh tính và cấp sao của quân dự bị",
+            "Các cặp quân đang chờ nâng cấp"
+          ],
+          "facts": [
+            {
+              "seq": 13,
+              "field": "board_capacity",
+              "value": 8
+            },
+            {
+              "seq": 13,
+              "field": "board_unit_count",
+              "value": 7
+            },
+            {
+              "seq": 13,
+              "field": "gold",
+              "value": 44
+            },
+            {
+              "seq": 13,
+              "field": "streak",
+              "value": 4
+            }
+          ],
+          "evidence_seq": [
+            13
+          ]
+        },
+        "billed_run_usage": {
+          "input_tokens": 29859,
+          "cached_input_tokens": 15232,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 288,
+          "reasoning_output_tokens": 0
+        }
+      },
+      "changed": false
+    },
+    {
+      "seq": 18,
+      "snapshot": {
+        "cache_key": "f53c722873927801f0123639b49a888ae86548f43288d0a193c497c2839cc008",
+        "cache_hit": false,
+        "output": {
+          "action": "hold",
+          "alternative": "roll",
+          "rationale": "Bàn đã đủ 8 quân, còn 72 máu và vừa thắng. Giữ mốc 50 vàng tốt hơn roll khi chưa xác nhận được mục tiêu nâng sao và chỉ còn 6 giây.",
+          "risk": "Bàn có thể hụt sức ở 5-1 và mất máu vì trì hoãn nâng cấp.",
+          "plan": "Giữ 50 vàng qua vòng này. Đầu vòng sau kiểm tra cặp quân và dừng chi khi đã nâng được quân chủ chốt hoặc chạm mốc 50 vàng.",
+          "switch_if": "Roll nếu xác nhận có nhiều cặp quân chủ chốt một bản nữa lên sao, shop hiện tại không có bản cần và còn đủ thời gian để mua.",
+          "confidence": "medium",
+          "unknowns": [
+            "Quân và cấp sao trên bàn",
+            "Các cặp trên hàng chờ",
+            "Sức mạnh đối thủ kế tiếp"
+          ],
+          "facts": [
+            {
+              "seq": 18,
+              "field": "gold",
+              "value": 50
+            },
+            {
+              "seq": 18,
+              "field": "hp",
+              "value": 72
+            },
+            {
+              "seq": 18,
+              "field": "streak",
+              "value": 1
+            },
+            {
+              "seq": 18,
+              "field": "planning_seconds",
+              "value": 6
+            }
+          ],
+          "evidence_seq": [
+            18
+          ]
+        },
+        "billed_run_usage": {
+          "input_tokens": 28964,
+          "cached_input_tokens": 15232,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 399,
+          "reasoning_output_tokens": 83
+        }
+      },
+      "history": {
+        "cache_key": "d43ac7e7093af4f82c07f5e55e42986b6f20d2b4aaf9ae6716c1b2abc314859a",
+        "cache_hit": false,
+        "output": {
+          "action": "hold",
+          "alternative": "roll",
+          "rationale": "Máu vẫn là 72 từ 4-5 đến 5-1 và đang có chuỗi +1. Giữ mốc 50 vàng lợi hơn roll khi chỉ còn 6 giây để xử lý shop mới.",
+          "risk": "Có thể mất thêm máu nếu gặp bàn mạnh ở 5-1.",
+          "plan": "Vào giao tranh với 50 vàng. Đầu vòng sau kiểm tra các cặp và shop, rồi chi phần vượt 50 nếu thấy nâng cấp dùng ngay.",
+          "switch_if": "Roll một lần nếu xác nhận có nhiều cặp đang ra sân chờ nâng cấp và còn đủ thời gian mua quân.",
+          "confidence": "high",
+          "unknowns": [
+            "Quân và cấp sao trên bàn",
+            "Các cặp trên ghế dự bị",
+            "Sức mạnh đối thủ kế tiếp"
+          ],
+          "facts": [
+            {
+              "seq": 16,
+              "field": "hp",
+              "value": 72
+            },
+            {
+              "seq": 18,
+              "field": "hp",
+              "value": 72
+            },
+            {
+              "seq": 18,
+              "field": "gold",
+              "value": 50
+            },
+            {
+              "seq": 18,
+              "field": "planning_seconds",
+              "value": 6
+            }
+          ],
+          "evidence_seq": [
+            16,
+            18
+          ]
+        },
+        "billed_run_usage": {
+          "input_tokens": 30172,
+          "cached_input_tokens": 15232,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 439,
+          "reasoning_output_tokens": 137
+        }
+      },
+      "changed": false
+    },
+    {
+      "seq": 22,
+      "snapshot": {
+        "cache_key": "572a50a583de05d525e28ebc5033da189ca0f338e90c71e40ddc849b6fa8e46b",
+        "cache_hit": false,
+        "output": {
+          "action": "field_unit",
+          "alternative": "scout",
+          "rationale": "Đội hình có 8/9 quân và 5 quân dự bị. Điền ô trống giữ nhịp chuỗi 2 thắng mà không tốn vàng. Do thám chỉ cung cấp thông tin.",
+          "risk": "Quân được đưa vào có thể đóng góp ít nếu không hợp đội hình.",
+          "plan": "Đưa quân dự bị phù hợp nhất vào sân. Khi đủ 9 quân, giữ vàng nếu chưa thấy nâng cấp rõ ràng.",
+          "switch_if": "Do thám nếu quan sát mới xác nhận sân đã đủ 9 quân.",
+          "confidence": "high",
+          "unknowns": [
+            "Danh tính và cấp sao của quân dự bị",
+            "Đội hình đối thủ kế tiếp"
+          ],
+          "facts": [
+            {
+              "seq": 22,
+              "field": "board_unit_count",
+              "value": 8
+            },
+            {
+              "seq": 22,
+              "field": "board_capacity",
+              "value": 9
+            },
+            {
+              "seq": 22,
+              "field": "bench_count",
+              "value": 5
+            },
+            {
+              "seq": 22,
+              "field": "streak",
+              "value": 2
+            }
+          ],
+          "evidence_seq": [
+            22
+          ]
+        },
+        "billed_run_usage": {
+          "input_tokens": 28906,
+          "cached_input_tokens": 15232,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 278,
+          "reasoning_output_tokens": 0
+        }
+      },
+      "history": {
+        "cache_key": "3f683ddf9221700473218e61cce80fcb8d3473cda983a088dead0c02157c32f7",
+        "cache_hit": false,
+        "output": {
+          "action": "field_unit",
+          "alternative": "buy_5",
+          "rationale": "Sân có 8/9 tướng và ghế có 5. Điền ô trống tăng quân số ngay và giữ 23 vàng. Mua Galio tốn 3 vàng và vẫn cần thêm thao tác đưa lên sân.",
+          "risk": "Tướng trên ghế có thể đóng góp ít nếu yếu hoặc khó ghép vào đội hình hiện tại.",
+          "plan": "Đưa tướng phù hợp nhất từ ghế lên sân, chỉnh vị trí rồi dừng chi khi đủ 9 tướng.",
+          "switch_if": "Nếu kiểm tra thấy Galio hoàn tất nâng sao ngay, mua ô 5 trước.",
+          "confidence": "high",
+          "unknowns": [
+            "Tướng và số sao trên sân và ghế",
+            "Sức mạnh đội hình đối thủ"
+          ],
+          "facts": [
+            {
+              "seq": 22,
+              "field": "board_unit_count",
+              "value": 8
+            },
+            {
+              "seq": 22,
+              "field": "board_capacity",
+              "value": 9
+            },
+            {
+              "seq": 22,
+              "field": "bench_count",
+              "value": 5
+            },
+            {
+              "seq": 22,
+              "field": "gold",
+              "value": 23
+            }
+          ],
+          "evidence_seq": [
+            22
+          ]
+        },
+        "billed_run_usage": {
+          "input_tokens": 30455,
+          "cached_input_tokens": 26240,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 291,
+          "reasoning_output_tokens": 0
+        }
+      },
+      "changed": false
+    },
+    {
+      "seq": 25,
+      "snapshot": {
+        "cache_key": "06371772db152e641e970fddf0ad2642ff839f0bdf52ddff642f96a5defa12bd",
+        "cache_hit": false,
+        "output": {
+          "action": "hold",
+          "alternative": "roll",
+          "rationale": "Còn 56 máu ở 5-6 và đã đủ 9 quân. Giữ 29 vàng hợp lý hơn tốn 2 vàng làm mới khi chưa xác định được nâng cấp cần tìm.",
+          "risk": "Nếu bàn yếu hơn nhóm còn lại, giữ vàng có thể khiến bạn mất nhiều máu ở vòng tới.",
+          "plan": "Kiểm tra các cặp trên bàn và hàng chờ trước khi giao tranh. Nếu cửa hàng hiện tại chưa cho nâng cấp ngay, dừng chi tiêu hết vòng này.",
+          "switch_if": "Ở vòng chuẩn bị kế tiếp, nếu vừa thua đậm và có ít nhất hai cặp quân đang dùng chờ lên 2 sao, làm mới một lần rồi đánh giá lại.",
+          "confidence": "medium",
+          "unknowns": [
+            "Quân và cấp sao trên bàn",
+            "Các cặp trên hàng chờ",
+            "Sức mạnh đối thủ còn lại"
+          ],
+          "facts": [
+            {
+              "seq": 25,
+              "field": "stage",
+              "value": "5-6"
+            },
+            {
+              "seq": 25,
+              "field": "hp",
+              "value": 56
+            },
+            {
+              "seq": 25,
+              "field": "gold",
+              "value": 29
+            },
+            {
+              "seq": 25,
+              "field": "board_unit_count",
+              "value": 9
+            }
+          ],
+          "evidence_seq": [
+            25
+          ]
+        },
+        "billed_run_usage": {
+          "input_tokens": 29005,
+          "cached_input_tokens": 26240,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 412,
+          "reasoning_output_tokens": 93
+        }
+      },
+      "history": {
+        "cache_key": "3644054cd34a4f96e77ce83c39df7ed8e7b1d8d345393005858f7778025e78fa",
+        "cache_hit": false,
+        "output": {
+          "action": "scout",
+          "alternative": "roll",
+          "rationale": "Máu giảm từ 72 ở 5-3 xuống 56 ở 5-6. Còn 27 giây để xem sức bàn đối thủ và chỉnh vị trí trước khi tốn vàng đổi shop, vì chưa rõ mình có cặp nào để nâng sao.",
+          "risk": "Soi quá lâu sẽ mất thời gian chỉnh bàn hoặc tìm nâng cấp.",
+          "plan": "Soi nhanh các bàn còn sống, dừng khi thấy mối đe dọa cần đổi vị trí hoặc còn 15 giây.",
+          "switch_if": "Đổi shop nếu thấy bàn đối thủ vượt trội, có cặp chủ lực hoặc chống chịu cần nâng sao và shop hiện tại không hoàn tất cặp.",
+          "confidence": "medium",
+          "unknowns": [
+            "Cặp tướng và số sao trên bàn, hàng chờ",
+            "Sức mạnh và vị trí các bàn đối thủ",
+            "Đối thủ vòng tới"
+          ],
+          "facts": [
+            {
+              "seq": 24,
+              "field": "hp",
+              "value": 72
+            },
+            {
+              "seq": 25,
+              "field": "hp",
+              "value": 56
+            },
+            {
+              "seq": 25,
+              "field": "planning_seconds",
+              "value": 27
+            }
+          ],
+          "evidence_seq": [
+            24,
+            25
+          ]
+        },
+        "billed_run_usage": {
+          "input_tokens": 30680,
+          "cached_input_tokens": 15232,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 380,
+          "reasoning_output_tokens": 78
+        }
+      },
+      "changed": true
+    },
+    {
+      "seq": 29,
+      "snapshot": {
+        "cache_key": "2c7cbe7cc39982bfc3371cf5ea48ab3b8a1c1a14158c8a4f5ca599946fb123b4",
+        "cache_hit": false,
+        "output": {
+          "action": "scout",
+          "alternative": "roll",
+          "rationale": "Còn 7 máu, một đối thủ và 27 giây. Xem đội hình đối thủ trước giúp chỉnh vị trí và giữ 2 vàng khi chưa biết lượt làm mới có đem lại nâng cấp ngay hay không.",
+          "risk": "Scouting có thể làm mất thời gian tìm nâng cấp khi đang thua 3 trận liên tiếp.",
+          "plan": "Xem nhanh đối thủ rồi về chỉnh vị trí và tìm nâng cấp dùng ngay. Dừng làm mới khi có nâng cấp hoặc còn 5 giây để chốt bàn.",
+          "switch_if": "Làm mới ngay nếu bố trí đối thủ đã rõ, bàn đã chỉnh xong và còn đủ thời gian mua quân.",
+          "confidence": "medium",
+          "unknowns": [
+            "Đội hình và vị trí của đối thủ",
+            "Quân và số bản sao trên bàn và ghế dự bị",
+            "Trang bị cụ thể"
+          ],
+          "facts": [
+            {
+              "seq": 29,
+              "field": "hp",
+              "value": 7
+            },
+            {
+              "seq": 29,
+              "field": "players_alive",
+              "value": 2
+            },
+            {
+              "seq": 29,
+              "field": "planning_seconds",
+              "value": 27
+            },
+            {
+              "seq": 29,
+              "field": "reroll_price",
+              "value": 2
+            }
+          ],
+          "evidence_seq": [
+            29
+          ]
+        },
+        "billed_run_usage": {
+          "input_tokens": 28993,
+          "cached_input_tokens": 26240,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 430,
+          "reasoning_output_tokens": 116
+        }
+      },
+      "history": {
+        "cache_key": "f7c7b08c674a51faa6f810fb7df301695b1a0b0fb8aa91efcca1c2de3b3adfd1",
+        "cache_hit": false,
+        "output": {
+          "action": "roll",
+          "alternative": "buy_2",
+          "rationale": "Chỉ còn 2 người, máu giảm từ 25 xuống 7 sau trận thua gần nhất. Đổi shop tốn 2 vàng để tìm nâng cấp ngay. Mua Zeri tốn 5 vàng khi bàn đã đủ 9 quân và chưa thấy cô ấy nâng cấp được đội hình.",
+          "risk": "Có thể tiêu hết vàng mà vẫn không tìm được nâng cấp.",
+          "plan": "Đổi shop từng lần, ưu tiên quân ghép sao hoặc thay vào bàn để mạnh lên ngay. Chừa đủ vàng mua mục tiêu và dừng đổi shop khi cần chốt đội hình trước giao tranh.",
+          "switch_if": "Mua Zeri ở ô 2 nếu kiểm tra thấy cô ấy ghép sao ngay hoặc có thể thay một quân để kích mốc hệ ngay.",
+          "confidence": "medium",
+          "unknowns": [
+            "Danh sách và số sao của quân trên bàn và ghế dự bị",
+            "Trang bị cụ thể",
+            "Đội hình và vị trí của đối thủ cuối"
+          ],
+          "facts": [
+            {
+              "seq": 28,
+              "field": "hp",
+              "value": 25
+            },
+            {
+              "seq": 29,
+              "field": "hp",
+              "value": 7
+            },
+            {
+              "seq": 29,
+              "field": "players_alive",
+              "value": 2
+            },
+            {
+              "seq": 29,
+              "field": "gold",
+              "value": 16
+            }
+          ],
+          "evidence_seq": [
+            28,
+            29
+          ]
+        },
+        "billed_run_usage": {
+          "input_tokens": 30978,
+          "cached_input_tokens": 15232,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 437,
+          "reasoning_output_tokens": 98
+        }
+      },
+      "changed": true
+    }
+  ],
+  "source": "https://www.youtube.com/watch?v=x_6RT4-gby0"
+}

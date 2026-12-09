@@ -9,7 +9,7 @@ import subprocess
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
 
-from tft_sim.teacher_context import teacher_prompt
+from tft_sim.teacher_context import teacher_prompt, available_choices, validate_explanation
 
 CHOICES = ["hold", "roll", "level", "scout", "abstain"]
 
@@ -32,7 +32,7 @@ def query(model, prompt):
     return {"output": json.loads(reply), "usage": usage}
 
 
-def decision(model, prompt, cache, allowed_seqs, *, cache_only=False):
+def decision(model, prompt, cache, allowed_seqs, *, cache_only=False, visible=None, cutoff=None):
     key = hashlib.sha256(json.dumps(["codex-exec-v1", model, prompt], ensure_ascii=False).encode()).hexdigest()
     path = cache / (key + ".json")
     hit = path.is_file()
@@ -40,7 +40,9 @@ def decision(model, prompt, cache, allowed_seqs, *, cache_only=False):
         raise FileNotFoundError(f"Missing cached teacher response {key}")
     record = json.loads(path.read_text("utf8")) if hit else query(model, prompt)
     answer = record["output"]
-    if (answer["action"] not in CHOICES or answer["alternative"] not in CHOICES
+    if visible is not None:
+        validate_explanation(answer, visible, cutoff, available_choices(visible[cutoff]))
+    elif (answer["action"] not in CHOICES or answer["alternative"] not in CHOICES
             or answer["action"] == answer["alternative"] or not isinstance(answer["switch_if"], str)
             or not answer["switch_if"].strip() or not isinstance(answer["evidence_seq"], list)
             or not answer["evidence_seq"] or any(type(i) is not int or i not in allowed_seqs
@@ -54,7 +56,9 @@ def decision(model, prompt, cache, allowed_seqs, *, cache_only=False):
             "billed_run_usage": None if hit else record.get("usage")}
 
 
-def compare(data, model, cache, *, cache_only=False):
+def compare(data, model, cache, *, cache_only=False, legacy=False):
+    if legacy and not cache_only:
+        raise ValueError("Legacy responses can only be replayed")
     cache.mkdir(parents=True, exist_ok=True)
     match, seat = data["match_id"], data["seat"]
     events = [e for e in data["events"] if e["match_id"] == match and e["seat"] == seat]
@@ -62,8 +66,13 @@ def compare(data, model, cache, *, cache_only=False):
         selected = [e for e in events if e["seq"] == seq]
         row = {"seq": seq}
         for mode, timeline in [("snapshot", selected), ("history", events)]:
-            prompt = teacher_prompt(match, seat, timeline, seq, CHOICES)
-            row[mode] = decision(model, prompt, cache, {e["seq"] for e in timeline if e["seq"] <= seq},
+            visible = {e["seq"]: e["observation"] for e in timeline if e["seq"] <= seq}
+            if seq not in visible:
+                raise ValueError("Missing current observation")
+            choices = CHOICES if legacy else available_choices(visible[seq])
+            prompt = teacher_prompt(match, seat, timeline, seq, choices, legacy=legacy)
+            row[mode] = decision(model, prompt, cache, set(visible), cutoff=seq,
+                                 visible=None if legacy else visible,
                                  cache_only=cache_only)
         row["changed"] = row["snapshot"]["output"]["action"] != row["history"]["output"]["action"]
         return row
@@ -78,11 +87,14 @@ if __name__ == "__main__":
     parser.add_argument("--cache", type=Path, required=True)
     parser.add_argument("--model", default="gpt-6.2-sol")
     parser.add_argument("--cache-only", action="store_true", help="Fail on a miss without calling the model")
+    parser.add_argument("--legacy", action="store_true", help="Replay archived v1 decisions only")
     args = parser.parse_args()
+    if args.legacy and not args.cache_only:
+        parser.error("--legacy requires --cache-only")
     raw = args.timeline.read_bytes()
     data = json.loads(raw.decode("utf-8-sig"))
-    rows = compare(data, args.model, args.cache, cache_only=args.cache_only)
-    report = dict(match_id=data["match_id"], input_sha256=hashlib.sha256(raw).hexdigest(),
+    rows = compare(data, args.model, args.cache, cache_only=args.cache_only, legacy=args.legacy)
+    report = dict(schema="v1" if args.legacy else "v2", match_id=data["match_id"], input_sha256=hashlib.sha256(raw).hexdigest(),
                   model=args.model, comparisons=rows, source=data.get("source"))
     args.report.write_text(json.dumps(report, ensure_ascii=False, indent=2)+"\n", encoding="utf8")
     print([(r["seq"], r["snapshot"]["output"]["action"], r["history"]["output"]["action"]) for r in rows])

@@ -7,7 +7,8 @@ from pathlib import Path
 
 
 def action_proxy(action, observation):
-    if action not in {"hold", "roll", "level", "scout", "abstain"}:
+    buy = re.fullmatch(r"buy_([1-5])", action)
+    if not buy and action not in {"field_unit", "hold", "roll", "level", "scout", "abstain"}:
         raise ValueError(f"Unexpected teacher action: {action!r}")
     result = {"action": action}
     if action == "abstain":
@@ -17,7 +18,14 @@ def action_proxy(action, observation):
     gold = observation.get("gold")
     if type(gold) is not int or gold < 0:
         return {**result, "status": "gold_unobserved"}
-    if action == "roll":
+    if buy:
+        shop = observation.get("shop") or []
+        index = int(buy.group(1)) - 1
+        slot = shop[index] if index < len(shop) else None
+        if not isinstance(slot, list) or len(slot) != 2 or type(slot[1]) is not int or slot[1] < 0:
+            return {**result, "status": "unknown_shop_price"}
+        cost = slot[1]
+    elif action == "roll":
         cost = observation.get("reroll_price", 2)
         if type(cost) is not int or cost < 0:
             return {**result, "status": "unknown_reroll_price"}
@@ -75,7 +83,8 @@ def evaluate(timeline_bytes, report):
         "evidence_kind": "synthetic", "input_source": timeline.get("source"),
         "metric": "hypothetical immediate economy on recorded observations",
         "assumptions": {
-            "hold_and_scout": "no immediate spend; scouting value is unmeasured",
+            "buy_N": "displayed price of one shop slot",
+            "hold_field_and_scout": "no immediate spend; scouting value is unmeasured",
             "roll": "one refresh only; assume cost 2 unless observed; no shop purchases",
             "level": "reach next displayed XP threshold immediately; 4 gold per 4 XP",
             "interest": "normal floor(gold/10) capped at 5 before other income",

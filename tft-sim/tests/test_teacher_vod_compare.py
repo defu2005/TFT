@@ -37,7 +37,7 @@ class CacheTests(unittest.TestCase):
         import hashlib
 
         root = Path(__file__).resolve().parents[2]
-        for name, suffix in [("robin", ""), ("w24", "-segment")]:
+        for name, suffix in [("robin", ""), ("w24", "-segment"), ("robin-rich", "")]:
             raw = (root / f"manifests/evidence/m1-teacher-{name}{suffix}.json").read_bytes()
             report = json.loads((root / f"tft-sim/results/fixed/m1-teacher-{name}-ab.json").read_text("utf8"))
             self.assertEqual(hashlib.sha256(raw).hexdigest(), report["input_sha256"])
@@ -48,10 +48,20 @@ class CacheTests(unittest.TestCase):
                         rec = pair[mode]
                         (cache / (rec["cache_key"] + ".json")).write_text(
                             json.dumps({"output": rec["output"]}), encoding="utf8")
-                replay = ab.compare(json.loads(raw.decode("utf-8-sig")), report["model"], cache, cache_only=True)
+                replay = ab.compare(json.loads(raw.decode("utf-8-sig")), report["model"], cache, cache_only=True, legacy=name != "robin-rich")
                 self.assertEqual([r["seq"] for r in replay], [r["seq"] for r in report["comparisons"]])
                 for actual, expected in zip(replay, report["comparisons"]):
                     self.assertEqual(actual["changed"], expected["changed"])
                     for mode in ("snapshot", "history"):
                         self.assertTrue(actual[mode]["cache_hit"])
                         self.assertEqual(actual[mode]["output"], expected[mode]["output"])
+
+    def test_unexplained_output_never_enters_cache(self):
+        data = dict(match_id="m", seat=1, decision_seqs=[1], events=[
+            dict(match_id="m", seat=1, seq=1, observation={"gold": 20})])
+        reply = {"output": {"action": "hold", "alternative": "roll", "switch_if": "HP drops",
+                            "evidence_seq": [1]}}
+        with tempfile.TemporaryDirectory() as temp, patch.object(ab, "query", return_value=reply):
+            with self.assertRaises(ValueError):
+                ab.compare(data, "test", Path(temp))
+            self.assertEqual(list(Path(temp).iterdir()), [])

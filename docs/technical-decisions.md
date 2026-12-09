@@ -43,3 +43,7 @@ Theo PO, dùng chuỗi quan sát của một ghế; snapshot đơn làm đối c
 ## 2026-12-09 · Đo tác dụng của lịch sử trận với teacher
 
 Dùng cùng model và cùng mốc cho hai nhánh. Chỉ gửi quan sát của ghế POV đến thời điểm quyết định. Tách nhãn đối chiếu khỏi prompt. Lưu phản hồi đã kiểm theo SHA-256 của phiên bản runner, model và prompt ở ngoài Git, cho phép phát lại bằng `--cache-only`. Khi đo dao động phải dùng thư mục cache mới. Giữ snapshot làm đối chứng vì lần đổi lệnh ở 5-2 chưa lặp lại ổn định. [Runner](../tft-sim/scripts/teacher_vod_compare.py) · [Kết quả và bàn giao](handoffs/m1-interaction-contract.md).
+
+## 2026-12-09 · Teacher v2 giải thích quyết định và dẫn dữ kiện
+
+Thay mặc định của pilot v1 bằng [prompt v2](../tft-sim/src/tft_sim/teacher_context.py). Bổ sung shop, số quân trên sân và ghế, hệ, số quân mang đồ, thời gian và số người còn sống ở chín mốc. Cho mua theo ô và đưa quân vào sân để tránh ép teacher chọn giữ vàng khi còn ô trống. Yêu cầu nêu lý do so với phương án khác, rủi ro, kế hoạch và điều kiện dừng, điều kiện đổi ý, dữ liệu thiếu và độ tin cậy tự đánh giá. Kiểm giá trị và mốc trích dẫn trước khi lưu và khi đọc cache. V1 chỉ dùng phát lại. [Dữ liệu](../manifests/evidence/m1-teacher-robin-rich.json) · [18 quyết định](../tft-sim/results/fixed/m1-teacher-robin-rich-ab.json) · [Kiểm thử](../tft-sim/tests/test_teacher_context.py).

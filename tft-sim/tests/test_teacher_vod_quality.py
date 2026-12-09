@@ -41,3 +41,9 @@ class VodProxyTests(unittest.TestCase):
             quality.evaluate(raw + b" ", report)
         with self.assertRaises(ValueError):
             quality.evaluate(raw, dict(report, comparisons=[]))
+
+    def test_deploy_and_shop_price(self):
+        obs = dict(self.obs, shop=[None, ["Braum", 3]])
+        self.assertEqual(quality.action_proxy("field_unit", obs)["gold_after"], 20)
+        self.assertEqual(quality.action_proxy("buy_2", obs)["gold_after"], 17)
+        self.assertEqual(quality.action_proxy("buy_1", obs)["status"], "unknown_shop_price")
