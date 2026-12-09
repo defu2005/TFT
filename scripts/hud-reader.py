@@ -65,6 +65,9 @@ class WindowCapture:
         self.get_dibits.restype = ctypes.c_int
 
     def read(self):
+        if self.backend == "screen":
+            # The pilot may request screen capture from a worker thread.
+            ctypes.windll.user32.SetThreadDpiAwarenessContext(ctypes.c_void_p(-4))
         try:
             return self.capture_client()
         except self.error as exc:

@@ -260,8 +260,34 @@ class PendingField:
         return dict(outcome, plannedAt=self.index, elapsedMs=round(elapsed, 2))
 
 
-def verify_planning_frame(capture, original, decision, *, recheck=None, context=None):
-    return verify_captured_frame(capture.read(), original, decision, recheck=recheck, context=context)
+class CaptureTimeout(RuntimeError):
+    """Desktop capture did not return within the remaining observation budget."""
+
+
+def bounded_capture(read, deadline):
+    response = Future()
+    if deadline <= time.perf_counter():
+        raise CaptureTimeout("Desktop capture deadline already elapsed")
+
+    def capture_frame():
+        try:
+            response.set_result(read())
+        except Exception as error:
+            response.set_exception(error)
+
+    Thread(target=capture_frame, daemon=True).start()
+    try:
+        frame = response.result(timeout=max(0, deadline - time.perf_counter()))
+        if time.perf_counter() >= deadline:
+            raise TimeoutError
+        return frame
+    except TimeoutError as error:
+        raise CaptureTimeout("Desktop capture exceeded its deadline") from error
+
+
+def verify_planning_frame(capture, original, decision, *, recheck=None, context=None, read_frame=None):
+    fresh = (read_frame or capture.read)()
+    return verify_captured_frame(fresh, original, decision, recheck=recheck, context=context)
 
 
 def verify_captured_frame(fresh, original, decision, *, recheck=None, context=None):
@@ -507,12 +533,27 @@ def main(*, local_canvas=None):
         confirmed_pbe_actions = 0
         evidence = SessionEvidence(args.evidence_dir, checkpoint_hash, mode) if args.evidence_dir else None
         stop_reason = "interrupted"
+
+        def read_frame():
+            if not pbe_mouse:
+                return capture.read()
+            deadline = time.perf_counter() + 1
+            if shop_deadline is not None:
+                deadline = min(deadline, shop_deadline)
+            if pending_field is not None:
+                deadline = min(deadline, pending_field.started + args.field_feedback_ms/1000)
+            return bounded_capture(capture.read, deadline)
+
         try:
             for index in range(args.samples):
                 start = time.perf_counter()
                 capture_error = None
+                capture_timed_out = False
                 try:
-                    image = capture.read()
+                    image = read_frame()
+                except CaptureTimeout as error:
+                    image, capture_error = None, str(error)
+                    capture_timed_out = True
                 except OSError as error:
                     image, capture_error = None, str(error)
                 captured = time.perf_counter()
@@ -537,7 +578,8 @@ def main(*, local_canvas=None):
                         break
                     continue
                 if image is None:
-                    record["missing"] = "window_lost" if capture.lost else "capture_unavailable"
+                    record["missing"] = ("capture_timeout" if capture_timed_out else
+                                         "window_lost" if capture.lost else "capture_unavailable")
                     if capture_error:
                         record["captureError"] = capture_error
                 elif reason := anchors.check(image):
@@ -567,7 +609,8 @@ def main(*, local_canvas=None):
                             if not capture.same_window():
                                 return "window_lost"
                             return reason
-                        reason = verify_planning_frame(capture, image, decision, recheck=recheck, context=anchors.check)
+                        reason = verify_planning_frame(capture, image, decision, recheck=recheck,
+                                                       context=anchors.check, read_frame=read_frame)
                         age_ms = (time.perf_counter()-refreshed_at)*1000
                         record["refreshAgeMs"] = round(age_ms,2)
                         return reason or ("refresh_expired" if age_ms > args.max_refresh_age_ms else None)
@@ -577,7 +620,7 @@ def main(*, local_canvas=None):
                             "status": "replan", "reason": "empty_hex_reference_missing"}
                         if field["status"] == "planned":
                             started = time.perf_counter()
-                            latest = capture.read()
+                            latest = read_frame()
                             if latest is None or not capture.same_window():
                                 field = {"status": "replan", "reason": "window_lost"}
                             elif reason := anchors.check(latest):
@@ -697,8 +740,11 @@ def main(*, local_canvas=None):
                     break
             else:
                 stop_reason = "sample_limit"
-        except OcrTimeout:
-            stop_reason = "shop_feedback_timeout" if shop_deadline is not None else "ocr_timeout"
+        except (OcrTimeout, CaptureTimeout) as error:
+            if isinstance(error, CaptureTimeout):
+                stop_reason = "capture_timeout"
+            else:
+                stop_reason = "shop_feedback_timeout" if shop_deadline is not None else "ocr_timeout"
             record.update(missing=stop_reason, captureMonotonicSeconds=captured,
                           totalMs=round((time.perf_counter()-start)*1000,2))
             if final := observer.finish(stop_reason):

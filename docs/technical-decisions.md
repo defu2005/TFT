@@ -236,3 +236,7 @@ Khi nhận đủ danh tính shop nhưng thiếu đúng một giá, policy thử 
 ## 2026-12-09 · Xử lý phát hiện từ audit tích hợp PBE
 
 Audit GPT gateway kiểm revision 1b311860 và xác nhận một thao tác chờ tại một thời điểm, cùng liên kết từ biên nhận tới frame đã gửi. Sửa hai điểm trước ca multi-action. Biên nhận roll yêu cầu nhận diện đủ shop trước/sau, nhận đúng thay đổi giá vàng và giữ nguyên XP. Khi nhận dấu hiệu màn hình kết quả nhưng hạng chưa đọc được hoặc khớp nhiều hạng, giữ bằng chứng và dừng phát thao tác trong frame đó. Còn mở kiểm tra timeout trong quá trình chụp thật, xác nhận danh tính quân sau kéo và đối chiếu môi trường qua lobby đã được PO xác nhận. [Audit](https://chatgpt.com/c/6b195564-c90c-83ec-820c-9107a0192a61) · [Runner](../scripts/window-student.py) · [Biên nhận roll](../tft-sim/scripts/replay_hud_purchase.py).
+
+## 2026-12-09 · Hạn chờ chụp HUD trong phiên PBE
+
+Runner PBE chờ tối đa một giây cho từng ảnh desktop và rút ngắn theo hạn xác nhận hành động đang chờ. Khi capture hết hạn, runner ghi biên nhận chưa xác nhận và kết thúc phiên thay vì gửi tiếp. Dùng thread riêng để một lời gọi capture đang treo không giữ vòng điều khiển. Thread chụp đặt DPI vật lý như thread chính. Bài kiểm thử gây stall có kiểm soát và xác nhận không có lần gửi thứ hai. Vẫn cần đo trên phiên PBE thật. [Runner](../scripts/window-student.py) · [Kiểm thử](../scripts/test_window_student.py).

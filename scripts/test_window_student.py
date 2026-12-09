@@ -259,7 +259,8 @@ def test_shop_loop_stops_after_contradiction_and_skips_final_new_dispatch(tmp_pa
     purchased = dict(original, gold=4, shopSlots=[{"kind": "empty"}, *original["shopSlots"][1:]])
     purchased_twice = dict(purchased, gold=3, shopSlots=[
         purchased["shopSlots"][0], {"kind": "empty"}, *purchased["shopSlots"][2:]])
-    for outcome, samples in (("final_sample", 2), ("contradiction", 5), ("timeout", 5), ("pbe", 7)):
+    for outcome, samples in (("final_sample", 2), ("contradiction", 5), ("timeout", 5),
+                             ("pbe", 7), ("pbe_capture_stall", 5)):
         reads = iter([original, original, purchased, purchased, purchased_twice]
                      if outcome == "pbe" else [original, original, other_slot])
         dispatched = []
@@ -276,13 +277,22 @@ def test_shop_loop_stops_after_contradiction_and_skips_final_new_dispatch(tmp_pa
             "--samples", str(samples), "--self-planning", "--planning-reference", str(reference),
             "--view-box", "18", "18", "23", "23", "--phase-box", "38", "38", "43", "43",
         ]
-        if outcome == "pbe":
-            evidence = tmp_path / "pbe-evidence"
+        if outcome.startswith("pbe"):
+            evidence = tmp_path / outcome
             argv.extend(["--pbe-max-actions", "2", "--evidence-dir", str(evidence)])
             monkeypatch.setattr(pbe_mouse, "PbeMouse", lambda _: SimpleNamespace(
                 dispatch=lambda plan, size: dispatched.append(plan)))
         monkeypatch.setattr(sys, "argv", argv)
-        module.main(local_canvas=None if outcome == "pbe" else object())
+        if outcome == "pbe_capture_stall":
+            original_capture = module.bounded_capture
+
+            def stalled_after_dispatch(read_frame, deadline):
+                if dispatched:
+                    raise module.CaptureTimeout
+                return original_capture(read_frame, deadline)
+
+            monkeypatch.setattr(module, "bounded_capture", stalled_after_dispatch)
+        module.main(local_canvas=None if outcome.startswith("pbe") else object())
         events = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
         final = events[-1]
         assert not final["executed"]
@@ -295,6 +305,10 @@ def test_shop_loop_stops_after_contradiction_and_skips_final_new_dispatch(tmp_pa
         elif outcome == "timeout":
             assert len(dispatched) == 1 and len(events) == 3
             assert final["unresolvedPlan"]["reason"] == "shop_feedback_timeout"
+        elif outcome == "pbe_capture_stall":
+            assert len(dispatched) == 1 and len(events) == 3
+            assert final["pbeReceipt"] == {"actionFrame": 1, "confirmed": False}
+            assert final["unresolvedPlan"]["reason"] == "capture_timeout"
         else:
             assert [plan["gesture"]["target"] for plan in dispatched] == ["shop:1", "shop:2"]
             assert [row["frame"] for row in events if row["executed"]] == [1, 3]
@@ -381,3 +395,18 @@ def test_match_result_requires_two_consecutive_frames_and_keeps_evidence(tmp_pat
         "placement": 3, "confirmed": True, "frame": 3, "corroboratingFrame": 2,
     }
     assert {item["frame"] for item in summary["finalFrames"]} == {2, 3}
+
+
+def test_capture_deadline_returns_when_native_worker_is_stalled():
+    from threading import Event
+    import time
+    import pytest
+
+    released = Event()
+    started = time.perf_counter()
+    try:
+        with pytest.raises(module.CaptureTimeout):
+            module.bounded_capture(released.wait, started + 0.1)
+        assert time.perf_counter() - started < 2
+    finally:
+        released.set()
