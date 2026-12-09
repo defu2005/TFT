@@ -226,6 +226,20 @@
       "dispatched": false,
       "decodedVideoFramePngSha256": "e39f0f4a88c83d5ebc51141f63b3dca427167b0c07066b5c7727472db3de87ad"
     },
+    "consecutiveRerolls": {
+      "source": "checkpoint",
+      "rerolls": [
+        {"dispatch": 1678, "receipt": 1679, "goldBefore": 13, "goldAfter": 11},
+        {"dispatch": 1681, "receipt": 1682, "goldBefore": 11, "goldAfter": 9}
+      ],
+      "frameHashes": {
+        "1678": "cf00c8fa67407ebfcc8c7a4aed5b909fbd1ef0188bfccbfcf053886aa7c4176c",
+        "1679": "99c6e8b60a69ee730e090f79db734c2658deb93edae394100477bdce86d7b856",
+        "1681": "0623ad926c4e4b613a1bf2b8063aacc8bd54ce01e153b41cf4524de9196a8ef5",
+        "1682": "e44308dcbc391d895fc58ae2ef70dd3fad3851aa0eeaa5ef8ba9aa26e560b739"
+      },
+      "scope": "Each reroll confirmed separately by the expected gold deduction and changed shop offers."
+    },
     "augment": {
       "dispatch": 655,
       "receipt": 657,
