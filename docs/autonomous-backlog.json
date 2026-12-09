@@ -281,11 +281,11 @@
       "status": "in_progress",
       "priority": 2,
       "owner_tier": "sim",
-      "branch": "codex/m0-readiness-20261209",
+      "branch": "codex/m1-parallel-evidence",
       "verification": [
         "Reproduce full lobby and confirm transitions on patch-verified observations"
       ],
-      "notes": "Synthetic lobby work started. Set 19 fidelity tracked separately."
+      "notes": "1B: partial W26 economy evidence, action and patch unknown. 1C: self-alias invariance in public macro evaluator. 1E: paired synthetic sensitivity checks. Full observation boundary, patch verification and placement gate remain open."
     }
   ]
 }

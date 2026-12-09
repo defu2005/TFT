@@ -225,6 +225,7 @@ def evaluate_macro_actions(
             1
             for key, row in tracker.players.items()
             if key != self_key
+            and not row.get("is_self")
             and not row.get("eliminated")
             and (row.get("last_scouted_s") is None or now_val - float(row["last_scouted_s"]) > 120.0)
         )
