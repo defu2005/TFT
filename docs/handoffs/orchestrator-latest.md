@@ -3,6 +3,13 @@
 > Tài liệu bàn giao chuẩn theo hợp đồng trong [`docs/agents/handoff.md`](../agents/handoff.md#hợp-đồng-bàn-giao-orchestrator-orchestrator-handoff-contract).
 > Mọi orchestrator (Antigravity, Claude Code, Codex, Cursor, Gemini CLI, ChatGPT Web, hoặc người điều phối) đều có thể đọc và tiếp quản ngay mà không cần lịch sử phiên chat cũ.
 
+## Cập nhật ca 10/12/2026 · M1 nhặt thưởng trên màn hình
+
+- Worktree đang giữ nhánh `codex/gpt-distillation-pilot`. Hai commit `c810c24a` và `ab76f850` lưu registry, biên nhận, replay và bằng chứng đã có. Các thống kê dưới đây thuộc snapshot lịch sử và không thay cho kết quả M1 này.
+- Registry hỗ trợ khai báo theo lớp, chỉ xanh mặc định được cấp đích bấm. Trắng/xám, vàng và vàng rời chạy quan sát trong cấu hình local. Lượt thử khoanh vùng tạm thời đã gửi một click vào orb trắng/xám, ảnh sau thấy đích biến mất, số dư vẫn 19. Phần thưởng chưa xác minh. Lượt thử phải nối recorder nên không dùng làm nghiệm thu tự chơi trọn trận.
+- Kho Drive đã cung cấp nguồn Twitch 2947426334 Game 03 Part 007. Trích riêng +44 đến +56 giây để xem đồng rời và số dư HUD. Giữ mã nguồn gốc khi chia tập; ngày giờ quay, khu vực và patch chính xác của clip này còn chưa xác minh. Không dùng tập kín để tìm mẫu.
+- Việc tiếp theo chạy song song: A tìm mẫu kim cương, orb mảnh và đe có trước/sau. B tìm ca vàng rời trên nguồn độc lập và ca âm khi đồng đang bay. C thử biên nhận mới và đọc phần thưởng trong bench/kho/bảng chọn. D giữ replay xuyên suốt orb → đồng → số dư → roll, kiểm việc đếm đôi. Các lượt Live cần ghi rõ foreground, code revision, nhãn fallback và xác nhận độc lập. [Kế hoạch](../superpowers/plans/2026-12-10-loot-pickup.md) · [Bằng chứng M1](../../manifests/evidence/m1-loot-vision-intake.json).
+
 ## 1. Metadata
 
 - **Lần kiểm tra:** 2026-12-09T09:52:51+07:00
