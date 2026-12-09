@@ -1,4 +1,5 @@
 """Matched synthetic macro distillation pilot. Run with pinned TFT_GOAT on PYTHONPATH."""
+import argparse
 import hashlib
 import json
 import sys
@@ -104,17 +105,17 @@ def labels(rows):
     return by_id, cached
 
 
-def train(rows, ranks, distilled):
+def train(rows, ranks, teacher_weight):
     x = np.stack([features(row) for row in rows])
     y = np.eye(3)[[r["demo"] for r in rows]]
     mask = np.zeros_like(y, dtype=bool)
     for i, row in enumerate(rows):
         mask[i,row["legal"]] = True
-        if distilled:
+        if teacher_weight:
             order = ranks[i]
             weights = np.arange(len(order), 0, -1, dtype=float)
-            y[i] *= .5
-            y[i,order] += .5 * weights / weights.sum()
+            y[i] *= 1 - teacher_weight
+            y[i,order] += teacher_weight * weights / weights.sum()
     gen = np.random.default_rng(31)
     w = gen.normal(0,.2,(x.shape[1],12))
     v = gen.normal(0,.2,(12,3))
@@ -147,16 +148,43 @@ def evaluate(weights,seeds):
                 rejects=sum(n for _,n in games))
 
 
+def compare_teacher_weights(rows, ranks, pin):
+    seeds = range(748000, 748024)
+    report = dict(engine=pin, evidence="synthetic", seeds=list(seeds), updates=64,
+                  teacher_cache_sha256=hashlib.sha256(CACHE.read_bytes()).hexdigest())
+    for name, weight in (("A", 0), ("B", 0.5), ("C", 1)):
+        checkpoints = train(rows, ranks, weight)
+        agreement = {}
+        for step, (w, v, _) in checkpoints.items():
+            hits = 0
+            for i, row in enumerate(rows):
+                scores = np.tanh(features(row) @ w) @ v
+                pick = max(row["legal"], key=lambda a: scores[a])
+                hits += pick == ranks[i][0]
+            agreement[step] = hits
+        report[name] = dict(teacher_weight=weight, train_top1_hits=agreement,
+                            train_count=len(rows), final=evaluate(checkpoints[64], seeds))
+    for ref in ("A", "B"):
+        delta = np.subtract(report["C"]["final"]["lobby_means"], report[ref]["final"]["lobby_means"])
+        report["C_minus_"+ref] = dict(mean=float(delta.mean()), ci95=bootstrap_ci(delta))
+    (OUT/"m1-distill-direct.json").write_text(json.dumps(report, indent=2)+"\n", encoding="utf8")
+
+
 def main():
     pin = revision(Path(tft_goat.__file__).parent)
     if pin != "d5358e9402569f745bea81b61c5aed0500c57d66":
         raise ValueError("Unexpected engine revision")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--direct-teacher", action="store_true")
+    args = parser.parse_args()
     rows = collect()
     ranks,cache = labels(rows)
+    if args.direct_teacher:
+        return compare_teacher_weights(rows, ranks, pin)
     report = dict(engine=pin, evidence="synthetic", teacher_seconds=cache["teacher_seconds"],
                   rows=rows, teacher_top1_differs=sum(ranks[i][0]!=r["demo"] for i,r in enumerate(rows)))
     for name in ("A","B"):
-        checkpoints = train(rows,ranks,name=="B")
+        checkpoints = train(rows,ranks,0.5 if name == "B" else 0)
         curve = {k:evaluate(weights,range(746000,746008)) for k,weights in checkpoints.items()}
         report[name] = dict(curve=curve, first_target=next((k for k,v in curve.items() if v["mean"]<=4.5),None),
                             final=evaluate(checkpoints[64],range(747000,747024)))

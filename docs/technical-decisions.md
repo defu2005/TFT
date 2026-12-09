@@ -70,3 +70,6 @@ Policy hồi quy khởi tạo callable theo ghế và trận. Lưu lại API cũ
 
 ### 2026-12-09 — M1 GPT policy distillation pilot
 Compare demonstration-only supervision with a 50/50 mixture of demonstration and ranked GPT Extra High action targets. Keep architecture, public information, training budget, execution and opponents fixed. Prefer this comparison over scaling self-play immediately because it isolates the marginal value of teacher labels. Use synthetic demonstrations while observed Robin actions lack training approval. [Protocol](superpowers/plans/2026-12-08-tft-coach-roadmap.md) · [Runner](../tft-sim/scripts/distill_macro_pilot.py).
+
+### 2026-12-09 — Direct GPT supervision versus mixed labels
+Add a third arm with teacher weight 1.0 to isolate how much of the cached ranking a student can learn. Keep demonstration-only and 50/50 controls, features, initialization, training states and updates fixed. Report top-choice agreement on training inputs separately from placement on new paired seeds 748000–748023. This experiment measures the effect of the supervision objective under synthetic rules. [Runner](../tft-sim/scripts/distill_macro_pilot.py) · [Results](../tft-sim/results/fixed/m1-distill-direct.json).
