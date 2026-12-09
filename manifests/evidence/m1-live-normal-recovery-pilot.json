@@ -252,5 +252,24 @@
         "657": "20d7cce3a8ea49182e5818498c1eae55f69c2aa0db7d65b3a1413e61808be0b2"
       }
     }
+  },
+  "blueOrbInventoryPickup": {
+    "runId": "live-20261209210943-04a11b79",
+    "round": "2-7",
+    "dispatch": 2676,
+    "firstInventoriedFrame": 2681,
+    "receipt": 2682,
+    "videoCorroborationSeconds": 926.0,
+    "orbCenter": [892, 384],
+    "waypoint": 0,
+    "originalReceipt": "target_disappeared",
+    "replayedReceipt": "matches_proposal",
+    "inventorySlotAdded": 3,
+    "goldBefore": 20,
+    "goldAfter": 20,
+    "frameHashes": {
+      "2676": "dbf789d96ff361bcbf7638d1b1ff54d34cf7f8fc49016941be7541bee5cbb160",
+      "2682": "7e5e26b1ff38ecaa094b6c33eb54ab3201f788839e40c133cb1bddc28f5633ba"
+    }
   }
 }

@@ -327,6 +327,8 @@ def audit_payload(summary, events):
                 "lootTarget": observed.get("target"), "goldDelta": observed.get("goldDelta"),
                 "goldObservedDelta": observed.get("goldObservedDelta"),
             }
+            if "inventorySlotAdded" in observed:
+                actions[receipt["actionFrame"]]["receipt"]["inventorySlotAdded"] = observed["inventorySlotAdded"]
             if "observedPoint" in observed:
                 actions[receipt["actionFrame"]]["receipt"].update(
                     observedPoint=observed["observedPoint"], unitIdentityVerified=observed.get("unitIdentityVerified"))

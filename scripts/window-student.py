@@ -962,7 +962,7 @@ def main(*, local_canvas=None, argv=None, frame_sink=None, stop_requested=None, 
     from pbe_mouse import DispatchRefused, PbeMouse
     from tft_hud_ocr.augment_choices import HEADER, TITLES, crop, shows_augment_layout
     from tft_hud_ocr.match_result import shows_match_result
-    from tft_local_vision.loot_receipt import PickupReceipt
+    from tft_local_vision.loot_receipt import PickupReceipt, inventory_slots
     from tft_local_vision.inspection_layout import BenchVacancy
 
     bench_vacancy = None
@@ -1230,7 +1230,8 @@ def main(*, local_canvas=None, argv=None, frame_sink=None, stop_requested=None, 
                                             and math.dist(coin["point"], pending_loot.point) <= image.width * .05)
                         record["lootOutcome"] = pending_loot.attempt.update(
                             index, state, hud, same_round=PlanningAnchors.compare(pending_loot.round_crop, loot_round_crop(image), .98),
-                            spawned_coin=spawned_coin, expired=time.perf_counter() >= pending_loot.deadline)
+                            spawned_coin=spawned_coin, expired=time.perf_counter() >= pending_loot.deadline,
+                            inventory=inventory_slots(image) if live_normal and state == "absent" else None)
                     else:
                         record["lootOutcome"] = pending_loot.observe(state, hud)
                     if captured >= pending_loot.deadline and record["lootOutcome"]["status"] == "waiting":
@@ -1487,7 +1488,8 @@ def main(*, local_canvas=None, argv=None, frame_sink=None, stop_requested=None, 
                                 elif action is record.get("lootPlan"):
                                     attempt = round_crop = existing_coin = None
                                     if kind := action.get("lootClass"):
-                                        attempt = PickupReceipt(index, hud, target=action["gesture"]["target"])
+                                        attempt = PickupReceipt(index, hud, target=action["gesture"]["target"],
+                                                                inventory=inventory_slots(dispatch_refresh[0]) if live_normal else None)
                                         round_crop = loot_round_crop(dispatch_refresh[0])
                                         existing_coin = loot_orb.find(dispatch_refresh[0], expected="loose_coin", allow_multiple=True)
                                     timeout = 4.5 if attempt else 3

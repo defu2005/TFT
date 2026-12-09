@@ -53,3 +53,16 @@ def test_pickup_timeout_distinguishes_still_visible_loot_from_an_uncertain_view(
     changed = PickupReceipt(4, hud(5), target="loot:blue_orb")
     changed.update(5, "visible", {}, same_round=True)
     assert changed.update(6, "visible", {}, same_round=False, expired=True)["status"] == "waiting"
+
+
+def test_pickup_confirms_a_stable_new_inventory_slot_without_gold_gain():
+    receipt = PickupReceipt(4, hud(5), target="loot:blue_orb", inventory=(1, 2))
+    assert receipt.update(5, "absent", hud(5), same_round=True, inventory=(1, 2, 3))["status"] == "waiting"
+    result = receipt.update(6, "absent", hud(5), same_round=True, inventory=(1, 2, 3))
+    assert result["status"] == "matches_proposal" and result["inventorySlotAdded"] == 3
+    assert "goldDelta" not in result
+
+    changed_round = PickupReceipt(4, hud(5), target="loot:blue_orb", inventory=(1, 2))
+    changed_round.update(5, "absent", hud(5), same_round=False, inventory=(1, 2, 3))
+    assert changed_round.update(6, "absent", hud(5), same_round=True,
+                                inventory=(1, 2, 3))["status"] == "ambiguous_reward"
