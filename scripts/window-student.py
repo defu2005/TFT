@@ -87,9 +87,43 @@ class PlanningAnchors:
         return None
 
 
+class FieldDestination:
+    """One operator-labeled empty board cell in the planning reference."""
+
+    def __init__(self, reference, box):
+        x, y, right, bottom = box
+        if not (0 <= x < right <= reference.width and 0 <= y < bottom <= reference.height):
+            raise ValueError("Field destination outside reference")
+        self.size = reference.size
+        self.box = box
+        self.point = [(x+right)//2, (y+bottom)//2]
+        self.empty = reference.crop(box).convert("RGB")
+        if all(low == high for low, high in self.empty.getextrema()):
+            raise ValueError("Uniform field reference")
+
+    def plan(self, image, decision):
+        from client_gesture import plan_gesture
+        from tft_local_vision.inspection_layout import robin_inspection_layout
+        if image.size != self.size or ImageChops.difference(self.empty, image.crop(self.box).convert("RGB")).getbbox():
+            return {"status": "replan", "reason": "empty_hex_unverified"}
+        layout = robin_inspection_layout(image)
+        targets = layout["targets"]
+        if sorted(targets) != decision.get("rosterTargets"):
+            return {"status": "replan", "reason": "field_roster_changed"}
+        bench = sorted((k for k in targets if k.startswith("bench:")), key=lambda k: int(k.split(":")[1]))
+        index = int(decision["proposal"].removeprefix("field_")) - 1
+        if not 0 <= index < len(bench):
+            return {"status": "replan", "reason": "field_source_missing"}
+        targets["hex:destination"] = self.point
+        return {"status": "planned", "gesture": plan_gesture(layout,"position",bench[index],"hex:destination")}
+
+
 def verify_planning_frame(capture, original, decision, *, recheck=None, context=None):
+    return verify_captured_frame(capture.read(), original, decision, recheck=recheck, context=context)
+
+
+def verify_captured_frame(fresh, original, decision, *, recheck=None, context=None):
     from tft_local_vision.inspection_layout import robin_inspection_layout
-    fresh = capture.read()
     if fresh is None or fresh.size != original.size:
         return "capture_changed_during_ocr"
     if context and (reason := context(fresh)):
@@ -140,6 +174,8 @@ def main():
     p.add_argument("--planning-reference", type=Path, help="labeled own-board planning screenshot")
     p.add_argument("--view-box", type=int, nargs=4, help="own-board indicator L T R B in reference pixels")
     p.add_argument("--phase-box", type=int, nargs=4, help="planning indicator L T R B in reference pixels")
+    p.add_argument("--empty-hex-box", type=int, nargs=4,
+                   help="labeled empty own-board cell in planning reference, L T R B with drop point at center")
     args = p.parse_args()
     if args.ocr_worker:
         return ocr_worker()
@@ -151,6 +187,7 @@ def main():
         p.error("Supply a labeled --planning-reference, --view-box and --phase-box")
     with Image.open(args.planning_reference) as reference:
         anchors = PlanningAnchors(reference, args.view_box, args.phase_box)
+        destination = FieldDestination(reference, args.empty_hex_box) if args.empty_hex_box else None
     import numpy as np
     sys.path.insert(0, str(ROOT/"tft-sim/scripts"))
     from propose_hud_image import frame_proposal
@@ -194,6 +231,31 @@ def main():
                     record["refreshAgeMs"] = round(age_ms,2)
                     return reason or ("refresh_expired" if age_ms > args.max_refresh_age_ms else None)
                 plan = observer.feed(index, hud, decision, verify)
+                if decision.get("proposal", "").startswith("field_"):
+                    field = destination.plan(image, decision) if destination else {
+                        "status": "replan", "reason": "empty_hex_reference_missing"}
+                    if field["status"] == "planned":
+                        started = time.perf_counter()
+                        latest = capture.read()
+                        if latest is None or not capture.same_window():
+                            field = {"status": "replan", "reason": "window_lost"}
+                        elif reason := anchors.check(latest):
+                            field = {"status": "replan", "reason": reason}
+                        else:
+                            fresh_plan = destination.plan(latest, decision)
+                            reason = None
+                            if fresh_plan != field:
+                                reason = "field_endpoints_changed"
+                            else:
+                                reason = verify_captured_frame(latest, image, decision, recheck=lambda frame:
+                                    verify_changed_hud(frame, hud, decision, read, model))
+                            if not capture.same_window():
+                                reason = "window_lost"
+                            if (time.perf_counter()-started)*1000 > args.max_refresh_age_ms:
+                                reason = reason or "refresh_expired"
+                            if reason:
+                                field = {"status": "replan", "reason": reason}
+                    record["fieldPlan"] = field
                 record.update(hud=hud, decision=decision, shopPlan=plan, ocrMs=round((recognized-captured)*1000,2),
                               policyMs=round((policy_end-recognized)*1000,2),
                               planMs=round((time.perf_counter()-policy_end)*1000,2))

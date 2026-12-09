@@ -58,3 +58,19 @@ def test_context_change_blocks_refresh_with_identical_shop():
         assert anchors.check(after) == reason
         capture = SimpleNamespace(read=lambda: after)
         assert module.verify_planning_frame(capture, before, {}, context=anchors.check) == reason
+
+def test_field_ordinal_resolves_sparse_bench_and_rechecks_empty_cell():
+    from tft_local_vision.inspection_layout import robin_inspection_layout
+    frame = Image.new("RGB", (1280,720))
+    draw = ImageDraw.Draw(frame)
+    draw.point((500,350), fill="gray")
+    for x in (354,918):
+        draw.rectangle((x-20,480,x+20,482), fill="lime")
+    destination = module.FieldDestination(frame, (480,330,520,370))
+    decision = dict(proposal="field_2", rosterTargets=sorted(robin_inspection_layout(frame)["targets"]))
+    result = destination.plan(frame,decision)
+    assert result["gesture"]["target"] == "bench:8"
+    assert result["gesture"]["events"][-1]["at"] == [500,350]
+    assert result["gesture"]["executed"] is False
+    draw.point((499,350), fill="red")
+    assert destination.plan(frame,decision)["reason"] == "empty_hex_unverified"
