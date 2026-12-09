@@ -11,7 +11,7 @@ import subprocess
 import sys
 import time
 
-from PIL import Image
+from PIL import Image, ImageChops
 
 ROOT = Path(__file__).resolve().parents[1]
 PROFILE = ROOT / "packages/hud-ocr/profiles/set19-1080p.json"
@@ -60,6 +60,24 @@ def open_reader(distro):
             process.stdin.close()
 
 
+def verify_planning_frame(capture, original, decision):
+    from tft_local_vision.inspection_layout import robin_inspection_layout
+    fresh = capture.read()
+    if fresh is None or fresh.size != original.size:
+        return "capture_changed_during_ocr"
+    width, height = fresh.size
+    # Recheck shop cards, economy controls and the expanded player HP sidebar.
+    for box in ((.17,.80,.81,1), (.92,.08,1,.78)):
+        rect = tuple(round(v*n) for v,n in zip(box,(width,height,width,height)))
+        if ImageChops.difference(original.crop(rect), fresh.crop(rect)).getbbox():
+            return "hud_changed_during_ocr"
+    targets = robin_inspection_layout(fresh)["targets"]
+    board = sum(k.startswith("hex:") for k in targets)
+    if (board, len(targets)-board) != (decision["boardCandidates"], decision["benchCandidates"]):
+        return "roster_changed_during_ocr"
+    return None
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--ocr-worker", action="store_true", help=argparse.SUPPRESS)
@@ -76,6 +94,8 @@ def main():
     import numpy as np
     sys.path.insert(0, str(ROOT/"tft-sim/scripts"))
     from propose_hud_image import frame_proposal
+    from replay_hud_purchase import ShopObserver
+    observer = ShopObserver(json.loads(PROFILE.read_text())["shop"])
     capture = runpy.run_path(str(ROOT/"scripts/hud-reader.py"))["WindowCapture"]("window", args.window_handle)
     model_bytes = args.checkpoint.read_bytes()
     checkpoint_hash = hashlib.sha256(model_bytes).hexdigest()
@@ -94,10 +114,17 @@ def main():
                 recognized = time.perf_counter()
                 decision = (frame_proposal(image, hud, model) if capture.same_window()
                             else {"missing": "window_lost"})
-                record.update(hud=hud, decision=decision, ocrMs=round((recognized-captured)*1000,2),
-                              policyMs=round((time.perf_counter()-recognized)*1000,2))
+                policy_end = time.perf_counter()
+                hud["resolution"] = list(image.size)
+                plan = observer.feed(index, hud, decision, lambda: verify_planning_frame(capture, image, decision))
+                record.update(hud=hud, decision=decision, shopPlan=plan, ocrMs=round((recognized-captured)*1000,2),
+                              policyMs=round((policy_end-recognized)*1000,2),
+                              planMs=round((time.perf_counter()-policy_end)*1000,2))
             record.update(captureMs=round((captured-start)*1000,2),
                           totalMs=round((time.perf_counter()-start)*1000,2))
+            if image is None or index+1 == args.samples:
+                if final := observer.finish(record.get("missing", "sample_limit")):
+                    record["unresolvedPlan"] = final
             print(json.dumps(record), flush=True)
             if image is None:
                 break
