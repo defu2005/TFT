@@ -364,7 +364,11 @@ def test_match_result_requires_two_consecutive_frames_and_keeps_evidence(tmp_pat
     assert result.observe(end_screen, 0) == {"placement": 3, "confirmed": False}
     assert result.observe(Image.new("RGB", (40, 20)), 1) is None
     assert result.observe(end_screen, 2) == {"placement": 3, "confirmed": False}
-    assert module.MatchResult([(3, reference), (4, reference)]).observe(end_screen, 3) is None
+    title_only = end_screen.copy()
+    ImageDraw.Draw(title_only).point((25, 5), fill="black")
+    assert result.observe(title_only, 3) == {"placement": None, "confirmed": False}
+    ambiguous = module.MatchResult([(3, reference), (4, reference)]).observe(end_screen, 3)
+    assert ambiguous == {"placement": None, "confirmed": False, "ambiguous": True}
     evidence = module.SessionEvidence(tmp_path / "evidence", "checkpoint", mode="pbe_batch")
     result = module.MatchResult([(3, reference)])
     for frame in (2, 3):

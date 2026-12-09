@@ -149,18 +149,22 @@ class PlanningAnchors:
         length = np.linalg.norm(values)
         return values / length if length else None
 
+    def matches_anchor(self, frame, anchor):
+        if frame.size != self.size:
+            return False
+        _, box, expected = anchor
+        current = frame.crop(box).convert("RGB")
+        if self.min_correlation is None:
+            return ImageChops.difference(expected, current).getbbox() is None
+        observed = self.normalized(current)
+        return observed is not None and float(expected @ observed) >= self.min_correlation
+
     def check(self, frame):
         if frame.size != self.size:
             return "context_resolution_changed"
-        for reason, box, expected in self.anchors:
-            current = frame.crop(box).convert("RGB")
-            if self.min_correlation is None:
-                if ImageChops.difference(expected, current).getbbox():
-                    return reason
-            else:
-                observed = self.normalized(current)
-                if observed is None or float(expected @ observed) < self.min_correlation:
-                    return reason
+        for anchor in self.anchors:
+            if not self.matches_anchor(frame, anchor):
+                return anchor[0]
         return None
 
 
@@ -307,11 +311,15 @@ class MatchResult:
         self.previous = None
 
     def observe(self, image, index):
-        placements = {rank for rank, anchors in self.references
-                      if image is not None and anchors.check(image) is None}
-        if len(placements) != 1:
+        result_cues = [(rank, anchors) for rank, anchors in self.references
+                       if image is not None and anchors.matches_anchor(image, anchors.anchors[0])]
+        placements = {rank for rank, anchors in result_cues if anchors.matches_anchor(image, anchors.anchors[1])}
+        if not placements:
             self.previous = None
-            return None
+            return {"placement": None, "confirmed": False} if result_cues else None
+        if len(placements) > 1:
+            self.previous = None
+            return {"placement": None, "confirmed": False, "ambiguous": True}
         rank = placements.pop()
         confirmed = self.previous == (index - 1, rank)
         self.previous = index, rank

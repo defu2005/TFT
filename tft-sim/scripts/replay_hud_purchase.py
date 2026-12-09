@@ -70,7 +70,7 @@ def compare_control(target, before, after):
         return None
     if target == "control:reroll":
         changed_cards = sum(a != b for a,b in zip(first,second) if a and b and b != "empty")
-        matches = (same_xp and changed_cards >= 2 and "empty" not in second
+        matches = (same_xp and "empty" not in second and None not in first + second and changed_cards >= 2
                    and before.get("rerollPrice") == 2 and remaining == balance-2)
     else:
         total = xp["current"] + 4

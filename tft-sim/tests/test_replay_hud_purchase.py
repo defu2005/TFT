@@ -39,6 +39,8 @@ def test_roll_and_xp_need_the_matching_visual_transition():
         assert not plan["gesture"]["executed"]
     assert compare_control("control:reroll", hud, dict(hud,gold=4))["status"] == "unknown"
     offers = [{"id":"senna","price":3}]*3 + [None,None]
+    assert compare_control("control:reroll", hud, dict(hud,gold=4,shopSlots=offers))["status"] == "unknown"
+    offers = [{"id":"senna","price":3}]*5
     assert compare_control("control:reroll", hud, dict(hud,gold=4,shopSlots=offers))["status"] == "matches_proposal"
     assert compare_control("control:xp", hud, dict(hud,gold=2))["status"] == "unknown"
     leveled = dict(hud,gold=2,level=5,xp={"current":2,"needed":20})
