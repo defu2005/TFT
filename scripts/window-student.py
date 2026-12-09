@@ -4,6 +4,7 @@ from contextlib import contextmanager
 import hashlib
 import io
 import json
+import math
 from pathlib import Path
 import runpy
 import struct
@@ -60,7 +61,7 @@ def open_reader(distro):
             process.stdin.close()
 
 
-def verify_planning_frame(capture, original, decision):
+def verify_planning_frame(capture, original, decision, *, recheck=None):
     from tft_local_vision.inspection_layout import robin_inspection_layout
     fresh = capture.read()
     if fresh is None or fresh.size != original.size:
@@ -70,10 +71,26 @@ def verify_planning_frame(capture, original, decision):
     for box in ((.17,.80,.81,1), (.92,.08,1,.78)):
         rect = tuple(round(v*n) for v,n in zip(box,(width,height,width,height)))
         if ImageChops.difference(original.crop(rect), fresh.crop(rect)).getbbox():
-            return "hud_changed_during_ocr"
+            if recheck is None:
+                return "hud_changed_during_ocr"
+            return recheck(fresh)
     targets = robin_inspection_layout(fresh)["targets"]
     board = sum(k.startswith("hex:") for k in targets)
     if (board, len(targets)-board) != (decision["boardCandidates"], decision["benchCandidates"]):
+        return "roster_changed_during_ocr"
+    return None
+
+
+def verify_changed_hud(fresh, original_hud, decision, read, model):
+    from propose_hud_image import frame_proposal
+    hud = read(fresh)
+    if any(hud.get(key) != original_hud.get(key) for key in
+           ("set", "hudDetected", "shopSlots", "gold", "level", "xp", "rerollPrice", "xpPrice")):
+        return "hud_changed_during_ocr"
+    latest = frame_proposal(fresh, hud, model)
+    if latest.get("proposal") != decision["proposal"]:
+        return "proposal_changed_after_refresh"
+    if any(latest[key] != decision[key] for key in ("boardCandidates", "benchCandidates")):
         return "roster_changed_during_ocr"
     return None
 
@@ -84,11 +101,15 @@ def main():
     p.add_argument("--window-handle", type=lambda v: int(v, 0))
     p.add_argument("--checkpoint", type=Path)
     p.add_argument("--wsl-distro", help="use this WSL distro's installed Tesseract and Python")
+    p.add_argument("--max-refresh-age-ms", type=float, default=250,
+                   help="maximum age of the final capture for a dry-run shop plan")
     p.add_argument("--samples", type=int, default=1)
     p.add_argument("--self-planning", action="store_true", help="operator has selected a self-planning window")
     args = p.parse_args()
     if args.ocr_worker:
         return ocr_worker()
+    if not math.isfinite(args.max_refresh_age_ms) or args.max_refresh_age_ms <= 0:
+        p.error("--max-refresh-age-ms must be positive and finite")
     if not args.window_handle or not args.checkpoint or not args.self_planning or args.samples < 1:
         p.error("Specify HWND, checkpoint, --self-planning and a positive sample count")
     import numpy as np
@@ -116,7 +137,20 @@ def main():
                             else {"missing": "window_lost"})
                 policy_end = time.perf_counter()
                 hud["resolution"] = list(image.size)
-                plan = observer.feed(index, hud, decision, lambda: verify_planning_frame(capture, image, decision))
+                def verify():
+                    refreshed_at = time.perf_counter()
+                    def recheck(fresh):
+                        started = time.perf_counter()
+                        reason = verify_changed_hud(fresh, hud, decision, read, model)
+                        record["refreshMs"] = round((time.perf_counter()-started)*1000,2)
+                        if not capture.same_window():
+                            return "window_lost"
+                        return reason
+                    reason = verify_planning_frame(capture, image, decision, recheck=recheck)
+                    age_ms = (time.perf_counter()-refreshed_at)*1000
+                    record["refreshAgeMs"] = round(age_ms,2)
+                    return reason or ("refresh_expired" if age_ms > args.max_refresh_age_ms else None)
+                plan = observer.feed(index, hud, decision, verify)
                 record.update(hud=hud, decision=decision, shopPlan=plan, ocrMs=round((recognized-captured)*1000,2),
                               policyMs=round((policy_end-recognized)*1000,2),
                               planMs=round((time.perf_counter()-policy_end)*1000,2))

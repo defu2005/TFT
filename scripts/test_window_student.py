@@ -31,3 +31,16 @@ def test_change_after_second_decision_invalidates_click_and_allows_retry():
     capture.read = lambda: before
     assert observer.feed(2,hud,decision,verify)["status"] == "planned"
     assert observer.feed(3,hud,decision,verify)["status"] == "unchanged_plan"
+
+def test_visual_refresh_compares_shop_identity_even_when_action_index_is_unchanged():
+    from unittest.mock import patch
+    frame = Image.new("RGB", (1280,720))
+    decision = dict(proposal="buy_1", boardCandidates=4, benchCandidates=3)
+    hud = dict(set=19,hudDetected=True,shopSlots=[{"id":"yunara","price":1}]*5,gold=5,level=4,
+               xp={"current":2,"needed":10},xpPrice=4,rerollPrice=2)
+    with patch("propose_hud_image.frame_proposal", return_value=decision):
+        assert module.verify_changed_hud(frame,hud,decision,lambda _: hud,{}) is None
+        changed = dict(hud,shopSlots=[{"id":"varus","price":1}]+hud["shopSlots"][1:])
+        assert module.verify_changed_hud(frame,hud,decision,lambda _: changed,{}) == "hud_changed_during_ocr"
+    with patch("propose_hud_image.frame_proposal", return_value=dict(decision,benchCandidates=4)):
+        assert module.verify_changed_hud(frame,hud,decision,lambda _: hud,{}) == "roster_changed_during_ocr"
