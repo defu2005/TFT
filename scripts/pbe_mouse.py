@@ -38,9 +38,9 @@ class PbeMouse:
         if gesture["executed"] or sequence not in (("down", "up"), ("down", "move", "up")):
             raise DispatchRefused("Expected a fresh click or drag")
         capture, api, flags = self.capture, self.api, self.flags
-        xp_click = gesture.get("action") == "buy-xp"
-        field_drag = gesture.get("action") == "position" and sequence == ("down", "move", "up")
-        if xp_click or field_drag:
+        action = gesture.get("action")
+        settle_before_down = action in ("buy-xp", "choose") or (action == "position" and "move" in sequence)
+        if settle_before_down:
             press_seconds = max(press_seconds, .09)
         button = events[0].get("button", "left")
         if any(event.get("button", "left") != button for event in events):
@@ -78,7 +78,7 @@ class PbeMouse:
             for event, point in zip(events, points):
                 verify(event["at"])
                 api.SetCursorPos(point)
-                if (xp_click or field_drag) and event["event"] == "down":
+                if settle_before_down and event["event"] == "down":
                     time.sleep(.08)
                 if verify(event["at"]) != api.GetCursorPos():
                     raise DispatchRefused("Mouse position changed")

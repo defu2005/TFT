@@ -591,6 +591,12 @@ def test_pbe_mouse_rejects_focus_and_occlusion_and_releases_partial_drag(monkeyp
     mouse.dispatch({"gesture": xp}, (100, 100))
     assert state.sent[-2:] == [2, 4] and xp["cursorParked"]
     assert timings[:2] == [.08, .09]
+    timings.clear()
+    choose = {"action": "choose", "executed": False, "events": [
+        {"event": event, "at": (20, 20)} for event in ("down", "up")]}
+    mouse.dispatch({"gesture": choose}, (100, 100))
+    assert state.sent[-2:] == [2, 4] and choose["executed"]
+    assert timings[:2] == [.08, .09]
 
 
 def test_match_result_requires_two_consecutive_frames_and_keeps_evidence(tmp_path):
