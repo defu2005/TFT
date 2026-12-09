@@ -82,3 +82,6 @@ Dùng fixture shop riêng đọc lexicon ghim checksum, gán cost theo giá giao
 
 ### 2026-12-09 — Pipeline distillation từ GPT gateway
 Tách tập theo seed lobby trước khi thu mẫu; lưu cache Teacher Extra High theo hash prompt từng lobby để tiếp tục sau lỗi và chạy offline. So ba mức trọng số teacher bằng checkpoint được nạp lại, báo riêng độ khớp teacher trên validation và thứ hạng arena. [CLI](../tft-sim/scripts/gateway_distillation.py) · [Hướng dẫn](../tft-sim/README.md).
+
+### 2026-12-09 — Kiểm tra giao dịch mua qua replay HUD
+Bước đầu dùng trace một ghế đã đánh dấu, đối chiếu shop ngay trước khi lập gesture và chỉ xác nhận qua ô trống, vàng, tổng số bản tướng sau thao tác. Đếm bản tương đương một sao để bao gồm trường hợp ghép ngay. Khi các dấu hiệu chưa đủ, giữ kết quả chưa xác nhận. [Replay](../tools/windows-coach/purchase_replay.py) · [Test](../tools/windows-coach/test_purchase_replay.py).
