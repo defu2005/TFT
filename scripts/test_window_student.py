@@ -14,6 +14,21 @@ module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
 
 
+def test_failed_live_loot_suppression_expires_when_the_round_changes():
+    frame = Image.new("RGB", (1920, 1080))
+    ImageDraw.Draw(frame).rectangle((770, 10, 790, 20), fill="white")
+    pending = module.PendingLoot(3, {"gold": 2, "level": 4, "xp": {}}, 10, (700, 380),
+                                 round_crop=module.loot_round_crop(frame))
+    pending.kind = "blue"
+    candidate = {"point": (702, 382), "kind": "blue"}
+    assert pending.matches_target(frame, candidate)
+    assert not pending.matches_target(frame, {**candidate, "point": (820, 382)})
+    assert not pending.matches_target(frame, {**candidate, "kind": "gold"})
+    next_round = frame.copy()
+    ImageDraw.Draw(next_round).rectangle((766, 8, 803, 20), fill="cyan")
+    assert not pending.matches_target(next_round, candidate)
+
+
 def test_change_after_second_decision_invalidates_click_and_allows_retry():
     before = Image.new("RGB", (1280,720))
     after = before.copy()

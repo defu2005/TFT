@@ -447,17 +447,24 @@ def loot_round_crop(frame):
 class PendingLoot:
     """Compare an observed walk with disappearance and a stable visible gold gain."""
 
-    def __init__(self, index, hud, deadline, point=None, *, attempt=None, round_crop=None, coin=None):
+    def __init__(self, index, hud, deadline, point=None, *, attempt=None, round_crop=None, coin=None, kind=None):
         self.index = index
         self.attempt = attempt
         self.round_crop = round_crop
         self.coin = coin
+        self.kind = kind
         self.gold = hud["gold"]
         self.economy = hud["level"], hud["xp"]
         self.deadline = deadline
         self.point = point
         self.previous_gain = None
         self.previously_absent = False
+
+    def matches_target(self, frame, candidate):
+        return (self.point is not None and self.round_crop is not None
+                and self.kind == candidate.get("kind")
+                and math.dist(self.point, candidate["point"]) <= frame.width * .008
+                and PlanningAnchors.compare(self.round_crop, loot_round_crop(frame), .98))
 
     def observe(self, state, hud):
         gain = None
@@ -923,6 +930,7 @@ def main(*, local_canvas=None, argv=None, frame_sink=None, stop_requested=None, 
         pending_field = None
         last_field_no_effect = None
         pending_loot = None
+        last_loot_no_effect = None
         pending_augment = None
         shop_deadline = None
         last_shop_receipt_frame_at = None
@@ -1130,7 +1138,7 @@ def main(*, local_canvas=None, argv=None, frame_sink=None, stop_requested=None, 
                         index, receipt_hud, {}, wait_for_incomplete=True, receipt_only=True))
                 elif pending_loot is not None:
                     state, _ = loot_orb.observe(image, near=pending_loot.point, allow_multiple=args.live_normal_recover,
-                                                expected=getattr(pending_loot, "kind", None))
+                                                expected=pending_loot.kind)
                     hud = read(image, deadline=pending_loot.deadline) if state == "absent" else {}
                     if pending_loot.attempt is not None:
                         coin = None
@@ -1146,6 +1154,8 @@ def main(*, local_canvas=None, argv=None, frame_sink=None, stop_requested=None, 
                         record["lootOutcome"] = pending_loot.observe(state, hud)
                     if captured >= pending_loot.deadline and record["lootOutcome"]["status"] == "waiting":
                         record["lootOutcome"].update(status="unknown", reason="loot_feedback_timeout")
+                    if live_normal and record["lootOutcome"]["status"] == "no_observed_effect":
+                        last_loot_no_effect = pending_loot
                     if record["lootOutcome"]["status"] != "waiting":
                         pending_loot = None
                 elif pending_field is not None:
@@ -1302,8 +1312,12 @@ def main(*, local_canvas=None, argv=None, frame_sink=None, stop_requested=None, 
                             action = {"status": "planned", "gesture": plan_gesture(layout, "choose", target)}
                             record["augmentPlan"] = action
                             record["decisionSource"] = "augment_visible_fallback"
+                    candidate = record.get("lootCandidate")
+                    if candidate and last_loot_no_effect and last_loot_no_effect.matches_target(image, candidate):
+                        record["lootSkip"] = "unchanged_target_after_no_effect"
+                        candidate = None
                     if (args.pbe_pickup_loot and index+1 < args.samples and action.get("status") != "planned"
-                            and (candidate := record.get("lootCandidate")) and candidate.get("dispatchable", True)
+                            and candidate and candidate.get("dispatchable", True)
                             and hud.get("hudDetected") and type(hud.get("gold")) is int
                             and (not args.loot_manifest or (type(hud.get("level")) is int and isinstance(hud.get("xp"), dict)))):
                         fresh = refresh_for_dispatch()
@@ -1381,8 +1395,8 @@ def main(*, local_canvas=None, argv=None, frame_sink=None, stop_requested=None, 
                                         existing_coin = loot_orb.find(dispatch_refresh[0], expected="loose_coin", allow_multiple=True)
                                     timeout = 4.5 if attempt else 3
                                     pending_loot = PendingLoot(index, hud, time.perf_counter()+timeout, action.get("lootPoint"),
-                                                               attempt=attempt, round_crop=round_crop, coin=existing_coin)
-                                    pending_loot.kind = kind
+                                                               attempt=attempt, round_crop=round_crop, coin=existing_coin,
+                                                               kind=kind)
                                 elif action is record.get("augmentPlan"):
                                     pending_augment = PendingAugment(index, badge, time.perf_counter()+8)
                                 if pbe_mouse and "decisionSource" not in record:

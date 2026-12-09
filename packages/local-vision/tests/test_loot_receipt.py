@@ -39,3 +39,17 @@ def test_ocr_timeout_preserves_observed_target_disappearance_without_reward_clai
     result = receipt.update(42, "absent", {}, same_round=True, expired=True)
     assert result["status"] == "target_disappeared" and result["goldAfter"] == 19
     assert "goldDelta" not in result
+
+
+def test_pickup_timeout_distinguishes_still_visible_loot_from_an_uncertain_view():
+    receipt = PickupReceipt(4, hud(5), target="loot:blue_orb")
+    assert receipt.update(5, "visible", {}, same_round=True)["status"] == "waiting"
+    assert receipt.update(6, "visible", {}, same_round=True, expired=True)["status"] == "no_observed_effect"
+
+    obscured = PickupReceipt(4, hud(5), target="loot:blue_orb")
+    obscured.update(5, "visible", {}, same_round=True)
+    assert obscured.update(6, "unknown", {}, same_round=True, expired=True)["status"] == "waiting"
+
+    changed = PickupReceipt(4, hud(5), target="loot:blue_orb")
+    changed.update(5, "visible", {}, same_round=True)
+    assert changed.update(6, "visible", {}, same_round=False, expired=True)["status"] == "waiting"

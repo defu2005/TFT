@@ -14,6 +14,7 @@ class PickupReceipt:
         self.last_frame = frame
         self.ambiguous = False
         self.absent_frames = 0
+        self.visible_frames = 0
         self.last_visible_gold = None
         self.settled = False
 
@@ -29,6 +30,7 @@ class PickupReceipt:
         if same_round is not True:
             self.ambiguous = True
         self.absent_frames = self.absent_frames + 1 if state == "absent" else 0
+        self.visible_frames = self.visible_frames + 1 if state == "visible" else 0
         gold = hud.get("gold")
         economy = (hud.get("level"), hud.get("xp"))
         valid = state == "absent" and hud.get("hudDetected") is True and type(gold) is int
@@ -57,5 +59,8 @@ class PickupReceipt:
             result["status"] = "target_disappeared"
             if self.last_visible_gold is not None:
                 result["goldAfter"] = self.last_visible_gold
+        if expired and result["status"] == "waiting" and self.visible_frames >= 2 and not self.ambiguous:
+            result.update(status="no_observed_effect", reason="target_still_visible",
+                          corroboratingSamples=self.visible_frames)
         self.settled = result["status"] != "waiting"
         return result
