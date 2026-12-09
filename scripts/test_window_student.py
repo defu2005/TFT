@@ -74,3 +74,19 @@ def test_field_ordinal_resolves_sparse_bench_and_rechecks_empty_cell():
     assert result["gesture"]["executed"] is False
     draw.point((499,350), fill="red")
     assert destination.plan(frame,decision)["reason"] == "empty_hex_unverified"
+
+def test_field_outcome_requires_source_loss_and_one_new_bar_in_destination():
+    from tft_local_vision.inspection_layout import robin_inspection_layout
+    frame = Image.new("RGB", (1280,720))
+    draw = ImageDraw.Draw(frame)
+    draw.point((500,350), fill="gray")
+    draw.rectangle((898,480,938,482), fill="lime")
+    destination = module.FieldDestination(frame,(480,330,520,370))
+    before = sorted(robin_inspection_layout(frame)["targets"])
+    assert module.field_outcome(frame,before,"bench:8",destination)["status"] == "unchanged_roster"
+    draw.rectangle((898,480,938,482), fill="black")
+    draw.rectangle((480,315,520,317), fill="lime")
+    match = module.field_outcome(frame,before,"bench:8",destination)
+    assert (match["status"],match["observedPoint"],match["unitIdentityVerified"]) == ("matches_proposal",[500,350],False)
+    draw.rectangle((360,315,400,317), fill="lime")
+    assert module.field_outcome(frame,before,"bench:8",destination)["status"] == "unknown"

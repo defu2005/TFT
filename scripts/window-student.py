@@ -118,6 +118,26 @@ class FieldDestination:
         return {"status": "planned", "gesture": plan_gesture(layout,"position",bench[index],"hex:destination")}
 
 
+def field_outcome(frame, before_targets, source, destination):
+    """Describe the first post-plan frame without attributing the move to an actor."""
+    from tft_local_vision.inspection_layout import robin_inspection_layout
+    if frame.size != destination.size:
+        return {"status": "unknown", "reason": "resolution_changed"}
+    targets = robin_inspection_layout(frame)["targets"]
+    before = set(before_targets)
+    added, removed = set(targets)-before, before-set(targets)
+    if not added and not removed:
+        return {"status": "unchanged_roster"}
+    if removed == {source} and len(added) == 1:
+        target = next(iter(added))
+        x, y = targets[target]
+        left, top, right, bottom = destination.box
+        if target.startswith("hex:") and left <= x < right and top <= y < bottom:
+            return {"status": "matches_proposal", "source": source, "boardTarget": target,
+                    "observedPoint": [x, y], "unitIdentityVerified": False}
+    return {"status": "unknown", "reason": "ambiguous_roster_change"}
+
+
 def verify_planning_frame(capture, original, decision, *, recheck=None, context=None):
     return verify_captured_frame(capture.read(), original, decision, recheck=recheck, context=context)
 
@@ -198,6 +218,7 @@ def main():
     checkpoint_hash = hashlib.sha256(model_bytes).hexdigest()
     with np.load(io.BytesIO(model_bytes), allow_pickle=False) as saved, open_reader(args.wsl_distro) as read:
         model = {k: saved[k] for k in ("w","v")}
+        pending_field = None
         for index in range(args.samples):
             start = time.perf_counter()
             image = capture.read()
@@ -211,6 +232,10 @@ def main():
                 record["unresolvedPlan"] = observer.finish(reason)
                 observer = ShopObserver(observer.boxes)
             else:
+                if pending_field:
+                    at, targets, source = pending_field
+                    record["fieldOutcome"] = dict(field_outcome(image, targets, source, destination), plannedAt=at)
+                    pending_field = None
                 hud = read(image)
                 recognized = time.perf_counter()
                 decision = (frame_proposal(image, hud, model) if capture.same_window()
@@ -255,6 +280,8 @@ def main():
                                 reason = reason or "refresh_expired"
                             if reason:
                                 field = {"status": "replan", "reason": reason}
+                    if field["status"] == "planned":
+                        pending_field = index, decision["rosterTargets"], field["gesture"]["target"]
                     record["fieldPlan"] = field
                 record.update(hud=hud, decision=decision, shopPlan=plan, ocrMs=round((recognized-captured)*1000,2),
                               policyMs=round((policy_end-recognized)*1000,2),
@@ -264,6 +291,10 @@ def main():
             if image is None or index+1 == args.samples:
                 if final := observer.finish(record.get("missing", "sample_limit")):
                     record["unresolvedPlan"] = final
+            if pending_field and ("missing" in record or index+1 == args.samples):
+                record["unresolvedFieldPlan"] = {"plannedAt": pending_field[0], "status": "unknown",
+                                                 "reason": record.get("missing", "sample_limit")}
+                pending_field = None
             print(json.dumps(record), flush=True)
             if image is None:
                 break
