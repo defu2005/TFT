@@ -79,10 +79,12 @@ def compare_purchase(pending, before, after):
     """Compare visible transitions with a replay proposal; no input receipt is implied."""
     old, new = before.get("shopSlots"), after.get("shopSlots")
     balance, remaining = before.get("gold"), after.get("gold")
-    if (not after.get("hudDetected") or type(remaining) is not int or type(balance) is not int
+    if (not before.get("hudDetected") or not after.get("hudDetected") or type(remaining) is not int or type(balance) is not int
             or before.get("resolution") != after.get("resolution")
-            or not isinstance(new, list) or len(new) != 5
-            or any(not isinstance(card, dict) for card in new)):
+            or not all(isinstance(shop, list) and len(shop) == 5 for shop in (old, new))
+            or any(card != {"kind": "empty"} and
+                   (not isinstance(card, dict) or not card.get("id") or type(card.get("price")) is not int)
+                   for shop in (old, new) for card in shop)):
         return {"status": "unknown", "reason": "incomplete_hud"}
     changed = [i for i in range(5) if old[i] != new[i]]
     if not changed and remaining == balance:
@@ -96,6 +98,18 @@ def compare_purchase(pending, before, after):
             return {"status": status, "observedSlot": i+1, "observedUnit": card["id"],
                     "goldBefore": balance, "goldAfter": remaining, "rosterVerified": False}
     return {"status": "unknown", "reason": "ambiguous_transition"}
+
+
+def observed_purchase_example(before, after, decision):
+    """Label only the pre-action frame, including frames where the policy abstained."""
+    outcome = compare_purchase(None, before, after)
+    if not outcome or "observedSlot" not in outcome:
+        return None
+    label = f"buy_{outcome['observedSlot']}"
+    return {"imageSha256": decision["imageSha256"], "action": label,
+            "policyProposal": decision.get("proposal"), "unit": outcome["observedUnit"],
+            "goldBefore": outcome["goldBefore"], "goldAfter": outcome["goldAfter"],
+            "evidence": "shop_slot_emptied_and_exact_spend"}
 
 
 class ShopObserver:
@@ -157,10 +171,15 @@ if __name__ == "__main__":
     boxes = json.loads((ROOT/"packages/hud-ocr/profiles/set19-1080p.json").read_text())["shop"]
     with np.load(args.checkpoint, allow_pickle=False) as model:
         observer = ShopObserver(boxes)
+        previous = None
         for frame in trace["frames"]:
             hud = json.loads((args.trace.parent/frame["hud"]).read_text(encoding="utf-8-sig"))
             decision = proposal(args.trace.parent/frame["image"], hud, model)
             result = observer.feed(frame["index"], hud, decision)
+            if previous and frame["index"] == previous[0]+1:
+                if example := observed_purchase_example(previous[1], hud, previous[2]):
+                    result["humanExample"] = example
+            previous = frame["index"], hud, decision
             if result["status"] != "first_frame":
                 print(json.dumps(result))
         if final := observer.finish("clip_ended"):

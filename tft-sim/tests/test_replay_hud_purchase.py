@@ -44,3 +44,13 @@ def test_roll_and_xp_need_the_matching_visual_transition():
     leveled = dict(hud,gold=2,level=5,xp={"current":2,"needed":20})
     assert compare_control("control:xp", hud, leveled)["status"] == "matches_proposal"
     assert compare_control("control:xp", hud, dict(leveled,shopSlots=offers))["status"] == "unknown"
+
+def test_observed_purchase_labels_pre_action_frame_even_when_policy_abstains():
+    from replay_hud_purchase import observed_purchase_example
+    old = dict(hudDetected=True, resolution=[1280,720], gold=5, shopSlots=[{"id":"senna","price":3}]*5)
+    after = dict(old, gold=2, shopSlots=[*old["shopSlots"][:4], {"kind":"empty"}])
+    decision = {"imageSha256":"prior"}
+    example = observed_purchase_example(old, after, decision)
+    assert (example["imageSha256"], example["action"], example["policyProposal"]) == ("prior", "buy_5", None)
+    assert observed_purchase_example(dict(old, shopSlots=[None]*5), after, decision) is None
+    assert observed_purchase_example(old, dict(after, gold=3), decision) is None
