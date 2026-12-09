@@ -56,7 +56,7 @@ class LootTemplate:
     def find(self, frame, **options):
         return self.observe(frame, **options)[1]
 
-    def observe(self, frame, *, near=None, allow_multiple=False, expected=None):
+    def observe(self, frame, *, near=None, allow_multiple=False, expected=None, excluded=()):
         if expected and expected != self.kind:
             return "unknown", None
         if frame.size != self.size:
@@ -71,13 +71,16 @@ class LootTemplate:
         area = counts[h:, w:] - counts[:-h, w:] - counts[h:, :-w] + counts[:-h, :-w]
         scores = hits / (area + self.template_area - hits)
         left, top, _, _ = self.search_box
+        xs = left + (np.arange(scores.shape[1]) + w//2) * step
+        ys = top + (np.arange(scores.shape[0]) + h//2) * step
         if near is not None:
             # A different visible orb cannot prove this target was still present.
             center_x, center_y = near
-            xs = left + (np.arange(scores.shape[1]) + w//2) * step
-            ys = top + (np.arange(scores.shape[0]) + h//2) * step
             within_target = (abs(ys-center_y)[:, None] <= h*step//3) & (abs(xs-center_x)[None, :] <= w*step//3)
             scores = np.where(within_target, scores, 0)
+        for x, y in excluded:
+            duplicate = (abs(ys-y)[:, None] <= h*step//3) & (abs(xs-x)[None, :] <= w*step//3)
+            scores[duplicate] = 0
         y, x = np.unravel_index(scores.argmax(), scores.shape)
         score = float(scores[y, x])
         if score < self.min_score:
@@ -128,11 +131,12 @@ class LootRegistry:
     def find(self, frame, **options):
         return self.observe(frame, **options)[1]
 
-    def _scan(self, frame, near, allow_multiple, expected):
+    def _scan(self, frame, near, allow_multiple, expected, excluded=()):
         candidates = []
         unclear = False
         for template, enabled in self.templates:
-            state, candidate = template.observe(frame, near=near, allow_multiple=allow_multiple)
+            omit = tuple(point for kind, point in excluded if template.kind == kind)
+            state, candidate = template.observe(frame, near=near, allow_multiple=allow_multiple, excluded=omit)
             if state in ("unknown", "ambiguous"):
                 unclear = True
             if candidate:
@@ -163,8 +167,8 @@ class LootRegistry:
             return "unknown", None
         return self._select(candidates, near, allow_multiple, expected, actionable_only)
 
-    def planning_candidates(self, frame, *, allow_multiple=False):
-        unclear, candidates = self._scan(frame, None, allow_multiple, None)
+    def planning_candidates(self, frame, *, allow_multiple=False, excluded=()):
+        unclear, candidates = self._scan(frame, None, allow_multiple, None, excluded)
         if unclear:
             return None, None
         approved = self._select(candidates, None, allow_multiple, None, True)[1]

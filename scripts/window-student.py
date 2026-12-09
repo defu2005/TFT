@@ -1250,8 +1250,14 @@ def main(*, local_canvas=None, argv=None, frame_sink=None, stop_requested=None, 
                         pending_field = None
                 else:
                     if loot_orb and args.loot_manifest:
+                        exhausted = [(attempt.kind, attempt.point) for attempt in loot_no_effect
+                                     if loot_walk_point({"point": attempt.point}, image.size, live_normal=live_normal,
+                                                        attempt=attempt.waypoint+1) is None
+                                     and PlanningAnchors.compare(attempt.round_crop, loot_round_crop(image), .98)]
                         record["lootCandidate"], record["lootShadowCandidate"] = loot_orb.planning_candidates(
-                            image, allow_multiple=args.live_normal_recover)
+                            image, allow_multiple=args.live_normal_recover, excluded=exhausted)
+                        if exhausted:
+                            record["exhaustedLootTargets"] = len(exhausted)
                     elif loot_orb:
                         record["lootCandidate"] = loot_orb.find(image, allow_multiple=args.live_normal_recover)
                     hud = read(image, deadline=shop_deadline) if shop_deadline is not None else read(image)

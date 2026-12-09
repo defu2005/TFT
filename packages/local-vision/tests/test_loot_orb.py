@@ -52,3 +52,14 @@ def test_shadow_class_can_be_observed_but_cannot_supply_a_click_target():
     assert detector.find(frame, allow_multiple=True)["kind"] == "white_gray"
     assert detector.find(frame, allow_multiple=True, actionable_only=True) is None
     assert detector.observe(frame, expected="prismatic") == ("unknown", None)
+
+
+def test_planning_can_select_another_orb_when_the_first_waypoints_are_exhausted():
+    reference = Image.new("RGB", (180, 120))
+    ImageDraw.Draw(reference).ellipse((22, 22, 37, 37), fill="cyan")
+    registry = LootRegistry([(BlueLootOrb(reference, (20, 20, 40, 40), (10, 10, 160, 100)), True)])
+    both = reference.copy()
+    ImageDraw.Draw(both).ellipse((92, 52, 107, 67), fill="cyan")
+    picked, _ = registry.planning_candidates(both, allow_multiple=True, excluded=(("blue", (30, 30)),))
+    assert picked["point"] == [100, 60]
+    assert registry.observe(both, near=(30, 30), expected="blue")[0] == "visible"
