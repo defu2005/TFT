@@ -363,8 +363,9 @@ def field_outcome(frame, before_targets, source, destination):
 
 
 class PendingField:
-    def __init__(self, index, targets, source, started, destination=None):
+    def __init__(self, index, targets, source, started, destination=None, *, signature=None):
         self.destination = destination
+        self.signature = signature
         self.index = index
         self.targets = targets
         self.source = source
@@ -920,6 +921,7 @@ def main(*, local_canvas=None, argv=None, frame_sink=None, stop_requested=None, 
     with np.load(io.BytesIO(model_bytes), allow_pickle=False) as saved, live_reader(args.wsl_distro, args.live_normal_recover) as read:
         model = {k: saved[k] for k in ("w","v")}
         pending_field = None
+        last_field_no_effect = None
         pending_loot = None
         pending_augment = None
         shop_deadline = None
@@ -1150,6 +1152,8 @@ def main(*, local_canvas=None, argv=None, frame_sink=None, stop_requested=None, 
                     outcome = pending_field.observe(image, pending_field.destination, captured, args.field_feedback_ms,
                                                     allow_no_effect=args.live_normal_recover)
                     record["fieldOutcome"] = outcome
+                    if outcome["status"] == "no_observed_effect":
+                        last_field_no_effect = pending_field.signature
                     if outcome["status"] != "waiting":
                         pending_field = None
                 else:
@@ -1198,8 +1202,14 @@ def main(*, local_canvas=None, argv=None, frame_sink=None, stop_requested=None, 
                                 if age > args.max_refresh_age_ms:
                                     field = {"status": "replan", "reason": "refresh_expired"}
                         if field["status"] == "planned":
-                            pending_field = PendingField(index, decision["rosterTargets"], field["gesture"]["target"],
-                                                         time.perf_counter(), destination)
+                            gesture = field["gesture"]
+                            signature = (tuple(decision["rosterTargets"]), hud_recovery_key(hud),
+                                         gesture["target"], tuple(destination.box), loot_round_crop(image).tobytes())
+                            if signature == last_field_no_effect:
+                                field = {"status": "replan", "reason": "unchanged_field_after_no_effect"}
+                            else:
+                                pending_field = PendingField(index, decision["rosterTargets"], gesture["target"],
+                                                             time.perf_counter(), destination, signature=signature)
                         record["fieldPlan"] = field
                     record.update(hud=hud, decision=decision, shopPlan=plan, ocrMs=round((recognized-captured)*1000,2),
                                   policyMs=round((policy_end-recognized)*1000,2),
