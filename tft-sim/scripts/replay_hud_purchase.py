@@ -31,7 +31,7 @@ def prepare_shop_action(first, second, before, fresh, shop_boxes, *, independent
     if action in ("roll", "level"):
         is_roll = action == "roll"
         price = fresh.get("rerollPrice" if is_roll else "xpPrice")
-        if price != (2 if is_roll else 4) or fresh["gold"] < price:
+        if type(price) is not int or price not in ((0, 2) if is_roll else (4,)) or fresh["gold"] < price:
             return {"status": "replan", "reason": "control_price_unconfirmed"}
         target = "control:reroll" if is_roll else "control:xp"
         point = [round(width*290/1280), round(height*(691 if is_roll else 640)/720)]
@@ -72,8 +72,9 @@ def compare_control(target, before, after):
         return None
     if target == "control:reroll":
         changed_cards = sum(a != b for a,b in zip(first,second) if a and b and b != "empty")
+        cost = before.get("rerollPrice")
         matches = (same_xp and "empty" not in second and changed_cards >= 2
-                   and before.get("rerollPrice") == 2 and remaining == balance-2)
+                   and type(cost) is int and cost in (0, 2) and remaining == balance-cost)
     else:
         total = xp["current"] + 4
         expected = (level+1, total-xp["needed"]) if total >= xp["needed"] else (level, total)

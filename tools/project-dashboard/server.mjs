@@ -111,8 +111,10 @@ function busy(job) {
   return ['starting', 'running', 'stopping', 'unknown', 'blocked'].includes(job?.state);
 }
 
-function start(kind) {
-  if (busy(getJob(kind))) return [409, 'Đã có phiên đang hoạt động.'];
+function start(kind, resume = false) {
+  const previous = getJob(kind);
+  if (busy(previous)) return [409, 'Đã có phiên đang hoạt động.'];
+  if (resume && !['stopped', 'failed'].includes(previous?.state)) return [409, 'Cần phiên Normal đã dừng để nối tiếp.'];
   const reason = prerequisites(kind);
   if (reason) return [409, reason];
   const id = kind + '-' + new Date().toISOString().replace(/[^0-9]/g, '').slice(0, 14) + '-' + randomUUID().slice(0, 8);
@@ -131,8 +133,11 @@ function start(kind) {
   ] : [
     '-u', 'tft-sim/scripts/distill_hud_student.py', teacher, job.output, '--shared-offers', '--progress', '--stop-file', stopFile(job),
   ];
-  if (kind === 'live' && process.env.TFT_DASHBOARD_ADDITIONAL_REFERENCE) {
-    args.push('--additional-planning-reference', process.env.TFT_DASHBOARD_ADDITIONAL_REFERENCE);
+  if (resume) args.push('--resume-normal-from', previous.output, '--resume-recovery');
+  const additional = process.env.TFT_DASHBOARD_ADDITIONAL_REFERENCE ||
+    path.join(directory, 'planning-reference-free-reroll.png');
+  if (kind === 'live' && fs.existsSync(additional)) {
+    args.push('--additional-planning-reference', additional);
   }
   let fd, child;
   try {
@@ -260,14 +265,15 @@ const server = createServer((req, res) => {
         model: { sha256, verified: Boolean(sha256 && sha256 === liveEvidence?.runs?.[0]?.checkpointSha256),
           bytes: sha256 ? fs.statSync(checkpoint).size : null } });
     }
-    const mutation = /^\/api\/(live|train)\/(start|stop)$/.exec(req.url);
+    const mutation = /^\/api\/(live|train)\/(start|stop|resume)$/.exec(req.url);
     if (req.method === 'POST' && mutation) {
       if (req.headers.origin !== origin || req.headers['x-tft-control'] !== token ||
           req.headers['transfer-encoding'] || Number(req.headers['content-length'] ?? 0) !== 0) {
         return reply(res, 403, { message: 'Yêu cầu điều khiển không hợp lệ.' });
       }
       const [, kind, action] = mutation;
-      const [status, message] = (action === 'start' ? start : stop)(kind);
+      if (action === 'resume' && kind !== 'live') return reply(res, 404, { message: 'Không tìm thấy.' });
+      const [status, message] = action === 'stop' ? stop(kind) : start(kind, action === 'resume');
       return reply(res, status, { message });
     }
     return reply(res, 404, { message: 'Không tìm thấy.' });

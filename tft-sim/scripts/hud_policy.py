@@ -10,7 +10,7 @@ def uses_shop_pairs(weights):
     return size in (14, 25)
 
 
-def hud_input(gold, hp, level, xp, board, bench, prices, identities=None, *, shared=False):
+def hud_input(gold, hp, level, xp, board, bench, prices, identities=None, *, shared=False, roll_cost=2):
     x = [1, gold/50, hp/100, level/10, xp/60, board/10, bench/9, (level-board)/10,
          min(gold//10, 5)/5, float(gold >= 14)]
     x.extend(0 if p is None else p/5 for p in prices)
@@ -21,7 +21,7 @@ def hud_input(gold, hp, level, xp, board, bench, prices, identities=None, *, sha
         for i, unit in enumerate(identities):
             x.extend(float(unit is not None and unit == other) for other in identities[i+1:])
     legal = [0]
-    if gold >= 2:
+    if roll_cost is not None and gold >= roll_cost:
         legal.append(1)
     if gold >= 4 and level < 10:
         legal.append(2)

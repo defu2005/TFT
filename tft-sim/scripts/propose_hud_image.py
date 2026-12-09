@@ -23,8 +23,11 @@ def proposal(image, hud, weights):
 
 
 def frame_proposal(frame, hud, weights):
-    if hud.get("set") != 19 or hud.get("hudDetected") is not True or hud.get("rerollPrice") != 2:
+    if hud.get("set") != 19 or hud.get("hudDetected") is not True:
         return {"missing": "standard Set 19 shop"}
+    roll_cost = hud.get("rerollPrice")
+    if type(roll_cost) is not int or roll_cost not in (0, 2):
+        roll_cost = None
     shop = hud["shopSlots"]
     if len(shop) != 5 or any(card != {"kind": "empty"} and (not card or not card.get("id"))
                              for card in shop):
@@ -52,7 +55,7 @@ def frame_proposal(frame, hud, weights):
         slot = uncertain[0]
         price_vectors = [prices[:slot] + [price] + prices[slot+1:] for price in possible_prices]
     picks = {pick(weights["w"], weights["v"], *hud_input(
-        gold, h, level, xp, board, bench, candidate, ids, shared=weights["w"].shape[0] == 14))
+        gold, h, level, xp, board, bench, candidate, ids, shared=weights["w"].shape[0] == 14, roll_cost=roll_cost))
         for candidate in price_vectors for h in ([hp] if hp is not None else range(1, 101))}
     result = dict(boardCandidates=board, benchCandidates=bench, observedHp=hp,
                   possible=sorted(action_name(a) for a in picks))

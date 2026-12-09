@@ -48,6 +48,23 @@ def test_roll_and_xp_need_the_matching_visual_transition():
     assert compare_control("control:xp", hud, dict(leveled,shopSlots=offers))["status"] == "unknown"
 
 
+def test_free_reroll_uses_visible_zero_cost_and_requires_a_shop_change():
+    from hud_policy import hud_input
+    from replay_hud_purchase import compare_control
+
+    decision = dict(proposal="roll", imageSha256="old", boardCandidates=2, benchCandidates=0)
+    hud = dict(resolution=[1280, 720], hudDetected=True, shopSlots=[{"id": "yunara", "price": 1}] * 5,
+               gold=0, level=4, xp={"current": 2, "needed": 10}, rerollPrice=0, xpPrice=4)
+    next_frame = dict(decision, imageSha256="fresh")
+    assert 1 in hud_input(0, 100, 4, 2, 2, 0, [1] * 5, roll_cost=0)[1]
+    assert 1 not in hud_input(0, 100, 4, 2, 2, 0, [1] * 5, roll_cost=None)[1]
+    assert prepare_shop_action(decision, next_frame, hud, hud, [])["price"] == 0
+    assert compare_control("control:reroll", hud, hud) is None
+    refreshed = dict(hud, shopSlots=[{"id": "elise", "price": 1}] * 5)
+    assert compare_control("control:reroll", hud, refreshed)["status"] == "matches_proposal"
+    assert compare_control("control:reroll", hud, dict(refreshed, gold=1))["status"] == "unknown"
+
+
 def test_unchanged_complete_hud_can_close_a_live_receipt_without_confirmation():
     from replay_hud_purchase import ShopObserver
 

@@ -2,7 +2,7 @@
 import argparse
 from collections import Counter, deque
 from concurrent.futures import Future
-from contextlib import contextmanager
+from contextlib import contextmanager, ExitStack, suppress
 import hashlib
 import io
 import json
@@ -62,6 +62,51 @@ def open_reader(distro):
         yield recognize
 
 
+@contextmanager
+def live_reader(distro, recover):
+    with ExitStack() as reader:
+        recognize = reader.enter_context(open_reader(distro))
+
+        def read(image, *, deadline=None):
+            nonlocal recognize
+            try:
+                return recognize(image) if deadline is None else recognize(image, deadline=deadline)
+            except OcrTimeout:
+                if not recover:
+                    raise
+                reader.close()
+                recognize = reader.enter_context(open_reader(distro))
+                return {"scanError": "ocr_timeout"}
+
+        yield read
+
+
+def hud_recovery_key(hud):
+    gold, level, xp = hud.get("gold"), hud.get("level"), (hud.get("xp") or {}).get("current")
+    cards = hud.get("shopSlots") or []
+    if (hud.get("hudDetected") is not True or any(type(value) is not int for value in (gold, level, xp))
+            or len(cards) != 5 or any(not card or not (card.get("id") or card.get("kind") == "empty") for card in cards)):
+        return None
+    return gold, level, xp, tuple(card.get("id") for card in cards), hud.get("rerollPrice")
+
+
+class LiveRecovery:
+    def __init__(self):
+        self.reason = None
+        self.last = None
+        self.uncertain = None
+
+    def begin(self, reason, uncertain):
+        self.reason = reason
+        self.uncertain = uncertain
+        self.last = None
+
+    def observe(self, key):
+        ready = key is not None and key != self.uncertain and key == self.last
+        self.last = key
+        return ready
+
+
 class OcrTimeout(TimeoutError):
     """The worker did not complete a request before its deadline."""
 
@@ -106,9 +151,9 @@ def ocr_process(command, timeout_s=10):
             if time.perf_counter() >= expires:
                 raise TimeoutError
             return result
-        except TimeoutError as error:
+        except (TimeoutError, OSError, RuntimeError) as error:
             failed = True
-            raise OcrTimeout("OCR request exceeded its deadline") from error
+            raise OcrTimeout("OCR worker did not return a reading") from error
 
     try:
         yield read
@@ -116,7 +161,8 @@ def ocr_process(command, timeout_s=10):
         if failed and process.poll() is None:
             process.kill()
         if not failed:
-            process.stdin.close()
+            with suppress(OSError):
+                process.stdin.close()
         try:
             process.wait(timeout=1)
         except subprocess.TimeoutExpired:
@@ -125,7 +171,8 @@ def ocr_process(command, timeout_s=10):
         if exchange_thread is not None:
             exchange_thread.join(timeout=0.1)
         if exchange_thread is None or not exchange_thread.is_alive():
-            process.stdin.close()
+            with suppress(OSError):
+                process.stdin.close()
             process.stdout.close()
 
 
@@ -160,6 +207,11 @@ class PlanningAnchors:
         values -= values.mean()
         length = np.linalg.norm(values)
         return values / length if length else None
+
+    @classmethod
+    def compare(cls, before, after, threshold):
+        expected, observed = cls.normalized(before), cls.normalized(after)
+        return expected is not None and observed is not None and float(expected @ observed) >= threshold
 
     def matches_anchor(self, frame, anchor):
         if frame.size != self.size:
@@ -200,7 +252,7 @@ class PlanningReferences:
 class FieldDestination:
     """One operator-labeled empty board cell in the planning reference."""
 
-    def __init__(self, reference, box, capacity_box=None):
+    def __init__(self, reference, box, capacity_box=None, *, allow_lighting_shift=False):
         x, y, right, bottom = box
         if not (0 <= x < right <= reference.width and 0 <= y < bottom <= reference.height):
             raise ValueError("Field destination outside reference")
@@ -208,6 +260,7 @@ class FieldDestination:
         self.box = box
         self.point = [(x+right)//2, (y+bottom)//2]
         self.capacity_box = capacity_box
+        self.allow_lighting_shift = allow_lighting_shift
         self.capacity_cue = None
         if capacity_box is not None:
             x1, y1, x2, y2 = capacity_box
@@ -232,10 +285,22 @@ class FieldDestination:
                 self.capacity_cue, image.crop(self.capacity_box).convert("RGB")).getbbox())
         if not has_capacity:
             return {"status": "replan", "reason": "board_capacity_unverified"}
-        if image.size != self.size or ImageChops.difference(self.empty, image.crop(self.box).convert("RGB")).getbbox():
+        if image.size != self.size:
             return {"status": "replan", "reason": "empty_hex_unverified"}
+        current = image.crop(self.box).convert("RGB")
+        diff = ImageChops.difference(self.empty, current)
+        if diff.getbbox():
+            # Live lighting subtly shifts pixels on an otherwise identical empty cell.
+            from PIL import ImageStat
+
+            if (not self.allow_lighting_shift or max(ImageStat.Stat(diff).mean) > 4
+                    or not PlanningAnchors.compare(self.empty, current, .985)):
+                return {"status": "replan", "reason": "empty_hex_unverified"}
         layout = robin_inspection_layout(image)
         targets = layout["targets"]
+        x1, y1, x2, y2 = self.box
+        if any(x1 <= x < x2 and y1 <= y < y2 for key, (x, y) in targets.items() if key.startswith("hex:")):
+            return {"status": "replan", "reason": "empty_hex_unverified"}
         if sorted(targets) != decision.get("rosterTargets"):
             return {"status": "replan", "reason": "field_roster_changed"}
         bench = sorted((k for k in targets if k.startswith("bench:")), key=lambda k: int(k.split(":")[1]))
@@ -327,6 +392,15 @@ class AugmentBadge:
         return observed is not None and float(self.glyph @ observed) >= .97
 
 
+def visible_augment_menu(hud):
+    choices = hud.get("augmentChoices") or []
+    if len(choices) != 3 or [choice.get("slot") for choice in choices] != [1, 2, 3]:
+        return None
+    if sum(bool(choice.get("title")) for choice in choices) < 2:
+        return None
+    return tuple(choice.get("title") for choice in choices)
+
+
 class PendingAugment:
     def __init__(self, index, badge, deadline):
         self.index = index
@@ -335,11 +409,13 @@ class PendingAugment:
         self.matched = False
 
     def observe(self, image, planning_visible):
-        matched = planning_visible and self.badge.matches(image)
+        matched = planning_visible and (self.badge is None or self.badge.matches(image))
         confirmed = self.matched and matched
         self.matched = matched
-        return dict(status="matches_proposal" if confirmed else "waiting",
-                    plannedAt=self.index, badgeMatched=matched)
+        status = "waiting"
+        if confirmed:
+            status = "panel_resolved" if self.badge is None else "matches_proposal"
+        return dict(status=status, plannedAt=self.index, badgeMatched=matched and self.badge is not None)
 
 
 class PendingLoot:
@@ -532,8 +608,10 @@ class SessionEvidence:
         self.counts["samples"] += 1
         if record.get("executed"):
             self.counts["executed"] += 1
-            if record.get("decisionSource") in ("loot_fallback", "augment_teacher_cache"):
+            if record.get("decisionSource") in ("loot_fallback", "augment_teacher_cache", "augment_visible_fallback"):
                 self.counts["fallback"] += 1
+        if record.get("recovery", {}).get("status") == "resumed":
+            self.counts["dispatchRecoveries"] += 1
         if record.get("dispatchSkipped"):
             self.counts["dispatchSkipped"] += 1
         if receipt := record.get("pbeReceipt"):
@@ -600,7 +678,7 @@ def dispatch_local(canvas, capture, plan):
     gesture["executed"] = True
 
 
-def main(*, local_canvas=None, argv=None, frame_sink=None, stop_requested=None):
+def main(*, local_canvas=None, argv=None, frame_sink=None, stop_requested=None, recovery_seed=None):
     p = argparse.ArgumentParser(description=__doc__)
     pbe = p.add_mutually_exclusive_group()
     pbe.add_argument("--pbe-single-action", dest="pbe_max_actions", action="store_const", const=1,
@@ -611,6 +689,8 @@ def main(*, local_canvas=None, argv=None, frame_sink=None, stop_requested=None):
                      help="maximum verified gestures in the authorized TFT Live Normal match")
     p.add_argument("--live-normal-observe-after-stop", action="store_true",
                    help="keep observing after Live Normal permanently stops dispatching for this session")
+    p.add_argument("--live-normal-recover", action="store_true",
+                   help="resume with fresh planning evidence after a capture or receipt gap")
     p.add_argument("--live-normal-observe-only", action="store_true",
                    help="observe a known Live Normal match with mouse dispatch disabled from the first frame")
     pbe.add_argument("--pbe-max-actions", type=int,
@@ -654,7 +734,7 @@ def main(*, local_canvas=None, argv=None, frame_sink=None, stop_requested=None):
                    help="maximum wait for captured feedback after a local fixture shop gesture")
     args = p.parse_args(argv)
     live_normal = args.live_normal_single_action or args.live_normal_max_actions is not None
-    if (args.live_normal_observe_after_stop or args.live_normal_observe_only) and not live_normal:
+    if (args.live_normal_observe_after_stop or args.live_normal_observe_only or args.live_normal_recover) and not live_normal:
         p.error("Live observation options require a Live Normal action mode")
     if live_normal:
         args.pbe_max_actions = 1 if args.live_normal_single_action else args.live_normal_max_actions
@@ -684,7 +764,8 @@ def main(*, local_canvas=None, argv=None, frame_sink=None, stop_requested=None):
                    max(y1, prior.box[1]) < min(y2, prior.box[3]) for prior in destinations):
                 p.error("Field reference boxes must not overlap")
             try:
-                destinations.append(FieldDestination(reference, box, args.field_capacity_box))
+                destinations.append(FieldDestination(reference, box, args.field_capacity_box,
+                                                         allow_lighting_shift=args.live_normal_recover))
             except ValueError as error:
                 p.error(str(error))
     for path in args.additional_planning_reference:
@@ -730,7 +811,7 @@ def main(*, local_canvas=None, argv=None, frame_sink=None, stop_requested=None):
     observer = ShopObserver(profile["shop"])
     from augment_teacher_cache import AugmentTeacherCache
     from pbe_mouse import DispatchRefused, PbeMouse
-    from tft_hud_ocr.augment_choices import shows_augment_layout
+    from tft_hud_ocr.augment_choices import HEADER, TITLES, crop, shows_augment_layout
     from tft_hud_ocr.match_result import shows_match_result
 
     try:
@@ -761,7 +842,7 @@ def main(*, local_canvas=None, argv=None, frame_sink=None, stop_requested=None):
             p.error(str(error))
     model_bytes = args.checkpoint.read_bytes()
     checkpoint_hash = hashlib.sha256(model_bytes).hexdigest()
-    with np.load(io.BytesIO(model_bytes), allow_pickle=False) as saved, open_reader(args.wsl_distro) as read:
+    with np.load(io.BytesIO(model_bytes), allow_pickle=False) as saved, live_reader(args.wsl_distro, args.live_normal_recover) as read:
         model = {k: saved[k] for k in ("w","v")}
         pending_field = None
         pending_loot = None
@@ -779,6 +860,15 @@ def main(*, local_canvas=None, argv=None, frame_sink=None, stop_requested=None):
         stop_reason = "interrupted"
         dispatch_stopped_reason = "observation_requested" if args.live_normal_observe_only else None
         capture_gap_started = None
+        recovery = LiveRecovery() if args.live_normal_recover else None
+        if recovery is not None and recovery_seed is not None:
+            hud_key = hud_recovery_key(recovery_seed.get("hud") or {})
+            if recovery_seed.get("augmentVisibleFallback"):
+                choice_hud = {"augmentChoices": recovery_seed.get("augmentChoices")}
+                if titles := visible_augment_menu(choice_hud):
+                    hud_key = ("augment", *titles)
+            recovery.begin("operator_handoff", hud_key)
+        active_hud_key = None
 
         capture_source = backend
 
@@ -793,7 +883,7 @@ def main(*, local_canvas=None, argv=None, frame_sink=None, stop_requested=None):
                 deadline = min(deadline, pending_field.started + args.field_feedback_ms/1000)
             if pending_loot is not None:
                 deadline = min(deadline, pending_loot.deadline)
-            if pending_augment is not None:
+            if pending_augment is not None and pending_augment.badge is not None:
                 deadline = min(deadline, pending_augment.deadline)
             def read_with_source():
                 foreground = capture.read()
@@ -869,6 +959,39 @@ def main(*, local_canvas=None, argv=None, frame_sink=None, stop_requested=None):
                     print(json.dumps(record), flush=True)
                     time.sleep(.25)
                     continue
+                if recovery is not None and recovery.reason is not None:
+                    decision = {}
+                    key = None
+                    if image is not None and capture.same_window():
+                        hud = read(image)
+                        record["hud"] = hud
+                        if titles := visible_augment_menu(hud):
+                            decision = {"augmentChoices": titles}
+                            if capture_source == "screen":
+                                key = ("augment", *titles)
+                        else:
+                            decision = frame_proposal(image, hud, model)
+                            if capture_source == "screen" and not anchors.check(image):
+                                key = hud_recovery_key(hud)
+                    record["advisoryDecision"] = decision
+                    recovered = recovery.observe(key)
+                    record["recovery"] = {"reason": recovery.reason, "status": "resumed" if recovered else "waiting"}
+                    if not recovered:
+                        record["missing"] = ("window_lost" if capture.lost else
+                                             "capture_unavailable" if image is None else
+                                             hud.get("scanError", "recovery_waiting"))
+                    else:
+                        recovery.reason = None
+                        observer = ShopObserver(observer.boxes)
+                    record["captureMonotonicSeconds"] = captured
+                    evidence.observe(image, record, captured)
+                    print(json.dumps(record), flush=True)
+                    if capture.lost:
+                        stop_reason = "window_lost"
+                        break
+                    if not recovered:
+                        time.sleep(.25)
+                    continue
                 if image is not None and live_normal and capture_source == "window":
                     record["missing"] = "foreground_unavailable"
                     if observer.pending is not None:
@@ -881,8 +1004,13 @@ def main(*, local_canvas=None, argv=None, frame_sink=None, stop_requested=None):
                         record["captureError"] = capture_error
                 elif pending_augment is not None:
                     planning_visible = not shows_augment_layout(image) and not anchors.check(image)
+                    if not planning_visible and pending_augment.badge is None and not shows_augment_layout(image):
+                        feedback_hud = read(image, deadline=time.perf_counter()+.5)
+                        planning_visible = feedback_hud.get("hudDetected") is True and not feedback_hud.get("augmentChoices")
                     record["augmentOutcome"] = pending_augment.observe(image, planning_visible)
-                    if record["augmentOutcome"]["status"] == "matches_proposal":
+                    if captured >= pending_augment.deadline and record["augmentOutcome"]["status"] == "waiting":
+                        record["augmentOutcome"].update(status="unknown", reason="augment_feedback_timeout")
+                    if record["augmentOutcome"]["status"] != "waiting":
                         pending_augment = None
                 elif shows_augment_layout(image):
                     record["missing"] = "augment_choice_screen"
@@ -892,6 +1020,9 @@ def main(*, local_canvas=None, argv=None, frame_sink=None, stop_requested=None):
                     if augment_teacher is not None:
                         record["augmentDecision"] = augment_teacher.propose(
                             record["augmentStage"], record["augmentChoices"])
+                    elif recovery is not None and visible_augment_menu(choice_hud):
+                        record["augmentVisibleFallback"] = next(choice for choice in record["augmentChoices"]
+                                                                 if choice.get("title"))
                     record["unresolvedPlan"] = observer.finish("augment_choice_screen")
                     observer = ShopObserver(observer.boxes)
                 elif (reason := anchors.check(image)) and not (
@@ -991,6 +1122,11 @@ def main(*, local_canvas=None, argv=None, frame_sink=None, stop_requested=None):
                     record.update(hud=hud, decision=decision, shopPlan=plan, ocrMs=round((recognized-captured)*1000,2),
                                   policyMs=round((policy_end-recognized)*1000,2),
                                   planMs=round((time.perf_counter()-policy_end)*1000,2))
+                if recovery is not None and "missing" in record and image is not None and "hud" not in record:
+                    if record["missing"] in {"view_unverified", "phase_unverified", "foreground_unavailable"}:
+                        hud = read(image)
+                        record["hud"] = hud
+                        record["advisoryDecision"] = frame_proposal(image, hud, model)
                 feedback = record.get("unresolvedPlan") or record.get("shopPlan", {}).get("observedOutcome")
                 shop_failed = False
                 if shop_deadline is not None and (feedback or "missing" in record):
@@ -1020,10 +1156,12 @@ def main(*, local_canvas=None, argv=None, frame_sink=None, stop_requested=None):
                     if confirmed:
                         confirmed_pbe_actions += 1
                     record[receipt_key] = {"actionFrame": active_pbe_action, "confirmed": confirmed}
-                    if known_no_effect:
-                        record[receipt_key]["outcome"] = "no_observed_effect"
+                    panel_resolved = live_normal and receipt.get("status") == "panel_resolved"
+                    if known_no_effect or panel_resolved:
+                        record[receipt_key]["outcome"] = receipt["status"]
                     active_pbe_action = None
-                    pilot_finished = (not (confirmed or known_no_effect) or confirmed_pbe_actions >= args.pbe_max_actions)
+                    pilot_finished = (not (confirmed or known_no_effect or panel_resolved)
+                                      or confirmed_pbe_actions >= args.pbe_max_actions)
                     if pilot_finished:
                         if confirmed:
                             stop_reason = "live_action_confirmed" if live_normal else "pbe_action_confirmed"
@@ -1058,6 +1196,18 @@ def main(*, local_canvas=None, argv=None, frame_sink=None, stop_requested=None):
                                 action = {"status": "planned", "gesture": plan_gesture(layout, "choose", target)}
                                 record["augmentPlan"] = action
                                 record["decisionSource"] = "augment_teacher_cache"
+                    if (option := record.get("augmentVisibleFallback")) and index+1 < args.samples:
+                        fresh = refresh_for_dispatch()
+                        bands = (HEADER, *TITLES)
+                        if fresh is not None and shows_augment_layout(fresh) and all(
+                                PlanningAnchors.compare(crop(image, box), crop(fresh, box), .94) for box in bands):
+                            from client_gesture import plan_gesture
+
+                            target = f"augment:{option['slot']}"
+                            layout = {"size": list(fresh.size), "targets": {target: option["point"]}}
+                            action = {"status": "planned", "gesture": plan_gesture(layout, "choose", target)}
+                            record["augmentPlan"] = action
+                            record["decisionSource"] = "augment_visible_fallback"
                     if (args.pbe_pickup_loot and index+1 < args.samples and action.get("status") != "planned"
                             and (candidate := record.get("lootCandidate"))
                             and hud.get("hudDetected") and type(hud.get("gold")) is int):
@@ -1104,6 +1254,10 @@ def main(*, local_canvas=None, argv=None, frame_sink=None, stop_requested=None):
                                         pending_field = None
                                 else:
                                     active_pbe_action = index
+                                    if recovery is not None:
+                                        active_hud_key = hud_recovery_key(record.get("hud") or {})
+                                        if record.get("augmentVisibleFallback"):
+                                            active_hud_key = ("augment", *(item.get("title") for item in record["augmentChoices"]))
                             else:
                                 dispatch_local(local_canvas, capture, action)
                             if not dispatch_failed:
@@ -1114,7 +1268,7 @@ def main(*, local_canvas=None, argv=None, frame_sink=None, stop_requested=None):
                                 elif action is record.get("lootPlan"):
                                     pending_loot = PendingLoot(index, hud, time.perf_counter()+3)
                                 elif action is record.get("augmentPlan"):
-                                    pending_augment = PendingAugment(index, badge, time.perf_counter()+3)
+                                    pending_augment = PendingAugment(index, badge, time.perf_counter()+8)
                                 if pbe_mouse and "decisionSource" not in record:
                                     record["decisionSource"] = "checkpoint"
                 record.update(captureMs=round((captured-start)*1000,2),
@@ -1133,6 +1287,15 @@ def main(*, local_canvas=None, argv=None, frame_sink=None, stop_requested=None):
                     evidence.observe(image, record, captured, dispatch_refresh=dispatch_refresh)
                 print(json.dumps(record), flush=True)
                 if shop_failed or pilot_finished or dispatch_failed:
+                    can_recover = (recovery is not None and not capture.lost
+                                   and confirmed_pbe_actions < args.pbe_max_actions
+                                   and stop_reason != "pbe_dispatch_unconfirmed")
+                    if can_recover:
+                        recovery.begin(stop_reason, active_hud_key)
+                        active_pbe_action = None
+                        shop_deadline = None
+                        pending_field = pending_loot = pending_augment = None
+                        continue
                     if not args.live_normal_observe_after_stop:
                         break
                     dispatch_stopped_reason = stop_reason
@@ -1141,7 +1304,7 @@ def main(*, local_canvas=None, argv=None, frame_sink=None, stop_requested=None):
                 if image is None:
                     stop_reason = record["missing"]
                     if (args.live_normal_observe_after_stop and not capture.lost
-                            and captured - capture_gap_started < 30):
+                            and (recovery is not None or captured - capture_gap_started < 30)):
                         time.sleep(.25)
                         continue
                     break

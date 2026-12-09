@@ -2,6 +2,7 @@
 import argparse
 from collections import Counter
 from contextlib import contextmanager, redirect_stdout
+import hashlib
 import io
 import json
 import os
@@ -263,7 +264,7 @@ def audit_payload(summary, events):
                                          "source": event.get("decisionSource"), "gold": (event.get("hud") or {}).get("gold")}
                 break
         if (receipt := event.get("liveReceipt")) and receipt["actionFrame"] in actions:
-            observed = (event.get("shopPlan") or {}).get("observedOutcome") or event.get("fieldOutcome") or {}
+            observed = (event.get("shopPlan") or {}).get("observedOutcome") or event.get("fieldOutcome") or event.get("augmentOutcome") or {}
             actions[receipt["actionFrame"]]["receipt"] = {
                 "frame": event["frame"], "confirmed": receipt["confirmed"],
                 "reason": (event.get("unresolvedPlan") or {}).get("reason") or event.get("missing"),
@@ -277,7 +278,9 @@ def audit_payload(summary, events):
     return {"checkpointSha256": summary.get("checkpointSha256"), "stopReason": summary.get("stopReason"),
             "dispatchStoppedReason": summary.get("dispatchStoppedReason"),
             "placement": summary.get("placement"), "interventions": summary.get("interventions"),
-            "fallbackActions": summary.get("fallbackActions"), "actionCounts": dict(counts),
+            "fallbackActions": summary.get("fallbackActions"),
+            "dispatchRecoveries": (summary.get("counts") or {}).get("dispatchRecoveries", 0),
+            "actionCounts": dict(counts),
             "failureCounts": dict(failures), "abstentionCounts": dict(abstentions),
             "totalActions": len(ordered), "unconfirmedActions": len(unconfirmed),
             "actions": list(selected.values()), "requiresLocalReview": bool(
@@ -326,9 +329,28 @@ def audit_match(output, *, allow_partial=False, earlier_segments=()):
     audit_file.write_text(json.dumps(result, indent=2), encoding="utf-8")
 
 
-def verify_resume(previous, capture, *, observe_only=False):
-    with (previous / "lobby.jsonl").open(encoding="utf-8") as lobby:
-        transitions = [json.loads(line)["event"] for line in lobby]
+def normal_segments(latest):
+    segments = [latest]
+    for _ in range(5):
+        current = segments[-1]
+        with (current / "lobby.jsonl").open(encoding="utf-8") as lobby:
+            rows = [json.loads(line) for line in lobby]
+        if any(row["event"] == "left_normal_lobby_after_accept" for row in rows):
+            return list(reversed(segments))
+        parent = next((row.get("previousRun") for row in rows if row["event"] == "resumed_normal_pilot"), None)
+        if not parent or Path(parent).name != parent or parent in (".", ".."):
+            break
+        source = current.with_name(parent)
+        if source in segments or not source.is_dir():
+            break
+        segments.append(source)
+    return []
+
+
+def verify_resume(previous, capture, *, observe_only=False, recovery=False):
+    segments = normal_segments(previous)
+    if not segments:
+        return False
     with (previous / "runner/events.jsonl").open(encoding="utf-8") as events:
         first = json.loads(next(events))
     summary = json.loads((previous / "runner/summary.json").read_text(encoding="utf-8"))
@@ -337,10 +359,32 @@ def verify_resume(previous, capture, *, observe_only=False):
     confirmed = (summary.get("counts") or {}).get("liveConfirmed", 0)
     clean_capture_stop = (summary.get("stopReason") in {"capture_unavailable", "capture_timeout"}
                           and sent == confirmed and not summary.get("dispatchStoppedReason"))
-    uninterrupted_dispatch = summary.get("placement") is None and (sent == 0 or clean_capture_stop)
-    return ("left_normal_lobby_after_accept" in transitions and first.get("mode") == "live_normal_batch"
+    uninterrupted_dispatch = summary.get("placement") is None and (sent == 0 or clean_capture_stop or (
+        recovery and summary.get("stopReason") in {"operator_stop", "interrupted"} and not summary.get("dispatchStoppedReason")))
+    return (first.get("mode") == "live_normal_batch"
             and first.get("windowHandle") == capture.hwnd and first.get("windowPid") == capture.pid
             and (0 <= elapsed <= 3600 if observe_only else 0 <= elapsed <= 1500 and uninterrupted_dispatch))
+
+
+def closed_recovery_seed(previous, checkpoint):
+    summary = json.loads((previous / "runner/summary.json").read_text(encoding="utf-8"))
+    if summary.get("checkpointSha256") != hashlib.sha256(checkpoint.read_bytes()).hexdigest():
+        return None
+    last = dispatch = receipt = None
+    with (previous / "runner/events.jsonl").open(encoding="utf-8") as events:
+        for line in events:
+            last = json.loads(line)
+            if last.get("executed"):
+                dispatch, receipt = last, None
+            elif dispatch and (seen := last.get("liveReceipt")) and seen["actionFrame"] == dispatch["frame"]:
+                receipt = seen
+    if not last or not dispatch or not 0 <= time.perf_counter()-last["captureMonotonicSeconds"] <= 180:
+        return None
+    waiting = last.get("recovery", {}).get("status") == "waiting"
+    interrupted_after_dispatch = summary.get("stopReason") == "interrupted" and receipt is None
+    if waiting or interrupted_after_dispatch:
+        return dispatch
+    return None
 
 
 def main():
@@ -350,6 +394,7 @@ def main():
     parser.add_argument("--audit-segment", type=Path, action="append", default=[],
                         help="include an earlier log segment when auditing an interrupted match")
     parser.add_argument("--resume-normal-from", type=Path, help="record a separate continuation of a known Normal pilot")
+    parser.add_argument("--resume-recovery", action="store_true", help="resume a recently stopped, pinned Normal in recovery")
     parser.add_argument("--observe-only", action="store_true", help="record a known Normal pilot with mouse disabled")
     parser.add_argument("--stop-file", type=Path, help="stop safely once this file exists")
     parser.add_argument("--foreground-timeout", type=int, default=0, help="wait for the sole TFT window")
@@ -373,6 +418,8 @@ def main():
         parser.error("Timeout and action limit must be positive")
     if args.observe_only and not args.resume_normal_from:
         parser.error("--observe-only requires a prior Normal acceptance log")
+    if args.resume_recovery and (not args.resume_normal_from or args.observe_only):
+        parser.error("--resume-recovery requires --resume-normal-from and active model control")
     if not all(path.is_file() for path in (args.checkpoint, args.planning_reference, *args.additional_planning_reference)):
         parser.error("Checkpoint and planning reference files must already exist")
     output.mkdir(parents=True, exist_ok=False)
@@ -399,10 +446,13 @@ def main():
             raise TimeoutError("Open the TFT Live client and bring it to the foreground before the timer expires")
     capture = reader["WindowCapture"]("screen", args.window_handle)
     mouse = PbeMouse(capture, live_normal=True)
-    if previous and not verify_resume(previous, capture, observe_only=args.observe_only):
-        parser.error("Resume requires this TFT window's Normal acceptance and no unresolved earlier clicks")
+    if previous and not verify_resume(previous, capture, observe_only=args.observe_only, recovery=args.resume_recovery):
+        parser.error("Resume requires a verified Normal on this pinned TFT window")
+    recovery_seed = closed_recovery_seed(previous, args.checkpoint) if args.resume_recovery else None
+    if args.resume_recovery and recovery_seed is None:
+        parser.error("Recovery handoff requires a stopped recent recovery trace with the same checkpoint")
     student_args = ["--live-normal-max-actions", str(args.action_limit),
-               "--live-normal-observe-after-stop", "--window-handle", str(args.window_handle), "--samples", "24000",
+               "--live-normal-observe-after-stop", "--live-normal-recover", "--window-handle", str(args.window_handle), "--samples", "24000",
                "--self-planning", "--checkpoint", str(args.checkpoint.resolve()), "--evidence-dir", str(output / "runner"),
                "--planning-reference", str(args.planning_reference.resolve()), "--view-box", "130", "110", "260", "200",
                "--phase-box", "347", "1013", "490", "1071", "--empty-hex-box", "1190", "607", "1245", "671",
@@ -421,10 +471,10 @@ def main():
             return
         emit(lobby, event="checkpoint_runner_started")
         with (output / "runner-console.log").open("x", encoding="utf-8") as console, redirect_stdout(console):
-            student(argv=student_args, frame_sink=submit, stop_requested=stop_requested)
+            student(argv=student_args, frame_sink=submit, stop_requested=stop_requested, recovery_seed=recovery_seed)
         emit(lobby, event="checkpoint_runner_finished")
     if (output / "runner" / "summary.json").is_file():
-        audit_match(output, earlier_segments=([previous] if previous else []) + args.audit_segment)
+        audit_match(output, earlier_segments=(normal_segments(previous) if previous else []) + args.audit_segment)
     else:
         raise RuntimeError("Runner did not produce a summary; inspect runner-console.log")
 

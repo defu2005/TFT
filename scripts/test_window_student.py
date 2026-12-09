@@ -76,6 +76,29 @@ def test_field_ordinal_resolves_sparse_bench_and_rechecks_empty_cell():
     draw.point((499,350), fill="red")
     assert destination.plan(frame,decision)["reason"] == "empty_hex_unverified"
 
+def test_live_field_allows_small_lighting_shift_and_rejects_an_occupied_cell():
+    from tft_local_vision.inspection_layout import robin_inspection_layout
+
+    frame = Image.new("RGB", (1280, 720))
+    draw = ImageDraw.Draw(frame)
+    draw.rectangle((511, 158, 570, 192), outline="cyan", width=2)
+    draw.rectangle((898, 480, 938, 482), fill="lime")
+    box = (480, 330, 520, 370)
+    draw.rectangle((480, 330, 519, 369), fill=(35, 45, 75))
+    draw.polygon([(480, 355), (515, 330), (519, 368)], fill=(65, 85, 110))
+    plus_one = frame.copy()
+    plus_one.paste(frame.crop(box).point(lambda v: min(255, v + 1)), box[:2])
+    live = module.FieldDestination(frame, box, allow_lighting_shift=True)
+    strict = module.FieldDestination(frame, box)
+    decision = dict(proposal="field_1", rosterTargets=sorted(robin_inspection_layout(frame)["targets"]))
+
+    assert strict.plan(plus_one, decision)["reason"] == "empty_hex_unverified"
+    assert live.plan(plus_one, decision)["status"] == "planned"
+    occupied = plus_one.copy()
+    ImageDraw.Draw(occupied).rectangle((480, 315, 520, 317), fill="lime")
+    assert live.plan(occupied, decision)["reason"] == "empty_hex_unverified"
+
+
 def test_field_outcome_requires_source_loss_and_one_new_bar_in_destination():
     from tft_local_vision.inspection_layout import robin_inspection_layout
     frame = Image.new("RGB", (1280,720))
@@ -107,6 +130,63 @@ def test_delayed_field_feedback_handles_animation_and_expires_late_match():
     assert pending.observe(frame,destination,10.4,1500)["status"] == "matches_proposal"
     result = pending.observe(frame,destination,11.5,1500)
     assert (result["reason"],result["plannedAt"]) == ("field_feedback_timeout",2)
+
+def test_live_ocr_reopens_worker_without_reusing_failed_result(monkeypatch):
+    from contextlib import contextmanager
+
+    instances = []
+    closed = []
+
+    @contextmanager
+    def worker(_):
+        number = len(instances)
+        instances.append(number)
+
+        def read(image, *, deadline=None):
+            if number == 0:
+                raise module.OcrTimeout
+            return {"gold": 8}
+
+        try:
+            yield read
+        finally:
+            closed.append(number)
+
+    monkeypatch.setattr(module, "open_reader", worker)
+    with module.live_reader(None, True) as read:
+        assert read(None) == {"scanError": "ocr_timeout"}
+        assert closed == [0]
+        assert read(None) == {"gold": 8}
+    assert instances == closed == [0, 1]
+
+
+def test_recovery_requires_two_consecutive_frames_and_a_changed_state():
+    gate = module.LiveRecovery()
+    before = (9, 6, 2, ("gnar", None, "elise", "kayn", "neeko"))
+    after = (8, 6, 2, (None, None, "elise", "kayn", "neeko"))
+    gate.begin("missing_receipt", before)
+    assert not gate.observe(before)
+    assert not gate.observe(before)
+    assert not gate.observe(after)
+    assert not gate.observe(None)
+    assert not gate.observe(after)
+    assert gate.observe(after)
+
+
+def test_visible_augment_fallback_distinguishes_panel_closure_from_selected_badge():
+    hud = {"augmentChoices": [
+        {"slot": 1, "title": "Component Buffet"},
+        {"slot": 2, "title": None},
+        {"slot": 3, "title": "Item Grab Bag"},
+    ]}
+    assert module.visible_augment_menu(hud) == ("Component Buffet", None, "Item Grab Bag")
+    pending = module.PendingAugment(4, None, 9)
+    assert pending.observe(None, False)["status"] == "waiting"
+    assert pending.observe(None, True)["status"] == "waiting"
+    assert pending.observe(None, True) == {"status": "panel_resolved", "plannedAt": 4, "badgeMatched": False}
+    hud["augmentChoices"][2]["title"] = None
+    assert module.visible_augment_menu(hud) is None
+
 
 def test_window_loop_emits_one_drag_while_waiting_for_visual_feedback(tmp_path, monkeypatch, capsys):
     import json
@@ -264,7 +344,7 @@ def test_shop_loop_stops_after_contradiction_and_skips_final_new_dispatch(tmp_pa
     for outcome, samples in (("final_sample", 2), ("contradiction", 5), ("timeout", 5),
                              ("pbe", 7), ("pbe_capture_stall", 5),
                              ("live_combat", 5), ("live_other_board", 5), ("live_view_purchase", 5),
-                             ("live_no_effect_transition", 6), ("live_observe", 8),
+                             ("live_no_effect_transition", 6), ("live_recover", 9), ("live_observe", 8),
                              ("live_observe_timeout", 8), ("live_observe_capture_stall", 8)):
         reads = iter([original, original, purchased, purchased, purchased_twice]
                      if outcome in {"pbe", "live_combat", "live_view_purchase"} else [original, original, other_slot])
@@ -278,6 +358,12 @@ def test_shop_loop_stops_after_contradiction_and_skips_final_new_dispatch(tmp_pa
             reads = iter([original] * 4)
             frames = iter([frame] * 4 + [combat, combat])
             capture.read = lambda: next(frames)
+
+        if outcome == "live_recover":
+            changed = dict(original, gold=3)
+            reads = iter([original, original, other_slot, original, changed, changed,
+                          changed, changed, dict(purchased, gold=2)])
+            capture.read = lambda: frame
 
         def read(_, *, deadline=None):
             if outcome in {"timeout", "live_observe_timeout"} and deadline is not None:
@@ -295,8 +381,11 @@ def test_shop_loop_stops_after_contradiction_and_skips_final_new_dispatch(tmp_pa
             evidence = tmp_path / outcome
             argv.extend(["--live-normal-single-action"] if outcome.startswith("live") else ["--pbe-max-actions", "2"])
             argv.extend(["--evidence-dir", str(evidence)])
-            if outcome.startswith("live_observe"):
+            if outcome.startswith("live_observe") or outcome == "live_recover":
                 argv.append("--live-normal-observe-after-stop")
+            if outcome == "live_recover":
+                argv.remove("--live-normal-single-action")
+                argv.extend(("--live-normal-max-actions", "2", "--live-normal-recover"))
             monkeypatch.setattr(pbe_mouse, "PbeMouse", lambda _, **kwargs: SimpleNamespace(
                 dispatch=lambda plan, size: dispatched.append(plan)))
         monkeypatch.setattr(sys, "argv", argv)
@@ -351,6 +440,16 @@ def test_shop_loop_stops_after_contradiction_and_skips_final_new_dispatch(tmp_pa
             assert receipt == {"actionFrame": 1, "confirmed": False, "outcome": "no_observed_effect"}
             summary = json.loads((evidence / "summary.json").read_text())
             assert summary["stopReason"] == "sample_limit" and "dispatchStoppedReason" not in summary
+        elif outcome == "live_recover":
+            assert events[2]["liveReceipt"] == {"actionFrame": 1, "confirmed": False}
+            assert [row["recovery"]["status"] for row in events[3:6]] == ["waiting", "waiting", "resumed"]
+            assert events[3]["advisoryDecision"]["proposal"] == "buy_1"
+            assert not any(row["executed"] for row in events[2:6])
+            assert [row["frame"] for row in events if row["executed"]] == [1, 7]
+            assert events[8]["liveReceipt"] == {"actionFrame": 7, "confirmed": True}
+            summary = json.loads((evidence / "summary.json").read_text())
+            assert summary["counts"]["dispatchRecoveries"] == 1
+            assert summary["counts"]["liveUnconfirmed"] == 1
         elif outcome.startswith("live_observe"):
             assert len(dispatched) == 1 and len(events) == 6
             assert events[2]["liveReceipt"] == {"actionFrame": 1, "confirmed": False}

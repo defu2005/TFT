@@ -111,3 +111,30 @@ def test_gameplay_resume_requires_a_source_session_with_zero_input(tmp_path, mon
     summary.write_text('{"executedActions":0,"placement":null}')
     assert runner.verify_resume(tmp_path, capture)
     assert not runner.verify_resume(tmp_path, SimpleNamespace(hwnd=4, pid=9))
+
+
+def test_explicit_recovery_requires_recent_trace_same_checkpoint_and_clean_stop(tmp_path, monkeypatch):
+    import hashlib
+
+    (tmp_path / "runner").mkdir()
+    (tmp_path / "lobby.jsonl").write_text('{"event":"left_normal_lobby_after_accept"}\n')
+    checkpoint = tmp_path / "weights"
+    checkpoint.write_bytes(b"checkpoint")
+    first = dict(mode="live_normal_batch", windowHandle=4, windowPid=8, captureMonotonicSeconds=190)
+    action = dict(executed=True, captureMonotonicSeconds=210, hud={"gold": 8})
+    last = dict(captureMonotonicSeconds=228, recovery={"status": "waiting"})
+    (tmp_path / "runner/events.jsonl").write_text("".join(json.dumps(e)+"\n" for e in (first, action, last)))
+    summary = dict(executedActions=1, stopReason="operator_stop", placement=None,
+                   checkpointSha256=hashlib.sha256(checkpoint.read_bytes()).hexdigest())
+    (tmp_path / "runner/summary.json").write_text(json.dumps(summary))
+    monkeypatch.setattr(runner.time, "perf_counter", lambda: 240)
+    capture = SimpleNamespace(hwnd=4, pid=8)
+    assert not runner.verify_resume(tmp_path, capture)
+    assert runner.verify_resume(tmp_path, capture, recovery=True)
+    assert runner.closed_recovery_seed(tmp_path, checkpoint) == action
+    assert not runner.verify_resume(tmp_path, SimpleNamespace(hwnd=4, pid=9), recovery=True)
+    monkeypatch.setattr(runner.time, "perf_counter", lambda: 410)
+    assert runner.closed_recovery_seed(tmp_path, checkpoint) is None
+    monkeypatch.setattr(runner.time, "perf_counter", lambda: 240)
+    checkpoint.write_bytes(b"different checkpoint")
+    assert runner.closed_recovery_seed(tmp_path, checkpoint) is None
