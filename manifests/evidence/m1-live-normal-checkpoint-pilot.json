@@ -249,7 +249,11 @@
     "queueActions": ["PLAY AGAIN", "START", "ACCEPT!"],
     "continuousCoverage": false,
     "onlineConfirmed": {"buyChampion": 8},
-    "unconfirmed": {"action": "buy-xp", "goldBefore": 28, "goldAfterReplay": 28, "reason": "shop_feedback_timeout"},
+    "unconfirmed": {
+      "action": "buy-xp", "dispatchFrame": 1548, "receiptFrame": 1555, "goldBefore": 28, "goldAfterReplay": 28,
+      "levelBefore": 4, "levelAfterReplay": 4, "xpBefore": "6/10", "xpAfterReplay": "6/10",
+      "reason": "shop_feedback_timeout", "offlineObservation": "No effect was visible at the two sampled endpoints."
+    },
     "observedResult": {
       "stage": "4-1",
       "placement": 3,
@@ -258,6 +262,11 @@
         "16e1a29697800f2c3bb22d298184f0f82d14e87bd956e3f374b741225db46f70",
         "276310ee4cc05812cf28ced5ed165c94fc389b0bbfc86e03d66ebbeedfd99855"
       ]
+    },
+    "audit": {
+      "firstPass": "GPT Gateway extra_high on aggregated match evidence",
+      "secondPass": "Claude Opus 5.5 High via Antigravity on the disputed XP receipt and placement attribution",
+      "placementAttributedToCheckpoint": false
     },
     "videoSegments": [
       {"kind": "lobby_and_load", "seconds": 55.25, "sha256": "675515c8db61c9d41613c11e53408c93b9f70f504c383a55815aa5c5de909afb"},
