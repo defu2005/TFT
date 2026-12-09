@@ -25,6 +25,8 @@ def prepare_shop_action(first, second, before, fresh, shop_boxes, *, independent
         return {"status": "replan", "reason": "hud_changed"}
     if any(first[key] != second[key] for key in ("boardCandidates", "benchCandidates")):
         return {"status": "replan", "reason": "roster_count_changed"}
+    if first.get("rosterTargets") != second.get("rosterTargets"):
+        return {"status": "replan", "reason": "roster_targets_changed"}
     width, height = fresh["resolution"]
     if action in ("roll", "level"):
         is_roll = action == "roll"
@@ -100,13 +102,26 @@ def compare_purchase(pending, before, after):
     return {"status": "unknown", "reason": "ambiguous_transition"}
 
 
-def observed_purchase_example(before, after, decision):
+def bench_transition(before, after):
+    """Describe candidate health bars only; a new bar does not establish a unit identity."""
+    if any("rosterTargets" not in decision for decision in (before, after)):
+        return {"status": "unreadable"}
+    old, new = (set(decision["rosterTargets"]) for decision in (before, after))
+    added = sorted(key for key in new-old if key.startswith("bench:"))
+    removed = sorted(key for key in old-new if key.startswith("bench:"))
+    board_changed = any(key.startswith("hex:") for key in old ^ new)
+    status = "one_new_bench_candidate" if len(added) == 1 and not removed and not board_changed else "ambiguous"
+    return {"status": status, "added": added, "removed": removed, "boardChanged": board_changed}
+
+
+def observed_purchase_example(before, after, decision, latest=None):
     """Label only the pre-action frame, including frames where the policy abstained."""
     outcome = compare_purchase(None, before, after)
     if not outcome or "observedSlot" not in outcome:
         return None
     label = f"buy_{outcome['observedSlot']}"
-    return {"imageSha256": decision["imageSha256"], "action": label,
+    return {"benchEvidence": bench_transition(decision, latest or {}),
+            "imageSha256": decision["imageSha256"], "action": label,
             "policyProposal": decision.get("proposal"), "unit": outcome["observedUnit"],
             "goldBefore": outcome["goldBefore"], "goldAfter": outcome["goldAfter"],
             "evidence": "shop_slot_emptied_and_exact_spend"}
@@ -134,6 +149,8 @@ class ShopObserver:
             outcome = (compare(target, prior_hud, hud) if adjacent
                        else {"status": "unknown", "reason": "frame_gap"})
             if outcome is not None:
+                if "observedSlot" in outcome:
+                    outcome["benchEvidence"] = bench_transition(prior_decision, decision)
                 outcome.update(plannedAt=planned_at, proposedTarget=target)
                 self.pending = None
         result = (prepare_shop_action(prior_decision, decision, prior_hud, hud, self.boxes,
@@ -177,7 +194,7 @@ if __name__ == "__main__":
             decision = proposal(args.trace.parent/frame["image"], hud, model)
             result = observer.feed(frame["index"], hud, decision)
             if previous and frame["index"] == previous[0]+1:
-                if example := observed_purchase_example(previous[1], hud, previous[2]):
+                if example := observed_purchase_example(previous[1], hud, previous[2], decision):
                     result["humanExample"] = example
             previous = frame["index"], hud, decision
             if result["status"] != "first_frame":

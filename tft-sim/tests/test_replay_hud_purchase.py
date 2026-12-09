@@ -54,3 +54,11 @@ def test_observed_purchase_labels_pre_action_frame_even_when_policy_abstains():
     assert (example["imageSha256"], example["action"], example["policyProposal"]) == ("prior", "buy_5", None)
     assert observed_purchase_example(dict(old, shopSlots=[None]*5), after, decision) is None
     assert observed_purchase_example(old, dict(after, gold=3), decision) is None
+
+def test_same_count_bench_move_invalidates_shop_plan():
+    old = dict(proposal="buy_1", imageSha256="a", boardCandidates=0, benchCandidates=1,
+               rosterTargets=["bench:0"])
+    new = dict(old, imageSha256="b", rosterTargets=["bench:1"])
+    hud = dict(resolution=[1280,720], shopSlots=[{"id":"senna","price":3}]*5,
+               gold=5, level=4, xp={"current":2})
+    assert prepare_shop_action(old,new,hud,hud,[])["reason"] == "roster_targets_changed"

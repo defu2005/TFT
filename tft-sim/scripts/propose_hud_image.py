@@ -43,6 +43,7 @@ def frame_proposal(frame, hud, weights):
              for h in ([hp] if hp is not None else range(1,101))}
     result = dict(boardCandidates=board, benchCandidates=bench, observedHp=hp,
                   possible=sorted(action_name(a) for a in picks))
+    result["rosterTargets"] = sorted(targets)
     if len(picks) == 1:
         result["proposal"] = result["possible"][0]
     return result

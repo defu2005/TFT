@@ -103,6 +103,8 @@ def verify_planning_frame(capture, original, decision, *, recheck=None, context=
                 return "hud_changed_during_ocr"
             return recheck(fresh)
     targets = robin_inspection_layout(fresh)["targets"]
+    if "rosterTargets" in decision and sorted(targets) != decision["rosterTargets"]:
+        return "roster_changed_during_ocr"
     board = sum(k.startswith("hex:") for k in targets)
     if (board, len(targets)-board) != (decision["boardCandidates"], decision["benchCandidates"]):
         return "roster_changed_during_ocr"
@@ -118,6 +120,8 @@ def verify_changed_hud(fresh, original_hud, decision, read, model):
     latest = frame_proposal(fresh, hud, model)
     if latest.get("proposal") != decision["proposal"]:
         return "proposal_changed_after_refresh"
+    if latest.get("rosterTargets") != decision.get("rosterTargets"):
+        return "roster_changed_during_ocr"
     if any(latest[key] != decision[key] for key in ("boardCandidates", "benchCandidates")):
         return "roster_changed_during_ocr"
     return None
