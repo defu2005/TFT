@@ -210,5 +210,39 @@
       "executedActions": 0,
       "reason": "match_result_confirmed"
     }
+  },
+  "nextMatch": {
+    "fromLoading": {
+      "samples": 732,
+      "executed": 1,
+      "onlineStopReason": "phase_unverified",
+      "offlineVerifiedPurchase": {
+        "unit": "elise",
+        "slot": 2,
+        "goldBefore": 2,
+        "goldAfter": 1,
+        "dispatchSha256": "643939e14a31d71f72be75c8dee1da5d6ceea8ee284d3514ba48175905618c6c",
+        "receiptSha256": "3d876a2ca5fb7e49d98392b2126f57ccb7ef92ce993d3f05932f3b636b5a2772"
+      }
+    },
+    "resumedPilot": {
+      "samples": 182,
+      "executed": 6,
+      "verifiedPurchases": ["lillia", "olaf", "ziggs", "zoe", "karthus"],
+      "unverifiedPurchase": "kayn",
+      "stopReason": "view_unverified",
+      "fallbackActions": 0,
+      "diagnostic": "Field proposals could not verify either spare board capacity or an empty destination."
+    },
+    "observedResult": {
+      "observedStage": "4-4",
+      "placement": 5,
+      "method": "OCR replay on two consecutive standard result frames",
+      "attribution": "The controller was stopped and manually restarted during this match, then stopped before the result.",
+      "frameSha256": [
+        "0648c70121f95c44ed92625cbcb5a9fa97f25068baca42927d15a87b55573ed8",
+        "499e71a325dc19a47175d70c3d547a420f1b7325e975fe252801f9a355ef733c"
+      ]
+    }
   }
 }

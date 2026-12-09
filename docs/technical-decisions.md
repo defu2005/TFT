@@ -288,3 +288,13 @@ PO cho phép chủ động chạy các lượt Normal trên TFT Live để hoàn
 ## 2026-12-09 · Đọc biên nhận mua tướng khi HUD đổi pha
 
 Trong lượt Normal chạy từ màn tải trận, checkpoint mua Elise và dừng vì frame tiếp theo mất dấu hiệu của pha chuẩn bị. Đọc lại cặp ảnh gốc xác nhận đúng ô shop số 2 trống và vàng giảm 2 xuống 1. Cho phép kiểm biên nhận mua đang chờ trong hạn khi vẫn xác minh được bàn của mình và shop đủ rõ. Vòng lặp bỏ qua lập hành động mới ở frame đó. Nếu mất dấu hiệu bàn của mình, biên nhận vẫn là chưa xác nhận. [Runner](../scripts/window-student.py) · [Kiểm thử](../scripts/test_window_student.py).
+
+## 2026-12-09 · Tiếp tục đọc kết quả sau khi dừng chuột
+
+GPT Gateway xhigh đề xuất tách thời điểm dừng chuột khỏi thời điểm dừng thu bằng chứng. Chọn chế độ Live Normal có cờ `--live-normal-observe-after-stop`. Khi runner còn ảnh hợp lệ nhưng gặp biên nhận mâu thuẫn, không đủ bằng chứng, lỗi gửi đầu vào hoặc hết giới hạn hành động, khóa gửi chuột cho phần còn lại của phiên. Tiếp tục lấy ảnh đến khi hai frame xác nhận cùng thứ hạng hoặc hết số mẫu. Trường hợp mất cửa sổ và lỗi OCR nghiêm trọng vẫn kết thúc phiên. Trên ảnh trận mới, Tesseract đọc nhầm `5TH` thành `STH`. Khi tiêu đề hợp lệ và hậu tố còn nguyên, cho OCR đọc riêng chữ số rồi kiểm tra lại hậu tố theo thứ hạng. Hai ảnh Live đã lưu cho hạng 5, hai ảnh trận cũ cho hạng 7. [Runner](../scripts/window-student.py) · [OCR](../packages/hud-ocr/tft_hud_ocr/match_result.py) · [Biên bản Live](../manifests/evidence/m1-live-normal-checkpoint-pilot.json).
+
+## 2026-12-09 · Tự ghép trận Normal, ghi video và audit theo từng lượt chạy
+
+Runner mới xác minh cửa sổ TFT Live 1920×1080 và nhãn Normal trước khi bắt đầu ghép trận hoặc bấm Accept. Các nút Play, Play Again và Exit Now được xử lý từ ảnh giao diện. Sau khi chấp nhận, giao quyền chơi cho checkpoint. Mỗi lượt lưu riêng video MP4 960×540 ở 4 FPS, mốc lấy mẫu, nhật ký lobby, quyết định, biên nhận và kết quả. Lượt đầu tự bấm Play Again, Start và Accept, tạo MP4 55,25 giây rồi dừng khi chụp ảnh màn tải quá hạn. Vì vậy bộ quay nhận cùng ảnh từ runner qua hàng đợi giới hạn để không thực hiện thêm lượt chụp độc lập cùng lúc. Khi thiếu mẫu, video giữ ảnh trước theo thời gian thực và ghi khoảng giữ trong log.
+
+Sau khi xác nhận hạng, gửi số liệu rút gọn lên GPT Gateway xhigh làm audit vòng một. Video, ảnh, OCR thô và danh tính người chơi nằm ở máy local. Dùng báo cáo Gateway để quyết định case nào đáng chuyển lên model mạnh hơn. Lượt chưa xác nhận hạng giữ log và báo cáo chờ, trừ khi gọi audit chẩn đoán thủ công. [Luồng Normal](../scripts/live_normal_runner.py) · [Kiểm thử](../scripts/test_live_normal_runner.py).

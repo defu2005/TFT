@@ -557,7 +557,7 @@ class SessionEvidence:
             self.last_sample = now
         self.latest = sample
 
-    def finish(self, reason):
+    def finish(self, reason, *, dispatch_stopped_reason=None):
         self.log.close()
         if self.frames and self.frames[-1][0] != self.latest[0]:
             self.frames.append(self.latest)
@@ -574,6 +574,8 @@ class SessionEvidence:
                        interventions=None,
                        fallbackActions=self.counts["fallback"] if self.mode.startswith(("pbe_", "live_normal_")) else None,
                        finalFrames=evidence)
+        if dispatch_stopped_reason is not None:
+            summary["dispatchStoppedReason"] = dispatch_stopped_reason
         if self.match_result:
             summary["matchResult"] = self.match_result
         if self.action_evidence:
@@ -598,7 +600,7 @@ def dispatch_local(canvas, capture, plan):
     gesture["executed"] = True
 
 
-def main(*, local_canvas=None):
+def main(*, local_canvas=None, argv=None, frame_sink=None):
     p = argparse.ArgumentParser(description=__doc__)
     pbe = p.add_mutually_exclusive_group()
     pbe.add_argument("--pbe-single-action", dest="pbe_max_actions", action="store_const", const=1,
@@ -607,6 +609,8 @@ def main(*, local_canvas=None):
                      help="send one gesture in the authorized TFT Live Normal match and await HUD feedback")
     pbe.add_argument("--live-normal-max-actions", type=int,
                      help="maximum verified gestures in the authorized TFT Live Normal match")
+    p.add_argument("--live-normal-observe-after-stop", action="store_true",
+                   help="keep observing after Live Normal permanently stops dispatching for this session")
     pbe.add_argument("--pbe-max-actions", type=int,
                      help="maximum gestures in PBE, each gated by confirmation of the previous gesture")
     p.add_argument("--ocr-worker", action="store_true", help=argparse.SUPPRESS)
@@ -646,8 +650,10 @@ def main(*, local_canvas=None):
     p.add_argument("--anchor-correlation", type=float, help="opt in to normalized grayscale matching (0,1]")
     p.add_argument("--shop-feedback-ms", type=float, default=3000,
                    help="maximum wait for captured feedback after a local fixture shop gesture")
-    args = p.parse_args()
+    args = p.parse_args(argv)
     live_normal = args.live_normal_single_action or args.live_normal_max_actions is not None
+    if args.live_normal_observe_after_stop and not live_normal:
+        p.error("--live-normal-observe-after-stop requires a Live Normal action mode")
     if live_normal:
         args.pbe_max_actions = 1 if args.live_normal_single_action else args.live_normal_max_actions
     if args.ocr_worker:
@@ -765,6 +771,8 @@ def main(*, local_canvas=None):
         confirmed_pbe_actions = 0
         evidence = SessionEvidence(args.evidence_dir, checkpoint_hash, mode) if args.evidence_dir else None
         stop_reason = "interrupted"
+        dispatch_stopped_reason = None
+        missing_captures = 0
 
         def read_frame():
             if not pbe_mouse:
@@ -803,6 +811,9 @@ def main(*, local_canvas=None):
                 except OSError as error:
                     image, capture_error = None, str(error)
                 captured = time.perf_counter()
+                if frame_sink is not None:
+                    frame_sink(image, captured)
+                missing_captures = missing_captures + 1 if image is None else 0
                 record = dict(frame=index, windowHandle=capture.hwnd, windowPid=capture.pid,
                               checkpointSha256=checkpoint_hash, executed=False, mode=mode)
                 ocr_result = None
@@ -826,6 +837,13 @@ def main(*, local_canvas=None):
                     print(json.dumps(record), flush=True)
                     if result["confirmed"]:
                         break
+                    continue
+                if dispatch_stopped_reason is not None and image is not None:
+                    record.update(missing="observation_only", captureMonotonicSeconds=captured,
+                                  dispatchStoppedReason=dispatch_stopped_reason)
+                    evidence.observe(image, record, captured)
+                    print(json.dumps(record), flush=True)
+                    time.sleep(.25)
                     continue
                 if image is None:
                     record["missing"] = ("capture_timeout" if capture_timed_out else
@@ -1066,9 +1084,17 @@ def main(*, local_canvas=None):
                     evidence.observe(image, record, captured, dispatch_refresh=dispatch_refresh)
                 print(json.dumps(record), flush=True)
                 if shop_failed or pilot_finished or dispatch_failed:
-                    break
+                    if not args.live_normal_observe_after_stop or image is None:
+                        break
+                    dispatch_stopped_reason = stop_reason
+                    shop_deadline = None
+                    pending_field = pending_loot = pending_augment = None
                 if image is None:
                     stop_reason = record["missing"]
+                    if (args.live_normal_observe_after_stop and active_pbe_action is None and not capture.lost
+                            and missing_captures < 3):
+                        time.sleep(.25)
+                        continue
                     break
             else:
                 stop_reason = "sample_limit"
@@ -1089,7 +1115,7 @@ def main(*, local_canvas=None):
             print(json.dumps(record), flush=True)
         finally:
             if evidence:
-                evidence.finish(stop_reason)
+                evidence.finish(stop_reason, dispatch_stopped_reason=dispatch_stopped_reason)
 
 
 if __name__ == "__main__":

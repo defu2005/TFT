@@ -17,3 +17,7 @@ def test_match_result_requires_the_heading_and_a_valid_ordinal():
     assert read_match_result(frame, reader) == {"placement": None}
     readings = iter([("YOU FINISHED", 96), ("7TH PLACE", 95)])
     assert read_match_result(frame, reader) == {"placement": 7}
+    for digit, expected in (("5", 5), ("1", None), ("9", None)):
+        readings = iter([("YOU FINISHED", 96), ("STH PLACE", 95), (digit, 95)])
+        reader.read_line = lambda *args, **kwargs: next(readings)
+        assert read_match_result(frame, reader) == {"placement": expected}

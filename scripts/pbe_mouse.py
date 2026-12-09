@@ -31,7 +31,7 @@ class PbeMouse:
         except psutil.Error as error:
             raise DispatchRefused("Could not verify the PBE process") from error
 
-    def dispatch(self, plan, frame_size):
+    def dispatch(self, plan, frame_size, *, press_seconds=.02):
         gesture = plan["gesture"]
         events = gesture["events"]
         sequence = tuple(event["event"] for event in events)
@@ -83,7 +83,7 @@ class PbeMouse:
                 elif event["event"] == "up":
                     api.mouse_event(mouse_up, 0, 0, 0, 0)
                     held = False
-                time.sleep(0.02)
+                time.sleep(press_seconds)
         finally:
             if held:
                 api.mouse_event(mouse_up, 0, 0, 0, 0)
