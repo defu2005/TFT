@@ -1,0 +1,53 @@
+"""Read the expanded player's HP badge in the English 16:9 Set 19 HUD."""
+import re
+
+from PIL import Image, ImageOps
+
+
+def player_hp_box(image):
+    if image.width * 9 != image.height * 16:
+        return None
+    # Normalize the right HUD strip. The expanded badge has a large chevron
+    # and dark padding above and below its digits.
+    strip = image.crop((round(image.width*1176/1280), 0, image.width, image.height))
+    strip = strip.resize((104, 720), Image.Resampling.BILINEAR).convert("RGB")
+    px = strip.load()
+
+    def gold(x, y):
+        r, g, b = px[x, y]
+        return r > g > b and r > 85 and r-b > 48
+
+    candidates = []
+    for y in range(65, 570):
+        best = 0
+        best_x = None
+        for x in range(4, 12):
+            edge = sum(any(gold(x+dx+offset, y+dy) for offset in (-1,0,1))
+                       for dx,dy in ((0,0),(3,-4),(6,-8),(10,-12),(3,4),(6,8),(10,12)))
+            if edge < 6:
+                continue
+            dark = sum(max(px[x+dx, y+dy]) < 90 for dx in (16,22,28,34) for dy in (-8,8))
+            if dark >= 7 and edge+dark > best:
+                best, best_x = edge+dark, x
+        if best_x is not None:
+            candidates.append((y,best,best_x))
+    if not candidates or candidates[-1][0]-candidates[0][0] > 7:
+        return None
+    top_score = max(row[1] for row in candidates)
+    peaks = [row for row in candidates if row[1] == top_score]
+    y, _, x = peaks[len(peaks)//2]
+    bounds = (1176+x+5, y-8, 1176+x+35, y+7)
+    return tuple(round(n*image.width/1280) for n in bounds)
+
+
+def read_player_hp(image, reader):
+    box = player_hp_box(image)
+    if box is None:
+        return None
+    tile = ImageOps.grayscale(image.crop(box))
+    tile = tile.point(lambda value: 0 if value > 155 else 255)
+    tile = tile.resize((tile.width*4, tile.height*4))
+    text, confidence = reader.read_line(tile, digits=True)
+    if confidence >= max(80, reader.min_confidence) and re.fullmatch(r"[1-9][0-9]?|100", text.strip()):
+        return int(text)
+    return None

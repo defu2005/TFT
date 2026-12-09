@@ -4,6 +4,7 @@
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 import ctypes
+import hashlib
 from ctypes import wintypes
 import json
 import math
@@ -164,12 +165,15 @@ def full_frame_reader(reader, unit_panel, shop_controls=False):
         return reader.read
     from tft_hud_ocr.unit_panel import read_unit_panel
     from tft_hud_ocr.shop_controls import read_shop_controls
+    from tft_hud_ocr.player_hp import read_player_hp
     def read(image):
         hud = dict(reader.read(image))
         if unit_panel:
             hud['selectedUnit'] = read_unit_panel(image, reader)
         if shop_controls and hud.get('hudDetected'):
             hud.update(read_shop_controls(image, reader))
+            if hud.get('hp') is None:
+                hud['hp'] = read_player_hp(image, reader)
         return hud
     return read
 
@@ -354,7 +358,7 @@ def main():
     parser.add_argument("--capture", choices=("window", "screen"), default="window",
                         help="Windows capture backend; screen requires TFT in foreground")
     parser.add_argument("--interval", type=float, default=0.25, help="seconds between samples")
-    parser.add_argument("--shop-controls", action="store_true", help="read XP and reroll cost on the English 16:9 Set 19 shop")
+    parser.add_argument("--shop-controls", action="store_true", help="read XP, reroll cost and the expanded HP badge on the English 16:9 Set 19 HUD")
     parser.add_argument("--unit-panel", action="store_true", help="read the selected unit title on a full Set 19 frame")
     parser.add_argument("--once", action="store_true")
     parser.add_argument("--no-roi-cache", action="store_true",
@@ -387,8 +391,11 @@ def main():
         if (args.unit_panel or args.shop_controls) and reader.profile.get('set') != 19:
             parser.error('--unit-panel and --shop-controls require a Set 19 profile')
         if args.image:
-            with Image.open(args.image) as image:
+            with args.image.open('rb') as stream, Image.open(stream) as image:
                 records = [sample(full_frame_reader(reader, args.unit_panel, args.shop_controls), image.copy, "image", 0, time.perf_counter(), args.interval, 0)]
+                if args.shop_controls:
+                    stream.seek(0)
+                    records[0]["imageSha256"] = hashlib.file_digest(stream, "sha256").hexdigest()
         elif args.video:
             records = video_records(reader, args.video, args.interval, unit_panel=args.unit_panel, shop_controls=args.shop_controls)
         else:
