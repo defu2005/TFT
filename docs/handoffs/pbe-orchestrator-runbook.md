@@ -20,6 +20,8 @@ Tại 7fd89eea, --pbe-single-action chạy một thao tác từ checkpoint và c
 
 ## Mở đúng client PBE
 
+Tại 1b311860, monorepo CI và Windows Live preflight xanh. Fixture shop với WSL xác nhận 2/2 lần mua. Kiểm bổ sung bằng cửa sổ Win32 do dự án tạo cho thấy adapter gửi đúng mouse-down và mouse-up tại tọa độ test khi cửa sổ đã foreground. Fixture dùng tiến trình thử và không chạy bước kiểm danh tính executable PBE. Bài này xác minh đường gửi chuột hệ điều hành, còn bài PBE vẫn cần login và lobby.
+
 Theo Riot, đăng nhập Riot Client bằng tài khoản PBE, chọn League of Legends rồi dùng mũi tên cạnh Play để chọn League of Legends PBE. Xác minh tải hoàn tất và lobby thử mở được trước khi lấy HWND gameplay. Lần kiểm tra gần nhất máy có tiến trình TFT Live và thư mục PBE/Game mới có một DLL, chưa có executable gameplay. PO đăng nhập trực tiếp trên client. [Hướng dẫn Riot](https://support.riotgames.com/en-us/league-of-legends/support-tools/league-of-legends-pbe-client-download).
 
 ## Năm phút đầu
