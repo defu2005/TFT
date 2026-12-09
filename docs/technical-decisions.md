@@ -423,6 +423,8 @@ Dùng tâm của mỗi đích nhặt đã hiệu chuẩn cho lần đi đầu. N
 
 Audit trận hạng 7 chỉ nhận số vàng trước và sau, nên Gateway không thể kiểm được XP tăng hay shop đổi từ payload. Gửi thêm cấp, HP, XP và ID các ô shop đã đọc ở hai đầu thao tác XP và roll. Giữ giá trị trống nếu log gốc thiếu. Chạy lại trên lượt hạng 7 chứng minh XP tăng 4 ở lượt frame 1367 và shop đổi ở lượt frame 1678. Không tăng số lần gọi Gateway. [Payload audit](../scripts/live_normal_runner.py).
 
+Trước khi mở lượt kế tiếp, đối chiếu hạng và lý do kết thúc giữa dashboard và đầu vào audit. Yêu cầu hai ảnh vào trận, video có dữ liệu và encoder thoát thành công, cùng phản hồi xhigh đã xác minh và có nội dung. Quy tắc này dùng từ lần khởi động bộ điều phối kế tiếp. Chuỗi đang chạy giữ mã đã nạp. [Điều phối](../scripts/live_normal_series.py) · [Kiểm thử](../scripts/test_live_normal_runner.py).
+
 ## 2026-12-10 — Biểu tượng augment trên thẻ và trên bàn
 
 Với bố cục Live 1920×1080, lấy biểu tượng của cả ba thẻ ngay trước khi bấm. Khi vùng biểu tượng augment đầu tiên còn trống trước lúc chọn và xuất hiện hình mới sau đó, chỉ xác nhận danh tính nếu cả hai ảnh gameplay kế tiếp khớp mạnh với thẻ đã bấm và có chênh lệch đủ lớn với hai thẻ kia. Vẫn chấp nhận biên nhận bảng đóng nếu tín hiệu của biểu tượng chưa đủ, giữ danh tính ở trạng thái chưa xác minh. Replay 655→657 xác định đúng thẻ Shimmerscale Essence và loại hai thẻ còn lại. Replay 442→510 của trận hạng 4 vẫn mở bảng và loại cả ba. Trận đang chạy đã chốt mã từ lobby nên vẫn ghi biên nhận theo cách cũ. [Runner](../scripts/window-student.py) · [Kiểm thử](../scripts/test_window_student.py).

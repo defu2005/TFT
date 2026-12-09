@@ -29,10 +29,21 @@ def test_lobby_only_joins_normal_and_accepts_a_normal_offer():
 def test_series_requeues_only_after_a_verified_xhigh_audit(monkeypatch, tmp_path):
     match = tmp_path / "match"
     match.mkdir()
-    (match / "audit-input.json").write_text('{"placement": 7, "requiresLocalReview": true}', encoding="utf-8")
-    (match / "gateway-audit.json").write_text('{"status":"verified","thinkingMode":"extra_high"}', encoding="utf-8")
+    evidence_path = match / "audit-input.json"
+    evidence = {"placement": 7, "requiresLocalReview": True, "stopReason": "match_result_confirmed",
+                "lobbyEvidence": {"verifiedGameEntryFrames": 2}, "videoEvidence": {"encoderExitCode": 0}}
+    evidence_path.write_text(json.dumps(evidence), encoding="utf-8")
+    (match / "gateway-audit.json").write_text(
+        '{"status":"verified","thinkingMode":"extra_high","text":"reviewed"}', encoding="utf-8")
     completed = {"state": "completed", "id": "first", "output": str(match),
-                 "result": {"reason": "match_result_confirmed"}}
+                 "result": {"reason": "match_result_confirmed", "placement": 7}}
+    assert series.classify_match(completed) is None
+    (match / "match.mp4").write_bytes(b"test")
+    evidence["placement"] = 4
+    evidence_path.write_text(json.dumps(evidence), encoding="utf-8")
+    assert series.classify_match(completed) is None
+    evidence["placement"] = 7
+    evidence_path.write_text(json.dumps(evidence), encoding="utf-8")
     states = iter([{"state": "idle"}, {"state": "running", "id": "first"}, completed,
                    completed, {"state": "running", "id": "second"}, {"state": "failed", "id": "second"}])
     starts = []

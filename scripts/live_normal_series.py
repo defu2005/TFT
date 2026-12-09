@@ -18,15 +18,23 @@ def request(path, token=None):
 
 
 def classify_match(job):
-    if job.get("state") != "completed" or (job.get("result") or {}).get("reason") != "match_result_confirmed":
+    result = job.get("result") or {}
+    if job.get("state") != "completed" or result.get("reason") != "match_result_confirmed":
         return None
     directory = Path(job["output"])
     try:
         evidence = json.loads((directory / "audit-input.json").read_text(encoding="utf-8"))
         review = json.loads((directory / "gateway-audit.json").read_text(encoding="utf-8"))
+        if (directory / "match.mp4").stat().st_size == 0:
+            return None
     except (OSError, ValueError):
         return None
-    if review.get("status") != "verified" or review.get("thinkingMode") != "extra_high":
+    if (review.get("status") != "verified" or review.get("thinkingMode") != "extra_high"
+            or not (review.get("text") or "").strip()):
+        return None
+    if (evidence.get("stopReason") != result["reason"] or evidence.get("placement") != result.get("placement")
+            or ((evidence.get("lobbyEvidence") or {}).get("verifiedGameEntryFrames") or 0) < 2
+            or (evidence.get("videoEvidence") or {}).get("encoderExitCode") != 0):
         return None
     return {key: evidence.get(key) for key in (
         "placement", "confirmedActions", "totalActions", "fallbackActions", "requiresLocalReview", "controlCoverage")}
