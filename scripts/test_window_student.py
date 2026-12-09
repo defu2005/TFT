@@ -253,7 +253,7 @@ def test_shop_loop_stops_after_contradiction_and_skips_final_new_dispatch(tmp_pa
     monkeypatch.setattr(propose_hud_image, "frame_proposal", lambda image, hud, model:
                         dict(proposal="buy_2" if hud["shopSlots"][0].get("kind") == "empty" else "buy_1",
                              boardCandidates=0, benchCandidates=0))
-    original = dict(set=19, hudDetected=True, gold=5, level=4, xp={"current": 2},
+    original = dict(set=19, hudDetected=True, gold=5, level=4, xp={"current": 2, "needed": 10},
                     shopSlots=[{"id": "yunara", "price": 1}] * 5)
     other_slot = dict(original, gold=4, shopSlots=[original["shopSlots"][0], {"kind": "empty"},
                                                  *original["shopSlots"][2:]])
@@ -263,7 +263,7 @@ def test_shop_loop_stops_after_contradiction_and_skips_final_new_dispatch(tmp_pa
     original_capture = module.bounded_capture
     for outcome, samples in (("final_sample", 2), ("contradiction", 5), ("timeout", 5),
                              ("pbe", 7), ("pbe_capture_stall", 5),
-                             ("live_combat", 5), ("live_other_board", 5), ("live_observe", 8),
+                             ("live_combat", 5), ("live_other_board", 5), ("live_no_effect_transition", 6), ("live_observe", 8),
                              ("live_observe_timeout", 8), ("live_observe_capture_stall", 8)):
         reads = iter([original, original, purchased, purchased, purchased_twice]
                      if outcome in {"pbe", "live_combat"} else [original, original, other_slot])
@@ -273,6 +273,10 @@ def test_shop_loop_stops_after_contradiction_and_skips_final_new_dispatch(tmp_pa
         action_mode = outcome.startswith(("pbe", "live"))
         capture.read = lambda: (combat if dispatched and outcome.startswith("live")
                                and outcome != "live_observe_timeout" else frame)
+        if outcome == "live_no_effect_transition":
+            reads = iter([original] * 4)
+            frames = iter([frame] * 4 + [combat, combat])
+            capture.read = lambda: next(frames)
 
         def read(_, *, deadline=None):
             if outcome in {"timeout", "live_observe_timeout"} and deadline is not None:
@@ -335,6 +339,12 @@ def test_shop_loop_stops_after_contradiction_and_skips_final_new_dispatch(tmp_pa
             assert len(dispatched) == 1 and len(events) == 3
             assert final["unresolvedPlan"]["reason"] == "view_unverified"
             assert final["liveReceipt"] == {"actionFrame": 1, "confirmed": False}
+        elif outcome == "live_no_effect_transition":
+            assert len(dispatched) == 1 and len(events) == 6
+            receipt = events[4]["liveReceipt"]
+            assert receipt == {"actionFrame": 1, "confirmed": False, "outcome": "no_observed_effect"}
+            summary = json.loads((evidence / "summary.json").read_text())
+            assert summary["stopReason"] == "sample_limit" and "dispatchStoppedReason" not in summary
         elif outcome.startswith("live_observe"):
             assert len(dispatched) == 1 and len(events) == 6
             assert events[2]["liveReceipt"] == {"actionFrame": 1, "confirmed": False}

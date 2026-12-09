@@ -895,8 +895,14 @@ def main(*, local_canvas=None, argv=None, frame_sink=None):
                         reason == "phase_unverified" and not (live_normal and shop_deadline is not None
                                                                and observer.pending is not None)):
                     record["missing"] = reason
-                    record["unresolvedPlan"] = observer.finish(reason)
-                    observer = ShopObserver(observer.boxes)
+                    preserve_evidence = (live_normal and reason == "view_unverified"
+                                         and last_shop_receipt_frame_at is not None
+                                         and captured-last_shop_receipt_frame_at <= 1)
+                    record["unresolvedPlan"] = observer.finish(reason, allow_no_effect=preserve_evidence)
+                    if live_normal:
+                        observer.previous = None
+                    else:
+                        observer = ShopObserver(observer.boxes)
                 elif shop_deadline is not None and (captured >= shop_deadline or (
                         live_normal and observer.unchanged_receipts >= 2 and captured >= shop_deadline - .35)):
                     record["unresolvedPlan"] = observer.finish("shop_feedback_timeout", allow_no_effect=(
