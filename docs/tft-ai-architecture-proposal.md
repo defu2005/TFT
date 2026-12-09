@@ -37,6 +37,17 @@ Mục tiêu là bỏ đường sao chép cả ảnh về CPU, mã hóa ảnh và
 
 **Nghiệm thu.** Chạy hai đường capture trên cùng client, độ phân giải và các tình huống đã gắn nhãn. Đo p50/p95/p99 từ timestamp của frame đến khi có quyết định, tuổi ảnh, tỷ lệ frame lỗi hoặc cũ và độ chính xác của từng trường HUD. So riêng chữ số nhỏ, orb, vật phẩm và ô bench ở trạng thái chuyển pha. Chỉ chuyển đường chạy Live khi lợi ích đo được và biên nhận vẫn đúng trên các ca đối chứng. Hạng mục này hiện là đề xuất thử nghiệm.
 
+## Đầu vào và đầu ra của model
+
+Model đa phương thức có thể dùng ảnh cùng văn bản để suy luận. Khả năng nhận video, âm thanh hoặc trả giọng nói phụ thuộc model và API. Lời gọi công cụ là dữ liệu có cấu trúc để ứng dụng thực thi. [Danh mục model OpenAI](https://developers.openai.com/api/docs/models) · [Phân tích video bằng Gemini](https://ai.google.dev/gemini-api/docs/video-understanding) · [Function calling](https://developers.openai.com/api/docs/guides/function-calling).
+
+| Thành phần | Đầu vào | Đầu ra |
+|---|---|---|
+| Teacher GPT Gateway xhigh, chạy offline | Log và HUD đến thời điểm ra quyết định, kèm screenshot hoặc chuỗi frame VOD khi route hỗ trợ ảnh. Lịch sử gồm những gì người chơi đã quan sát được, kể cả lần scout gần nhất. | Nhãn có cấu trúc gồm hành động đề xuất, phương án khác, bằng chứng quan sát và điều kiện đổi quyết định. |
+| Student tích hợp vision, chạy realtime | Tensor ảnh toàn bàn và vùng chi tiết, HUD có cờ chưa biết và tuổi quan sát, cùng bộ nhớ trận. Encoder ảnh nằm trong student và đưa đặc trưng trực tiếp vào policy. | Điểm cho các hành động và tham số tương ứng như ô nguồn, ô đích, số lần và điều kiện dừng. Đầu giá trị trả phân bố hạng 1–8. Policy tính các đầu ra trong một lượt suy luận, không sinh chuỗi token văn bản. |
+
+Ví dụ, student có thể đề xuất mua XP ba lần hoặc kéo quân từ một ô bench sang một ô bàn. Runner kiểm ảnh còn mới và thao tác hợp lệ, thực thi rồi trả biên nhận vào lịch sử trận. Teacher có thể giải thích vì sao ba lần mua XP đáng giá và điều kiện nào khiến nó giữ vàng. Lời giải thích phục vụ gắn nhãn và audit offline.
+
 ## Đường train và đánh giá
 
 - **Dữ liệu.** Dùng VOD có thời điểm và patch đối chiếu được, chuỗi quan sát có biên nhận, và simulator tám ghế. Chia tập theo trận và nguồn VOD. Với ca streamer làm điều validator đánh dấu bất thường, giữ chuỗi trước và sau, phân biệt lỗi OCR, trạng thái chưa thấy, cơ chế hợp lệ và thao tác không hiệu lực.
