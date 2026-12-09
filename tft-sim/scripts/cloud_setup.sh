@@ -23,6 +23,13 @@ if [ "$(git -C "$GOAT" rev-parse HEAD)" != "$TFT_GOAT_PIN" ]; then
   exit 1
 fi
 
+# Apply the project's inventory fix to the pinned upstream engine (also safe on rerun).
+inventory_patch="$SIM_DIR/patches/tft-goat-inventory.patch"
+if ! git -C "$GOAT" apply --reverse --check "$inventory_patch" 2>/dev/null; then
+  git -C "$GOAT" apply --check "$inventory_patch"
+  git -C "$GOAT" apply "$inventory_patch"
+fi
+
 # 2. Python: venv ngoài repo (không làm bẩn git).
 if [ ! -x "$VENV/bin/python" ]; then
   python3 -m venv "$VENV"

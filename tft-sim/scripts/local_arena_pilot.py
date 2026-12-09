@@ -12,6 +12,7 @@ import numpy as np
 import tft_goat
 from tft_goat.engine.resolver import EngineResolver
 from tft_goat.env.tft_env import TftEnv
+from tft_goat.env.state import PlayerState
 
 from tft_sim.tftgoat import default_content, play, random_policy, scripted_policy, summarize
 
@@ -23,6 +24,8 @@ def revision(directory):
 
 
 def new_env():
+    if "held_items" not in PlayerState.__dataclass_fields__:
+        raise RuntimeError("Apply tft-sim/patches/tft-goat-inventory.patch to the pinned TFT_GOAT checkout")
     return TftEnv(set_content=default_content(), resolver=EngineResolver())
 
 

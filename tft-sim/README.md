@@ -518,3 +518,12 @@ Chạy từ gốc repo với Python 3.11+, venv và bản TFT_GOAT ghim trong [c
 Lệnh ghi JSON ra stdout. Pilot chạy EngineResolver với dữ liệu synth-fullrecipe, chia tám ghế 4/4. So scripted với random, rồi chạy scripted với chính scripted trên dải seed riêng. Cùng một seed được chạy lại trong arena mới để kiểm tổng số bước, chuỗi hành động và hạng từng ghế. Lobbies/giờ tính riêng từng nhóm, đo trên một worker, không gồm khởi tạo môi trường, replay hay bootstrap. Khi so tốc độ giữa hai máy cần chạy lại ít nhất một batch không có tải cạnh tranh.
 
 Mẫu scripted dùng trực tiếp trạng thái nội bộ của simulator. Giá trị đo được áp dụng cho đường chạy tổng hợp này; các tuyên bố sức chơi Set 19 cần agent dùng quan sát hợp lệ, luật đúng patch và đối chiếu dữ liệu trận thật. [Kết quả pilot](results/fixed/m0-local-arena-20261209.json).
+
+### Bản vá engine của dự án
+Trên Linux, cloud_setup.sh tự áp các bản vá của dự án lên checkout TFT_GOAT đã ghim. Trên Windows, từ gốc repo TFT, dùng PowerShell cho bản inventory:
+~~~powershell
+$patchPath = (Resolve-Path tft-sim/patches/tft-goat-inventory.patch).Path
+git -C C:/Users/defu/work/tft_goat apply --reverse --check "$patchPath" 2>$null
+if ($LASTEXITCODE -ne 0) { git -C C:/Users/defu/work/tft_goat apply "$patchPath" }
+~~~
+Các benchmark trước bản vá vẫn mô tả engine cũ. Chạy lại baseline trước khi so thứ hạng với phiên bản mới.

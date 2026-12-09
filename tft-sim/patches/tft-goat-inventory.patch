@@ -1,0 +1,107 @@
+diff --git a/src/tft_goat/env/actions.py b/src/tft_goat/env/actions.py
+index 38724a0..6524f5c 100644
+--- a/src/tft_goat/env/actions.py
++++ b/src/tft_goat/env/actions.py
+@@ -55,6 +55,17 @@ _BENCH_SLOTS = 9
+ 
+ 
+ # --- combine (star-up automatique) ----------------------------------------
++def _item_slots(unit: BoardUnit) -> list[str | None]:
++    # Older units can carry a count without an item identifier.
++    return [*unit.item_apis, *([None] * (unit.items - len(unit.item_apis)))]
++
++
++def _room_for_purchase(player: PlayerState, champion: str) -> bool:
++    return player.bench_has_room() or sum(
++        u.champion_api == champion and u.star == 1 for u in player.all_units()
++    ) >= 2
++
++
+ def _try_combine_once(player: PlayerState) -> bool:
+     groups: dict[tuple[str, int], list[tuple[str, BoardUnit]]] = defaultdict(list)
+     for u in player.bench:
+@@ -69,6 +80,12 @@ def _try_combine_once(player: PlayerState) -> bool:
+         for loc, u in chosen:
+             (player.board if loc == "board" else player.bench).remove(u)
+         upgraded = BoardUnit(champ, star + 1, on_board=False)
++        slots = [item for loc in ("board", "bench") for source, unit in chosen
++                 if source == loc for item in _item_slots(unit)]
++        equipped = slots[:ITEMS_MAX]
++        upgraded.items = len(equipped)
++        upgraded.item_apis = tuple(item for item in equipped if item is not None)
++        player.held_items.extend(slots[ITEMS_MAX:])
+         if was_on_board and len(player.board) < player.board_cap:
+             upgraded.on_board = True
+             player.board.append(upgraded)
+@@ -114,7 +131,7 @@ def legal_mask(state: GameState, player: PlayerState) -> np.ndarray:
+         champ = player.shop[i]
+         ok = (
+             champ is not None
+-            and bench_room
++            and _room_for_purchase(player, champ)
+             and player.gold >= _champ_cost(state, champ)
+             and state.pool.remaining(champ) > 0
+         )
+@@ -124,7 +141,7 @@ def legal_mask(state: GameState, player: PlayerState) -> np.ndarray:
+         mask[FIELD_BENCH_START + i] = i < len(player.bench) and len(player.board) < player.board_cap
+     for i in range(_BENCH_SLOTS):
+         mask[BENCH_BOARD_START + i] = i < len(player.board) and player.bench_has_room()
+-    mask[EQUIP] = len(player.components) >= COMPONENTS_PER_ITEM and any(
++    mask[EQUIP] = (bool(player.held_items) or len(player.components) >= COMPONENTS_PER_ITEM) and any(
+         u.items < ITEMS_MAX for u in player.board
+     )
+     return mask
+@@ -173,7 +190,7 @@ def apply_action(state: GameState, player: PlayerState, action: int) -> None:
+ 
+ def _buy_shop(state: GameState, player: PlayerState, slot: int) -> None:
+     champ = player.shop[slot]
+-    if champ is None or not player.bench_has_room():
++    if champ is None or not _room_for_purchase(player, champ):
+         return
+     cost = _champ_cost(state, champ)
+     if player.gold < cost or not state.pool.take(champ):
+@@ -188,6 +205,7 @@ def _sell_bench(state: GameState, player: PlayerState, idx: int) -> None:
+     if idx >= len(player.bench):
+         return
+     unit = player.bench.pop(idx)
++    player.held_items.extend(_item_slots(unit))
+     cost = _champ_cost(state, unit.champion_api)
+     player.gold += sell_value(cost, unit.star)
+     state.pool.give_back(unit.champion_api, unit.copies)
+@@ -211,15 +229,21 @@ def _bench_board(player: PlayerState, idx: int) -> None:
+ 
+ def _equip(state: GameState, player: PlayerState) -> None:
+     """Combine les 2 premiers composants -> objet complet REEL (recette) sur l'unite de plus haut cout."""
+-    if len(player.components) < COMPONENTS_PER_ITEM:
++    if not player.held_items and len(player.components) < COMPONENTS_PER_ITEM:
+         return
+     candidates = [u for u in player.board if u.items < ITEMS_MAX]
+     if not candidates:
+         return
++    target = max(candidates, key=lambda u: _champ_cost(state, u.champion_api))
++    if player.held_items:
++        item = player.held_items.pop(0)
++        if item is not None:
++            target.item_apis += (item,)
++        target.items += 1
++        return
+     item_api = combine_components(player.components[0], player.components[1], state.set_content)
+     if item_api is None:  # paire sans recette (ne devrait pas arriver avec 2 composants valides)
+         return
+-    target = max(candidates, key=lambda u: _champ_cost(state, u.champion_api))
+     target.item_apis = tuple(target.item_apis) + (item_api,)
+     target.items += 1
+     del player.components[0:COMPONENTS_PER_ITEM]
+diff --git a/src/tft_goat/env/state.py b/src/tft_goat/env/state.py
+index 79689ba..8d3b068 100644
+--- a/src/tft_goat/env/state.py
++++ b/src/tft_goat/env/state.py
+@@ -53,6 +53,8 @@ class PlayerState:
+     aligned_god: str | None = None  # dieu majoritaire après 4-4
+     god_boon: str | None = None  # apiName du God Boon réel octroyé par le dieu aligné (4-7)
+ 
++    held_items: list[str | None] = field(default_factory=list)
++
+     @property
+     def board_cap(self) -> int:
+         return self.level

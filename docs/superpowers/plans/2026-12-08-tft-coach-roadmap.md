@@ -184,3 +184,18 @@ Freeze checkpoints at 0/4/16/64 full-batch updates. Measure first measured check
 Pilot result: 24 synthetic examples from four training lobbies, with 23 XP and one hold demonstration. The verified GPT Extra High teacher ranked a different action first in 22 examples. Neither student met the 4.5 development threshold. At 64 updates, both had 42.71% top-four and 34.38% bottom-two on the 24 paired final seeds. B minus A mean placement +0.0104 (paired bootstrap 95% interval 0 to +0.03125); 23 paired lobby means tied. Each arm recorded one rejected candidate. No evidence to promote B. The student sees coarse public economy features and the previous round summary. Full trajectory memory, pivot and streamer labels remain open. Next collect diverse roll/hold/XP situations and approved player demonstrations, then repeat with multiple training seeds and fresh evaluation lobbies. [Run data](../../../tft-sim/results/fixed/m1-distill-pilot.json).
 
 Direct-teacher follow-up: C matched 22/24 teacher top choices on the training examples (A and B 2/24). On 24 new paired synthetic seeds C placed 6.396 versus 4.854 for either control. Paired difference +1.542 places, bootstrap 95% interval [+1.188,+1.906]. Keep C experimental. Next add chronological public context and acquire diverse decisions, then compare teacher actions against alternatives using validated mechanics before scaling. [Report](../../../tft-sim/results/fixed/m1-distill-direct.json).
+
+### Simulator Set 19 — triển khai theo audit 09/12/2026
+
+Ưu tiên độ sát luật trước khi dùng thứ hạng để tăng ngân sách distillation. Mỗi gói báo riêng revision, fixture, lệnh tái hiện, kết quả và giới hạn. Các gói bằng chứng, shop và thao tác có thể triển khai độc lập. Combat cần bàn và phiên bản dữ liệu đã xác minh.
+
+| Gói | Việc và điều kiện nghiệm thu | Trạng thái |
+|---|---|---|
+| S1 · Inventory | Mua bản cuối từ shop, ghép 2/3 sao, bảo toàn số lượng và ID đồ, tràn về kho, giữ đồ khi bán, bench đầy nhưng ghép ngay. Kiểm replay và cài lại trên pin sạch. | Đạt regression trong arena tổng hợp. Chưa chốt thứ tự ưu tiên đồ tràn đúng patch. |
+| S2 · Shop | Ghim nguồn 19.1, tách shop tier khỏi giá mua. Kiểm 6/7 vàng, pool và số dư sau mua. Tách nghiệm thu giá khỏi xác suất roll. | Đang làm. |
+| S3 · Unlock/pool | Dựng ca chưa mở → hoàn thành nhiệm vụ → shop kế; kiểm bị tranh bản sao, điều kiện theo ghế và khóa shop. | Cần fixture chuyển trạng thái cùng patch. |
+| S4 · PvE/loot | Ghi vật thưởng chưa nhặt, xử lý nhặt đúng một lần trước roll; đối chiếu quái, vòng chung và phân phối loot. | Mở. |
+| S5 · Điều khiển | Scout có thời điểm, chọn ô và người cầm đồ, giữ ngân sách vẫn thao tác được, kiểm deadline và thiếu dữ liệu. | Mở. |
+| S6 · Combat và toàn trận | Đối chiếu đối thủ, trait/lõi, bên thắng, số quân sống, HP mất; tách trận đánh giá, báo sai lệch theo stage và số trận bị cắt. | Mở. |
+
+Nghiệm thu S1: hai regression đỏ trên pin gốc; ba regression xanh sau bản vá, 93 test pass và 1 skip trong suite, 4 lobby và replay khớp. Hai worker GPT gateway Extra High đã review độc lập bộ ca inventory và tiêu chí Set 19. [Audit](../../agents/set19-full-match-audit.md).

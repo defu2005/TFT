@@ -22,6 +22,7 @@ class Observation:
     augment_offer: tuple
     chosen_augments: tuple
     god_offer: tuple
+    held_items: tuple = ()
 
 
 def observe(state, seat):
@@ -34,7 +35,7 @@ def observe(state, seat):
     return Observation(state.round_index, p.gold, p.level, p.xp, p.hp, p.streak, p.passed,
                        tuple((name, roster[name].cost) if name in roster else None for name in p.shop),
                        units(p.bench), units(p.board), tuple(p.components), tuple(p.augment_offer),
-                       tuple(p.chosen_augments), tuple(p.god_offer))
+                       tuple(p.chosen_augments), tuple(p.god_offer), tuple(getattr(p, 'held_items', ())))
 
 
 def candidates(o):
@@ -50,13 +51,16 @@ def candidates(o):
         ids.append(1)
     if o.gold >= 4 and o.level < 10:
         ids.append(2)
+    for i, slot in enumerate(o.shop[:5]):
+        if slot and slot[1] <= o.gold:
+            if len(o.bench) < 9 or sum(u[0] == slot[0] and u[1] == 1 for u in o.board + o.bench) >= 2:
+                ids.append(3+i)
     if len(o.bench) < 9:
-        ids.extend(3+i for i, slot in enumerate(o.shop[:5]) if slot and slot[1] <= o.gold)
         ids.extend(26+i for i in range(min(9, len(o.board))))
     ids.extend(8+i for i in range(min(9, len(o.bench))))
     if len(o.board) < o.level:
         ids.extend(17+i for i in range(min(9, len(o.bench))))
-    if len(o.components) >= 2 and any(u[2] < 3 for u in o.board):
+    if (o.held_items or len(o.components) >= 2) and any(u[2] < 3 for u in o.board):
         ids.append(35)
     return tuple(ids)
 
