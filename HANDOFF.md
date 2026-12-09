@@ -44,7 +44,8 @@ Xây dựng TFT Set 19 Coach hoàn chỉnh với đường dẫn thu dữ liệu
 - **Kết quả kiểm tra thật trong `TFT Workspace` (`session_id = 6b17d328-b0d8-83ec-9059-edd0af41d0a5`):**
   - Public internet hoạt động (`curl -sI https://chatgpt.com` → `HTTP/1.1 200 OK`).
   - Có sẵn: `Node v24.22.3`, `Python 3.12.14`, `/usr/bin/chromium`, `/usr/bin/ffmpeg`.
-  - Hỗ trợ chạy `gpt-web-gateway` / tải VOD trực tiếp trên cloud khi cấp session cookie qua runtime env/secret (tuyệt đối không commit cookie/secret vào Git).
+  - **Chạy `gpt-web-gateway` bằng Secret `SESSION_JSON_GZ_B64` (Orchestrator tự gắn sẵn vào lệnh):** Secret `SESSION_JSON_GZ_B64` chứa 37 cookie `chatgpt.com`/`openai.com` nén gzip+base64 (`9,448` ký tự). Mỗi khi dispatch job gateway lên `TFT Workspace`, orchestrator **phải tự động chèn sẵn** bước giải nén vào `/tmp` (chỉ đọc/ghi trong `/tmp`, phân quyền `0600`, tuyệt đối không in ra log và không commit vào Git):
+    `python3 -c 'import os,base64,gzip,pathlib; p=pathlib.Path("/tmp/gw/auth/session.json"); p.parent.mkdir(parents=True,exist_ok=True); p.write_bytes(gzip.decompress(base64.b64decode(os.environ["SESSION_JSON_GZ_B64"]))); os.chmod(p,0o600)'`
 
 ### B. Multi-Instance `gpt-web-gateway` & Local Codex
 - Dùng `tools/swarm-factory/multi_gateway_pool.py` để bật nhiều instance gateway trên nhiều port (`3030, 3031, ...`) với `AUTH_DIR` riêng cho từng tài khoản ChatGPT Web (tránh nghẽn concurrent stream ở mức >6–8 tab/1 tài khoản), rồi truyền `--endpoints` vào `active_learning_labeler.py`.
