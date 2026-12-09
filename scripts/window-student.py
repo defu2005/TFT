@@ -61,11 +61,39 @@ def open_reader(distro):
             process.stdin.close()
 
 
-def verify_planning_frame(capture, original, decision, *, recheck=None):
+class PlanningAnchors:
+    """Compare two HUD indicators against operator-labeled crops at native resolution."""
+
+    def __init__(self, reference, view_box, phase_box):
+        self.size = reference.size
+        self.anchors = []
+        for reason, box in (("view_unverified", view_box), ("phase_unverified", phase_box)):
+            x, y, right, bottom = box
+            if not (0 <= x < right <= reference.width and 0 <= y < bottom <= reference.height):
+                raise ValueError(f"{reason}: anchor outside reference frame")
+            crop = reference.crop(box).convert("RGB")
+            if all(low == high for low, high in crop.getextrema()):
+                raise ValueError(f"{reason}: uniform anchor")
+            self.anchors.append((reason, box, crop))
+        if view_box == phase_box:
+            raise ValueError("View and phase require distinct indicators")
+
+    def check(self, frame):
+        if frame.size != self.size:
+            return "context_resolution_changed"
+        for reason, box, expected in self.anchors:
+            if ImageChops.difference(expected, frame.crop(box).convert("RGB")).getbbox():
+                return reason
+        return None
+
+
+def verify_planning_frame(capture, original, decision, *, recheck=None, context=None):
     from tft_local_vision.inspection_layout import robin_inspection_layout
     fresh = capture.read()
     if fresh is None or fresh.size != original.size:
         return "capture_changed_during_ocr"
+    if context and (reason := context(fresh)):
+        return reason
     width, height = fresh.size
     # Recheck shop cards, economy controls and the expanded player HP sidebar.
     for box in ((.17,.80,.81,1), (.92,.08,1,.78)):
@@ -105,6 +133,9 @@ def main():
                    help="maximum age of the final capture for a dry-run shop plan")
     p.add_argument("--samples", type=int, default=1)
     p.add_argument("--self-planning", action="store_true", help="operator has selected a self-planning window")
+    p.add_argument("--planning-reference", type=Path, help="labeled own-board planning screenshot")
+    p.add_argument("--view-box", type=int, nargs=4, help="own-board indicator L T R B in reference pixels")
+    p.add_argument("--phase-box", type=int, nargs=4, help="planning indicator L T R B in reference pixels")
     args = p.parse_args()
     if args.ocr_worker:
         return ocr_worker()
@@ -112,6 +143,10 @@ def main():
         p.error("--max-refresh-age-ms must be positive and finite")
     if not args.window_handle or not args.checkpoint or not args.self_planning or args.samples < 1:
         p.error("Specify HWND, checkpoint, --self-planning and a positive sample count")
+    if not args.planning_reference or not args.view_box or not args.phase_box:
+        p.error("Supply a labeled --planning-reference, --view-box and --phase-box")
+    with Image.open(args.planning_reference) as reference:
+        anchors = PlanningAnchors(reference, args.view_box, args.phase_box)
     import numpy as np
     sys.path.insert(0, str(ROOT/"tft-sim/scripts"))
     from propose_hud_image import frame_proposal
@@ -130,6 +165,10 @@ def main():
                           checkpointSha256=checkpoint_hash, executed=False)
             if image is None:
                 record["missing"] = "window_lost" if capture.lost else "capture_unavailable"
+            elif reason := anchors.check(image):
+                record["missing"] = reason
+                record["unresolvedPlan"] = observer.finish(reason)
+                observer = ShopObserver(observer.boxes)
             else:
                 hud = read(image)
                 recognized = time.perf_counter()
@@ -146,7 +185,7 @@ def main():
                         if not capture.same_window():
                             return "window_lost"
                         return reason
-                    reason = verify_planning_frame(capture, image, decision, recheck=recheck)
+                    reason = verify_planning_frame(capture, image, decision, recheck=recheck, context=anchors.check)
                     age_ms = (time.perf_counter()-refreshed_at)*1000
                     record["refreshAgeMs"] = round(age_ms,2)
                     return reason or ("refresh_expired" if age_ms > args.max_refresh_age_ms else None)

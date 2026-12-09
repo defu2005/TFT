@@ -44,3 +44,17 @@ def test_visual_refresh_compares_shop_identity_even_when_action_index_is_unchang
         assert module.verify_changed_hud(frame,hud,decision,lambda _: changed,{}) == "hud_changed_during_ocr"
     with patch("propose_hud_image.frame_proposal", return_value=dict(decision,benchCandidates=4)):
         assert module.verify_changed_hud(frame,hud,decision,lambda _: hud,{}) == "roster_changed_during_ocr"
+
+def test_context_change_blocks_refresh_with_identical_shop():
+    before = Image.new("RGB", (1280, 720))
+    draw = ImageDraw.Draw(before)
+    draw.point((30, 30), fill="white")
+    draw.point((42, 42), fill="white")
+    anchors = module.PlanningAnchors(before, (28,28,34,34), (40,40,48,48))
+    assert anchors.check(before) is None
+    for point, reason in [((30,30), "view_unverified"), ((42,42), "phase_unverified")]:
+        after = before.copy()
+        ImageDraw.Draw(after).point(point, fill="black")
+        assert anchors.check(after) == reason
+        capture = SimpleNamespace(read=lambda: after)
+        assert module.verify_planning_frame(capture, before, {}, context=anchors.check) == reason
