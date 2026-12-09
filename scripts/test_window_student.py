@@ -350,3 +350,30 @@ def test_pbe_mouse_rejects_focus_and_occlusion_and_releases_partial_drag(monkeyp
         mouse.dispatch(plan, (100, 100))
     assert state.sent == [2, 4]
     assert gesture["mouseDownSent"] and not gesture["executed"]
+
+
+def test_match_result_requires_two_consecutive_frames_and_keeps_evidence(tmp_path):
+    import json
+
+    end_screen = Image.new("RGB", (40, 20))
+    draw = ImageDraw.Draw(end_screen)
+    draw.point((5, 5), fill="white")
+    draw.point((25, 5), fill="red")
+    reference = module.PlanningAnchors(end_screen, (0, 0, 20, 20), (20, 0, 40, 20))
+    result = module.MatchResult([(3, reference)])
+    assert result.observe(end_screen, 0) == {"placement": 3, "confirmed": False}
+    assert result.observe(Image.new("RGB", (40, 20)), 1) is None
+    assert result.observe(end_screen, 2) == {"placement": 3, "confirmed": False}
+    assert module.MatchResult([(3, reference), (4, reference)]).observe(end_screen, 3) is None
+    evidence = module.SessionEvidence(tmp_path / "evidence", "checkpoint", mode="pbe_batch")
+    result = module.MatchResult([(3, reference)])
+    for frame in (2, 3):
+        evidence.observe(end_screen, {"frame": frame, "matchResult": result.observe(end_screen, frame)},
+                         frame / 100)
+    evidence.finish("match_result_confirmed")
+    summary = json.loads((evidence.directory / "summary.json").read_text())
+    assert summary["placement"] == 3
+    assert summary["matchResult"] == {
+        "placement": 3, "confirmed": True, "frame": 3, "corroboratingFrame": 2,
+    }
+    assert {item["frame"] for item in summary["finalFrames"]} == {2, 3}

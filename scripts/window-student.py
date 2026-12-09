@@ -299,6 +299,25 @@ def verify_changed_hud(fresh, original_hud, decision, read, model):
     return None
 
 
+class MatchResult:
+    """Accept an unambiguous labeled rank on two consecutive result frames."""
+
+    def __init__(self, references):
+        self.references = references
+        self.previous = None
+
+    def observe(self, image, index):
+        placements = {rank for rank, anchors in self.references
+                      if image is not None and anchors.check(image) is None}
+        if len(placements) != 1:
+            self.previous = None
+            return None
+        rank = placements.pop()
+        confirmed = self.previous == (index - 1, rank)
+        self.previous = index, rank
+        return {"placement": rank, "confirmed": confirmed}
+
+
 class SessionEvidence:
     """Bounded visual evidence for a pinned window, including non-planning frames."""
 
@@ -310,6 +329,7 @@ class SessionEvidence:
         self.frames = deque(maxlen=12)
         self.last_sample = None
         self.counts = Counter()
+        self.match_result = None
         self.log = (directory/"events.jsonl").open("x", encoding="utf-8")
 
     def observe(self, image, record, now):
@@ -322,6 +342,8 @@ class SessionEvidence:
             self.counts["dispatchSkipped"] += 1
         if receipt := record.get("pbeReceipt"):
             self.counts["pbeConfirmed" if receipt["confirmed"] else "pbeUnconfirmed"] += 1
+        if (result := record.get("matchResult")) and result["confirmed"]:
+            self.match_result = dict(result, frame=record["frame"], corroboratingFrame=record["frame"] - 1)
         for name in ("fieldPlan", "shopPlan"):
             if record.get(name, {}).get("status") == "planned":
                 self.counts[name] += 1
@@ -332,7 +354,7 @@ class SessionEvidence:
         if image is None:
             return
         sample = (record["frame"], now, image)
-        if self.last_sample is None or now-self.last_sample >= 0.5:
+        if record.get("matchResult") or self.last_sample is None or now-self.last_sample >= 0.5:
             self.frames.append(sample)
             self.last_sample = now
         self.latest = sample
@@ -349,8 +371,11 @@ class SessionEvidence:
             evidence.append(dict(frame=index, monotonicSeconds=timestamp, file=filename,
                                  sha256=hashlib.sha256(path.read_bytes()).hexdigest()))
         summary = dict(mode=self.mode, checkpointSha256=self.checkpoint, stopReason=reason,
-                       counts=dict(self.counts), executedActions=self.counts["executed"], placement=None,
+                       counts=dict(self.counts), executedActions=self.counts["executed"],
+                       placement=self.match_result["placement"] if self.match_result else None,
                        interventions=None, fallbackActions=None, finalFrames=evidence)
+        if self.match_result:
+            summary["matchResult"] = self.match_result
         (self.directory/"summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
 
 
@@ -396,6 +421,12 @@ def main(*, local_canvas=None):
     p.add_argument("--evidence-dir", type=Path, help="new directory for events and sampled final window frames")
     p.add_argument("--additional-planning-reference", action="append", type=Path, default=[],
                    help="additional labeled self-planning image for the same layout")
+    p.add_argument("--result-reference", action="append", nargs=2, default=[], metavar=("PLACEMENT", "IMAGE"),
+                   help="reference labeled with its visible result placement (1 through 8)")
+    p.add_argument("--result-title-box", type=int, nargs=4,
+                   help="static result-screen cue L T R B in reference pixels")
+    p.add_argument("--result-rank-box", type=int, nargs=4,
+                   help="displayed placement cue L T R B in reference pixels")
     p.add_argument("--anchor-correlation", type=float, help="opt in to normalized grayscale matching (0,1]")
     p.add_argument("--shop-feedback-ms", type=float, default=3000,
                    help="maximum wait for captured feedback after a local fixture shop gesture")
@@ -423,6 +454,24 @@ def main(*, local_canvas=None):
         with Image.open(path) as reference:
             references.append(PlanningAnchors(reference, args.view_box, args.phase_box, args.anchor_correlation))
     anchors = PlanningReferences(references)
+    result_references = []
+    if args.result_reference:
+        if not args.result_title_box or not args.result_rank_box or not args.evidence_dir:
+            p.error("Result references require title and rank boxes and a new evidence directory")
+        left, top, right, bottom = args.result_title_box
+        x1, y1, x2, y2 = args.result_rank_box
+        if max(left, x1) < min(right, x2) and max(top, y1) < min(bottom, y2):
+            p.error("Result title and placement boxes must not overlap")
+        for rank, filename in args.result_reference:
+            if rank not in tuple(map(str, range(1, 9))):
+                p.error("Result placement must be between 1 and 8")
+            try:
+                with Image.open(filename) as reference:
+                    result_references.append((int(rank), PlanningAnchors(
+                        reference, args.result_title_box, args.result_rank_box)))
+            except (ValueError, OSError) as error:
+                p.error(str(error))
+    match_result = MatchResult(result_references)
     import numpy as np
     sys.path.insert(0, str(ROOT/"tft-sim/scripts"))
     from propose_hud_image import frame_proposal
@@ -461,6 +510,24 @@ def main(*, local_canvas=None):
                 captured = time.perf_counter()
                 record = dict(frame=index, windowHandle=capture.hwnd, windowPid=capture.pid,
                               checkpointSha256=checkpoint_hash, executed=False, mode=mode)
+                result = match_result.observe(image, index) if result_references else None
+                if result:
+                    record["matchResult"] = result
+                    record["captureMonotonicSeconds"] = captured
+                    if result["confirmed"] or index+1 == args.samples:
+                        stop_reason = "match_result_confirmed" if result["confirmed"] else "sample_limit"
+                        if final := observer.finish(stop_reason):
+                            record["unresolvedPlan"] = final
+                        if pending_field:
+                            record["unresolvedFieldPlan"] = dict(plannedAt=pending_field.index,
+                                                                  status="unknown", reason=stop_reason)
+                        if active_pbe_action is not None:
+                            record["pbeReceipt"] = {"actionFrame": active_pbe_action, "confirmed": False}
+                    evidence.observe(image, record, captured)
+                    print(json.dumps(record), flush=True)
+                    if result["confirmed"]:
+                        break
+                    continue
                 if image is None:
                     record["missing"] = "window_lost" if capture.lost else "capture_unavailable"
                     if capture_error:

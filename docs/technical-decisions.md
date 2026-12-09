@@ -224,3 +224,7 @@ Runner có cờ --pbe-single-action để kiểm bước đầu của vòng đi�
 ## 2026-12-09 · Nhiều thao tác PBE có biên nhận từng nước
 
 Runner hỗ trợ --pbe-max-actions N để đo một chuỗi nước do checkpoint điều khiển. Chỉ có một thao tác đang chờ và mỗi biên nhận được ghép với frame đã gửi. Runner thu lại frame lập kế hoạch sau biên nhận, dừng nếu thiếu hoặc mâu thuẫn, rồi ghi số nước đã xác nhận. Fixture xác nhận hai lần mua tại hai ô với frame quan sát xen giữa. [Runner](../scripts/window-student.py) · [Kiểm thử](../scripts/test_window_student.py).
+
+## 2026-12-09 · Bằng chứng màn hình kết quả
+
+Runner nhận ảnh kết quả đã gắn hạng và hai vùng riêng cho dấu hiệu màn hình kết quả cùng hạng hiển thị. Chỉ ghi hạng khi hai frame liên tiếp khớp cùng một hạng. Dừng gửi thao tác khi thấy ứng viên kết quả. Lưu cả hai frame cuối kèm hash trong summary. Frame mất cửa sổ, hạng mơ hồ hoặc chỉ xuất hiện trong một mẫu để hạng ở trạng thái chưa xác định. Phương án này dùng hình ảnh giao diện, cần ảnh kết quả thật cùng độ phân giải để hiệu chuẩn. VOD đang dùng cắt ở hoạt cảnh cuối; chưa có ảnh hạng phù hợp để kiểm trên PBE. [Runner](../scripts/window-student.py) · [Kiểm thử](../scripts/test_window_student.py).
