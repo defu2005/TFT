@@ -1,0 +1,16 @@
+{
+  "match_id": "robin-pov-01",
+  "t_sec": 100,
+  "frame_png_sha256": "2cbba18d3a55851ad89b760288137947728dab3849c4eec04691c8a5e281e168",
+  "source": "Manual unit centers on the self-planning 1280x720 frame. Hex labels are frame-local, not grid coordinates.",
+  "size": [1280, 720],
+  "targets": {
+    "hex:front-left": [371, 274],
+    "hex:front-middle": [448, 274],
+    "hex:front-right": [527, 274],
+    "hex:back-left": [384, 426],
+    "bench:0": [274, 520],
+    "bench:1": [358, 507],
+    "bench:8": [919, 518]
+  }
+}

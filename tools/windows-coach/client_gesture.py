@@ -21,6 +21,7 @@ INTENTS = {
     "reroll-choice": ("click", ("choice-reroll:",), ()),
     "return-home": ("click", ("control:home",), ()),
     "walk": ("right-click", ("ground:", "loot:", "carousel:", "portal:"), ()),
+    "inspect-unit": ("right-click", ("bench:", "hex:"), ()),
     "inspect": ("hover", ("item:", "hex:", "bench:", "shop:", "trait:", "augment:", "control:"), ()),
 }
 PRIMITIVES = ("click", "drag", "scout", "right-click", "hover")
