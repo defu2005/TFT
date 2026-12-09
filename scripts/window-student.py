@@ -299,6 +299,47 @@ def verify_changed_hud(fresh, original_hud, decision, read, model):
     return None
 
 
+def verify_foreground_plan(fresh, original, hud, decision, plan, anchors, destination):
+    """No semantic relaxation on the last visible capture; fail on changed pixels."""
+    if hud.get("hudDetected") is not True or hud.get("set") != 19:
+        return "hud_unverified"
+    reason = verify_captured_frame(fresh, original, decision, context=anchors.check)
+    if reason:
+        return reason
+    gesture = plan["gesture"]
+    action, target = gesture["action"], gesture["target"]
+    gold = hud.get("gold")
+    if type(gold) is not int:
+        return "gold_unverified"
+    if action == "buy":
+        slot = int(target.removeprefix("shop:"))
+        offer = plan.get("offer")
+        if (not 1 <= slot <= 5 or decision.get("proposal") != f"buy_{slot}"
+                or not isinstance(offer, dict) or offer != hud["shopSlots"][slot-1]
+                or not offer.get("id") or type(offer.get("price")) is not int
+                or not 0 < offer["price"] <= gold):
+            return "offer_unverified"
+    elif action in ("reroll", "buy-xp"):
+        proposal, expected, price_key, price = (("roll", "control:reroll", "rerollPrice", 2)
+            if action == "reroll" else ("level", "control:xp", "xpPrice", 4))
+        if (decision.get("proposal") != proposal or target != expected
+                or hud.get(price_key) != price or plan.get("price") != price or gold < price):
+            return "control_unverified"
+    elif action == "position":
+        if not destination or destination.plan(fresh, decision) != plan:
+            return "field_endpoints_changed"
+    else:
+        return "unsupported_gesture"
+    # Recheck the pixels surrounding every source/destination, not merely the
+    # inferred roster keys. Animated or hover-altered targets may conservatively fail.
+    for event in gesture["events"]:
+        x, y = event["at"]
+        rect = (max(0,x-24), max(0,y-24), min(fresh.width,x+25), min(fresh.height,y+25))
+        if ImageChops.difference(original.crop(rect), fresh.crop(rect)).getbbox():
+            return "target_pixels_changed"
+    return None
+
+
 class SessionEvidence:
     """Bounded visual evidence for a pinned window, including non-planning frames."""
 
@@ -320,6 +361,10 @@ class SessionEvidence:
             self.counts["executed"] += 1
         if record.get("dispatchSkipped"):
             self.counts["dispatchSkipped"] += 1
+        if result := record.get("foregroundDispatch"):
+            self.counts["foregroundDispatch_" + result["status"]] += 1
+            if result.get("inputAttempted"):
+                self.counts["foregroundInputAttempts"] += 1
         for name in ("fieldPlan", "shopPlan"):
             if record.get(name, {}).get("status") == "planned":
                 self.counts[name] += 1
@@ -392,6 +437,9 @@ def main(*, local_canvas=None):
     p.add_argument("--anchor-correlation", type=float, help="opt in to normalized grayscale matching (0,1]")
     p.add_argument("--shop-feedback-ms", type=float, default=3000,
                    help="maximum wait for captured feedback after a local fixture shop gesture")
+    p.add_argument("--foreground-dispatch", action="store_true",
+                   help="explicitly opt in to one foreground gesture attempt; never activates windows")
+    p.add_argument("--expected-pid", type=int, help="operator-verified PID for foreground dispatch")
     args = p.parse_args()
     if args.ocr_worker:
         return ocr_worker()
@@ -403,6 +451,13 @@ def main(*, local_canvas=None):
         p.error("--field-feedback-ms must be positive and finite")
     if not args.window_handle or not args.checkpoint or not args.self_planning or args.samples < 1:
         p.error("Specify HWND, checkpoint, --self-planning and a positive sample count")
+    if args.foreground_dispatch:
+        if local_canvas is not None or not args.expected_pid or args.expected_pid <= 0:
+            p.error("Foreground dispatch requires explicit --expected-pid and no local canvas")
+        if not args.evidence_dir or args.samples < 3:
+            p.error("Foreground dispatch requires --evidence-dir and at least three samples")
+    elif args.expected_pid is not None:
+        p.error("--expected-pid requires --foreground-dispatch")
     if not args.planning_reference or not args.view_box or not args.phase_box:
         p.error("Supply a labeled --planning-reference, --view-box and --phase-box")
     with Image.open(args.planning_reference) as reference:
@@ -417,14 +472,24 @@ def main(*, local_canvas=None):
     from propose_hud_image import frame_proposal
     from replay_hud_purchase import ShopObserver
     observer = ShopObserver(json.loads(PROFILE.read_text())["shop"])
-    capture = runpy.run_path(str(ROOT/"scripts/hud-reader.py"))["WindowCapture"]("window", args.window_handle)
+    foreground = None
+    if args.foreground_dispatch:
+        from foreground_dispatch import Blocked, ForegroundCapture
+        try:
+            foreground = ForegroundCapture(args.window_handle, args.expected_pid)
+        except (Blocked, OSError, ImportError) as exc:
+            p.error(f"Foreground target rejected: {exc}")
+        capture = foreground
+    else:
+        capture = runpy.run_path(str(ROOT/"scripts/hud-reader.py"))["WindowCapture"]("window", args.window_handle)
     model_bytes = args.checkpoint.read_bytes()
     checkpoint_hash = hashlib.sha256(model_bytes).hexdigest()
     with np.load(io.BytesIO(model_bytes), allow_pickle=False) as saved, open_reader(args.wsl_distro) as read:
         model = {k: saved[k] for k in ("w","v")}
         pending_field = None
         shop_deadline = None
-        mode = "local_fixture" if local_canvas is not None else "dry_run"
+        mode = ("foreground_one_action" if foreground is not None else
+                "local_fixture" if local_canvas is not None else "dry_run")
         evidence = SessionEvidence(args.evidence_dir, checkpoint_hash, mode) if args.evidence_dir else None
         stop_reason = "interrupted"
         try:
@@ -434,8 +499,11 @@ def main(*, local_canvas=None):
                 captured = time.perf_counter()
                 record = dict(frame=index, windowHandle=capture.hwnd, windowPid=capture.pid,
                               checkpointSha256=checkpoint_hash, executed=False, mode=mode)
+                if foreground is not None:
+                    record["foregroundTarget"] = list(foreground.bound)
                 if image is None:
-                    record["missing"] = "window_lost" if capture.lost else "capture_unavailable"
+                    record["missing"] = (foreground.reason if foreground is not None and foreground.reason else
+                                         "window_lost" if capture.lost else "capture_unavailable")
                 elif reason := anchors.check(image):
                     record["missing"] = reason
                     record["unresolvedPlan"] = observer.finish(reason)
@@ -467,8 +535,14 @@ def main(*, local_canvas=None):
                         age_ms = (time.perf_counter()-refreshed_at)*1000
                         record["refreshAgeMs"] = round(age_ms,2)
                         return reason or ("refresh_expired" if age_ms > args.max_refresh_age_ms else None)
-                    plan = observer.feed(index, hud, decision, verify)
-                    if observer.pending is None and decision.get("proposal", "").startswith("field_"):
+                    if foreground is not None and not capture.same_window():
+                        record["missing"] = foreground.reason or "window_lost"
+                        record["unresolvedPlan"] = observer.finish(record["missing"])
+                        plan = {"status": "replan", "reason": record["missing"]}
+                    else:
+                        plan = observer.feed(index, hud, decision, verify)
+                    if ("missing" not in record and observer.pending is None
+                            and decision.get("proposal", "").startswith("field_")):
                         field = destination.plan(image, decision) if destination else {
                             "status": "replan", "reason": "empty_hex_reference_missing"}
                         if field["status"] == "planned":
@@ -514,7 +588,28 @@ def main(*, local_canvas=None):
                             observer.pending = None
                         if pending_field and pending_field.index == index:
                             pending_field = None
-                if local_canvas is not None and not shop_failed:
+                foreground_stop = False
+                if foreground is not None and foreground.attempted:
+                    field_feedback = record.get("fieldOutcome")
+                    terminal = feedback or (field_feedback if field_feedback and
+                                             field_feedback["status"] != "waiting" else None)
+                    if terminal or "missing" in record:
+                        foreground_stop = True
+                        stop_reason = (record.get("missing") or (terminal or {}).get("reason") or
+                                       ("foreground_feedback_observed" if terminal["status"] == "matches_proposal"
+                                        else terminal["status"]))
+                        # feed() may propose another action on the feedback frame.
+                        # This pilot never dispatches a second action, even on a match.
+                        for name in ("shopPlan", "fieldPlan"):
+                            candidate = record.get(name, {})
+                            if candidate.get("status") == "planned":
+                                candidate.update(status="replan", reason="one_action_budget_exhausted")
+                        if observer.pending and observer.pending[0] == index:
+                            observer.pending = None
+                        if pending_field and pending_field.index == index:
+                            pending_field = None
+                if ((local_canvas is not None or foreground is not None) and not shop_failed
+                        and not foreground_stop and not (foreground is not None and foreground.attempted)):
                     action = record.get("fieldPlan") or record.get("shopPlan", {})
                     if action.get("status") == "planned":
                         if index+1 == args.samples:
@@ -525,24 +620,56 @@ def main(*, local_canvas=None):
                             elif observer.pending is not None and observer.pending[0] == index:
                                 observer.pending = None
                         else:
-                            dispatch_local(local_canvas, capture, action)
-                            record["executed"] = True
-                            if action is record.get("shopPlan"):
-                                shop_deadline = time.perf_counter() + args.shop_feedback_ms/1000
+                            if foreground is None:
+                                dispatch_local(local_canvas, capture, action)
+                                record["executed"] = True
+                            else:
+                                result = foreground.dispatch(action["gesture"], lambda fresh:
+                                    verify_foreground_plan(fresh, image, hud, decision, action, anchors, destination),
+                                    args.max_refresh_age_ms)
+                                record["foregroundDispatch"] = result
+                                if result["inputAttempted"] and foreground.last_verified is not None:
+                                    path = evidence.directory/"foreground-before.png"
+                                    try:
+                                        foreground.last_verified.save(path)
+                                        record["foregroundBefore"] = dict(file=path.name,
+                                            sha256=hashlib.sha256(path.read_bytes()).hexdigest())
+                                    except OSError:
+                                        foreground_stop = True
+                                        stop_reason = "foreground_evidence_unavailable"
+                                        record["foregroundEvidenceError"] = stop_reason
+                                if result["status"] == "sent":
+                                    action["gesture"]["executed"] = True
+                                    record["executed"] = True
+                                    if pending_field is not None and pending_field.index == index:
+                                        pending_field.started = result["finishedAt"]
+                                else:
+                                    foreground_stop = True
+                                    stop_reason = result["reason"]
+                                    if not result["inputAttempted"]:
+                                        record["dispatchSkipped"] = stop_reason
+                                        action.update(status="replan", reason=stop_reason)
+                                        if observer.pending and observer.pending[0] == index:
+                                            observer.pending = None
+                                        if pending_field and pending_field.index == index:
+                                            pending_field = None
+                            if record["executed"] and action is record.get("shopPlan"):
+                                dispatched_at = result["finishedAt"] if foreground is not None else time.perf_counter()
+                                shop_deadline = dispatched_at + args.shop_feedback_ms/1000
                 record.update(captureMs=round((captured-start)*1000,2),
                               totalMs=round((time.perf_counter()-start)*1000,2))
-                if image is None or index+1 == args.samples:
-                    if final := observer.finish(record.get("missing", "sample_limit")):
+                if image is None or index+1 == args.samples or foreground_stop:
+                    if final := observer.finish(record.get("missing", stop_reason if foreground_stop else "sample_limit")):
                         record["unresolvedPlan"] = final
-                if pending_field and ("missing" in record or index+1 == args.samples):
+                if pending_field and ("missing" in record or index+1 == args.samples or foreground_stop):
                     record["unresolvedFieldPlan"] = {"plannedAt": pending_field.index, "status": "unknown",
-                                                     "reason": record.get("missing", "sample_limit")}
+                        "reason": record.get("missing", stop_reason if foreground_stop else "sample_limit")}
                     pending_field = None
                 record["captureMonotonicSeconds"] = captured
                 if evidence:
                     evidence.observe(image, record, captured)
                 print(json.dumps(record), flush=True)
-                if shop_failed:
+                if shop_failed or foreground_stop:
                     break
                 if image is None:
                     stop_reason = record["missing"]
