@@ -23,3 +23,7 @@ Theo xác nhận của Product Owner, B3 dùng ChatGPT Web qua gpt-web-gateway c
 ## 2026-12-09 · Quyền ghi định hướng công nghệ
 
 Theo Product Owner, quyền ghi tài liệu này thuộc riêng Chief Architect kiêm Orchestrator để định hướng công nghệ có một đầu mối chịu trách nhiệm. Các workstream gửi đề xuất qua review. [Quy tắc sở hữu](agents/ownership.md) · [Định hướng](technology-direction.md).
+
+## 2026-12-09 · Nghiệm thu mỗi giai đoạn
+
+Product Owner yêu cầu orchestrator báo nghiệm thu từng giai đoạn theo kế hoạch. Mỗi kết luận phải gắn với chỉ tiêu khóa trước, kết quả đo, audit độc lập và quyết định có chuyển mốc. [Kế hoạch và mẫu báo cáo](superpowers/plans/2026-12-08-tft-coach-roadmap.md).
