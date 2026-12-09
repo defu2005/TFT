@@ -236,6 +236,7 @@ def test_shop_loop_stops_after_contradiction_and_skips_final_new_dispatch(tmp_pa
 
     import numpy as np
     import propose_hud_image
+    import pbe_mouse
 
     frame = Image.new("RGB", (1280, 720))
     draw = ImageDraw.Draw(frame)
@@ -254,8 +255,9 @@ def test_shop_loop_stops_after_contradiction_and_skips_final_new_dispatch(tmp_pa
                     shopSlots=[{"id": "yunara", "price": 1}] * 5)
     other_slot = dict(original, gold=4, shopSlots=[original["shopSlots"][0], {"kind": "empty"},
                                                  *original["shopSlots"][2:]])
-    for outcome, samples in (("final_sample", 2), ("contradiction", 5), ("timeout", 5)):
-        reads = iter([original, original, other_slot])
+    purchased = dict(original, gold=4, shopSlots=[{"kind": "empty"}, *original["shopSlots"][1:]])
+    for outcome, samples in (("final_sample", 2), ("contradiction", 5), ("timeout", 5), ("pbe", 5)):
+        reads = iter([original, original, purchased if outcome == "pbe" else other_slot])
         dispatched = []
 
         def read(_, *, deadline=None):
@@ -265,12 +267,18 @@ def test_shop_loop_stops_after_contradiction_and_skips_final_new_dispatch(tmp_pa
 
         monkeypatch.setattr(module, "open_reader", lambda _: nullcontext(read))
         monkeypatch.setattr(module, "dispatch_local", lambda *args: dispatched.append(args[-1]))
-        monkeypatch.setattr(sys, "argv", [
+        argv = [
             "window-student", "--window-handle", "1", "--checkpoint", str(checkpoint),
             "--samples", str(samples), "--self-planning", "--planning-reference", str(reference),
             "--view-box", "18", "18", "23", "23", "--phase-box", "38", "38", "43", "43",
-        ])
-        module.main(local_canvas=object())
+        ]
+        if outcome == "pbe":
+            evidence = tmp_path / "pbe-evidence"
+            argv.extend(["--pbe-single-action", "--evidence-dir", str(evidence)])
+            monkeypatch.setattr(pbe_mouse, "PbeMouse", lambda _: SimpleNamespace(
+                dispatch=lambda plan, size: dispatched.append(plan)))
+        monkeypatch.setattr(sys, "argv", argv)
+        module.main(local_canvas=None if outcome == "pbe" else object())
         events = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
         final = events[-1]
         assert not final["executed"]
@@ -280,6 +288,58 @@ def test_shop_loop_stops_after_contradiction_and_skips_final_new_dispatch(tmp_pa
         elif outcome == "contradiction":
             assert len(dispatched) == 1 and len(events) == 3
             assert final["shopPlan"]["observedOutcome"]["status"] == "different_purchase"
-        else:
+        elif outcome == "timeout":
             assert len(dispatched) == 1 and len(events) == 3
             assert final["unresolvedPlan"]["reason"] == "shop_feedback_timeout"
+        else:
+            assert len(dispatched) == 1 and len(events) == 3
+            assert final["shopPlan"]["observedOutcome"]["status"] == "matches_proposal"
+            summary = json.loads((evidence / "summary.json").read_text())
+            assert summary["stopReason"] == "pbe_action_confirmed"
+            assert summary["executedActions"] == 1 and summary["placement"] is None
+
+
+def test_pbe_mouse_rejects_focus_and_occlusion_and_releases_partial_drag(monkeypatch):
+    import pytest
+    import pbe_mouse
+
+    monkeypatch.setattr(pbe_mouse.time, "sleep", lambda _: None)
+    hwnd = 42
+    mouse = object.__new__(pbe_mouse.PbeMouse)
+    state = SimpleNamespace(focus=hwnd, occluded=False, cursor=None, sent=[])
+    mouse.process = SimpleNamespace(is_running=lambda: True)
+    gui = SimpleNamespace(
+        ClientToScreen=lambda _, point: point, GetClientRect=lambda _: (0, 0, 100, 100),
+        GetForegroundWindow=lambda: state.focus, IsIconic=lambda _: False,
+        WindowFromPoint=lambda _: 99 if state.occluded else hwnd,
+    )
+    mouse.capture = SimpleNamespace(hwnd=hwnd, gui=gui, same_window=lambda: True)
+    mouse.flags = SimpleNamespace(VK_LBUTTON=1, MOUSEEVENTF_LEFTDOWN=2, MOUSEEVENTF_LEFTUP=4)
+
+    def send(flag, *_):
+        state.sent.append(flag)
+        if flag == 2:
+            state.focus = 99
+
+    mouse.api = SimpleNamespace(
+        GetAsyncKeyState=lambda _: 0, SetCursorPos=lambda point: setattr(state, "cursor", point),
+        GetCursorPos=lambda: state.cursor, mouse_event=send,
+    )
+    gesture = dict(executed=False, events=[
+        {"event": "down", "at": (20, 20)},
+        {"event": "move", "at": (50, 50)},
+        {"event": "up", "at": (50, 50)},
+    ])
+    plan = {"gesture": gesture}
+    state.focus = 99
+    with pytest.raises(pbe_mouse.DispatchRefused, match="focus"):
+        mouse.dispatch(plan, (100, 100))
+    state.focus, state.occluded = hwnd, True
+    with pytest.raises(pbe_mouse.DispatchRefused, match="occluded"):
+        mouse.dispatch(plan, (100, 100))
+    assert not state.sent
+    state.occluded = False
+    with pytest.raises(pbe_mouse.DispatchRefused, match="focus"):
+        mouse.dispatch(plan, (100, 100))
+    assert state.sent == [2, 4]
+    assert gesture["mouseDownSent"] and not gesture["executed"]

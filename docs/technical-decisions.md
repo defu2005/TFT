@@ -216,3 +216,7 @@ The implementation worker proposed an acknowledgement deadline. Scope it to actu
 ## 2026-12-09 · Hạn chờ OCR của runner pilot
 
 Vòng thao tác giữ tiến trình OCR dùng chung giữa các frame. Mỗi yêu cầu có hạn chờ bao gồm ghi và đọc pipe. Khi đang đợi phản hồi shop, dùng thời gian còn lại của thao tác làm giới hạn chặt hơn. Runner ghi kết quả chưa xác nhận, dừng ca và kết thúc worker nếu OCR treo. Giữ subprocess dùng chung để tránh khởi động OCR lại theo từng frame. Kiểm bằng hai tiến trình con thật, một tiến trình bỏ đọc input và một tiến trình đọc input nhưng bỏ trả phản hồi. Fixture shop dùng WSL xác nhận hai lần mua qua năm mẫu. [Runner](../scripts/window-student.py) · [Kiểm thử](../scripts/test_window_student.py).
+
+## 2026-12-09 · Kiểm thử một thao tác PBE qua cửa sổ foreground
+
+Runner có cờ --pbe-single-action để kiểm bước đầu của vòng điều khiển. Chỉ bật sau khi vào bàn thử PBE. Chỉ định HWND của cửa sổ gameplay, tham chiếu HUD cần hiệu chuẩn trên cùng layout và thư mục bằng chứng mới. Giữ cửa sổ foreground để runner chụp ảnh màn hình và xác minh focus, kích thước cùng mục tiêu trước khi gửi input. Runner giới hạn một click/kéo, kết thúc sau biên nhận hoặc ghi rõ lý do chưa xác nhận. Chế độ này cần pywin32 và psutil trên Windows. Phương án dùng lại Tk chỉ phù hợp fixture sở hữu cục bộ. [Runner](../scripts/window-student.py) · [Adapter](../scripts/pbe_mouse.py) · [Kiểm thử](../scripts/test_window_student.py).
