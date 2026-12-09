@@ -228,3 +228,58 @@ def test_ocr_deadline_bounds_both_blocked_pipe_directions(monkeypatch):
             with pytest.raises(module.OcrTimeout):
                 read(image)
         assert time.perf_counter() - started < 4
+
+
+def test_shop_loop_stops_after_contradiction_and_skips_final_new_dispatch(tmp_path, monkeypatch, capsys):
+    import json
+    from contextlib import nullcontext
+
+    import numpy as np
+    import propose_hud_image
+
+    frame = Image.new("RGB", (1280, 720))
+    draw = ImageDraw.Draw(frame)
+    draw.point((20, 20), fill="white")
+    draw.point((40, 40), fill="white")
+    reference = tmp_path / "ref.png"
+    frame.save(reference)
+    checkpoint = tmp_path / "student.npz"
+    np.savez(checkpoint, w=np.zeros((15, 32)), v=np.zeros((32, 26)))
+    capture = SimpleNamespace(hwnd=1, pid=2, read=lambda: frame, same_window=lambda: True)
+    monkeypatch.setattr(module.runpy, "run_path", lambda _: {"WindowCapture": lambda *_: capture})
+    monkeypatch.setattr(module, "verify_planning_frame", lambda *args, **kwargs: None)
+    monkeypatch.setattr(propose_hud_image, "frame_proposal", lambda *args:
+                        dict(proposal="buy_1", boardCandidates=0, benchCandidates=0))
+    original = dict(set=19, hudDetected=True, gold=5, level=4, xp={"current": 2},
+                    shopSlots=[{"id": "yunara", "price": 1}] * 5)
+    other_slot = dict(original, gold=4, shopSlots=[original["shopSlots"][0], {"kind": "empty"},
+                                                 *original["shopSlots"][2:]])
+    for outcome, samples in (("final_sample", 2), ("contradiction", 5), ("timeout", 5)):
+        reads = iter([original, original, other_slot])
+        dispatched = []
+
+        def read(_, *, deadline=None):
+            if outcome == "timeout" and deadline is not None:
+                raise module.OcrTimeout
+            return next(reads).copy()
+
+        monkeypatch.setattr(module, "open_reader", lambda _: nullcontext(read))
+        monkeypatch.setattr(module, "dispatch_local", lambda *args: dispatched.append(args[-1]))
+        monkeypatch.setattr(sys, "argv", [
+            "window-student", "--window-handle", "1", "--checkpoint", str(checkpoint),
+            "--samples", str(samples), "--self-planning", "--planning-reference", str(reference),
+            "--view-box", "18", "18", "23", "23", "--phase-box", "38", "38", "43", "43",
+        ])
+        module.main(local_canvas=object())
+        events = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+        final = events[-1]
+        assert not final["executed"]
+        if outcome == "final_sample":
+            assert not dispatched and final["dispatchSkipped"] == "no_feedback_sample"
+            assert "unresolvedPlan" not in final
+        elif outcome == "contradiction":
+            assert len(dispatched) == 1 and len(events) == 3
+            assert final["shopPlan"]["observedOutcome"]["status"] == "different_purchase"
+        else:
+            assert len(dispatched) == 1 and len(events) == 3
+            assert final["unresolvedPlan"]["reason"] == "shop_feedback_timeout"
