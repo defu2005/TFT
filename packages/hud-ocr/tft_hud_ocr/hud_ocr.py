@@ -121,7 +121,7 @@ def darkest_channel(region):
     return ImageChops.darker(blue, ImageChops.darker(red, green))
 
 
-def recognize_cli(sheet, language, tesseract, single_line, digits):
+def recognize_cli(sheet, language, tesseract, single_line, digits, *, single_word=False):
     encoded = BytesIO()
     multiple = isinstance(sheet, list)
     if multiple:
@@ -129,7 +129,8 @@ def recognize_cli(sheet, language, tesseract, single_line, digits):
         sheet[0].save(encoded, format="TIFF", save_all=True, append_images=sheet[1:])
     else:
         sheet.save(encoded, format="PNG")
-    command = [tesseract, "stdin", "stdout", "--psm", "7" if single_line else "6", "-l", language]
+    page_mode = "8" if single_word else "7" if single_line else "6"
+    command = [tesseract, "stdin", "stdout", "--psm", page_mode, "-l", language]
     if digits:
         command += ["-c", "tessedit_char_whitelist=0123456789"]
     result = subprocess.run(
@@ -313,15 +314,17 @@ class HudReader:
         if self.native is not None:
             self.native.close()
 
-    def recognize(self, sheet, rows, single_line=False, digits=False):
+    def recognize(self, sheet, rows, single_line=False, digits=False, *, single_word=False):
         multiple = isinstance(sheet, list)
+        mode_options = {"single_word": True} if single_word else {}
         if self.native is not None:
             try:
-                return recognize_rows(self.native.words(sheet, single_line, digits), rows, multiple, single_line)
+                words = self.native.words(sheet, single_line, digits, **mode_options)
+                return recognize_rows(words, rows, multiple, single_line)
             except OSError:
                 # New installations can have different CLI and library data paths.
                 pass
-        words = recognize_cli(sheet, self.language, self.tesseract, single_line, digits)
+        words = recognize_cli(sheet, self.language, self.tesseract, single_line, digits, **mode_options)
         return recognize_rows(words, rows, multiple, single_line)
 
     def _read_profile(self, im, profile):
@@ -818,8 +821,9 @@ class HudReader:
             ]
         return payload
 
-    def read_line(self, tile, digits=False):
-        return self.recognize(ImageOps.expand(tile, border=16, fill=255), 1, single_line=True, digits=digits)[0]
+    def read_line(self, tile, digits=False, *, single_word=False):
+        padded = ImageOps.expand(tile, border=16, fill=255)
+        return self.recognize(padded, 1, single_line=True, digits=digits, single_word=single_word)[0]
 
     @staticmethod
     def read_gold(row, threshold):

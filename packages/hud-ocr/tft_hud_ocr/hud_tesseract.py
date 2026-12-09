@@ -73,9 +73,10 @@ class NativeTesseract:
             self.thread.session = Session(self.api, self.language)
         return self.thread.session
 
-    def words(self, sheet, single_line, digits):
+    def words(self, sheet, single_line, digits, *, single_word=False):
         session = self.get_session()
-        self.api.TessBaseAPISetPageSegMode(session.handle, 7 if single_line else 6)
+        page_mode = 8 if single_word else 7 if single_line else 6
+        self.api.TessBaseAPISetPageSegMode(session.handle, page_mode)
         whitelist = b"0123456789" if digits else b""
         if not self.api.TessBaseAPISetVariable(session.handle, b"tessedit_char_whitelist", whitelist):
             raise OSError("Unable to configure the Tesseract character whitelist")

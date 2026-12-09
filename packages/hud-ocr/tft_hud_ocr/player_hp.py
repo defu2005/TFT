@@ -3,6 +3,8 @@ import re
 
 from PIL import Image, ImageOps
 
+HEALTH_TEXT = re.compile(r"[1-9][0-9]?|100")
+
 
 def player_hp_box(image):
     if image.width * 9 != image.height * 16:
@@ -64,9 +66,22 @@ def read_player_hp(image, reader):
     if box is None:
         return None
     tile = ImageOps.grayscale(image.crop(box))
-    tile = tile.point(lambda value: 0 if value > 155 else 255)
-    tile = tile.resize((tile.width*4, tile.height*4))
-    text, confidence = reader.read_line(tile, digits=True)
-    if confidence >= max(80, reader.min_confidence) and re.fullmatch(r"[1-9][0-9]?|100", text.strip()):
+    binary = tile.point(lambda value: 0 if value > 155 else 255)
+    text, confidence = reader.read_line(binary.resize((tile.width*4, tile.height*4)), digits=True)
+    text = text.strip()
+    threshold = max(80, reader.min_confidence)
+    if confidence >= threshold and HEALTH_TEXT.fullmatch(text):
         return int(text)
+
+    # The double-digit glyphs can look like separate words in the binary tile.
+    # Restrict the retry to the middle of the badge to remove the chevron and portrait.
+    width, height = tile.size
+    inset_x, inset_y = round(width * 8/45), round(height * 3/22)
+    middle = ImageOps.invert(tile.crop((inset_x, inset_y, width-inset_x, height-inset_y-1)))
+    retry, score = reader.read_line(middle.resize((middle.width*5, middle.height*5), Image.Resampling.NEAREST),
+                                    digits=True, single_word=True)
+    retry = retry.strip()
+    if (score >= threshold and HEALTH_TEXT.fullmatch(retry) and
+            (confidence <= 0 or not HEALTH_TEXT.fullmatch(text) or retry == text)):
+        return int(retry)
     return None
