@@ -272,3 +272,7 @@ Runner nhận tùy chọn hiệu chuẩn badge nâng cấp PBE. Khi có nhãn te
 ## 2026-12-09 · Đợi HUD hết hiệu ứng sau khi mua shop
 
 Trong lượt Live mở rộng, runner xác nhận ba lần mua, rồi giữ nước tiếp khi ảnh biên nhận của lần mua Ezreal còn thiếu nhận diện. Ảnh người xem thấy ô Ezreal trống và vàng 81 xuống 79, nhưng hiệu ứng hover làm detector ô trống bỏ qua. Adapter dời con trỏ về nền sau click mua. Observer giữ nguyên dữ liệu trước hành động và chờ frame hợp lệ trong hạn có sẵn nếu OCR thiếu. Khi biên nhận đọc rõ nhưng mâu thuẫn, runner kết thúc phiên. Không gửi mua lại trong khi chờ. [Biên bản Live](../manifests/evidence/m1-live-normal-checkpoint-pilot.json) · [Observer](../tft-sim/scripts/replay_hud_purchase.py) · [Kiểm thử](../tft-sim/tests/test_replay_hud_purchase.py).
+
+## 2026-12-09 · Nhận hạng từ màn kết quả Live bằng OCR
+
+Màn kết quả chuẩn 16:9 tiếng Anh có tiêu đề You Finished và dòng thứ hạng. Runner kiểm độ sáng vùng dòng hạng trước, dùng OCR với xử lý tương phản cho tiêu đề và ngưỡng sáng cho hạng. Chỉ ghi kết quả khi hai ảnh liên tiếp đồng ý. Replay ảnh Live xác nhận hạng 7 ở mốc 4-3. Chạy runner trực tiếp trên màn kết quả cũng dừng sau hai ảnh, hạng 7, không gửi thao tác. Đây là kết quả của trận có các đợt checkpoint tự thao tác xen giữa thời gian runner đứng ngoài. Không dùng để đánh giá sức chơi trọn trận. [OCR](../packages/hud-ocr/tft_hud_ocr/match_result.py) · [Biên bản Live](../manifests/evidence/m1-live-normal-checkpoint-pilot.json).

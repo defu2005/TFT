@@ -4,7 +4,6 @@
   "environment": "TFT Live Normal",
   "scope": "operator-confirmed Riot authorization for Live Normal: screen and ordinary mouse only",
   "fullMatch": false,
-  "puppeteerFallback": false,
   "runs": [
     {
       "mode": "live_normal_single_action",
@@ -190,5 +189,26 @@
       }
     ],
     "diagnostic": "The fourth purchase was visually corroborated by an emptied Ezreal slot and 81 to 79 gold. The first receipt frame failed empty-slot detection while the cursor still hovered it."
+  },
+  "observedResult": {
+    "stage": "4-3",
+    "placement": 7,
+    "method": "independent OCR on two consecutive standard result frames",
+    "attribution": "The match included bounded checkpoint action windows and intervals without runner control.",
+    "evidence": [
+      {
+        "sample": 26,
+        "sha256": "52672d1baa2d4449d6078b27d839e647cc2519d5d31f5042aec25f218ebfd005"
+      },
+      {
+        "sample": 27,
+        "sha256": "8f5951f6755606864f835e53dce765c5ed11bfe3ec383074fbb4840337bbcd51"
+      }
+    ],
+    "liveTerminalRunner": {
+      "samples": 2,
+      "executedActions": 0,
+      "reason": "match_result_confirmed"
+    }
   }
 }

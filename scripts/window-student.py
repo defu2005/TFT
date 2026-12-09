@@ -25,6 +25,7 @@ sys.path.insert(0, str(HUD_OCR))
 
 def ocr_worker():
     from tft_hud_ocr.augment_choices import read_augment_choices, read_augment_stage
+    from tft_hud_ocr.match_result import read_match_result
 
     module = runpy.run_path(str(ROOT/"scripts/hud-reader.py"))
     reader = module["build_reader"](PROFILE, "eng", "tesseract")
@@ -39,9 +40,13 @@ def ocr_worker():
             if len(data) != size:
                 raise EOFError("Incomplete input frame")
             with Image.open(io.BytesIO(data)) as image:
-                choices = read_augment_choices(image, reader)
-                record = ({"augmentChoices": choices, "augmentStage": read_augment_stage(image, reader)}
-                          if choices is not None else recognize(image))
+                result = read_match_result(image, reader)
+                if result is not None:
+                    record = {"matchResult": result}
+                elif (choices := read_augment_choices(image, reader)) is not None:
+                    record = {"augmentChoices": choices, "augmentStage": read_augment_stage(image, reader)}
+                else:
+                    record = recognize(image)
                 print(json.dumps(dict(record, set=19)), flush=True)
     finally:
         reader.close()
@@ -437,13 +442,15 @@ class MatchResult:
         self.references = references
         self.previous = None
 
-    def observe(self, image, index):
+    def observe(self, image, index, ocr_result=None):
         result_cues = [(rank, anchors) for rank, anchors in self.references
                        if image is not None and anchors.matches_anchor(image, anchors.anchors[0])]
         placements = {rank for rank, anchors in result_cues if anchors.matches_anchor(image, anchors.anchors[1])}
+        if ocr_result is not None and ocr_result.get("placement") is not None:
+            placements.add(ocr_result["placement"])
         if not placements:
             self.previous = None
-            return {"placement": None, "confirmed": False} if result_cues else None
+            return {"placement": None, "confirmed": False} if result_cues or ocr_result is not None else None
         if len(placements) > 1:
             self.previous = None
             return {"placement": None, "confirmed": False, "ambiguous": True}
@@ -673,6 +680,7 @@ def main(*, local_canvas=None):
     from augment_teacher_cache import AugmentTeacherCache
     from pbe_mouse import DispatchRefused, PbeMouse
     from tft_hud_ocr.augment_choices import shows_augment_layout
+    from tft_hud_ocr.match_result import shows_match_result
 
     try:
         augment_teacher = AugmentTeacherCache(args.augment_teacher_cache) if args.augment_teacher_cache else None
@@ -754,7 +762,10 @@ def main(*, local_canvas=None):
                 captured = time.perf_counter()
                 record = dict(frame=index, windowHandle=capture.hwnd, windowPid=capture.pid,
                               checkpointSha256=checkpoint_hash, executed=False, mode=mode)
-                result = match_result.observe(image, index) if result_references else None
+                ocr_result = None
+                if image is not None and shows_match_result(image):
+                    ocr_result = read(image, deadline=shop_deadline).get("matchResult")
+                result = match_result.observe(image, index, ocr_result)
                 if result:
                     record["matchResult"] = result
                     record["captureMonotonicSeconds"] = captured
@@ -767,7 +778,8 @@ def main(*, local_canvas=None):
                                                                   status="unknown", reason=stop_reason)
                         if active_pbe_action is not None:
                             record[receipt_key] = {"actionFrame": active_pbe_action, "confirmed": False}
-                    evidence.observe(image, record, captured)
+                    if evidence:
+                        evidence.observe(image, record, captured)
                     print(json.dumps(record), flush=True)
                     if result["confirmed"]:
                         break
