@@ -1,0 +1,178 @@
+{
+  "match_id": "youtube-x_6RT4-gby0-late60s",
+  "input_sha256": "e37211d79b30535b0f1b70a00760fff202fd6a90f089f27641bf45c276800f17",
+  "model": "gpt-6.2-sol",
+  "comparisons": [
+    {
+      "seq": 6,
+      "snapshot": {
+        "cache_key": "99904325a837d6b3e1fec5cfbc0d157fce3ab6895882487544aad15d72532c92",
+        "cache_hit": false,
+        "output": {
+          "action": "hold",
+          "alternative": "scout",
+          "evidence_seq": [
+            6
+          ],
+          "switch_if": "Level if you confirm a strong ninth unit is ready to field and can add it before combat."
+        },
+        "billed_run_usage": {
+          "input_tokens": 26358,
+          "cached_input_tokens": 15232,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 99,
+          "reasoning_output_tokens": 42
+        }
+      },
+      "history": {
+        "cache_key": "8ff58d98c49bce7993561eeeb554b930e5f49a256a8cada752095385af1631ba",
+        "cache_hit": false,
+        "output": {
+          "action": "hold",
+          "alternative": "level",
+          "evidence_seq": [
+            6
+          ],
+          "switch_if": "Level if you confirm you can field a ninth unit that meaningfully strengthens the board this round. At 72 HP with 35 gold and 56/68 XP, you can preserve gold while that upgrade is unconfirmed."
+        },
+        "billed_run_usage": {
+          "input_tokens": 26790,
+          "cached_input_tokens": 26240,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 186,
+          "reasoning_output_tokens": 104
+        }
+      },
+      "changed": false
+    },
+    {
+      "seq": 8,
+      "snapshot": {
+        "cache_key": "0aa2492ca365c15c5e2c151e7f867ccf4706eca475c06dd75004cabbeba7233f",
+        "cache_hit": false,
+        "output": {
+          "action": "hold",
+          "alternative": "scout",
+          "evidence_seq": [
+            8
+          ],
+          "switch_if": "Scout if fresh opponent boards would help decide whether to save or spend next round. At 72 HP with 3 gold and no visible shop options, preserve gold for now."
+        },
+        "billed_run_usage": {
+          "input_tokens": 26338,
+          "cached_input_tokens": 15232,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 198,
+          "reasoning_output_tokens": 125
+        }
+      },
+      "history": {
+        "cache_key": "7529ecfb18dae14871abf6e27a836a3ef7dcc27d0b170cc22d7bec108b7a6e75",
+        "cache_hit": false,
+        "output": {
+          "action": "hold",
+          "alternative": "scout",
+          "evidence_seq": [
+            8
+          ],
+          "switch_if": "Scout if there is enough planning time and a fresh look at an opponent could change your positioning before combat."
+        },
+        "billed_run_usage": {
+          "input_tokens": 27013,
+          "cached_input_tokens": 15232,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 57,
+          "reasoning_output_tokens": 0
+        }
+      },
+      "changed": false
+    },
+    {
+      "seq": 10,
+      "snapshot": {
+        "cache_key": "c7733b11673b4efac80ca8c004ab8442db69b8361eb5fa9f5f5a7fee538fbc6a",
+        "cache_hit": false,
+        "output": {
+          "action": "hold",
+          "alternative": "scout",
+          "evidence_seq": [
+            10
+          ],
+          "switch_if": "Scout if fresh opponent positioning could change where you place Braum before combat."
+        },
+        "billed_run_usage": {
+          "input_tokens": 26338,
+          "cached_input_tokens": 15232,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 130,
+          "reasoning_output_tokens": 77
+        }
+      },
+      "history": {
+        "cache_key": "6a9c124a9187de6e9068a31f2d6e9b9eac81b48dba365d0fb9c6cc559e1307e4",
+        "cache_hit": false,
+        "output": {
+          "action": "hold",
+          "alternative": "scout",
+          "evidence_seq": [
+            7,
+            8,
+            10
+          ],
+          "switch_if": "Scout if there is time left in planning and seeing an opponent's current board could change your positioning. Reconsider rolling when you have more gold and can identify a meaningful upgrade or a unit to fill the open ninth slot."
+        },
+        "billed_run_usage": {
+          "input_tokens": 27233,
+          "cached_input_tokens": 26240,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 86,
+          "reasoning_output_tokens": 0
+        }
+      },
+      "changed": false
+    },
+    {
+      "seq": 12,
+      "snapshot": {
+        "cache_key": "0ae3be23ea73643457f166fab1081a9b4e7454ebfe28411e3fed52aacd9019f4",
+        "cache_hit": false,
+        "output": {
+          "action": "hold",
+          "alternative": "scout",
+          "evidence_seq": [
+            12
+          ],
+          "switch_if": "Scout if current opponent positioning could change how you place your board. With 3 gold at level 9, save gold unless you can confirm an immediate upgrade."
+        },
+        "billed_run_usage": {
+          "input_tokens": 26426,
+          "cached_input_tokens": 26240,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 100,
+          "reasoning_output_tokens": 30
+        }
+      },
+      "history": {
+        "cache_key": "136d9e34b874478b57ec2a104033cc83e27f88e04fdffa92181ce2afd14f35b1",
+        "cache_hit": false,
+        "output": {
+          "action": "hold",
+          "alternative": "scout",
+          "evidence_seq": [
+            12
+          ],
+          "switch_if": "Scout if there is enough planning time left to use a fresh opponent sighting to improve positioning. At 72 HP with 3 gold and nine units fielded at level 9, save the gold unless new information gives you a reason to spend it."
+        },
+        "billed_run_usage": {
+          "input_tokens": 27481,
+          "cached_input_tokens": 15232,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 87,
+          "reasoning_output_tokens": 0
+        }
+      },
+      "changed": false
+    }
+  ],
+  "source": "W24 segment, pre-existing VOD frame annotations; patch unverified, 0–57s; not a complete match"
+}

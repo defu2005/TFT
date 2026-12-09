@@ -39,3 +39,7 @@ Theo PO, dùng LLM mạnh làm teacher trước khi hiệu chỉnh với tuyển
 ## 2026-12-09 · Teacher nhận diễn biến trận đến thời điểm quyết định
 
 Theo PO, dùng chuỗi quan sát của một ghế; snapshot đơn làm đối chứng. Lý do là hai bàn có cùng HP/vàng nhưng khác lịch sử ổn định hoặc mất máu có thể cần nước khác nhau. [Bộ dựng prompt](../tft-sim/src/tft_sim/teacher_context.py) · [Pilot tổng hợp](../tft-sim/results/fixed/m1-teacher-history-pilot.json).
+
+## 2026-12-09 · Đo tác dụng của lịch sử trận với teacher
+
+Dùng cùng model và cùng mốc cho hai nhánh. Chỉ gửi quan sát của ghế POV đến thời điểm quyết định. Tách nhãn đối chiếu khỏi prompt. Lưu phản hồi đã kiểm theo SHA-256 của phiên bản runner, model và prompt ở ngoài Git, cho phép phát lại bằng `--cache-only`. Khi đo dao động phải dùng thư mục cache mới. Giữ snapshot làm đối chứng vì lần đổi lệnh ở 5-2 chưa lặp lại ổn định. [Runner](../tft-sim/scripts/teacher_vod_compare.py) · [Kết quả và bàn giao](handoffs/m1-interaction-contract.md).

@@ -1,0 +1,93 @@
+{
+  "model": "gpt-6.2-sol",
+  "input_sha256": "28a4f02c0bb364452a417211f5525b03c90178523ae1b4f81a21f2c28722fd8c",
+  "replicates": [
+    {
+      "seq": 22,
+      "snapshot": {
+        "cache_key": "69374312c2fb039c3888b23bec8bcbc77677acf3627998d0b3990ee4feca8825",
+        "cache_hit": false,
+        "output": {
+          "action": "scout",
+          "alternative": "hold",
+          "evidence_seq": [
+            22
+          ],
+          "switch_if": "Hold if fresh scouting shows your board is competitive against likely opponents and there is no clear upgrade worth spending gold on."
+        },
+        "billed_run_usage": {
+          "input_tokens": 28698,
+          "cached_input_tokens": 15232,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 59,
+          "reasoning_output_tokens": 0
+        }
+      },
+      "history": {
+        "cache_key": "4c1a1eb7e0adb1ba97ae4cda2e654b6d5e62157aaf29e676dfe4d0b72fbdd544",
+        "cache_hit": false,
+        "output": {
+          "action": "hold",
+          "alternative": "scout",
+          "evidence_seq": [
+            17,
+            21,
+            22
+          ],
+          "switch_if": "Scout this planning phase if your next positioning or spending decision depends on current opponent boards. Roll if fresh scouting or a heavy loss reveals an urgent need for upgrades you can hit at level 9."
+        },
+        "billed_run_usage": {
+          "input_tokens": 30005,
+          "cached_input_tokens": 15232,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 81,
+          "reasoning_output_tokens": 0
+        }
+      },
+      "changed": true
+    },
+    {
+      "seq": 22,
+      "snapshot": {
+        "cache_key": "69374312c2fb039c3888b23bec8bcbc77677acf3627998d0b3990ee4feca8825",
+        "cache_hit": false,
+        "output": {
+          "action": "scout",
+          "alternative": "hold",
+          "evidence_seq": [
+            22
+          ],
+          "switch_if": "Hold if scouting reveals no immediate positioning adjustments or threats that call for spending gold."
+        },
+        "billed_run_usage": {
+          "input_tokens": 28698,
+          "cached_input_tokens": 15232,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 52,
+          "reasoning_output_tokens": 0
+        }
+      },
+      "history": {
+        "cache_key": "4c1a1eb7e0adb1ba97ae4cda2e654b6d5e62157aaf29e676dfe4d0b72fbdd544",
+        "cache_hit": false,
+        "output": {
+          "action": "scout",
+          "alternative": "hold",
+          "evidence_seq": [
+            21,
+            22
+          ],
+          "switch_if": "Hold if a fresh scout shows your board is competitive against likely opponents and you see no immediate upgrade worth spending on."
+        },
+        "billed_run_usage": {
+          "input_tokens": 29935,
+          "cached_input_tokens": 15232,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 118,
+          "reasoning_output_tokens": 54
+        }
+      },
+      "changed": false
+    }
+  ]
+}

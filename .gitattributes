@@ -1,2 +1,4 @@
 native-combat/contracts/v1/* text eol=lf
 contracts/combat-v1/* text eol=lf
+manifests/evidence/m1-teacher-robin.json text eol=lf
+manifests/evidence/m1-teacher-w24-segment.json text eol=lf
