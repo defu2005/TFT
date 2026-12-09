@@ -450,3 +450,7 @@ Nếu ảnh đầu sau lệnh XP nhiều click chỉ phản ánh một phần nh
 ## 2026-12-10 — Ghi can thiệp tiền cảnh và tăng thời gian chờ audit xhigh
 
 Trận đầu của chuỗi `live-series-20261210-02` chốt hạng 2. Tại quãng mất tiền cảnh dài 231,852 giây, orchestrator kích hoạt lại cửa sổ đã chọn và ghi `operator-events.jsonl`. Đưa loại can thiệp này vào audit nếu có log, tiếp tục giữ tổng số can thiệp độc lập ở trạng thái chưa biết. API dùng thời hạn 270 giây sau khi lượt xhigh cũ hết thời gian chờ ở giới hạn mặc định 150 giây. Không gửi lại tự động trong cùng lượt. Bộ điều phối đã dừng đúng ở trận chưa có audit xác minh. [Biên bản](../manifests/evidence/m1-live-normal-recovery-pilot.json) · [Audit](../scripts/live_normal_runner.py).
+
+## 2026-12-10 — Student đa phương thức và self-play tám ghế
+
+Đưa encoder ảnh, trí nhớ xuyên trận và dự đoán phân bố thứ hạng vào kiến trúc đích. Giữ HUD-only, student có ảnh và student có ảnh cùng lịch sử làm ba đối chứng. Dùng GPT Gateway xhigh gắn nhãn và audit ngoài vòng realtime. Ưu tiên mô phỏng trạng thái và đối chiếu Set 19 trước khi đầu tư world model combat. Đã cân nhắc VLM lớn trực tiếp điều khiển từng nhịp và port toàn bộ Python sang Rust; chọn student nhỏ có runner xác minh, chuyển Rust theo số đo nút thắt và parity. Quyết định này mở rộng thiết kế ngày 09/12/2026. [Đề xuất](tft-ai-architecture-proposal.md) · [Định hướng](technology-direction.md).

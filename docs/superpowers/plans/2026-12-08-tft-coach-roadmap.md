@@ -1,5 +1,11 @@
 # Roadmap TFT AI · 08/12/2026
 
+## Cập nhật kiến trúc và đường nghiệm thu ngày 10/12/2026
+
+- **M1 Live Normal.** Giữ checkpoint HUD làm đối chứng. Xác minh mua XP theo nhóm, nhặt orb và vàng rời, phát triển bàn và phục hồi trong cùng tiến trình. Audit xhigh sau trận dựa trên log và biên nhận. Goal kiểm thử đang tạm dừng. Xem ca mới nhất và phương án tiếp quản trong [handoff](../../handoffs/orchestrator-latest.md).
+- **Luồng chạy song song.** So student HUD-only với HUD + ảnh và HUD + ảnh có lịch sử trên cùng tập giữ riêng. Song song, sửa độ sát simulator tám ghế theo patch, so policy luật với student rồi mở self-play với tập đối thủ đa dạng. Đo khả năng chơi flex qua phân bố hạng và độ trễ Live. [Kiến trúc đích](../../tft-ai-architecture-proposal.md) · [Kế hoạch vision](2026-12-09-vision-training.md).
+- **Báo cáo theo mốc.** Ghi revision, cấu hình, dữ liệu, bằng chứng, kết quả và phần chưa xác minh. Dùng Gateway cho nhãn và audit. Orchestrator quyết định thay đổi kiến trúc khi có số đo đối chứng.
+
 Đích đến là một AI tự chơi trọn trận TFT, đủ sức vượt người chơi mạnh nhất, sau đó dùng cùng policy cho coach realtime. Trong TFT có yếu tố ngẫu nhiên. Đánh giá sức chơi bằng thứ hạng qua nhiều trận, gồm khả năng cứu hạng trong thế xấu và chuyển lợi thế thành top 1 trong thế đẹp.
 
 ## Lịch điều phối được duyệt ngày 09/12/2026

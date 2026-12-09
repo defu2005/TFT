@@ -1,5 +1,7 @@
 # Bàn giao Dự án `defu2005/TFT` (Mốc Wave 27 — `6af13648`)
 
+**Ca mới nhất ngày 10/12/2026.** Đọc [handoff của orchestrator](docs/handoffs/orchestrator-latest.md) để lấy trạng thái pause, kết quả TFT Live Normal, nhánh GitHub và các bước tiếp quản. [Đề xuất kiến trúc AI](docs/tft-ai-architecture-proposal.md) mô tả hướng vision tích hợp, trí nhớ và self-play tám ghế. Các mốc Wave 27 bên dưới giữ làm lịch sử.
+
 - **Nhánh:** `master`
 - **Commit gần nhất đã kiểm thử:** `6af13648` (`PR #184`, `PR #185`, `PR #186` đã merge)
 - **Ngày:** `2026-12-08`

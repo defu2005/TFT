@@ -1,5 +1,7 @@
 # Kiến trúc tft-coach
 
+Kiến trúc đích cho agent tự chơi, simulator và coach realtime nằm trong [đề xuất kiến trúc TFT AI](tft-ai-architecture-proposal.md). Tài liệu dưới đây mô tả kiến trúc tft-coach hiện có.
+
 Trạng thái: đã có code chạy được trên dữ liệu replay tổng hợp. Chưa kiểm thử với dữ liệu live.
 
 ## 1. Phạm vi

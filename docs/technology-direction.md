@@ -8,6 +8,8 @@ Mục tiêu là xây AI tự chơi trọn trận TFT và hướng tới sức ch
 
 ## Quyết định kiến trúc ngày 09/12/2026
 
+**Cập nhật 10/12/2026.** Kiến trúc đích bổ sung encoder ảnh vào student, bộ nhớ xuyên trận và đầu dự đoán phân bố thứ hạng. Giữ checkpoint HUD làm đối chứng và dùng simulator tám ghế để kiểm lợi ích của self-play. Đây là hướng triển khai các quyết định bên dưới. Các cổng về dữ liệu quan sát, benchmark, độ trễ và hiệu chỉnh simulator tiếp tục áp dụng. [Đề xuất kiến trúc](tft-ai-architecture-proposal.md).
+
 Phát triển song song, nghiệm thu theo bằng chứng. Ưu tiên một AI có khả năng thay đổi kế hoạch khi shop, đối thủ hoặc nguồn lực thay đổi. Dùng lại pipeline BC v4 sau khi loại đặc trưng đặc quyền. [Benchmark cũ](../tft-sim/README.md) cho thấy clone theo sát v4 trong engine cũ. Kết quả đó chỉ hỗ trợ quyết định tái sử dụng hạ tầng.
 
 | Thành phần | Thiết kế và lý do | Cách kiểm chứng |
