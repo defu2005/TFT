@@ -428,3 +428,7 @@ Trước khi mở lượt kế tiếp, đối chiếu hạng và lý do kết th
 ## 2026-12-10 — Biểu tượng augment trên thẻ và trên bàn
 
 Với bố cục Live 1920×1080, lấy biểu tượng của cả ba thẻ ngay trước khi bấm. Khi vùng biểu tượng augment đầu tiên còn trống trước lúc chọn và xuất hiện hình mới sau đó, chỉ xác nhận danh tính nếu cả hai ảnh gameplay kế tiếp khớp mạnh với thẻ đã bấm và có chênh lệch đủ lớn với hai thẻ kia. Vẫn chấp nhận biên nhận bảng đóng nếu tín hiệu của biểu tượng chưa đủ, giữ danh tính ở trạng thái chưa xác minh. Replay 655→657 xác định đúng thẻ Shimmerscale Essence và loại hai thẻ còn lại. Replay 442→510 của trận hạng 4 vẫn mở bảng và loại cả ba. Trận đang chạy đã chốt mã từ lobby nên vẫn ghi biên nhận theo cách cũ. [Runner](../scripts/window-student.py) · [Kiểm thử](../scripts/test_window_student.py).
+
+## 2026-12-10 — Thêm mẫu orb xanh nhỏ từ ảnh Live
+
+Trong `live-20261209210943-04a11b79`, mẫu xanh hiện tại chấm các ảnh có orb quanh 0,47–0,50 dưới ngưỡng 0,60. Giữ mẫu cũ và thêm crop `[916,243,976,305]` từ frame 1722, SHA `1e6a24f0d8a052866e6ae1acf217292c82c0b8df1d3420135e412c565d2ad664`, ngưỡng mẫu mới 0,58, lấy mẫu cách 2 pixel. Sáu frame còn lại cùng trận có kết quả quanh `[946,274]` với điểm 0,597–0,747. Bảy ảnh đối chứng của đường dispatch không được mẫu mới nâng thành hành động. Cài riêng vào cấu hình dashboard local sau khi đối chiếu SHA. Trận đang chạy giữ registry đã nạp. Trận sau kiểm khả năng nhặt và phân biệt với hiệu ứng hình ảnh. [Bộ đọc orb](../packages/local-vision/tft_local_vision/loot_orb.py).
