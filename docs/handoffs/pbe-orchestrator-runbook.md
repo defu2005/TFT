@@ -1,0 +1,68 @@
+# Ca điều phối đến trận PBE tự chơi đầu tiên
+
+**ACTIVE · 2026-12-09 19:39 +07 · defu2005/TFT**. PO xác nhận đã có client, tài khoản, lobby thử và phạm vi thao tác. Đích của ca là một checkpoint tự chơi từ đầu trận tới màn hình kết quả trên PBE. Coach realtime dùng lại policy sau. Đây là hướng dẫn tiếp quản cho cả người chưa đọc chat.
+
+## Năm phút đầu
+
+Chạy trong worktree sạch. Worktree chính của người dùng đang dành cho codex/ram-region-errors. Giữ nguyên native-combat/contracts/v1/. Đọc quy tắc claim trong [hướng dẫn agent](../agents/README.md).
+
+~~~powershell
+git fetch origin master codex/gpt-distillation-pilot codex/gateway-runner-feedback
+git ls-remote origin refs/heads/master refs/heads/codex/gpt-distillation-pilot refs/heads/codex/gateway-runner-feedback
+git log -5 --oneline origin/master
+git show origin/master:docs/autonomous-backlog.json
+git log --oneline origin/codex/gpt-distillation-pilot..origin/codex/gateway-runner-feedback
+~~~
+
+Master đã kiểm tại 9f47161a. Mã chạy thử trong [PR 195](https://github.com/defu2005/TFT/pull/195), baseline 412feaa9. Hai workflow xanh trên baseline. PR còn HOLD vì kiểm soát timeout OCR và kiểm định độc lập đang mở. Nếu HEAD tiến, đọc diff từ baseline, chạy lại test và audit đúng SHA. Khi hai nhánh tách nhau, so diff theo merge-base trước khi lấy commit. Bản quyết định chi tiết của pilot nằm [tại chính revision đã chạy](https://github.com/defu2005/TFT/blob/412feaa928d1a0d34bf448814a55e9b6328a10ff/docs/technical-decisions.md).
+
+## Chia ca ngay
+
+| Gói / người nhận | Ranh giới và đầu vào | Đầu ra đủ để bàn giao |
+|---|---|---|
+| A · GPT gateway, runtime | Kiểm nhánh codex/gateway-runner-feedback trước khi giao tiếp. Worker sở hữu runner và test feedback. Sửa trường hợp OCR treo dù đã đặt hạn chờ, đọc được mẫu cuối, phản hồi mâu thuẫn, mất focus hoặc shop đổi trước click. | Commit, test tái hiện từng lỗi, thời gian thực khi OCR treo, trace mua và xác nhận vàng/shop. Khi chưa thấy kết quả, chụp lại trước khi quyết định thao tác tiếp. |
+| B · GPT gateway khác, perception và student | Từ 412feaa9, nhận vùng mã feature/policy và fixture. Chỉ dùng HUD và lịch sử quan sát được. Liệt kê từng hành động mà checkpoint chọn, luật chọn hoặc còn thiếu. Kiểm shop, XP, roll, field, vị trí, đồ, chọn thưởng, nhặt phần thưởng và scout theo phase thực tế. | Ma trận hành động với nguồn quyết định, tiền điều kiện, xác nhận HUD và ca thất bại. Replay liên tục giữ riêng theo trận. Từng hành động còn thiếu có owner và tác động tới trận đầu. |
+| C · GPT gateway độc lập, kiểm định | Đọc diff/trace của A và B, kiểm split theo trận, cache teacher, dữ liệu sau quyết định, simulator giữ vật phẩm khi lên sao, phạm vi thông tin của mỗi ghế. Chỉ viết báo cáo. | PASS/HOLD theo SHA và theo từng mục, lệnh chạy, bằng chứng, đường dẫn hoặc Drive file ID. Nếu nghi rò dữ liệu, cách ly trận, chấm lại trước khi báo sức chơi. |
+| D · Orchestrator giữ quyền điều phối client | Một người giữ chuột/bàn phím ở một thời điểm. Trong lúc A/B chạy có thể xác minh client PBE, lobby, layout và ghi HUD mẫu. Chỉ chạy checkpoint sau khi có đường thao tác có xác nhận. | Build, layout, SHA, hash checkpoint, trace và kết quả của ba mốc bên dưới. Nếu thất bại, trích đoạn đầu tiên gây lệch, giao lại cho A hoặc B cùng fixture. |
+
+Giao trọn gói với mẫu: “Gói [A/B/C], base [SHA], branch [tên riêng], sở hữu [files], đọc [PR/runbook], bàn giao [commit hoặc Drive file ID], chạy [test và ca âm], ghi thiếu sót. Trả về SHA, bằng chứng, blocker và người nhận tiếp.” Ghi worker, conversation_id, base, branch, artifact và trạng thái trong handoff khi dispatch. Với job đã gửi, kiểm nhánh và tìm báo cáo **PR195-training-evaluation-audit-412feaa9** trong TFT-Evidence trước khi retry. Ở lần kiểm này nhánh A vẫn ở baseline, chưa xác minh file báo cáo. Client timeout 300 giây có thể xảy ra khi server còn xử lý. Chỉ giao lại khi đã đối chiếu chat và đầu ra. Thời gian phản hồi riêng lẻ không chứng minh worker hoàn tất gói.
+
+## Nguồn lực và định tuyến
+
+- GPT chat thường qua gateway localhost:3030 là worker mặc định, thinking mode extra_high. Trong checkout pilot chạy lệnh dưới. Kiểm mode thực nhận và quyền GitHub/Drive qua thao tác đọc đúng revision/file, xác nhận write bằng commit/file ID. Tái sử dụng conversation_id khi sửa cùng gói. Cache nhãn theo model, phiên bản prompt, patch, lịch sử quan sát và tập ứng viên. Đổi một đầu vào thì tính lại.
+- Theo PO có ba tài khoản Google AI Pro, một trả phí có ưu đãi Colab, hai trial, tổng dung lượng Drive danh nghĩa 15 TB. Dùng Colab khi có batch/checkpoint tái lập. Kiểm runtime và dung lượng thực còn lại trước khi xếp lịch. Trạng thái pool Claude/GPT còn và Gemini hết là thông tin tuần này từ PO, cần kiểm lại khi dùng. Tạm bỏ nguồn sopen. Codex giữ tích hợp/QA, tránh dùng Astra làm worker mặc định. Chi phí trong quota sẵn có.
+- [TFT-Evidence](https://drive.google.com/drive/folders/1FH94bDx0D9dPvcdd627iQt8I8IMb7VG8) lưu media và trace. Ghi file ID, SHA/hash, build, match ID và quyền đọc. Các thống kê archive trong handoff cũ mang ngày của snapshot. Kiểm hiện trạng khi dùng. Git lưu manifest, mã và kết quả gọn. Bí mật nằm trong kho credential cục bộ.
+
+~~~powershell
+python tools/swarm-factory/web_gateway_client.py --health
+python tools/swarm-factory/web_gateway_client.py --prompt-file worker-brief.txt --thinking-mode extra_high --with-tools github,google_drive --timeout-s 300
+~~~
+
+## Kiến trúc và bằng chứng đầu ca
+
+Ảnh HUD → trạng thái quan sát kèm thời điểm và độ chắc chắn → student có weights chọn hành động hợp lệ → đối chiếu lại mục tiêu trên frame mới → click/kéo/phím như người chơi → đọc HUD xác nhận. Khi bị che/mất focus, dừng gửi input và thu lại trạng thái. Một vạch vàng của đối thủ biểu diễn khoảng 10–19 theo ví dụ PO. Giữ khoảng hoặc unknown. Teacher GPT có thể suy luận từ lịch sử người chơi đã thấy, ghi bằng chứng quan sát, lựa chọn thay thế và điều kiện đổi ý. Tách dữ liệu hậu kiểm khỏi input student/teacher. Phạm vi PBE do PO xác nhận chỉ bao gồm tương tác giao diện bình thường. Không hook, đọc bộ nhớ, gói tin hoặc dùng trạng thái ẩn để ra quyết định.
+
+Checkpoint hud-student-aggregated.npz có SHA256 B5C6FF237932CCDFC113B76DEEAB458CEFBFC65EFC6F4DABA9E6E28CAF8A20AA. Snapshot pilot báo 8/8 trên mẫu mô phỏng, 0/7 trên mẫu VOD người chơi. Fixture HUD có năm mẫu, hai lần mua riêng biệt và vàng 5 → 4 → 3. Các phép đo đó chưa chứng minh tự chơi trên client hay thắng người thật. Artifact điều khiển foreground trong scratch của worker cần được kiểm, đưa vào nhánh và chạy trên client. Nếu sang máy khác, yêu cầu worker xuất checkpoint/fixture có hash và Drive ID trước khi tuyên bố tái lập được.
+
+Trong checkout pilot có dependency dự án, chạy:
+
+~~~powershell
+$env:PYTHONPATH = 'scripts;tft-sim/scripts;packages/local-vision;packages/hud-ocr'
+python -m pytest -q scripts/test_window_student.py tft-sim/tests/test_replay_hud_purchase.py
+$model = Join-Path $env:LOCALAPPDATA 'tft-coach/hud-shared-v1/hud-student-aggregated.npz'
+Get-FileHash $model
+$evidence = Join-Path $env:TEMP ([guid]::NewGuid().ToString())
+python scripts/local-shop-pilot.py --shop-dir "$env:LOCALAPPDATA/tft-coach/robin-buy-3" --gold-dir "$env:TEMP/tft-fullmatch-evidence-dec09" --checkpoint $model --evidence-dir $evidence --wsl-distro Ubuntu-24.04
+~~~
+
+## Đường găng và nghiệm thu
+
+| Mốc từ 09/12/2026 | Điều phối và điều kiện qua mốc |
+|---|---|
+| Ngày 1–3, thao tác đầu | A và B làm song song. D chạy một thao tác do checkpoint chọn trên client, lưu frame trước/sau, tọa độ, thời gian và thay đổi shop/vàng phù hợp. Đo độ trễ thực trước khi cập nhật ETA. |
+| Ngày 3–7, nhiều vòng liên tục | Sau mốc đầu, chơi qua các phase liên tiếp và qua ít nhất một lần đổi trạng thái trong khi đang quyết định. Báo số thao tác đề xuất, gửi, xác nhận, timeout, fallback, số lần can thiệp và phase còn thiếu. |
+| Ngày 7–14, mục tiêu 16–23/12 | Từ đầu tới màn kết quả PBE trong cùng một match. Lưu build/patch, SHA code, hash weights, match/trace, hạng, bảng nguồn quyết định theo action và mọi can thiệp. Nếu người sửa chiến thuật hoặc chơi hộ thì ghi assisted và chạy lại. Nếu script chơi phần lớn còn model chỉ chọn kinh tế, báo milestone tích hợp, tiếp tục mở rộng quyền quyết định của model. |
+
+Khoảng thời gian là ước tính độ tin cậy thấp. Bắt buộc đi tuần tự qua một thao tác xác nhận thật, nhiều phase và thời lượng trận thật. Khi qua mốc, gửi PO biên bản: mục tiêu, SHA/build/hash, điều kiện thử, kết quả so với từng tiêu chí, link bằng chứng, PASS/HOLD, lỗi còn lại, owner và ETA mới. Sức chơi so với đối thủ cần nhiều trận độc lập với checkpoint đóng băng. Mục tiêu vượt tuyển thủ và coach realtime thuộc các mốc sau trong [roadmap](../superpowers/plans/2026-12-08-tft-coach-roadmap.md).
+
+Orchestrator tự phân gói, retry, đổi worker và nhận từng phần trong phạm vi trên. HOLD khi thiếu bằng chứng, xử lý bằng ca tái hiện nhỏ nhất. Báo Chief khi cần đổi kiến trúc/phạm vi quan sát, báo PO khi tăng phí hoặc chuyển sang môi trường chính thức. Chỉ Chief Architect kiêm Orchestrator sửa technology-direction.md theo quy ước vai trò tài khoản chung. Squash-merge khi CI xanh và audit độc lập trên đúng HEAD. Sau thay đổi trạng thái, cập nhật [handoff](orchestrator-latest.md) theo [hợp đồng bàn giao](../agents/handoff.md), ghi quyết định mới vào [nhật ký](../technical-decisions.md).

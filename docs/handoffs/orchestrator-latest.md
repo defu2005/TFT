@@ -1,5 +1,13 @@
 # Orchestrator Handoff Snapshot (`defu2005/TFT`)
 
+## ACTIVE · 2026-12-09T19:39:00+07:00 · PBE
+
+Master đã kiểm tại 9f47161a, baseline pilot 412feaa9 trên PR 195. Đọc [runbook tiếp quản PBE](pbe-orchestrator-runbook.md) trước khi nhận việc. Tài liệu chứa phạm vi PO đã duyệt, nguồn lực, việc đang chờ, nhánh worker, cách phục hồi, ETA và tiêu chí từng mốc. Việc đầu tiên là đối chiếu nhánh runner và báo cáo audit, rồi phân gói A/B/C và giữ một người điều khiển client.
+
+## Snapshot lịch sử trước ca PBE
+
+Các giới hạn offline, lựa chọn sopen và ưu tiên simulator bên dưới thuộc ca trước. Với ca PBE, áp dụng phạm vi và định tuyến trong runbook trên.
+
 > Tài liệu bàn giao chuẩn theo hợp đồng trong [`docs/agents/handoff.md`](../agents/handoff.md#hợp-đồng-bàn-giao-orchestrator-orchestrator-handoff-contract).
 > Mọi orchestrator (Antigravity, Claude Code, Codex, Cursor, Gemini CLI, ChatGPT Web, hoặc người điều phối) đều có thể đọc và tiếp quản ngay mà không cần lịch sử phiên chat cũ.
 

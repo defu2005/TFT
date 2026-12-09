@@ -1,5 +1,7 @@
 # Bàn giao Dự án `defu2005/TFT` (Mốc Wave 27 — `6af13648`)
 
+Bàn giao ca PBE ngày 09/12/2026 ở [handoff hiện hành](docs/handoffs/orchestrator-latest.md). Các Wave bên dưới là lịch sử.
+
 - **Nhánh:** `master`
 - **Commit gần nhất đã kiểm thử:** `6af13648` (`PR #184`, `PR #185`, `PR #186` đã merge)
 - **Ngày:** `2026-12-08`
