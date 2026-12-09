@@ -1,0 +1,33 @@
+diff --git a/src/tft_goat/data/models.py b/src/tft_goat/data/models.py
+index f6da34c..ecf9770 100644
+--- a/src/tft_goat/data/models.py
++++ b/src/tft_goat/data/models.py
+@@ -43,6 +43,7 @@ class Champion(_Frozen):
+     api_name: str
+     name: str
+     cost: int
++    shop_tier: int | None = None
+     traits: tuple[str, ...] = ()
+     role: str = ""
+     stats: Stats | None = None
+diff --git a/src/tft_goat/env/shop.py b/src/tft_goat/env/shop.py
+index 1a0c819..29bc234 100644
+--- a/src/tft_goat/env/shop.py
++++ b/src/tft_goat/env/shop.py
+@@ -32,12 +32,13 @@ class Pool:
+         # synthétique de test, set_number=0) on garde tout — pas de pollution PvE à filtrer.
+         apply_filter = any(c.api_name.startswith(playable_prefix) for c in champs)
+         for champ in champs:
+-            if champ.cost not in self._by_cost:
++            tier = champ.shop_tier if champ.shop_tier is not None else champ.cost
++            if tier not in self._by_cost:
+                 continue  # ignore les unites hors 1..5 (invocations, etc.)
+             if apply_filter and not champ.api_name.startswith(playable_prefix):
+                 continue  # unité PvE/evergreen, pas dans le pool de boutique
+-            self._remaining[champ.api_name] = pool_size(champ.cost)
+-            self._by_cost[champ.cost].append(champ.api_name)
++            self._remaining[champ.api_name] = pool_size(tier)
++            self._by_cost[tier].append(champ.api_name)
+ 
+     def remaining(self, champion: str) -> int:
+         return self._remaining.get(champion, 0)

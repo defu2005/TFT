@@ -76,3 +76,6 @@ Add a third arm with teacher weight 1.0 to isolate how much of the cached rankin
 
 ### 2026-12-09 — Bản vá inventory trên engine đang ghim
 Áp bản vá có phiên bản vào TFT_GOAT d5358e94 qua cloud_setup; dùng cùng đường mua/ghép của arena. Giữ đồ hoàn chỉnh tràn ở kho riêng với linh kiện, bảo toàn cả slot không rõ ID từ trạng thái cũ. Trong pilot, ưu tiên đồ trên bàn trước khi tràn; thứ tự này còn cần bằng chứng đúng patch. [Patch](../tft-sim/patches/tft-goat-inventory.patch) · [Regression](../tft-sim/tests/test_star_up_inventory.py).
+
+### 2026-12-09 — Shop Set 19.1 có tier và giá mua riêng
+Dùng fixture shop riêng đọc lexicon ghim checksum, gán cost theo giá giao dịch và shop_tier theo tier của tướng. Pool dùng shop_tier; dữ liệu các set cũ mặc định về cost. Dùng fixture để kiểm giao dịch độc lập với combat, unlock và odds. [Loader](../tft-sim/src/tft_sim/set19_shop.py) · [Test](../tft-sim/tests/test_set19_shop.py).

@@ -520,10 +520,15 @@ Lệnh ghi JSON ra stdout. Pilot chạy EngineResolver với dữ liệu synth-f
 Mẫu scripted dùng trực tiếp trạng thái nội bộ của simulator. Giá trị đo được áp dụng cho đường chạy tổng hợp này; các tuyên bố sức chơi Set 19 cần agent dùng quan sát hợp lệ, luật đúng patch và đối chiếu dữ liệu trận thật. [Kết quả pilot](results/fixed/m0-local-arena-20261209.json).
 
 ### Bản vá engine của dự án
-Trên Linux, cloud_setup.sh tự áp các bản vá của dự án lên checkout TFT_GOAT đã ghim. Trên Windows, từ gốc repo TFT, dùng PowerShell cho bản inventory:
+Trên Linux, cloud_setup.sh áp các patch của dự án lên checkout TFT_GOAT đã ghim. Trên Windows, từ gốc repo TFT, dùng PowerShell với biến môi trường TFT_GOAT_DIR trỏ tới checkout d5358e94:
 ~~~powershell
-$patchPath = (Resolve-Path tft-sim/patches/tft-goat-inventory.patch).Path
-git -C C:/Users/defu/work/tft_goat apply --reverse --check "$patchPath" 2>$null
-if ($LASTEXITCODE -ne 0) { git -C C:/Users/defu/work/tft_goat apply "$patchPath" }
+foreach ($name in 'tft-goat-inventory.patch', 'tft-goat-shop-tier.patch') {
+    $patchPath = (Resolve-Path (Join-Path tft-sim/patches $name)).Path
+    git -C $env:TFT_GOAT_DIR apply --reverse --check "$patchPath" 2>$null
+    if ($LASTEXITCODE -ne 0) {
+        git -C $env:TFT_GOAT_DIR apply "$patchPath"
+        if ($LASTEXITCODE -ne 0) { throw "Apply failed for $name" }
+    }
+}
 ~~~
 Các benchmark trước bản vá vẫn mô tả engine cũ. Chạy lại baseline trước khi so thứ hạng với phiên bản mới.

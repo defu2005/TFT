@@ -192,10 +192,14 @@ Direct-teacher follow-up: C matched 22/24 teacher top choices on the training ex
 | Gói | Việc và điều kiện nghiệm thu | Trạng thái |
 |---|---|---|
 | S1 · Inventory | Mua bản cuối từ shop, ghép 2/3 sao, bảo toàn số lượng và ID đồ, tràn về kho, giữ đồ khi bán, bench đầy nhưng ghép ngay. Kiểm replay và cài lại trên pin sạch. | Đạt regression trong arena tổng hợp. Chưa chốt thứ tự ưu tiên đồ tràn đúng patch. |
-| S2 · Shop | Ghim nguồn 19.1, tách shop tier khỏi giá mua. Kiểm 6/7 vàng, pool và số dư sau mua. Tách nghiệm thu giá khỏi xác suất roll. | Đang làm. |
+| S2 · Shop | Ghim nguồn 19.1, tách shop tier khỏi giá mua. Kiểm 6/7 vàng, pool và số dư sau mua. Tách nghiệm thu giá khỏi xác suất roll. | Đạt fixture giao dịch 19.1 cho 4 tướng 7 vàng; odds chưa xác minh. |
 | S3 · Unlock/pool | Dựng ca chưa mở → hoàn thành nhiệm vụ → shop kế; kiểm bị tranh bản sao, điều kiện theo ghế và khóa shop. | Cần fixture chuyển trạng thái cùng patch. |
 | S4 · PvE/loot | Ghi vật thưởng chưa nhặt, xử lý nhặt đúng một lần trước roll; đối chiếu quái, vòng chung và phân phối loot. | Mở. |
 | S5 · Điều khiển | Scout có thời điểm, chọn ô và người cầm đồ, giữ ngân sách vẫn thao tác được, kiểm deadline và thiếu dữ liệu. | Mở. |
 | S6 · Combat và toàn trận | Đối chiếu đối thủ, trait/lõi, bên thắng, số quân sống, HP mất; tách trận đánh giá, báo sai lệch theo stage và số trận bị cắt. | Mở. |
 
 Nghiệm thu S1: hai regression đỏ trên pin gốc; ba regression xanh sau bản vá, 93 test pass và 1 skip trong suite, 4 lobby và replay khớp. Hai worker GPT gateway Extra High đã review độc lập bộ ca inventory và tiêu chí Set 19. [Audit](../../agents/set19-full-match-audit.md).
+
+Nghiệm thu S2: fixture shop-only đọc 94 tướng từ lexicon 19.1 có SHA-256 kiểm tra. Tất cả bốn tướng giá 7 đều ở pool tier 5; public mask, engine mask, giao dịch bị từ chối ở 6 vàng và giao dịch ở 7 vàng đã đối chiếu. Bảy regression S1/S2 chạy lại trên checkout engine sạch có hai patch. Bộ test dự án 97 pass, 1 skip. Trong 41 test upstream chọn lọc, 40 pass; test roster Set 17 đòi 15 tướng 1 vàng nhưng dữ liệu cho 16, tái hiện cả trên pin nguyên bản.
+
+Bàn giao S3: worker gateway đã lập ma trận hai ghế để kiểm việc mở khóa và tính cô lập, trường hợp 8/9 vàng trước khi trả 2 để roll một tướng giá 7. Cần bằng chứng cùng patch cho thứ tự refresh và tranh pool. S4: seq 9 trong VOD Robin có loot biến mất và vàng tăng ở các frame sau. Seq 14 có hai lần bench giảm cùng lúc vàng tăng 1→4→8, sau đó shop đổi và vàng còn 6. Giữ hai chuỗi riêng; nguyên nhân pickup tài trợ lượt roll trong seq 14 chưa được xác minh. [Cửa sổ VOD](../../../manifests/evidence/m1-robin-action-windows.json). Hai phần này đang ở bước thiết kế ca kiểm và rà bằng chứng.
