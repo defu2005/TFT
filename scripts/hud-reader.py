@@ -112,9 +112,9 @@ def publish(path, record):
             staged.unlink(missing_ok=True)
 
 
-def sample(recognize, capture, source, index, scheduled, interval, dropped, *, source_size=None):
+def sample(recognize, capture, source, index, scheduled, interval, dropped, *, source_size=None, session_start=None):
     start = time.perf_counter()
-    captured_at = time.time_ns() // 1_000_000
+    capture_started_at = time.time_ns() // 1_000_000
     error = None
     try:
         image = capture()
@@ -124,6 +124,7 @@ def sample(recognize, capture, source, index, scheduled, interval, dropped, *, s
         image = None
         error = str(exc)
     captured = time.perf_counter()
+    captured_at = time.time_ns() // 1_000_000
     data = {"hudDetected": False, "gold": None, "level": None, "shop": None,
             "shopSlots": [None] * 5}
     if image is not None:
@@ -135,10 +136,16 @@ def sample(recognize, capture, source, index, scheduled, interval, dropped, *, s
         error = "TFT client frame unavailable"
     finished = time.perf_counter()
     latency = lambda seconds: round(seconds * 1000, 2)
+    if session_start is not None:
+        pts = round((captured - session_start) * 1_000_000)
+    else:
+        # Output timeline of the fps filter, or time zero for a still image.
+        pts = round(index * interval * 1_000_000) if source == "video" else 0
     return {
         "hudSchema": 2, "set": 18, "source": source, "frame": index,
         "capturedAtMs": captured_at,
-        "mediaTimeMs": latency(index * interval) if source == "video" else None,
+        **({"captureStartedAtMs": capture_started_at} if source == "window" else {}),
+        "pts": pts, "timeBase": [1, 1_000_000], "mediaTimeMs": pts / 1000,
         "resolution": list(source_size or image.size) if image is not None else None,
         "captureLatencyMs": latency(captured - start),
         "recognitionLatencyMs": latency(finished - captured),
@@ -166,10 +173,11 @@ def window_records(reader, interval, backend, *, unit_panel=False):
     recognize = full_frame_reader(reader, unit_panel)
     window = WindowCapture(backend)
     scheduled = time.perf_counter()
+    started = scheduled
     index = dropped = 0
     while True:
         time.sleep(max(0, scheduled - time.perf_counter()))
-        record = sample(recognize, window.read, "window", index, scheduled, interval, dropped)
+        record = sample(recognize, window.read, "window", index, scheduled, interval, dropped, session_start=started)
         yield {**record, "captureBackend": backend}
         scheduled += interval
         index += 1
