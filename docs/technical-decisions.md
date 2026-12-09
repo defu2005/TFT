@@ -344,3 +344,9 @@ Lượt nối đầu gặp lỗi Windows khi đóng pipe OCR sau timeout. Luồn
 Giữ detector cyan hiện có. Trong Live, chọn một ứng viên theo điểm khớp và xác nhận lại ở cùng vị trí trên ảnh mới. Sau click di chuyển, chỉ theo dõi vị trí của orb đã chọn để việc còn orb thứ hai trên bàn không chặn biên nhận. Hai lần quan sát đích biến mất cùng mức vàng tăng ổn định mới xác nhận nhận vàng. Nếu chỉ thấy đích biến mất, audit ghi tín hiệu ảnh riêng rồi cho phép quay lại lập kế hoạch. Chưa xác nhận item, danh tính phần thưởng hoặc vàng rời.
 
 Ảnh Live vòng 1-3 có hai orb. Kiểm tra local tìm đúng hai tâm với điểm 1,000 và 0,651. Ảnh tham chiếu không có orb trả về vắng mặt. Lưu mẫu crop và thông số ở thư mục dashboard trên máy. Lượt đang chạy giữ nguyên cấu hình lúc khởi động. [Detector](../packages/local-vision/tft_local_vision/loot_orb.py) · [Runner](../scripts/window-student.py) · [Test](../packages/local-vision/tests/test_loot_orb.py).
+
+## 2026-12-10 — Lập kế hoạch nhiều thao tác HUD để kiểm tra offline
+
+Dùng policy hiện tại chấm lại shop sau mỗi lượt mua dự kiến. Trừ vàng, xóa đúng ô đã mua và dự trù một chỗ ghế cho mỗi lượt. Khi policy chọn lên cấp và đủ vàng đạt cấp kế tiếp, lập số lượt bấm từ XP hiện tại đến ngưỡng hiển thị. Dùng mốc vàng, XP, cấp hoặc ô shop sau từng bước để đối chiếu khi tích hợp với runner. Game có thể ghép sao hoặc thay đổi shop giữa chừng, nên dự báo cần được lập lại từ HUD mới nếu có sai lệch.
+
+Thử trên log Live đã ghi, frame 14 dự kiến mua Renekton, Ekko và Galio với 8 vàng. Frame 822 dự kiến 5 lần mua XP, tốn 20 vàng để lên cấp 7. Số mẫu ở báo cáo là khung hình và có thể lặp cùng một quyết định. Bản này chạy offline, phần xếp đội hình và chạy cụm trên Live chưa được nghiệm thu. [Bộ lập kế hoạch](../tft-sim/scripts/plan_hud_sequence.py) · [Kiểm thử](../tft-sim/tests/test_plan_hud_sequence.py).
