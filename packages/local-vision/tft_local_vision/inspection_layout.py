@@ -1,0 +1,79 @@
+"""Locate inspection targets on an unobscured Robin 16:9 self-planning HUD frame."""
+import argparse
+import json
+from math import dist
+from pathlib import Path
+
+import numpy as np
+from PIL import Image
+
+from .bench_bars import green_health_pixels
+
+
+def robin_inspection_layout(image):
+    width, height = image.size
+    if width * 9 != height * 16:
+        raise ValueError("Robin profile requires a 16:9 frame")
+    scale = width / 1280
+    left, top, right, bottom = (round(v * scale) for v in (235, 180, 971, 508))
+    mask = green_health_pixels(image.crop((left, top, right, bottom)))
+    targets = {}
+    previous = []
+    bench_candidates = {}
+    for row, pixels in enumerate(mask, start=top):
+        current = []
+        edges = np.flatnonzero(np.diff(np.r_[False, pixels, False]))
+        for start, end in edges.reshape(-1, 2):
+            if not 36*scale <= end-start <= 45*scale:
+                continue
+            x = left + int((start+end)//2)
+            neighbor = next((p for p in previous if abs(p[0]-x) <= 3*scale), None)
+            first = neighbor[1] if neighbor else row
+            current.append((x, first))
+            if row-first != max(1, round(scale)):
+                continue
+            y = first + round(35*scale)
+            if first < 453*scale:
+                targets[f"hex:bar-{x}-{first}"] = [x, y]
+            else:
+                slot = round((x/width-.213)/.063)
+                if 0 <= slot < 9 and abs(x/width-(.213+slot*.063)) < .014:
+                    bench_candidates.setdefault(slot, []).append([x, y])
+        previous = current
+    for slot, points in bench_candidates.items():
+        if len(points) == 1:
+            targets[f"bench:{slot}"] = points[0]
+    return {"size": [width, height], "targets": targets}
+
+
+def refreshed_target(previous, latest, target):
+    """Match one candidate between nearby captures of the same self-planning view."""
+    if previous["size"] != latest["size"] or target not in previous["targets"]:
+        return None
+    tolerance = previous["size"][0] * .006
+    point = previous["targets"][target]
+    def compatible(a, b):
+        return a == b or (a.startswith("hex:") and b.startswith("hex:"))
+    matches = [k for k, pos in latest["targets"].items()
+               if compatible(target, k) and dist(point, pos) <= tolerance]
+    if len(matches) != 1:
+        return None
+    key = matches[0]
+    neighbors = sum(compatible(k, key) and dist(pos, latest["targets"][key]) <= tolerance
+                    for k, pos in previous["targets"].items())
+    return key if neighbors == 1 else None
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("frame", type=Path)
+    parser.add_argument("--previous", type=Path, help="Previous capture of the same planning view")
+    args = parser.parse_args()
+    with Image.open(args.frame) as im:
+        layout = robin_inspection_layout(im)
+    if args.previous:
+        with Image.open(args.previous) as im:
+            earlier = robin_inspection_layout(im)
+        keys = [refreshed_target(earlier, layout, k) for k in earlier["targets"]]
+        layout["targets"] = {k: layout["targets"][k] for k in keys if k is not None}
+    print(json.dumps(layout))
