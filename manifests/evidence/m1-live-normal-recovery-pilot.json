@@ -1,0 +1,61 @@
+{
+  "schema": "tft-live-normal-recovery-pilot-v1",
+  "date": "2026-12-10",
+  "code": "a9601a3a",
+  "environment": "TFT Live Normal, screen and ordinary mouse only",
+  "firstMatch": {
+    "placement": 8,
+    "continuousCoverage": false,
+    "fullMatchAccepted": false,
+    "segments": [
+      {
+        "runId": "live-20261209174653-e4565fc0",
+        "stopReason": "operator_stop",
+        "actions": 4,
+        "confirmed": 3,
+        "videoSeconds": 501.25
+      },
+      {
+        "runId": "live-20261209175529-60df523b",
+        "stopReason": "interrupted",
+        "actions": 1,
+        "confirmed": 0,
+        "videoSeconds": 11.5
+      },
+      {
+        "runId": "live-20261209175722-f68d448e",
+        "stopReason": "match_result_confirmed",
+        "actions": 30,
+        "confirmed": 20,
+        "videoSeconds": 571.0
+      }
+    ],
+    "totalActions": 35,
+    "confirmedActions": 23,
+    "confirmedByKind": {
+      "buy": 10,
+      "buy-xp": 12,
+      "reroll": 1
+    },
+    "recoveryExample": {
+      "actionFrame": 209,
+      "missedReceiptFrame": 217,
+      "reason": "capture_timeout",
+      "resumedFrame": 227,
+      "segment": "live-20261209175722-f68d448e"
+    },
+    "freeRerollExample": {
+      "actionFrame": 1318,
+      "receiptFrame": 1319,
+      "goldBefore": 54,
+      "goldAfter": 54,
+      "segment": "live-20261209175722-f68d448e"
+    },
+    "gateway": {
+      "status": "verified",
+      "thinkingMode": "extra_high",
+      "verdict": "hold",
+      "fileSha256": "3046dc85ae2d9ba15c653c7e00a0bf374c5969f039ed737a26ee61a4793e5507"
+    }
+  }
+}
