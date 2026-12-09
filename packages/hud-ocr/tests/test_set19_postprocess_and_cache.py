@@ -584,6 +584,23 @@ class Set19PostprocessTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 hud_ocr.HudReader(profile=bad_profile)
 
+    def test_grayscale_titles_require_corroboration(self):
+        profile = Path(__file__).resolve().parents[1] / "profiles/set19-1080p.json"
+        reader = hud_ocr.HudReader(profile=profile)
+        self.addCleanup(reader.close)
+        frame = Image.new("RGB", (20, 10), "black")
+        frame.putpixel((5, 5), (255, 255, 255))
+        boxes = [(0, 0, 20, 10)] * 7
+        rows = [("", 0)] * 7
+        rows[5] = ("Kayn", 90)
+        slots = [None] * 5
+        reads = [("Yorick", 90), ("Yorick", 92), ("Ziggs", 60), ("Ziggs", 95),
+                 ("Kayn", 98), ("Yorick", 96), ("Ziggs", 90), ("Ziggs", 90),
+                 ("unlisted", 99), ("unlisted", 99)]
+        with mock.patch.object(reader, "recognize", return_value=reads):
+            reader.retry_grayscale_titles(frame, boxes, rows, slots)
+        self.assertEqual([slot and slot["id"] for slot in slots], ["yorick", None, None, None, None])
+
     def test_level_punctuation_trimming_and_visible_level_retry_confidence(self):
         profile_path = Path(__file__).resolve().parents[1] / "profiles" / "set19-1080p.json"
         reader = hud_ocr.HudReader(profile=profile_path, min_confidence=60)

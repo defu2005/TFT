@@ -1,4 +1,5 @@
 {
+  "set": 19,
   "viewport": [0, 0, 1, 1],
   "gold": [0.5295, 0.818, 0.551, 0.844],
   "level": [0.178, 0.816, 0.218, 0.842],
@@ -18,5 +19,6 @@
   ],
   "level_labels": ["Lv", "Lv.", "Lvl", "Lvl.", "Level", "Cấp", "LvI"],
   "fallback_profile": "desktop",
+  "grayscale_title_retry": true,
   "catalog": "set19-hud.json"
 }

@@ -95,3 +95,6 @@ Mốc trung gian dùng policy tuyến tính học bắt chước trên 64 seed f
 
 ### 2026-12-09 — Nối observation HUD vào bộ kiểm giao dịch
 purchase_replay nhận trực tiếp tft.runtime.observation.v1 qua runtime_frames. Ô chưa đọc được được bỏ khỏi bản đồ; chỉ kind=empty mới biểu diễn ô trống. Bằng chứng inventory/layout phải cùng frame, PTS và time base, context phải là planning trên bàn người chơi. Kiểm thực tế bằng hai frame 1080p đã ghim SHA trong báo cáo M0: tại 4s không phát hiện HUD; tại 8s nhận đúng 52 vàng, cấp 10, Kayn ô 3 giá 1. Ảnh hiển thị đủ năm quân, OCR chỉ đọc được một tên. Phát lại cả hai qua adapter cho replan, chưa có xác nhận mua hoặc dữ liệu bench/board đồng bộ. [Adapter](../tools/windows-coach/purchase_replay.py) · [Ảnh và hash tham chiếu](agents/set19-m0-fidelity.md).
+
+### 2026-12-09 — Lecture des titres de shop Set 19
+CLI HUD dùng catalog do profile chọn và gắn đúng set. Khi vàng, cấp và ít nhất một quân đã nhận diện, thử lại ô chưa rõ bằng hai biến thể grayscale; yêu cầu tên khớp roster, hai lần đọc cùng tên và đủ confidence. Không suy giá từ tier. Trên frame W26 8s dùng để phát triển, số tên đúng tăng từ 1/5 lên 3/5 (Kayn 1, Yorick 4, Ziggs giá chưa rõ). Ở 4s vẫn trả unknown. Đây là kiểm tra ca cụ thể; độ chính xác trên lobby độc lập chưa đo. [Bộ đọc](../packages/hud-ocr/tft_hud_ocr/hud_ocr.py) · [Ảnh đối chiếu](agents/set19-m0-fidelity.md).

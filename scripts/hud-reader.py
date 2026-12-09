@@ -299,7 +299,14 @@ def build_reader(profile, language, tesseract, *, use_roi_cache=True, min_confid
     """Instantiate HudReader, wrapping with CachedHudReader when enabled and available."""
     resolved_min_conf = _resolve_min_confidence(min_confidence=min_confidence, threshold_config=threshold_config)
     kwargs = {"min_confidence": resolved_min_conf} if resolved_min_conf is not None else {}
-    reader = HudReader(profile, language, tesseract, **kwargs)
+    reader_cls = HudReader
+    if profile and json.loads(Path(profile).read_text(encoding="utf-8")).get("catalog"):
+        package = str(Path(__file__).resolve().parents[1] / "packages/hud-ocr")
+        if package not in sys.path:
+            sys.path.insert(0, package)
+        from tft_hud_ocr.hud_ocr import HudReader as CatalogReader
+        reader_cls = CatalogReader
+    reader = reader_cls(profile, language, tesseract, **kwargs)
     if use_roi_cache:
         cache_cls = _load_cached_hud_reader()
         if cache_cls is not None:
@@ -357,6 +364,8 @@ def main():
 
         try:
             for record in records:
+                if "set" in reader.profile:
+                    record["set"] = reader.profile["set"]
                 if args.output:
                     started = time.perf_counter()
                     publish(args.output, record)

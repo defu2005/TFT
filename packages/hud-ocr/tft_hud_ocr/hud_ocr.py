@@ -454,6 +454,9 @@ class HudReader:
                         extra_level_rows.append((f"Lvl. {level}", float(max(self.min_confidence, 75))))
             if level is not None:
                 self.retry_visible_shop(im, boxes, rows, slots, prices)
+        if (self.profile.get("grayscale_title_retry") and gold is not None and level is not None
+                and any(slots) and not all(slots)):
+            self.retry_grayscale_titles(im, boxes, rows, slots)
         slots = [dict(unit, price=price) if unit is not None else None for unit, price in zip(slots, prices)]
         result = self.result(
             rows,
@@ -590,6 +593,36 @@ class HudReader:
             self._level_retry_rows[(id(region), id(primary))] = readings
             return confirmed[0]
         return None
+
+    def retry_grayscale_titles(self, image, boxes, rows, slots):
+        # Thresholding discards dim strokes. Read the original contrast and a
+        # stretched version; require exact roster agreement and no conflicting name.
+        indexes, pages = [], []
+        for i, slot in enumerate(slots):
+            if slot is not None:
+                continue
+            region = ImageOps.grayscale(image.crop(boxes[i + 2]))
+            if region.width <= 6 or region.height < 2:
+                continue
+            inner = region.crop((2, 0, region.width - 3, region.height))
+            low, high = inner.getextrema()
+            if high - low < 16:
+                continue
+            indexes.append(i)
+            for variant in (inner, ImageOps.autocontrast(inner, cutoff=1)):
+                tile = variant.resize((variant.width*3, variant.height*3), Image.Resampling.BICUBIC)
+                pages.append(ImageOps.expand(ImageOps.invert(tile), border=10, fill=255))
+        if not pages:
+            return
+        readings = iter(self.recognize(pages, len(pages), single_line=True))
+        threshold = max(self.min_confidence, 85)
+        for i in indexes:
+            a, b = next(readings), next(readings)
+            name = normalize(a[0])
+            primary = normalize(rows[i+2][0])
+            if (name in self.roster and name == normalize(b[0]) and min(a[1], b[1]) >= threshold
+                    and not (rows[i+2][1] >= 25 and primary in self.roster and primary != name)):
+                slots[i] = self.roster[name]
 
     def retry_visible_shop(self, image, boxes, rows, slots, prices):
         indexes, pages = [], []
