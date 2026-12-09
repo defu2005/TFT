@@ -335,11 +335,15 @@ def main(*, local_canvas=None):
     p.add_argument("--additional-planning-reference", action="append", type=Path, default=[],
                    help="additional labeled self-planning image for the same layout")
     p.add_argument("--anchor-correlation", type=float, help="opt in to normalized grayscale matching (0,1]")
+    p.add_argument("--shop-feedback-ms", type=float, default=3000,
+                   help="maximum wait for captured feedback after a local fixture shop gesture")
     args = p.parse_args()
     if args.ocr_worker:
         return ocr_worker()
     if not math.isfinite(args.max_refresh_age_ms) or args.max_refresh_age_ms <= 0:
         p.error("--max-refresh-age-ms must be positive and finite")
+    if not math.isfinite(args.shop_feedback_ms) or args.shop_feedback_ms <= 0:
+        p.error("--shop-feedback-ms must be positive and finite")
     if not math.isfinite(args.field_feedback_ms) or args.field_feedback_ms <= 0:
         p.error("--field-feedback-ms must be positive and finite")
     if not args.window_handle or not args.checkpoint or not args.self_planning or args.samples < 1:
@@ -364,6 +368,7 @@ def main(*, local_canvas=None):
     with np.load(io.BytesIO(model_bytes), allow_pickle=False) as saved, open_reader(args.wsl_distro) as read:
         model = {k: saved[k] for k in ("w","v")}
         pending_field = None
+        shop_deadline = None
         mode = "local_fixture" if local_canvas is not None else "dry_run"
         evidence = SessionEvidence(args.evidence_dir, checkpoint_hash, mode) if args.evidence_dir else None
         stop_reason = "interrupted"
@@ -380,6 +385,8 @@ def main(*, local_canvas=None):
                     record["missing"] = reason
                     record["unresolvedPlan"] = observer.finish(reason)
                     observer = ShopObserver(observer.boxes)
+                elif shop_deadline is not None and captured >= shop_deadline:
+                    record["unresolvedPlan"] = observer.finish("shop_feedback_timeout")
                 elif pending_field is not None:
                     outcome = pending_field.observe(image, destination, captured, args.field_feedback_ms)
                     record["fieldOutcome"] = outcome
@@ -437,7 +444,22 @@ def main(*, local_canvas=None):
                     record.update(hud=hud, decision=decision, shopPlan=plan, ocrMs=round((recognized-captured)*1000,2),
                                   policyMs=round((policy_end-recognized)*1000,2),
                                   planMs=round((time.perf_counter()-policy_end)*1000,2))
-                if local_canvas is not None:
+                feedback = record.get("unresolvedPlan") or record.get("shopPlan", {}).get("observedOutcome")
+                shop_failed = False
+                if shop_deadline is not None and (feedback or "missing" in record):
+                    shop_deadline = None
+                    shop_failed = not feedback or feedback["status"] != "matches_proposal"
+                    if shop_failed:
+                        stop_reason = (feedback or {}).get("reason") or record.get("missing") or feedback["status"]
+                        for name in ("shopPlan", "fieldPlan"):
+                            candidate = record.get(name, {})
+                            if candidate.get("status") == "planned":
+                                candidate.update(status="replan", reason="shop_feedback_unconfirmed")
+                        if observer.pending and observer.pending[0] == index:
+                            observer.pending = None
+                        if pending_field and pending_field.index == index:
+                            pending_field = None
+                if local_canvas is not None and not shop_failed:
                     action = record.get("fieldPlan") or record.get("shopPlan", {})
                     if action.get("status") == "planned":
                         if index+1 == args.samples:
@@ -450,6 +472,8 @@ def main(*, local_canvas=None):
                         else:
                             dispatch_local(local_canvas, capture, action)
                             record["executed"] = True
+                            if action is record.get("shopPlan"):
+                                shop_deadline = time.perf_counter() + args.shop_feedback_ms/1000
                 record.update(captureMs=round((captured-start)*1000,2),
                               totalMs=round((time.perf_counter()-start)*1000,2))
                 if image is None or index+1 == args.samples:
@@ -463,6 +487,8 @@ def main(*, local_canvas=None):
                 if evidence:
                     evidence.observe(image, record, captured)
                 print(json.dumps(record), flush=True)
+                if shop_failed:
+                    break
                 if image is None:
                     stop_reason = record["missing"]
                     break

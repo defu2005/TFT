@@ -209,3 +209,6 @@ Project gateway chat requests default to GitHub and Google Drive with Extra High
 
 ### 2026-12-09 — Account separately for skipped final-sample dispatches
 The gateway implementation worker supplied the pending-state correction and the independent gateway reviewer specified the regression matrix. Drop only the newly skipped local plan and count dispatchSkipped. Four Windows fixture runs with 2, 3, 4 and 5 captures produced 0, 1, 1 and 2 actual purchases, respectively, with the same number of matching HUD confirmations. Runs of length 2 and 4 each had one skipped dispatch and no unknown result. [Runner](../scripts/window-student.py), [fixture](../scripts/local-shop-pilot.py).
+
+### 2026-12-09 — Bound feedback after a dispatched shop gesture
+The implementation worker proposed an acknowledgement deadline. Scope it to actual local fixture dispatches so offline observations still run to completion. On timeout, lost context or contradictory feedback, finalize evidence and stop sending input. A Windows fixture dropping all releases recorded one dispatch, zero accepted clicks and one timeout; the normal run still produced two matched purchases. Default 3000 ms is provisional, evaluated per capture. [Runner](../scripts/window-student.py).
