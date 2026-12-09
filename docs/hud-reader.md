@@ -36,6 +36,8 @@ python scripts/hud-reader.py --image frame.png
 python scripts/hud-reader.py --video match.mp4 --interval 0.25 > hud-video.jsonl
 ```
 
+Trên Windows, truyền `--window-handle 0x...` với HWND của cửa sổ trận cần lấy ảnh nếu tên client khác `TFT` hoặc `Teamfight Tactics`. Khi tự dò, reader cần đúng một cửa sổ hiện có một trong hai tên này. Phiên capture giữ HWND và PID đã chọn. Nếu cửa sổ bị đóng, khởi động phiên mới để chọn lại. Log thô ghi `windowHandle`, `windowPid` và `windowLost`.
+
 Nếu `PrintWindow` trả ảnh đen trên thiết bị chạy game, thử `npm run hud -- --capture screen`. Chế độ này chỉ đọc vùng client khi cửa sổ TFT ở foreground. Giữ vùng game không bị overlay hoặc cửa sổ khác che.
 
 Có thể dùng `--profile profile.json` để chỉnh vùng theo HUD của thiết bị. `viewport` là hình chữ nhật chứa game trên ảnh đã chụp, còn các vùng `gold`, `level` và năm vùng `shop` nằm bên trong viewport. Tọa độ có dạng `[trái, trên, phải, dưới]` và nằm trong khoảng 0–1. Ví dụ, ghi `{"viewport":[0.125,0,0.875,1]}` cho video 2560×1080 chứa game 1920×1080 ở chính giữa. Vùng cấp và giá mặc định được mở rộng phía trên dựa trên các VOD Set 18 ở 720p và 1080p. Nếu bố cục hoặc tỉ lệ HUD thay đổi, đo lại từng vùng theo ảnh mẫu. Hồ sơ `scripts/hud-campaign/dishsoap-2906219397-720p.json` là ví dụ cho bố cục có HUD dịch ngang. Có thể cấu hình `level_labels` và `aliases` (tên hiển thị theo ngôn ngữ → tên trong danh mục), cùng `--language` cho Tesseract. Bản mobile cần ảnh hoặc video và profile riêng.

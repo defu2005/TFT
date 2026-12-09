@@ -11,6 +11,7 @@ import math
 import os
 from pathlib import Path
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -22,31 +23,35 @@ from hud_ocr import HudReader
 
 
 def find_tft_hwnd(win32gui):
-    hwnd = win32gui.FindWindow(None, "TFT  ")
-    if hwnd and win32gui.IsWindowVisible(hwnd):
-        return hwnd
-
     candidates = []
 
     def inspect_window(handle, _):
-        if win32gui.IsWindowVisible(handle) and "tft" in win32gui.GetWindowText(handle).lower():
+        if (win32gui.IsWindowVisible(handle) and
+                win32gui.GetWindowText(handle).strip().casefold() in {"tft", "teamfight tactics"}):
             candidates.append(handle)
 
     win32gui.EnumWindows(inspect_window, None)
-    return candidates[0] if candidates else None
+    return candidates[0] if len(candidates) == 1 else None
 
 
 class WindowCapture:
-    def __init__(self, backend):
+    def __init__(self, backend, window_handle=None):
         if os.name != "nt":
             raise ValueError("live window capture requires Windows; use --image or --video here")
         import win32gui
-        import win32ui
         import pywintypes
 
         self.gui = win32gui
-        self.ui = win32ui
         self.error = pywintypes.error
+        import win32process
+        self.owner = win32process.GetWindowThreadProcessId
+        self.hwnd = window_handle
+        self.pid = None
+        self.lost = False
+        if window_handle is not None:
+            if not self.gui.IsWindow(window_handle):
+                raise ValueError("Selected window does not exist")
+            self.pid = self.owner(window_handle)[1]
         self.backend = backend
         # Use physical client pixels on monitors with different DPI settings.
         user32 = ctypes.windll.user32
@@ -54,6 +59,10 @@ class WindowCapture:
         self.print_window = user32.PrintWindow
         self.print_window.argtypes = (wintypes.HWND, wintypes.HDC, wintypes.UINT)
         self.print_window.restype = wintypes.BOOL
+        self.get_dibits = ctypes.windll.gdi32.GetDIBits
+        self.get_dibits.argtypes = (wintypes.HDC, wintypes.HBITMAP, wintypes.UINT, wintypes.UINT,
+                                    ctypes.c_void_p, ctypes.c_void_p, wintypes.UINT)
+        self.get_dibits.restype = ctypes.c_int
 
     def read(self):
         try:
@@ -61,9 +70,24 @@ class WindowCapture:
         except self.error as exc:
             raise OSError(f"TFT client capture failed: {exc}") from exc
 
+    def same_window(self):
+        if not self.gui.IsWindow(self.hwnd) or self.owner(self.hwnd)[1] != self.pid:
+            self.lost = True
+            return False
+        return True
+
     def capture_client(self):
-        hwnd = find_tft_hwnd(self.gui)
-        if not hwnd or self.gui.IsIconic(hwnd):
+        if self.lost:
+            return None
+        if self.hwnd is None:
+            self.hwnd = find_tft_hwnd(self.gui)
+            if self.hwnd is None:
+                return None
+            self.pid = self.owner(self.hwnd)[1]
+        hwnd = self.hwnd
+        if not self.same_window():
+            return None
+        if not self.gui.IsWindowVisible(hwnd) or self.gui.IsIconic(hwnd):
             return None
         left, top, width, height = self.gui.GetClientRect(hwnd)
         if width <= 0 or height <= 0:
@@ -74,30 +98,34 @@ class WindowCapture:
             origin = self.gui.ClientToScreen(hwnd, (left, top))
             extent = self.gui.ClientToScreen(hwnd, (width, height))
             frame = ImageGrab.grab(bbox=(*origin, *extent), all_screens=True)
-            return frame if hwnd == self.gui.GetForegroundWindow() else None
+            return frame if self.same_window() and hwnd == self.gui.GetForegroundWindow() else None
 
         window_dc = self.gui.GetDC(hwnd)
-        source = target = bitmap = previous = None
+        target = bitmap = previous = None
         try:
-            source = self.ui.CreateDCFromHandle(window_dc)
-            target = source.CreateCompatibleDC()
-            bitmap = self.ui.CreateBitmap()
-            bitmap.CreateCompatibleBitmap(source, width, height)
-            previous = target.SelectObject(bitmap)
-            # PW_CLIENTONLY | PW_RENDERFULLCONTENT
-            if not self.print_window(hwnd, target.GetSafeHdc(), 3):
+            target = self.gui.CreateCompatibleDC(window_dc)
+            bitmap = self.gui.CreateCompatibleBitmap(window_dc, width, height)
+            previous = self.gui.SelectObject(target, bitmap)
+            if not self.print_window(hwnd, target, 3):  # PW_CLIENTONLY | PW_RENDERFULLCONTENT
                 return None
-            return Image.frombytes("RGB", (width, height), bitmap.GetBitmapBits(True), "raw", "BGRX", 0, 1)
+            self.gui.SelectObject(target, previous)
+            previous = None
+            # BITMAPINFOHEADER with a negative height requests top-down BGRX rows.
+            header = struct.pack("<IiiHHIIiiII", 40, width, -height, 1, 32, 0, 0, 0, 0, 0, 0)
+            pixels = ctypes.create_string_buffer(width*height*4)
+            info = ctypes.create_string_buffer(header)
+            if self.get_dibits(window_dc, int(bitmap), 0, height, pixels, info, 0) != height:
+                return None
+            if not self.same_window():
+                return None
+            return Image.frombytes("RGB", (width,height), pixels.raw, "raw", "BGRX")
         finally:
             if previous is not None:
-                target.SelectObject(previous)
+                self.gui.SelectObject(target, previous)
             if target is not None:
-                target.DeleteDC()
+                self.gui.DeleteDC(target)
             if bitmap is not None:
-                self.gui.DeleteObject(bitmap.GetHandle())
-            # The source HDC belongs to the window and must be released with ReleaseDC.
-            if source is not None:
-                source.Detach()
+                self.gui.DeleteObject(bitmap)
             self.gui.ReleaseDC(hwnd, window_dc)
 
 
@@ -179,16 +207,17 @@ def full_frame_reader(reader, unit_panel, shop_controls=False):
     return read
 
 
-def window_records(reader, interval, backend, *, unit_panel=False, shop_controls=False):
+def window_records(reader, interval, backend, *, unit_panel=False, shop_controls=False, window_handle=None):
     recognize = full_frame_reader(reader, unit_panel, shop_controls)
-    window = WindowCapture(backend)
+    window = WindowCapture(backend, window_handle)
     scheduled = time.perf_counter()
     started = scheduled
     index = dropped = 0
     while True:
         time.sleep(max(0, scheduled - time.perf_counter()))
         record = sample(recognize, window.read, "window", index, scheduled, interval, dropped, session_start=started)
-        yield {**record, "captureBackend": backend}
+        yield {**record, "captureBackend": backend, "windowHandle": window.hwnd,
+               "windowPid": window.pid, "windowLost": window.lost}
         scheduled += interval
         index += 1
         # Accept a late sample instead of bursting through obsolete deadlines.
@@ -358,6 +387,8 @@ def main():
     parser.add_argument("--tesseract", default="tesseract", help="path to the Tesseract executable")
     parser.add_argument("--capture", choices=("window", "screen"), default="window",
                         help="Windows capture backend; screen requires TFT in foreground")
+    parser.add_argument("--window-handle", type=lambda value: int(value, 0),
+                        help="pin Windows capture to this decimal or hexadecimal HWND for the session")
     parser.add_argument("--interval", type=float, default=0.25, help="seconds between samples")
     parser.add_argument("--shop-controls", action="store_true", help="read XP, reroll cost and the expanded HP badge on the English 16:9 Set 19 HUD")
     parser.add_argument("--unit-panel", action="store_true", help="read the selected unit title on a full Set 19 frame")
@@ -371,6 +402,8 @@ def main():
                                  help="path to validated tft.hud_ocr.threshold.v1 JSON config")
     parser.add_argument("--output", type=Path, help="write the latest HUD atomically")
     args = parser.parse_args()
+    if args.window_handle is not None and (args.window_handle <= 0 or args.video or args.image):
+        parser.error("--window-handle requires a positive HWND in window capture mode")
     if not math.isfinite(args.interval) or args.interval <= 0:
         parser.error("--interval must be positive and finite")
     if shutil.which(args.tesseract) is None:
@@ -401,7 +434,8 @@ def main():
             records = video_records(reader, args.video, args.interval, unit_panel=args.unit_panel, shop_controls=args.shop_controls)
         else:
             args.output = args.output or Path("captures/hud-live.json")
-            records = window_records(reader, args.interval, args.capture, unit_panel=args.unit_panel, shop_controls=args.shop_controls)
+            records = window_records(reader, args.interval, args.capture, unit_panel=args.unit_panel,
+                                     shop_controls=args.shop_controls, window_handle=args.window_handle)
 
         try:
             for record in records:
