@@ -278,5 +278,19 @@
       "1194": "5df9a78634b49bb55747d2fe48be37ee0612a65b186a791a30e8bbecc9b21427",
       "1204": "6542aeb2a8680d95e486bc969bcd412e9b16a291e868db4830153481f664e2d3"
     }
+  },
+  "matchAudit": {
+    "finalRunId": "live-20261209185219-76b53447",
+    "placement": 2,
+    "finalSegmentSeconds": 694.5,
+    "continuousCoverage": false,
+    "earlierSegments": 3,
+    "finalSegmentActions": 8,
+    "finalSegmentConfirmed": 2,
+    "foregroundUnavailableSamples": 520,
+    "status": "verified",
+    "thinkingMode": "extra_high",
+    "verdict": "hold_autonomous_full_match",
+    "auditFileSha256": "d80abfbd26e260b5f6eac7ac606fcc3112ba83e45046e073f1082b8f22a1d738"
   }
 }
