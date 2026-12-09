@@ -85,3 +85,6 @@ Tách tập theo seed lobby trước khi thu mẫu; lưu cache Teacher Extra Hig
 
 ### 2026-12-09 — Kiểm tra giao dịch mua qua replay HUD
 Bước đầu dùng trace một ghế đã đánh dấu, đối chiếu shop ngay trước khi lập gesture và chỉ xác nhận qua ô trống, vàng, tổng số bản tướng sau thao tác. Đếm bản tương đương một sao để bao gồm trường hợp ghép ngay. Khi các dấu hiệu chưa đủ, giữ kết quả chưa xác nhận. [Replay](../tools/windows-coach/purchase_replay.py) · [Test](../tools/windows-coach/test_purchase_replay.py).
+
+### 2026-12-09 — Student đầu tiên gọi công cụ trong arena
+Dùng MLP chấm các lệnh pass, reroll, XP, buy(slot, unit) và field(bench slot, unit) từ trạng thái công khai. Kiểm lại mục tiêu, dịch click/drag của layout mô phỏng thành hành động, rồi đối chiếu trạng thái sau env.step. Lõi và lựa chọn cưỡng bức đi qua script. Dùng bot tempo tạo 1.660 mẫu cùng 12 mẫu GPT Extra High. Bản thêm đặc trưng kinh tế đạt hạng 4,75 so với 7,50 cho bản đầu trên cùng tám seed mới trước bảy bot tempo; cả hai chưa tự chọn reroll. Chưa có chấm trên VOD hoặc PBE. [Runner](../tft-sim/scripts/tool_student.py) · [Kiểm mục tiêu cũ](../tft-sim/tests/test_tool_student.py).

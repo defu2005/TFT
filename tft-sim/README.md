@@ -543,3 +543,11 @@ python tft-sim/scripts/gateway_distillation.py --cache ./runs/teacher-cache --ou
 ~~~
 
 Mỗi lobby nguồn tạo một batch. Teacher Extra High nhận lịch sử đầu vòng của ghế, shop, quân trên sân và bench tại thời điểm quyết định. Ba Student dùng đặc trưng kinh tế local giống nhau. Train và validation tách theo seed trận; các lobby kiểm tra hạng dùng dải seed thứ ba. report.json ghi kết quả khớp Teacher trên validation, hạng và top 4/bottom 2 theo từng arm. examples.json lưu ví dụ và thứ tự nhãn. Ba checkpoint NPZ lưu w/v và được nạp lại trước khi chấm. Tham số --samples, --seed, --train-lobbies, --validation-lobbies và --arena-lobbies điều chỉnh kích thước. Dữ liệu hiện là arena tổng hợp; đổi checkpoint cần đánh giá độc lập đúng patch.
+
+### Student dùng công cụ trong arena tổng hợp
+
+Chạy từ gốc repo với engine đã áp patch, PYTHONPATH của tft-sim và TFT_GOAT, và GPT_WEB_GATEWAY_API_KEY. Lệnh sau huấn luyện bản thêm đặc trưng kinh tế, lưu trọng số NPZ, nạp lại rồi chơi tám lobby và replay một seed. Cache nhãn GPT nằm trong cùng thư mục kết quả.
+~~~powershell
+python tft-sim/scripts/tool_student.py --directory ./runs/tool-student --economy --eval-seed 919100
+~~~
+Bỏ --economy để chạy bản đối chứng trên cùng lịch đấu. Đích field là vị trí tự động của arena. Layout click và drag dùng tọa độ mô phỏng, chưa có adapter đọc hoặc điều khiển client.
