@@ -57,6 +57,17 @@ def test_failed_live_loot_suppression_expires_when_the_round_changes():
     assert not pending.matches_target(next_round, candidate)
 
 
+def test_live_walk_searches_around_each_loot_class_without_moving_receipt_target():
+    for kind in ("blue", "white_gray", "gold", "prismatic", "component", "loose_coin"):
+        candidate = {"kind": kind, "point": [700, 380]}
+        assert [module.loot_walk_point(candidate, (1920, 1080), live_normal=True, attempt=i)
+                for i in range(5)] == [[700, 380], [700, 404], [726, 392], [674, 392], None]
+        assert candidate["point"] == [700, 380]
+        assert module.loot_walk_point(candidate, (1920, 1080), live_normal=False, attempt=1) is None
+    edge = {"kind": "blue", "point": [1320, 670]}
+    assert module.loot_walk_point(edge, (1920, 1080), live_normal=True, attempt=1) is None
+
+
 def test_change_after_second_decision_invalidates_click_and_allows_retry():
     before = Image.new("RGB", (1280,720))
     after = before.copy()

@@ -8,6 +8,7 @@ from PIL import Image
 import pytest
 
 import live_normal_runner as runner
+import live_normal_series as series
 from live_normal_runner import NORMAL, START, MATCH_FOUND, ACCEPT, PLAY, lobby_step, audit_payload
 
 
@@ -23,6 +24,32 @@ def test_lobby_only_joins_normal_and_accepts_a_normal_offer():
     assert lobby_step({runner.PLAY_AGAIN}) is None
     assert lobby_step({"NORMAL_RESULT", runner.PLAY_AGAIN}) == runner.PLAY_AGAIN
     assert lobby_step({"YOU_FINISHED", runner.EXIT_NOW}) == runner.EXIT_NOW
+
+
+def test_series_requeues_only_after_a_verified_xhigh_audit(monkeypatch, tmp_path):
+    match = tmp_path / "match"
+    match.mkdir()
+    (match / "audit-input.json").write_text('{"placement": 7, "requiresLocalReview": true}', encoding="utf-8")
+    (match / "gateway-audit.json").write_text('{"status":"verified","thinkingMode":"extra_high"}', encoding="utf-8")
+    completed = {"state": "completed", "id": "first", "output": str(match),
+                 "result": {"reason": "match_result_confirmed"}}
+    states = iter([{"state": "idle"}, {"state": "running", "id": "first"}, completed,
+                   completed, {"state": "running", "id": "second"}, {"state": "failed", "id": "second"}])
+    starts = []
+
+    def request(path, token=None):
+        if path == "/api/status":
+            return {"live": next(states), "token": "local"}
+        starts.append((path, token))
+
+    monkeypatch.setattr(series, "request", request)
+    monkeypatch.setattr(series.time, "sleep", lambda _: None)
+    output = tmp_path / "series"
+    series.run_series(3, output)
+    rows = [json.loads(row) for row in (output / "series.jsonl").read_text().splitlines()]
+    assert len(starts) == 2
+    assert [row["event"] for row in rows] == ["started", "audited", "started", "stopped"]
+    assert rows[1]["requiresLocalReview"] is True
 
 
 def test_pinned_lobby_receives_only_the_normal_matchmaking_sequence(monkeypatch):

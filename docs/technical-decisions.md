@@ -415,4 +415,12 @@ Replay 17 lượt mua đã gửi giữ 12/13 lượt từng được xác nhận
 
 ## 2026-12-10 — Đối chiếu biểu tượng augment trên thẻ và trên bàn
 
+## 2026-12-10 — Chuỗi thử Live và audit theo trận
+
+Dùng `scripts/live_normal_series.py` điều phối qua dashboard local. Mỗi lượt có một bộ video, log và audit Gateway xhigh. Sau khi tiến trình hoàn tất, kết quả có biên nhận và Gateway xác nhận `extra_high`, bộ điều phối mới yêu cầu dashboard mở lượt kế tiếp. Giới hạn mặc định hai trận. File `stop` trong thư mục chuỗi dừng chuỗi và gửi yêu cầu dừng runner hiện hành nếu nó còn chạy. Khi không nhận được audit đã xác minh, chuỗi dừng và giữ log. Audit yêu cầu frame thật, nguồn lỗi khả dĩ, giải thích khác và một phép replay cục bộ. Các thay đổi policy và tiêu chí nghiệm thu vẫn cần quyết định của orchestrator. Cách này dùng đường Gateway và kiểm soát cửa sổ sẵn có. [Điều phối](../scripts/live_normal_series.py) · [Audit](../scripts/live_normal_runner.py).
+
+Dùng tâm của mỗi đích nhặt đã hiệu chuẩn cho lần đi đầu. Nếu qua hết hạn và nhiều ảnh trong cùng round vẫn thấy đúng vật, chọn tối đa ba điểm thấp hơn và lệch sang hai bên, giới hạn trong vùng bàn Robin đã hiệu chuẩn. Đích xác minh vẫn là vật gốc. Dừng thử đích đó sau khi hết điểm. Quy tắc waypoint dùng chung cho mọi lớp nhận diện và cờ dispatch của từng lớp vẫn cần hiệu chuẩn riêng. Hiệu quả nhặt thưởng cần đo ở trận Live. [Runner](../scripts/window-student.py) · [Kiểm thử](../scripts/test_window_student.py).
+
+## 2026-12-10 — Biểu tượng augment trên thẻ và trên bàn
+
 Với bố cục Live 1920×1080, lấy biểu tượng của cả ba thẻ ngay trước khi bấm. Khi vùng biểu tượng augment đầu tiên còn trống trước lúc chọn và xuất hiện hình mới sau đó, chỉ xác nhận danh tính nếu cả hai ảnh gameplay kế tiếp khớp mạnh với thẻ đã bấm và có chênh lệch đủ lớn với hai thẻ kia. Vẫn chấp nhận biên nhận bảng đóng nếu tín hiệu của biểu tượng chưa đủ, giữ danh tính ở trạng thái chưa xác minh. Replay 655→657 xác định đúng thẻ Shimmerscale Essence và loại hai thẻ còn lại. Replay 442→510 của trận hạng 4 vẫn mở bảng và loại cả ba. Trận đang chạy đã chốt mã từ lobby nên vẫn ghi biên nhận theo cách cũ. [Runner](../scripts/window-student.py) · [Kiểm thử](../scripts/test_window_student.py).

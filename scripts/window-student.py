@@ -485,15 +485,27 @@ def loot_round_crop(frame):
     return frame.crop(tuple(round(value * scale) for value in (752, 4, 814, 32)))
 
 
+def loot_walk_point(candidate, size, *, live_normal, attempt=0):
+    x, y = candidate["point"]
+    if not live_normal or size != (1920, 1080):
+        return [x, y] if attempt == 0 else None
+    # Keep nearby waypoints inside the calibrated board area.
+    nearby = ([x, y+24], [x+26, y+12], [x-26, y+12])
+    points = [[x, y], *(point for point in nearby if 460 <= point[0] <= 1320 and 220 <= point[1] <= 680)]
+    return points[attempt] if attempt < len(points) else None
+
+
 class PendingLoot:
     """Compare an observed walk with disappearance and a stable visible gold gain."""
 
-    def __init__(self, index, hud, deadline, point=None, *, attempt=None, round_crop=None, coin=None, kind=None):
+    def __init__(self, index, hud, deadline, point=None, *, attempt=None, round_crop=None, coin=None, kind=None,
+                 waypoint=0):
         self.index = index
         self.attempt = attempt
         self.round_crop = round_crop
         self.coin = coin
         self.kind = kind
+        self.waypoint = waypoint
         self.gold = hud["gold"]
         self.economy = hud["level"], hud["xp"]
         self.deadline = deadline
@@ -999,7 +1011,7 @@ def main(*, local_canvas=None, argv=None, frame_sink=None, stop_requested=None, 
         pending_field = None
         last_field_no_effect = None
         pending_loot = None
-        last_loot_no_effect = None
+        loot_no_effect = []
         pending_augment = None
         shop_deadline = None
         last_shop_receipt_frame_at = None
@@ -1224,7 +1236,8 @@ def main(*, local_canvas=None, argv=None, frame_sink=None, stop_requested=None, 
                     if captured >= pending_loot.deadline and record["lootOutcome"]["status"] == "waiting":
                         record["lootOutcome"].update(status="unknown", reason="loot_feedback_timeout")
                     if live_normal and record["lootOutcome"]["status"] == "no_observed_effect":
-                        last_loot_no_effect = pending_loot
+                        loot_no_effect.append(pending_loot)
+                        del loot_no_effect[:-32]
                     if record["lootOutcome"]["status"] != "waiting":
                         pending_loot = None
                 elif pending_field is not None:
@@ -1384,8 +1397,12 @@ def main(*, local_canvas=None, argv=None, frame_sink=None, stop_requested=None, 
                             record["decisionSource"] = "augment_visible_fallback"
                             badge = VisibleChoiceBadge.from_menu(fresh, option["slot"])
                     candidate = record.get("lootCandidate")
-                    if candidate and last_loot_no_effect and last_loot_no_effect.matches_target(image, candidate):
-                        record["lootSkip"] = "unchanged_target_after_no_effect"
+                    previous = next((attempt for attempt in reversed(loot_no_effect)
+                                     if candidate and attempt.matches_target(image, candidate)), None)
+                    waypoint = previous.waypoint+1 if previous else 0
+                    if candidate and loot_walk_point(candidate, image.size, live_normal=live_normal,
+                                                      attempt=waypoint) is None:
+                        record["lootSkip"] = "nearby_waypoints_exhausted"
                         candidate = None
                     if (args.pbe_pickup_loot and index+1 < args.samples and action.get("status") != "planned"
                             and allows_loot_fallback(record.get("decision", {}), live_normal=live_normal)
@@ -1406,14 +1423,16 @@ def main(*, local_canvas=None, argv=None, frame_sink=None, stop_requested=None, 
                                     same_hud.get(key) == hud.get(key) for key in ("gold", "level", "xp"))
                             age = (time.perf_counter()-dispatch_refresh[1])*1000
                             record["lootCheck"] = {"economyUnchanged": bool(stable), "ageMs": round(age, 2)}
-                            if stable and age <= args.max_refresh_age_ms:
+                            walk = loot_walk_point(refreshed, fresh.size, live_normal=live_normal, attempt=waypoint)
+                            if stable and age <= args.max_refresh_age_ms and walk is not None:
                                 from client_gesture import plan_gesture
 
                                 target = refreshed["target"]
-                                layout = {"size": list(fresh.size), "targets": {target: refreshed["point"]}}
+                                layout = {"size": list(fresh.size), "targets": {target: walk}}
                                 action = {"status": "planned", "gesture": plan_gesture(layout, "walk", target)}
                                 if args.live_normal_recover:
                                     action["lootPoint"] = refreshed["point"]
+                                    action["lootWaypoint"] = waypoint
                                 if refreshed.get("kind"):
                                     action["lootClass"] = refreshed["kind"]
                                 record["lootPlan"] = action
@@ -1468,7 +1487,7 @@ def main(*, local_canvas=None, argv=None, frame_sink=None, stop_requested=None, 
                                     timeout = 4.5 if attempt else 3
                                     pending_loot = PendingLoot(index, hud, time.perf_counter()+timeout, action.get("lootPoint"),
                                                                attempt=attempt, round_crop=round_crop, coin=existing_coin,
-                                                               kind=kind)
+                                                               kind=kind, waypoint=action.get("lootWaypoint", 0))
                                 elif action is record.get("augmentPlan"):
                                     pending_augment = PendingAugment(index, badge, time.perf_counter()+8)
                                 if pbe_mouse and "decisionSource" not in record:
