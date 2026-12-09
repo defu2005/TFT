@@ -3,6 +3,13 @@
 > Tài liệu bàn giao chuẩn theo hợp đồng trong [`docs/agents/handoff.md`](../agents/handoff.md#hợp-đồng-bàn-giao-orchestrator-orchestrator-handoff-contract).
 > Mọi orchestrator (Antigravity, Claude Code, Codex, Cursor, Gemini CLI, ChatGPT Web, hoặc người điều phối) đều có thể đọc và tiếp quản ngay mà không cần lịch sử phiên chat cũ.
 
+## Cập nhật 2026-12-10T02:49:33+07:00 · TFT Live Normal
+
+- **ACTIVE.** Product Owner chuyển mốc nghiệm thu từ PBE sang TFT Live Normal và xác nhận phạm vi dùng HUD hiển thị cùng thao tác chơi bình thường. Điều này thay cho giới hạn offline ở snapshot lịch sử bên dưới đối với pilot Normal. Giữ nguyên phạm vi nguồn thông tin người chơi thấy được. Nhánh làm việc `codex/gpt-distillation-pilot` trong `wt-tft-interaction`. Ref `origin/master` local khi kiểm tra là `9f47161a`. Các commit pilot vẫn ở nhánh làm việc.
+- Lượt `live-20261209191806-38c7b7e9` từ lobby đến hạng 5 trong một tiến trình. GPT Gateway xhigh đã audit và giữ trạng thái chưa nghiệm thu. Có 11/26 thao tác nhận biên nhận xác nhận và lần chờ phục hồi dài nhất khoảng 95 giây. Dùng [biên bản đối soát](../../manifests/evidence/m1-live-normal-recovery-pilot.json) để kiểm số liệu và hash. Log can thiệp độc lập chưa có. [Quyết định runner](../technical-decisions.md).
+- Nhánh đã sửa việc nhặt orb chen vào lệnh mua XP, đích orb không đổi bị thử lại và mất ảnh lobby tạm thời. Lượt `live-20261209194652-43e7c6e8` đã nhận lời mời Normal và chạy checkpoint vào trận. Đọc trạng thái hiện tại từ `http://127.0.0.1:8765/api/status`, chỉ in trường `live`, rồi kiểm tra PID, `lobby.jsonl`, `runner/events.jsonl` và `video-frames.jsonl` dưới `live.output`. Chờ tiến trình kết thúc và ghi audit qua Gateway xhigh. Nếu đang chạy, tiếp tục quan sát cùng ID.
+- Ưu tiên đối chiếu biên nhận XP, đưa quân, nhặt thưởng, giới hạn thời gian đứng chờ và tình trạng đầy bench. Giữ mã và checkpoint cố định cho lượt nghiệm thu. Dùng replay ảnh/HUD để test bản sửa trong lúc trận đang chạy. Chạy bộ hồi quy bằng `python -m pytest scripts/test_window_student.py scripts/test_live_normal_runner.py packages/local-vision/tests/test_loot_receipt.py packages/local-vision/tests/test_loot_orb.py tft-sim/tests/test_bench_sale.py -q` với `PYTHONPATH=packages/local-vision;tft-sim/src` trên Windows. Kết quả gần nhất 51 đạt.
+
 ## Cập nhật ca 10/12/2026 · M1 nhặt thưởng trên màn hình
 
 - Worktree đang giữ nhánh `codex/gpt-distillation-pilot`. Hai commit `c810c24a` và `ab76f850` lưu registry, biên nhận, replay và bằng chứng đã có. Các thống kê dưới đây thuộc snapshot lịch sử và không thay cho kết quả M1 này.
