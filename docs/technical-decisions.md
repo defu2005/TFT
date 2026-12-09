@@ -144,3 +144,6 @@ Trên clip tự quan sát trong planning đã đánh dấu, chạy lại checkpo
 
 ### 2026-12-09 — Đối chiếu giao dịch trên HUD sau đề xuất mua
 Giữ một đề xuất mua đang chờ trong luồng replay. Đối chiếu các frame liên tiếp: chỉ ghi nhận dấu hiệu mua khi đúng một ô có tướng chuyển sang trống, các ô khác giữ nguyên và số vàng giảm đúng giá. Không dùng kết quả đó để xác nhận quân đã vào đội hình hoặc chuột đã được gửi. Kiểm chuỗi Robin 12 ảnh: đề xuất ô 1 ở frame 2, frame 8 thấy Senna ô 3 biến mất và vàng 5→2; đề xuất kế tiếp mất bằng chứng ở frame 12. [Bộ đối chiếu](../tft-sim/scripts/replay_hud_purchase.py) · [Kiểm thử](../tft-sim/tests/test_replay_hud_purchase.py).
+
+### 2026-12-09 — Kiểm tra roll và mua XP trên HUD
+Luồng replay lập click control khi checkpoint chọn cùng nước qua hai frame và đọc được giá hiển thị (roll 2, XP 4 trên profile hiện tại). Với clip Robin mid60s lấy 4 mẫu/s, frame 9→10 có 6→4 vàng, cùng level 8 và XP 0; shop đổi ít nhất ba offer quan sát được. So với giả thuyết roll, checker trả matches_proposal. Đây là kiểm tra hậu quả trên dữ liệu streamer; chưa ghi nhận checkpoint chọn roll tại frame đó. Mua XP cần mức vàng giảm đúng giá, shop giữ nguyên, XP hoặc cấp tăng khớp, gồm cả XP dư sau lên cấp; đã kiểm bằng fixture. [Replay](../tft-sim/scripts/replay_hud_purchase.py) · [Test](../tft-sim/tests/test_replay_hud_purchase.py).

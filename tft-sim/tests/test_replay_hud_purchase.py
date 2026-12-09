@@ -2,7 +2,7 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from replay_hud_purchase import prepare_purchase
+from replay_hud_purchase import prepare_shop_action
 
 
 def test_same_action_after_shop_replacement_cancels_the_original_plan():
@@ -11,11 +11,11 @@ def test_same_action_after_shop_replacement_cancels_the_original_plan():
     hud = dict(resolution=[1280,720], shopSlots=[{"id":"yunara","price":1}]*5,
                gold=5, level=4, xp={"current":2}, rerollPrice=2)
     boxes = [[0.3, 0.96, 0.36, 0.99]]*5
-    result = prepare_purchase(old, new, hud, hud, boxes)
+    result = prepare_shop_action(old, new, hud, hud, boxes)
     assert result["gesture"]["target"] == "shop:1"
     assert result["gesture"]["executed"] is False
     changed = dict(hud, shopSlots=[{"id":"varus","price":1}]+hud["shopSlots"][1:])
-    assert prepare_purchase(old, new, hud, changed, boxes) == {"status":"replan","reason":"hud_changed"}
+    assert prepare_shop_action(old, new, hud, changed, boxes) == {"status":"replan","reason":"hud_changed"}
 
 def test_purchase_outcome_needs_a_single_empty_slot_and_exact_spend():
     from replay_hud_purchase import compare_purchase
@@ -27,3 +27,20 @@ def test_purchase_outcome_needs_a_single_empty_slot_and_exact_spend():
     assert compare_purchase("shop:1", old, new)["status"] == "different_purchase"
     assert compare_purchase("shop:3", old, dict(new, gold=1))["status"] == "unknown"
     assert compare_purchase("shop:3", old, dict(new, shopSlots=[None]*5))["status"] == "unknown"
+
+def test_roll_and_xp_need_the_matching_visual_transition():
+    from replay_hud_purchase import compare_control
+    hud = dict(resolution=[1280,720], hudDetected=True, shopSlots=[{"id":"yunara","price":1}]*5,
+               gold=6, level=4, xp={"current":8,"needed":10}, rerollPrice=2, xpPrice=4)
+    for action, target in (("roll","control:reroll"), ("level","control:xp")):
+        decision = dict(proposal=action, imageSha256="old", boardCandidates=4, benchCandidates=3)
+        plan = prepare_shop_action(decision, dict(decision,imageSha256="fresh"), hud, hud, [])
+        assert plan["gesture"]["target"] == target
+        assert not plan["gesture"]["executed"]
+    assert compare_control("control:reroll", hud, dict(hud,gold=4))["status"] == "unknown"
+    offers = [{"id":"senna","price":3}]*3 + [None,None]
+    assert compare_control("control:reroll", hud, dict(hud,gold=4,shopSlots=offers))["status"] == "matches_proposal"
+    assert compare_control("control:xp", hud, dict(hud,gold=2))["status"] == "unknown"
+    leveled = dict(hud,gold=2,level=5,xp={"current":2,"needed":20})
+    assert compare_control("control:xp", hud, leveled)["status"] == "matches_proposal"
+    assert compare_control("control:xp", hud, dict(leveled,shopSlots=offers))["status"] == "unknown"

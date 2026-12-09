@@ -1,4 +1,4 @@
-"""Dry-run one checkpoint purchase on adjacent frames of an annotated planning clip."""
+"""Dry-run checkpoint shop actions on adjacent frames of an annotated planning clip."""
 import argparse
 import json
 from pathlib import Path
@@ -12,26 +12,67 @@ sys.path.insert(0, str(ROOT/"tools/windows-coach"))
 from client_gesture import plan_gesture
 
 
-def prepare_purchase(first, second, before, fresh, shop_boxes):
+def prepare_shop_action(first, second, before, fresh, shop_boxes):
     action = first.get("proposal", "")
-    if not action.startswith("buy_"):
-        return {"status": "no_purchase"}
+    if action not in ("roll", "level") and not action.startswith("buy_"):
+        return {"status": "no_shop_action"}
     if first["imageSha256"] == second.get("imageSha256"):
         return {"status": "replan", "reason": "no_new_image_evidence"}
     if second.get("proposal") != action:
         return {"status": "replan", "reason": "proposal_changed_or_unreadable"}
     if any(before.get(key) != fresh.get(key) for key in
-           ("resolution", "shopSlots", "gold", "level", "xp", "rerollPrice")):
+           ("resolution", "shopSlots", "gold", "level", "xp", "rerollPrice", "xpPrice")):
         return {"status": "replan", "reason": "hud_changed"}
     if any(first[key] != second[key] for key in ("boardCandidates", "benchCandidates")):
         return {"status": "replan", "reason": "roster_count_changed"}
-    slot = int(action.removeprefix("buy_"))
     width, height = fresh["resolution"]
+    if action in ("roll", "level"):
+        is_roll = action == "roll"
+        price = fresh.get("rerollPrice" if is_roll else "xpPrice")
+        if price != (2 if is_roll else 4) or fresh["gold"] < price:
+            return {"status": "replan", "reason": "control_price_unconfirmed"}
+        target = "control:reroll" if is_roll else "control:xp"
+        point = [round(width*290/1280), round(height*(691 if is_roll else 640)/720)]
+        gesture = plan_gesture({"size": [width,height], "targets": {target:point}},
+                               "reroll" if is_roll else "buy-xp", target)
+        return {"status": "planned", "price": price, "gesture": gesture}
+    slot = int(action.removeprefix("buy_"))
     x1, y1, x2, y2 = shop_boxes[slot-1]
     point = [round(width*(x1+x2)/2), round(height*(y1+y2)/2)]
     target = f"shop:{slot}"
     gesture = plan_gesture({"size": [width,height], "targets": {target: point}}, "buy", target)
     return {"status": "planned", "offer": fresh["shopSlots"][slot-1], "gesture": gesture}
+
+
+def compare_control(target, before, after):
+    old, new = before.get("shopSlots"), after.get("shopSlots")
+    balance, remaining = before.get("gold"), after.get("gold")
+    xp, next_xp = before.get("xp") or {}, after.get("xp") or {}
+    level, next_level = before.get("level"), after.get("level")
+    if (not after.get("hudDetected") or before.get("resolution") != after.get("resolution")
+            or any(type(n) is not int for n in (balance, remaining, level, next_level,
+                   xp.get("current"), xp.get("needed"), next_xp.get("current"), next_xp.get("needed")))
+            or not all(isinstance(shop, list) and len(shop) == 5 for shop in (old, new))):
+        return {"status":"unknown", "reason":"incomplete_hud"}
+    def identities(shop):
+        return [(c.get("id") or "empty") if isinstance(c, dict) and (c.get("id") or c == {"kind":"empty"})
+                else None for c in shop]
+    first, second = identities(old), identities(new)
+    same_shop = None not in first and first == second
+    same_xp = xp == next_xp and level == next_level
+    if same_shop and same_xp and remaining == balance:
+        return None
+    if target == "control:reroll":
+        changed_cards = sum(a != b for a,b in zip(first,second) if a and b and b != "empty")
+        matches = (same_xp and changed_cards >= 2 and "empty" not in second
+                   and before.get("rerollPrice") == 2 and remaining == balance-2)
+    else:
+        total = xp["current"] + 4
+        expected = (level+1, total-xp["needed"]) if total >= xp["needed"] else (level, total)
+        matches = (same_shop and before.get("xpPrice") == 4 and remaining == balance-4
+                   and (next_level, next_xp["current"]) == expected
+                   and (next_level != level or next_xp["needed"] == xp["needed"]))
+    return {"status":"matches_proposal" if matches else "unknown", "goldBefore":balance, "goldAfter":remaining}
 
 
 def compare_purchase(pending, before, after):
@@ -78,7 +119,8 @@ if __name__ == "__main__":
                 outcome = None
                 if pending is not None:
                     planned_at, target = pending
-                    outcome = (compare_purchase(target, prior_hud, hud) if frame["index"] == index+1
+                    compare = compare_control if target.startswith("control:") else compare_purchase
+                    outcome = (compare(target, prior_hud, hud) if frame["index"] == index+1
                                else {"status": "unknown", "reason": "frame_gap"})
                     if outcome is not None:
                         outcome.update(plannedAt=planned_at, proposedTarget=target)
@@ -86,7 +128,7 @@ if __name__ == "__main__":
                 if frame["index"] != index+1:
                     result = {"status": "replan", "reason": "frame_gap"}
                 else:
-                    result = prepare_purchase(prior_decision, decision, prior_hud, hud, boxes)
+                    result = prepare_shop_action(prior_decision, decision, prior_hud, hud, boxes)
                 if result["status"] == "planned":
                     key = (decision["proposal"], hud["shopSlots"], hud["gold"], hud["level"], hud["xp"],
                            decision["boardCandidates"], decision["benchCandidates"], hud["resolution"])

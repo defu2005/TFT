@@ -10,7 +10,7 @@ from .set19_postprocess import is_empty_crop
 
 def read_shop_controls(image, reader):
     width, height = image.size
-    unknown = {"xp": None, "rerollPrice": None}
+    unknown = {"xp": None, "rerollPrice": None, "xpPrice": None}
     if width * 9 != height * 16:
         return unknown
 
@@ -28,9 +28,10 @@ def read_shop_controls(image, reader):
         current, needed = map(int, xp.groups())
         if current < needed:
             unknown["xp"] = {"current": current, "needed": needed}
-    cost = read((250, 691, 270, 711), digits=True)
-    if re.fullmatch(r"[0-9]", cost):
-        unknown["rerollPrice"] = int(cost)
+    for key, box in (("rerollPrice", (250, 691, 270, 711)), ("xpPrice", (249, 640, 269, 659))):
+        cost = read(box, digits=True)
+        if re.fullmatch(r"[0-9]", cost):
+            unknown[key] = int(cost)
     return unknown
 
 def mark_empty_offers(image, slots):
