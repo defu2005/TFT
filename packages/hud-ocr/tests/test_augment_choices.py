@@ -20,3 +20,15 @@ def test_choice_reader_requires_header_and_preserves_unknown_slots():
     ]
     reader.read_line = lambda _: ("Wrong screen", 99)
     assert read_augment_choices(frame, reader) is None
+
+
+def test_stage_reader_requires_two_agreeing_reads():
+    from tft_hud_ocr.augment_choices import read_augment_stage
+
+    frame = Image.new("RGB", (1280, 720))
+    reader = SimpleNamespace(min_confidence=80)
+    messages = iter([("4-2", 95), ("4-2", 91)])
+    reader.read_line = lambda _: next(messages)
+    assert read_augment_stage(frame, reader) == "4-2"
+    messages = iter([("4-2", 95), ("4-3", 91)])
+    assert read_augment_stage(frame, reader) is None

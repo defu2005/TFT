@@ -1,0 +1,47 @@
+{
+  "schema": "set19-augment-teacher-v1",
+  "sourceVideoId": "x_6RT4-gby0",
+  "evidence": "three offline VOD offer snapshots, partial visible context",
+  "teacher": {
+    "mode": "extra_high",
+    "conversationId": "6b1958ab-b788-83ec-b077-96c6f99f110e"
+  },
+  "entries": [
+    {
+      "stage": "2-1",
+      "offers": [
+        "Cheat Code II",
+        "Heroic Grab Bag",
+        "Bonus Gifts"
+      ],
+      "pick": "Heroic Grab Bag",
+      "rationale": "At 2-1 with 100 HP and level 3, immediate gold and a Lesser Champion Duplicator provide flexible resources without requiring a specific action sequence.",
+      "uncertainty": "A fully visible roster and achievable Cheat Code II objectives could favor slot 1.",
+      "timestampSeconds": 18
+    },
+    {
+      "stage": "2-1",
+      "offers": [
+        "Cheat Code II",
+        "Stats On Stats II",
+        "Bonus Gifts"
+      ],
+      "pick": "Stats On Stats II",
+      "rationale": "Three immediate stat consumables and recurring rewards provide predictable value despite incomplete board and item visibility.",
+      "uncertainty": "Visible loot-generation synergies or favorable Cheat Code II objectives could change the selection.",
+      "timestampSeconds": 22
+    },
+    {
+      "stage": "4-2",
+      "offers": [
+        "Belt Overflow",
+        "Commerce Core",
+        "Radiant Rascal"
+      ],
+      "pick": "Radiant Rascal",
+      "rationale": "At 4-2 with 80 HP and unreadable gold, Radiant Rascal offers immediate recurring combat resources without requiring additional gold for purchases.",
+      "uncertainty": "Available item slots, suitable holders, existing champion pairs and sufficient purchasing gold could favor Commerce Core or Belt Overflow.",
+      "timestampSeconds": 700
+    }
+  ]
+}

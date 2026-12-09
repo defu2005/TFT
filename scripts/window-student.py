@@ -24,7 +24,7 @@ sys.path.insert(0, str(HUD_OCR))
 
 
 def ocr_worker():
-    from tft_hud_ocr.augment_choices import read_augment_choices
+    from tft_hud_ocr.augment_choices import read_augment_choices, read_augment_stage
 
     module = runpy.run_path(str(ROOT/"scripts/hud-reader.py"))
     reader = module["build_reader"](PROFILE, "eng", "tesseract")
@@ -40,7 +40,8 @@ def ocr_worker():
                 raise EOFError("Incomplete input frame")
             with Image.open(io.BytesIO(data)) as image:
                 choices = read_augment_choices(image, reader)
-                record = {"augmentChoices": choices} if choices is not None else recognize(image)
+                record = ({"augmentChoices": choices, "augmentStage": read_augment_stage(image, reader)}
+                          if choices is not None else recognize(image))
                 print(json.dumps(dict(record, set=19)), flush=True)
     finally:
         reader.close()
@@ -522,6 +523,7 @@ def main(*, local_canvas=None):
     p.add_argument("--evidence-dir", type=Path, help="new directory for events and sampled final window frames")
     p.add_argument("--additional-planning-reference", action="append", type=Path, default=[],
                    help="additional labeled self-planning image for the same layout")
+    p.add_argument("--augment-teacher-cache", type=Path, help="offline stage and offer decisions from the teacher")
     p.add_argument("--pbe-pickup-loot", action="store_true", help="opt in to a calibrated PBE loot fallback")
     p.add_argument("--loot-reference", type=Path, help="screenshot containing one labeled blue loot orb")
     p.add_argument("--loot-reference-box", type=int, nargs=4, help="orb crop L T R B in the loot reference")
@@ -595,9 +597,14 @@ def main(*, local_canvas=None):
     from propose_hud_image import frame_proposal
     from replay_hud_purchase import ShopObserver
     observer = ShopObserver(json.loads(PROFILE.read_text())["shop"])
+    from augment_teacher_cache import AugmentTeacherCache
     from pbe_mouse import DispatchRefused, PbeMouse
     from tft_hud_ocr.augment_choices import shows_augment_layout
 
+    try:
+        augment_teacher = AugmentTeacherCache(args.augment_teacher_cache) if args.augment_teacher_cache else None
+    except (ValueError, OSError) as error:
+        p.error(str(error))
     backend = "screen" if args.pbe_max_actions else "window"
     capture = runpy.run_path(str(ROOT/"scripts/hud-reader.py"))["WindowCapture"](backend, args.window_handle)
     pbe_mouse = None
@@ -682,7 +689,12 @@ def main(*, local_canvas=None):
                         record["captureError"] = capture_error
                 elif shows_augment_layout(image):
                     record["missing"] = "augment_choice_screen"
-                    record["augmentChoices"] = read(image, deadline=shop_deadline).get("augmentChoices")
+                    choice_hud = read(image, deadline=shop_deadline)
+                    record["augmentStage"] = choice_hud.get("augmentStage")
+                    record["augmentChoices"] = choice_hud.get("augmentChoices")
+                    if augment_teacher is not None:
+                        record["augmentDecision"] = augment_teacher.propose(
+                            record["augmentStage"], record["augmentChoices"])
                     record["unresolvedPlan"] = observer.finish("augment_choice_screen")
                     observer = ShopObserver(observer.boxes)
                 elif reason := anchors.check(image):

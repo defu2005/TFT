@@ -256,3 +256,7 @@ Chế độ tùy chọn --pbe-pickup-loot chỉ áp dụng khi runner chưa có 
 ## 2026-12-09 · Đọc pha nâng cấp trên client
 
 Runner dùng các vùng tiêu đề trên ảnh Set 19 English 16:9 để nhận ứng viên màn chọn. OCR xác nhận dòng Choose One và đọc riêng từng ô. Ghi text quan sát và tọa độ, giữ ô OCR yếu ở trạng thái chưa xác định. Tạm dừng thao tác shop trong frame có bố cục chọn, kể cả lúc chưa đọc được tiêu đề. Trên 96 frame VOD đã lưu có sáu ứng viên qua bước hình học và bốn qua tiêu đề OCR. Đọc được lần reroll từ Heroic Grab Bag sang Stats On Stats II, cùng ba lựa chọn ở màn sau. OCR có thể đọc II thành Il, nên chưa dùng tên để định danh hay tự chọn. [OCR](../packages/hud-ocr/tft_hud_ocr/augment_choices.py) · [Runner](../scripts/window-student.py).
+
+## 2026-12-09 · Đề xuất nâng cấp từ teacher GPT Extra High
+
+Teacher qua gateway gắn nhãn ba bộ lựa chọn từ VOD theo thông tin nhìn thấy lúc chọn. Runner nhận cache qua --augment-teacher-cache. Chỉ tra khi hai cách OCR đồng ý về stage và cả ba tiêu đề khớp bộ lựa chọn đã lưu, cho phép thứ tự ô thay đổi. Chuẩn hóa lỗi OCR đuôi Il thành II. Báo tọa độ, nguồn, lý do và SHA256 cache. Ba bộ lựa chọn đã replay qua WSL OCR và trả đúng nhãn lưu. Đây là tra cứu offline phạm vi nhỏ và chưa dùng để bấm chọn. Checkpoint HUD hiện tại chỉ ra quyết định shop và field, còn model augment của simulator dùng tập đặc trưng khác. [Cache](../manifests/evidence/m1-augment-teacher-robin.json) · [Tra cứu](../tft-sim/scripts/augment_teacher_cache.py) · [Phiên teacher](https://chatgpt.com/c/6b1958ab-b788-83ec-b077-96c6f99f110e).
