@@ -70,3 +70,20 @@ class VodLegalityTests(unittest.TestCase):
         for wrong in (dict(evidence, seat="other"), dict(evidence, input_sha256="stale")):
             with self.assertRaises(ValueError):
                 cli.evaluate(raw, report, wrong)
+
+    def test_reward_tracking_and_competing_sources(self):
+        from tft_sim.vod_legality import income_events
+        a = dict(self.obs, loot_visible=True, bench_count=4)
+        b = dict(a, t_sec=725.5, loot_visible=False, contact=True, bench_count=5)
+        c = dict(b, t_sec=726, gold=3, contact=False, coins_on_board=True)
+        rows = income_events([a, b, c])
+        self.assertEqual([r["source"] for r in rows], ["pickup_candidate", "pickup_candidate"])
+        self.assertEqual(rows[0]["net_gold"], 0)
+        self.assertEqual(income_events([a, dict(b, contact=False, gold=3)])[0]["source"], "unknown")
+        self.assertEqual(income_events([a, dict(b, gold=4, bench_count=3, cursor_on_removed_unit=True)])[0]["source"], "ambiguous")
+        self.assertEqual(income_events([a, dict(b, gold=4, bench_count=3, cursor_on_removed_unit=True,
+                                               contact=False)])[0]["source"], "sale_candidate")
+        self.assertEqual(income_events([a, dict(b, gold=4, view_mode="other")]), [])
+        self.assertEqual(income_events([a, dict(b, gold=4, stage="4-3")]), [])
+        self.assertEqual(income_events([a, b, dict(c, t_sec=731)])[1]["source"], "unknown")
+        self.assertEqual(income_events([a, dict(b, gold=0, item_count=3)])[0]["net_gold"], -1)

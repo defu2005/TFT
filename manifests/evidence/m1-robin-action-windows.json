@@ -40,7 +40,58 @@
         "t_sec": 635,
         "gold": 84,
         "level": 7
-      }
+      },
+      "income_frames": [
+        {
+          "t_sec": 631.5,
+          "stage": "4-1",
+          "view_mode": "self",
+          "gold": 100,
+          "bench_count": 5,
+          "loot_visible": true
+        },
+        {
+          "t_sec": 632,
+          "stage": "4-1",
+          "view_mode": "self",
+          "gold": 100,
+          "bench_count": 8,
+          "loot_visible": false,
+          "contact": true
+        },
+        {
+          "t_sec": 632.5,
+          "stage": "4-1",
+          "view_mode": "self",
+          "gold": 100,
+          "bench_count": 8,
+          "coins_on_board": true
+        },
+        {
+          "t_sec": 633,
+          "stage": "4-1",
+          "view_mode": "self",
+          "gold": 102,
+          "bench_count": 8,
+          "coins_on_board": true
+        },
+        {
+          "t_sec": 633.5,
+          "stage": "4-1",
+          "view_mode": "self",
+          "gold": 104,
+          "bench_count": 8,
+          "coins_on_board": true
+        },
+        {
+          "t_sec": 634,
+          "stage": "4-1",
+          "view_mode": "self",
+          "gold": 96,
+          "bench_count": 8,
+          "xp": "26/36"
+        }
+      ]
     },
     {
       "seq": 10,
@@ -107,7 +158,46 @@
         "t_sec": 730,
         "gold": 2,
         "emptied_slot": 3
-      }
+      },
+      "income_frames": [
+        {
+          "t_sec": 727.2,
+          "stage": "4-2",
+          "view_mode": "self",
+          "gold": 1,
+          "bench_count": 7
+        },
+        {
+          "t_sec": 727.4,
+          "stage": "4-2",
+          "view_mode": "self",
+          "gold": 4,
+          "bench_count": 6,
+          "cursor_on_removed_unit": true
+        },
+        {
+          "t_sec": 728.2,
+          "stage": "4-2",
+          "view_mode": "self",
+          "gold": 4,
+          "bench_count": 6
+        },
+        {
+          "t_sec": 728.5,
+          "stage": "4-2",
+          "view_mode": "self",
+          "gold": 8,
+          "bench_count": 5,
+          "cursor_on_removed_unit": true
+        },
+        {
+          "t_sec": 729,
+          "stage": "4-2",
+          "view_mode": "self",
+          "gold": 6,
+          "bench_count": 5
+        }
+      ]
     },
     {
       "seq": 18,

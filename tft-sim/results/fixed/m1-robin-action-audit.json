@@ -17,6 +17,7 @@
       "action": "buy_3",
       "initial": "allowed",
       "initial_reason": "affordable",
+      "income_events": [],
       "gold_path": [
         5,
         2
@@ -50,6 +51,7 @@
       "action": "hold",
       "initial": "allowed",
       "initial_reason": "no_spend_required",
+      "income_events": [],
       "gold_path": [
         35,
         35
@@ -83,6 +85,38 @@
       "action": "level",
       "initial": "allowed",
       "initial_reason": "affordable",
+      "income_events": [
+        {
+          "start": 631.5,
+          "end": 632,
+          "source": "pickup_candidate",
+          "net_gold": 0,
+          "bench_delta": 3,
+          "item_delta": null,
+          "contact_at": 632,
+          "confirmed": false
+        },
+        {
+          "start": 632.5,
+          "end": 633,
+          "source": "pickup_candidate",
+          "net_gold": 2,
+          "bench_delta": 0,
+          "item_delta": null,
+          "contact_at": 632,
+          "confirmed": false
+        },
+        {
+          "start": 633,
+          "end": 633.5,
+          "source": "pickup_candidate",
+          "net_gold": 2,
+          "bench_delta": 0,
+          "item_delta": null,
+          "contact_at": 632,
+          "confirmed": false
+        }
+      ],
       "gold_path": [
         110,
         84
@@ -116,6 +150,7 @@
       "action": "hold",
       "initial": "allowed",
       "initial_reason": "no_spend_required",
+      "income_events": [],
       "gold_path": [
         84,
         84
@@ -149,6 +184,7 @@
       "action": "roll",
       "initial": "allowed",
       "initial_reason": "affordable",
+      "income_events": [],
       "gold_path": [
         44,
         42
@@ -182,6 +218,28 @@
       "action": "roll",
       "initial": "blocked",
       "initial_reason": "insufficient_gold",
+      "income_events": [
+        {
+          "start": 727.2,
+          "end": 727.4,
+          "source": "sale_candidate",
+          "net_gold": 3,
+          "bench_delta": -1,
+          "item_delta": null,
+          "contact_at": null,
+          "confirmed": false
+        },
+        {
+          "start": 728.2,
+          "end": 728.5,
+          "source": "sale_candidate",
+          "net_gold": 4,
+          "bench_delta": -1,
+          "item_delta": null,
+          "contact_at": null,
+          "confirmed": false
+        }
+      ],
       "gold_path": [
         1,
         4,
@@ -219,6 +277,7 @@
       "action": "hold",
       "initial": "allowed",
       "initial_reason": "no_spend_required",
+      "income_events": [],
       "gold_path": [
         50,
         50
@@ -252,6 +311,7 @@
       "action": "roll",
       "initial": "allowed",
       "initial_reason": "affordable",
+      "income_events": [],
       "gold_path": [
         23,
         21
@@ -285,6 +345,7 @@
       "action": "roll",
       "initial": "allowed",
       "initial_reason": "affordable",
+      "income_events": [],
       "gold_path": [
         29,
         27
@@ -318,6 +379,7 @@
       "action": "buy_2",
       "initial": "allowed",
       "initial_reason": "affordable",
+      "income_events": [],
       "gold_path": [
         16,
         11
@@ -351,6 +413,7 @@
       "action": "roll",
       "initial": "allowed",
       "initial_reason": "affordable",
+      "income_events": [],
       "gold_path": [
         16,
         11,
@@ -386,6 +449,7 @@
       "action": "buy_3",
       "initial": "allowed",
       "initial_reason": "affordable",
+      "income_events": [],
       "gold_path": [
         16,
         9,

@@ -158,10 +158,62 @@ def audit(anchor, case, teacher=None):
         "rule_conflict": "Check patch, modifiers, ordered inputs and mask alignment before changing rules.",
         "rejected_attempt": "Review the rejected input separately from successful moves.",
     }[verdict]
+    frames = case.get("income_frames", [])
+    if any(f.get("stage") != anchor["stage"] or not anchor["t_sec"] <= f["t_sec"] <= after["t_sec"]
+           for f in frames):
+        raise ValueError("Reward evidence outside the audited window")
     return dict(action=action, initial=initial, initial_reason=initial_reason,
+                income_events=income_events(frames),
                 gold_path=[f.get("gold") for f in path], frame_seconds=[f["t_sec"] for f in path],
                 review=review,
                 precondition=status, reason=reason, effect_matches=effect, verdict=verdict,
                 teacher=teacher, agreement=None if teacher is None else
                 ("same" if teacher == action else "different"), hypothesis=hypothesis,
                 intent_confirmed=None, training_approved=False)
+
+
+def income_events(frames):
+    """Review hand-labelled, contiguous POV frames. Never credit inferred gold to a policy."""
+    rows = []
+    contact_at = None
+    for a, b in zip(frames, frames[1:]):
+        start, end = a["t_sec"], b["t_sec"]
+        if end <= start:
+            raise ValueError("Unordered reward frames")
+        if (not a.get("stage") or a.get("stage") != b.get("stage")
+                or a.get("view_mode") != "self" or b.get("view_mode") != "self"
+                or b.get("cut")):
+            contact_at = None
+            continue
+
+        def delta(field):
+            if _number(a.get(field)) and _number(b.get(field)):
+                return b[field] - a[field]
+            return None
+
+        gold, bench, items = map(delta, ("gold", "bench_count", "item_count"))
+        # Short windows are conservative review heuristics, not game mechanics.
+        contact = (end - start <= 1 and a.get("loot_visible") is True
+                   and b.get("loot_visible") is False and b.get("contact") is True)
+        if contact:
+            contact_at = end
+        gain = gold is not None and gold > 0
+        delayed = (contact_at is not None and end - contact_at <= 2 and gain
+                   and (a.get("coins_on_board") is True or b.get("coins_on_board") is True))
+        sale = (end - start <= 1 and gain and bench is not None and bench < 0
+                and b.get("cursor_on_removed_unit") is True)
+        pickup = contact or delayed
+        if not gain and not pickup:
+            continue
+        if sale and pickup:
+            source = "ambiguous"
+        elif sale:
+            source = "sale_candidate"
+        elif pickup:
+            source = "pickup_candidate"
+        else:
+            source = "unknown"
+        rows.append(dict(start=start, end=end, source=source, net_gold=gold, bench_delta=bench,
+                         item_delta=items, contact_at=contact_at if pickup else None,
+                         confirmed=False))
+    return rows

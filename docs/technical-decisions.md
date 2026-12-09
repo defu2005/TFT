@@ -51,3 +51,7 @@ Thay mặc định của pilot v1 bằng [prompt v2](../tft-sim/src/tft_sim/teac
 ## 2026-12-09 · Đối chiếu hành động streamer với trạng thái sát thao tác
 
 Tách [kiểm tra điều kiện](../tft-sim/src/tft_sim/vod_legality.py) khỏi bộ chọn hành động của teacher. Một nước khác khuyến nghị có thể hợp lệ. Khi thấy xung đột, đối chiếu giá, HUD cùng góc nhìn, biến động trung gian và kết quả ngay sau thao tác. Một lần bấm bị từ chối khác với một hành động thành công nhưng sai với mô hình luật. Giữ giả thuyết mục tiêu, cách giải thích khác và bằng chứng cần kiểm tra riêng. Không dùng dữ liệu hậu kiểm làm đầu vào teacher hay tự động duyệt nhãn huấn luyện. [CLI](../tft-sim/scripts/vod_action_audit.py) · [Báo cáo](../tft-sim/results/fixed/m1-robin-action-audit.json) · [Kiểm thử](../tft-sim/tests/test_vod_legality.py).
+
+## 2026-12-09 · Phân biệt nhặt thưởng và bán quân trên VOD
+
+[Hậu kiểm](../tft-sim/src/tft_sim/vod_legality.py) dùng dấu hiệu quả cầu biến mất khi linh thú tiếp cận, thay đổi ghế, con trỏ và vàng rơi. Giới hạn 1 giây cho chuyển tiếp và 2 giây cho vàng tăng trễ là giả định phân tích. Không suy nguồn chỉ từ vàng hoặc hiệu ứng đồng xu. Chỉ dùng số vàng HUD trước thao tác để kiểm điều kiện. [Mẫu](../manifests/evidence/m1-robin-action-windows.json) · [Kiểm thử](../tft-sim/tests/test_vod_legality.py).

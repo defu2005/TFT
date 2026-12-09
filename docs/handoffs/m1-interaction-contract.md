@@ -79,3 +79,7 @@ Chạy lại từ gốc repo với PYTHONPATH như trên
 - python -m pytest -q -rs tft-sim/tests
 
 73 test đạt, 1 bỏ qua do thiếu torch. Chưa triển khai tự nhận diện thao tác từ video. Đầu vào là các cửa sổ đã đánh dấu. Chỉ truyền mask_allowed khi có mask của đúng hành động, ghế và thời điểm. Chỉ đánh dấu client_rejected khi có bằng chứng client từ chối. Nếu gặp rule_conflict, kiểm tra cắt dựng, giá hiệu dụng, bán quân, ghép sao và phiên bản trước khi sửa luật. Bước tiếp theo cần đối chiếu nhiều trận, gồm những trường hợp có bằng chứng từ chối và lời bình của streamer.
+
+## 2026-12-09 · Cập nhật nguồn vàng trên nền 7bb4dbe1
+
+Chạy lại CLI hậu kiểm ở trên. income_frames là nhãn thủ công, income_events là các dấu hiệu suy ra, không dùng làm số dư. 4-1 ở 631.5–633.5s có một lần tiếp cận quả cầu, ghế tăng 5→8, vàng tăng trễ 100→102→104. Ba dòng cùng contact_at=632 chỉ là một cụm sự kiện. 4-2 ở 727.2–728.5s ghế giảm 7→6→5 dưới con trỏ, vàng tăng 1→4→8, phù hợp hai lần bán. Roll sau đó còn 6. Không xác nhận tuyệt đối nguồn vàng. Chưa có nhận diện pixel tự động hoặc kiểm chứng thao tác nhặt trong client. Teacher v2 chưa có lựa chọn nhặt. Tiếp theo cần theo dõi từng vật thể, thử trên nhiều VOD và xác minh tồn kho khi nhận vật phẩm.
