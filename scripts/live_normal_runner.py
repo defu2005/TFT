@@ -251,18 +251,24 @@ def audit_payload(summary, events):
                 or not ordered or summary.get("interventions") is None)}
 
 
-def audit_match(output, *, allow_partial=False):
+def read_audit_payload(output):
+    runner = output / "runner"
+    summary = json.loads((runner / "summary.json").read_text(encoding="utf-8"))
+    with (runner / "events.jsonl").open(encoding="utf-8") as events:
+        return audit_payload(summary, (json.loads(line) for line in events))
+
+
+def audit_match(output, *, allow_partial=False, earlier_segments=()):
     sys.path.insert(0, str(ROOT / "tools/swarm-factory"))
     from web_gateway_client import DEFAULT_BASE_URL, complete
 
-    runner = output / "runner"
-    summary_path, events_path = runner / "summary.json", runner / "events.jsonl"
-    summary = json.loads(summary_path.read_text(encoding="utf-8"))
-    with events_path.open(encoding="utf-8") as events:
-        payload = audit_payload(summary, (json.loads(line) for line in events))
+    payload = read_audit_payload(output)
+    if earlier_segments:
+        payload.update(earlierSegments=[read_audit_payload(path) for path in earlier_segments],
+                       continuousCoverage=False, requiresLocalReview=True)
     (output / "audit-input.json").write_text(json.dumps(payload, indent=2), encoding="utf-8")
     audit_file = output / "gateway-audit.json"
-    if summary.get("placement") is None and not allow_partial:
+    if payload["placement"] is None and not allow_partial:
         audit_file.write_text(json.dumps({"status": "deferred", "reason": "match_result_unverified"}, indent=2),
                               encoding="utf-8")
         return
@@ -282,21 +288,27 @@ def audit_match(output, *, allow_partial=False):
     audit_file.write_text(json.dumps(result, indent=2), encoding="utf-8")
 
 
-def verify_resume(previous, capture):
+def verify_resume(previous, capture, *, observe_only=False):
     with (previous / "lobby.jsonl").open(encoding="utf-8") as lobby:
         transitions = [json.loads(line)["event"] for line in lobby]
     with (previous / "runner/events.jsonl").open(encoding="utf-8") as events:
         first = json.loads(next(events))
+    summary = json.loads((previous / "runner/summary.json").read_text(encoding="utf-8"))
+    elapsed = time.perf_counter() - first["captureMonotonicSeconds"]
+    uninterrupted_dispatch = summary.get("executedActions") == 0 and summary.get("placement") is None
     return ("left_normal_lobby_after_accept" in transitions and first.get("mode") == "live_normal_batch"
             and first.get("windowHandle") == capture.hwnd and first.get("windowPid") == capture.pid
-            and 0 <= time.perf_counter() - first["captureMonotonicSeconds"] <= 3600)
+            and (0 <= elapsed <= 3600 if observe_only else 0 <= elapsed <= 300 and uninterrupted_dispatch))
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--audit-only", action="store_true", help="analyze a completed local runner evidence directory")
+    parser.add_argument("--audit-segment", type=Path, action="append", default=[],
+                        help="include an earlier log segment when auditing an interrupted match")
     parser.add_argument("--resume-normal-from", type=Path, help="record a separate continuation of a known Normal pilot")
+    parser.add_argument("--observe-only", action="store_true", help="record a known Normal pilot with mouse disabled")
     parser.add_argument("--window-handle", type=lambda value: int(value, 0))
     parser.add_argument("--checkpoint", type=Path)
     parser.add_argument("--planning-reference", type=Path)
@@ -307,13 +319,15 @@ def main():
     args = parser.parse_args()
     output = args.output.resolve()
     if args.audit_only:
-        audit_match(output, allow_partial=True)
+        audit_match(output, allow_partial=True, earlier_segments=args.audit_segment)
         return
     ffmpeg = shutil.which("ffmpeg")
     if not ffmpeg or not args.window_handle or not args.checkpoint or not args.planning_reference:
         parser.error("Require ffmpeg, a pinned TFT Live window, a checkpoint and a planning reference")
     if args.lobby_timeout <= 0 or args.action_limit <= 0:
         parser.error("Timeout and action limit must be positive")
+    if args.observe_only and not args.resume_normal_from:
+        parser.error("--observe-only requires a prior Normal acceptance log")
     if not all(path.is_file() for path in (args.checkpoint, args.planning_reference, *args.additional_planning_reference)):
         parser.error("Checkpoint and planning reference files must already exist")
     output.mkdir(parents=True, exist_ok=False)
@@ -325,8 +339,8 @@ def main():
     sys.path.insert(0, str(ROOT / "packages/hud-ocr"))
     capture = runpy.run_path(str(ROOT / "scripts/hud-reader.py"))["WindowCapture"]("screen", args.window_handle)
     mouse = PbeMouse(capture, live_normal=True)
-    if previous and not verify_resume(previous, capture):
-        parser.error("Resume requires a recent Normal acceptance log for this exact TFT window and process")
+    if previous and not verify_resume(previous, capture, observe_only=args.observe_only):
+        parser.error("Resume requires logged acceptance on this exact TFT window; action resume requires zero earlier clicks")
     student_args = ["--live-normal-max-actions", str(args.action_limit),
                "--live-normal-observe-after-stop", "--window-handle", str(args.window_handle), "--samples", "24000",
                "--self-planning", "--checkpoint", str(args.checkpoint.resolve()), "--evidence-dir", str(output / "runner"),
@@ -335,6 +349,8 @@ def main():
                "--anchor-correlation", ".85", "--wsl-distro", args.wsl_distro]
     for reference in args.additional_planning_reference:
         student_args.extend(("--additional-planning-reference", str(reference.resolve())))
+    if args.observe_only:
+        student_args.append("--live-normal-observe-only")
     student = runpy.run_path(str(ROOT / "scripts/window-student.py"))["main"]
     with (output / "lobby.jsonl").open("x", encoding="utf-8") as lobby, record_match(output, ffmpeg) as submit:
         if previous:
@@ -347,7 +363,7 @@ def main():
             student(argv=student_args, frame_sink=submit)
         emit(lobby, event="checkpoint_runner_finished")
     if (output / "runner" / "summary.json").is_file():
-        audit_match(output)
+        audit_match(output, earlier_segments=([previous] if previous else []) + args.audit_segment)
     else:
         raise RuntimeError("Runner did not produce a summary; inspect runner-console.log")
 

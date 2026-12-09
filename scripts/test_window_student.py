@@ -263,17 +263,19 @@ def test_shop_loop_stops_after_contradiction_and_skips_final_new_dispatch(tmp_pa
     original_capture = module.bounded_capture
     for outcome, samples in (("final_sample", 2), ("contradiction", 5), ("timeout", 5),
                              ("pbe", 7), ("pbe_capture_stall", 5),
-                             ("live_combat", 5), ("live_other_board", 5), ("live_observe", 8)):
+                             ("live_combat", 5), ("live_other_board", 5), ("live_observe", 8),
+                             ("live_observe_timeout", 8)):
         reads = iter([original, original, purchased, purchased, purchased_twice]
                      if outcome in {"pbe", "live_combat"} else [original, original, other_slot])
         dispatched = []
         combat = frame.copy()
         ImageDraw.Draw(combat).point((40, 40) if outcome == "live_combat" else (20, 20), fill="black")
         action_mode = outcome.startswith(("pbe", "live"))
-        capture.read = lambda: combat if dispatched and outcome.startswith("live") else frame
+        capture.read = lambda: (combat if dispatched and outcome.startswith("live")
+                               and outcome != "live_observe_timeout" else frame)
 
         def read(_, *, deadline=None):
-            if outcome == "timeout" and deadline is not None:
+            if outcome in {"timeout", "live_observe_timeout"} and deadline is not None:
                 raise module.OcrTimeout
             return next(reads).copy()
 
@@ -288,12 +290,12 @@ def test_shop_loop_stops_after_contradiction_and_skips_final_new_dispatch(tmp_pa
             evidence = tmp_path / outcome
             argv.extend(["--live-normal-single-action"] if outcome.startswith("live") else ["--pbe-max-actions", "2"])
             argv.extend(["--evidence-dir", str(evidence)])
-            if outcome == "live_observe":
+            if outcome.startswith("live_observe"):
                 argv.append("--live-normal-observe-after-stop")
             monkeypatch.setattr(pbe_mouse, "PbeMouse", lambda _, **kwargs: SimpleNamespace(
                 dispatch=lambda plan, size: dispatched.append(plan)))
         monkeypatch.setattr(sys, "argv", argv)
-        if outcome == "live_observe":
+        if outcome.startswith("live_observe"):
             monkeypatch.setattr(module.MatchResult, "observe", lambda _, image, index, ocr: (
                 {"placement": 5, "confirmed": index == 5} if index >= 4 else None))
         if outcome == "pbe_capture_stall":
@@ -329,13 +331,14 @@ def test_shop_loop_stops_after_contradiction_and_skips_final_new_dispatch(tmp_pa
             assert len(dispatched) == 1 and len(events) == 3
             assert final["unresolvedPlan"]["reason"] == "view_unverified"
             assert final["liveReceipt"] == {"actionFrame": 1, "confirmed": False}
-        elif outcome == "live_observe":
+        elif outcome.startswith("live_observe"):
             assert len(dispatched) == 1 and len(events) == 6
             assert events[2]["liveReceipt"] == {"actionFrame": 1, "confirmed": False}
             assert events[3]["missing"] == "observation_only"
             assert not any(row["executed"] for row in events[2:])
             summary = json.loads((evidence / "summary.json").read_text())
-            assert summary["dispatchStoppedReason"] == "view_unverified"
+            expected = "shop_feedback_timeout" if outcome.endswith("timeout") else "view_unverified"
+            assert summary["dispatchStoppedReason"] == expected
             assert summary["stopReason"] == "match_result_confirmed"
             assert summary["placement"] == 5
         else:

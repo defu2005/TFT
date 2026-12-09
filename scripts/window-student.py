@@ -611,6 +611,8 @@ def main(*, local_canvas=None, argv=None, frame_sink=None):
                      help="maximum verified gestures in the authorized TFT Live Normal match")
     p.add_argument("--live-normal-observe-after-stop", action="store_true",
                    help="keep observing after Live Normal permanently stops dispatching for this session")
+    p.add_argument("--live-normal-observe-only", action="store_true",
+                   help="observe a known Live Normal match with mouse dispatch disabled from the first frame")
     pbe.add_argument("--pbe-max-actions", type=int,
                      help="maximum gestures in PBE, each gated by confirmation of the previous gesture")
     p.add_argument("--ocr-worker", action="store_true", help=argparse.SUPPRESS)
@@ -652,8 +654,8 @@ def main(*, local_canvas=None, argv=None, frame_sink=None):
                    help="maximum wait for captured feedback after a local fixture shop gesture")
     args = p.parse_args(argv)
     live_normal = args.live_normal_single_action or args.live_normal_max_actions is not None
-    if args.live_normal_observe_after_stop and not live_normal:
-        p.error("--live-normal-observe-after-stop requires a Live Normal action mode")
+    if (args.live_normal_observe_after_stop or args.live_normal_observe_only) and not live_normal:
+        p.error("Live observation options require a Live Normal action mode")
     if live_normal:
         args.pbe_max_actions = 1 if args.live_normal_single_action else args.live_normal_max_actions
     if args.ocr_worker:
@@ -771,7 +773,7 @@ def main(*, local_canvas=None, argv=None, frame_sink=None):
         confirmed_pbe_actions = 0
         evidence = SessionEvidence(args.evidence_dir, checkpoint_hash, mode) if args.evidence_dir else None
         stop_reason = "interrupted"
-        dispatch_stopped_reason = None
+        dispatch_stopped_reason = "observation_requested" if args.live_normal_observe_only else None
         missing_captures = 0
 
         def read_frame():
@@ -1113,6 +1115,39 @@ def main(*, local_canvas=None, argv=None, frame_sink=None):
             if evidence:
                 evidence.observe(image, record, captured)
             print(json.dumps(record), flush=True)
+            if args.live_normal_observe_after_stop and isinstance(error, OcrTimeout):
+                dispatch_stopped_reason = dispatch_stopped_reason or stop_reason
+                shop_deadline = pending_field = pending_loot = pending_augment = None
+                with open_reader(args.wsl_distro) as result_reader:
+                    for passive_index in range(index + 1, args.samples):
+                        try:
+                            image = read_frame()
+                            captured = time.perf_counter()
+                            if frame_sink is not None:
+                                frame_sink(image, captured)
+                            if image is None:
+                                stop_reason = "capture_unavailable"
+                                break
+                            ocr = result_reader(image).get("matchResult") if shows_match_result(image) else None
+                        except (CaptureTimeout, OcrTimeout, OSError):
+                            stop_reason = "result_observation_unavailable"
+                            break
+                        terminal = match_result.observe(image, passive_index, ocr)
+                        passive = dict(frame=passive_index, windowHandle=capture.hwnd, windowPid=capture.pid,
+                                       checkpointSha256=checkpoint_hash, executed=False, mode=mode,
+                                       captureMonotonicSeconds=captured, dispatchStoppedReason=dispatch_stopped_reason)
+                        if terminal is None:
+                            passive["missing"] = "observation_only"
+                        else:
+                            passive["matchResult"] = terminal
+                        evidence.observe(image, passive, captured)
+                        print(json.dumps(passive), flush=True)
+                        if terminal and terminal["confirmed"]:
+                            stop_reason = "match_result_confirmed"
+                            break
+                        time.sleep(.25)
+                    else:
+                        stop_reason = "sample_limit"
         finally:
             if evidence:
                 evidence.finish(stop_reason, dispatch_stopped_reason=dispatch_stopped_reason)

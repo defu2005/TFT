@@ -72,3 +72,20 @@ def test_video_retains_capture_timeline_across_hud_processing_gaps(tmp_path):
     assert entries[1]["event"] == "held_video_frame" and entries[1]["untilFrame"] == 4
     assert entries[2]["capturedMonotonicSeconds"] == 11.0
     assert entries[-1]["encoderExitCode"] == 0
+
+
+def test_gameplay_resume_requires_a_source_session_with_zero_input(tmp_path, monkeypatch):
+    (tmp_path / "runner").mkdir()
+    (tmp_path / "lobby.jsonl").write_text('{"event":"left_normal_lobby_after_accept"}\n')
+    (tmp_path / "runner/events.jsonl").write_text(json.dumps({
+        "mode": "live_normal_batch", "windowHandle": 4, "windowPid": 8, "captureMonotonicSeconds": 192.0,
+    }))
+    summary = tmp_path / "runner/summary.json"
+    summary.write_text('{"executedActions":1,"placement":null}')
+    monkeypatch.setattr(runner.time, "perf_counter", lambda: 240.0)
+    capture = SimpleNamespace(hwnd=4, pid=8)
+    assert not runner.verify_resume(tmp_path, capture)
+    assert runner.verify_resume(tmp_path, capture, observe_only=True)
+    summary.write_text('{"executedActions":0,"placement":null}')
+    assert runner.verify_resume(tmp_path, capture)
+    assert not runner.verify_resume(tmp_path, SimpleNamespace(hwnd=4, pid=9))
