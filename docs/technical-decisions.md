@@ -127,3 +127,8 @@ Video Robin clip_mid60s.mp4 (SHA-256 9cff6624ff13426f6151ba7b1f067ee17926add3baa
 
 ### 2026-12-09 — Gắn log tọa độ inspect với panel của bàn thử local
 Canvas của kịch bản match nhận cặp nhấn/thả chuột phải, lưu tọa độ ở target của intent và kiểm lại slot, revision, deadline. Thử qua sự kiện Tk trên Windows ở P1 (114,120), P5 (272,187), B1 (114,365); OCR từ ảnh panel đã render nhận đúng 3/3 tên ô và 2/3 mã quân nguyên văn (Spark-0 bị đọc thành Spark-O). Khi roll giữa nhấn và thả, intent bị từ chối stale. Thử nghiệm đo vòng thao tác trong app fixture; kết quả không chứng minh đường gửi chuột cho Riot. [Bàn thử](../tools/windows-coach/player_table.py) · [Kiểm thử](../tools/windows-coach/test_player_sim.py).
+
+### 2026-12-09 — Student HUD học trên trạng thái do chính nó đi tới
+Giữ bản học bổ sung làm ứng viên cho arena. Teacher là checkpoint combined cố định, student chỉ dùng kinh tế, số quân và giá shop. Sau 2.889 nhãn ban đầu, ba vòng rollout thu thêm 2.372 nhãn dùng được; bỏ 304 nhãn ngoài tập nước student biểu diễn được. Trên 8 seed mới, student đầu hạng trung bình 5,25; bản học bổ sung 1,125; teacher 1,0. Mức đồng ý theo nước giảm từ 894 xuống 863 trên 954 quyết định. Hai student cùng khớp 0/7 nước gắn nhãn từ một VOD. Lựa chọn bắt buộc ngoài bộ công cụ vẫn dùng script; chưa có cơ sở triển khai thi đấu. Đã nạp lại hai checkpoint và tái lập thứ hạng ở seed 956003. [Pipeline](../tft-sim/scripts/distill_hud_student.py) · [Báo cáo theo seed](../tft-sim/results/fixed/hud-count-student-pilot.json).
+
+Bổ sung tùy chọn --shop-controls đọc XP và giá roll từ ảnh HUD Set 19 16:9. Trên clip Robin ở 100, 102, 106 s, đọc 2/10 XP cả ba lần. Giá roll đọc được 2 ở hai ảnh đầu, trả unknown ở ảnh cuối. [OCR](../packages/hud-ocr/tft_hud_ocr/shop_controls.py).

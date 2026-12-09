@@ -1,0 +1,368 @@
+{
+  "teacher_sha256": "e693986a1ef59f09cd0d690c1354cd277ce30d93169ef2723bd908065492c6cf",
+  "train_rows": 2889,
+  "train_seeds": [
+    954000,
+    954023
+  ],
+  "train_skipped": 0,
+  "test_rows": 910,
+  "test_seeds": [
+    954100,
+    954107
+  ],
+  "test_skipped": 0,
+  "agreement": 855,
+  "confusion": [
+    {
+      "label": "buy_1",
+      "pick": "buy_1",
+      "n": 51
+    },
+    {
+      "label": "buy_1",
+      "pick": "hold",
+      "n": 7
+    },
+    {
+      "label": "buy_1",
+      "pick": "level",
+      "n": 9
+    },
+    {
+      "label": "buy_2",
+      "pick": "buy_2",
+      "n": 17
+    },
+    {
+      "label": "buy_2",
+      "pick": "field_1",
+      "n": 6
+    },
+    {
+      "label": "buy_2",
+      "pick": "hold",
+      "n": 4
+    },
+    {
+      "label": "buy_2",
+      "pick": "level",
+      "n": 5
+    },
+    {
+      "label": "buy_3",
+      "pick": "buy_3",
+      "n": 5
+    },
+    {
+      "label": "buy_3",
+      "pick": "field_1",
+      "n": 4
+    },
+    {
+      "label": "buy_3",
+      "pick": "hold",
+      "n": 3
+    },
+    {
+      "label": "buy_3",
+      "pick": "level",
+      "n": 2
+    },
+    {
+      "label": "buy_4",
+      "pick": "buy_1",
+      "n": 1
+    },
+    {
+      "label": "buy_4",
+      "pick": "field_1",
+      "n": 3
+    },
+    {
+      "label": "buy_4",
+      "pick": "level",
+      "n": 2
+    },
+    {
+      "label": "buy_5",
+      "pick": "field_1",
+      "n": 3
+    },
+    {
+      "label": "buy_5",
+      "pick": "hold",
+      "n": 1
+    },
+    {
+      "label": "buy_5",
+      "pick": "level",
+      "n": 3
+    },
+    {
+      "label": "field_1",
+      "pick": "field_1",
+      "n": 90
+    },
+    {
+      "label": "hold",
+      "pick": "buy_1",
+      "n": 1
+    },
+    {
+      "label": "hold",
+      "pick": "hold",
+      "n": 270
+    },
+    {
+      "label": "level",
+      "pick": "level",
+      "n": 422
+    },
+    {
+      "label": "roll",
+      "pick": "hold",
+      "n": 1
+    }
+  ],
+  "reference": [
+    1,
+    1,
+    4,
+    1,
+    2,
+    1,
+    1,
+    1
+  ],
+  "student": [
+    5,
+    8,
+    3,
+    6,
+    7,
+    3,
+    8,
+    6
+  ],
+  "vod": [
+    {
+      "second": 100,
+      "proposal": "buy_1",
+      "observed": [
+        "buy_3"
+      ]
+    },
+    {
+      "second": 390,
+      "proposal": "buy_1",
+      "observed": [
+        "hold"
+      ]
+    },
+    {
+      "second": 625,
+      "proposal": "buy_1",
+      "observed": [
+        "level"
+      ]
+    },
+    {
+      "second": 640,
+      "proposal": "field_1",
+      "observed": [
+        "hold"
+      ]
+    },
+    {
+      "second": 1100,
+      "proposal": "field_1",
+      "observed": [
+        "roll"
+      ]
+    },
+    {
+      "second": 1280,
+      "proposal": "level",
+      "observed": [
+        "roll"
+      ]
+    },
+    {
+      "second": 1478,
+      "proposal": "level",
+      "observed": [
+        "buy_2"
+      ]
+    }
+  ],
+  "aggregation": [
+    {
+      "first_seed": 955000,
+      "rows": 691,
+      "skipped": 0
+    },
+    {
+      "first_seed": 955008,
+      "rows": 906,
+      "skipped": 134
+    },
+    {
+      "first_seed": 955016,
+      "rows": 775,
+      "skipped": 170
+    }
+  ],
+  "fresh_eval": {
+    "seeds": [
+      956000,
+      956001,
+      956002,
+      956003,
+      956004,
+      956005,
+      956006,
+      956007
+    ],
+    "teacher": [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+    ],
+    "first": {
+      "vod": [
+        {
+          "second": 100,
+          "proposal": "buy_1",
+          "observed": [
+            "buy_3"
+          ]
+        },
+        {
+          "second": 390,
+          "proposal": "buy_1",
+          "observed": [
+            "hold"
+          ]
+        },
+        {
+          "second": 625,
+          "proposal": "buy_1",
+          "observed": [
+            "level"
+          ]
+        },
+        {
+          "second": 640,
+          "proposal": "field_1",
+          "observed": [
+            "hold"
+          ]
+        },
+        {
+          "second": 1100,
+          "proposal": "field_1",
+          "observed": [
+            "roll"
+          ]
+        },
+        {
+          "second": 1280,
+          "proposal": "level",
+          "observed": [
+            "roll"
+          ]
+        },
+        {
+          "second": 1478,
+          "proposal": "level",
+          "observed": [
+            "buy_2"
+          ]
+        }
+      ],
+      "placements": [
+        5,
+        2,
+        8,
+        4,
+        5,
+        5,
+        6,
+        7
+      ],
+      "agreement": 894,
+      "total": 954
+    },
+    "aggregated": {
+      "vod": [
+        {
+          "second": 100,
+          "proposal": "buy_1",
+          "observed": [
+            "buy_3"
+          ]
+        },
+        {
+          "second": 390,
+          "proposal": "buy_1",
+          "observed": [
+            "hold"
+          ]
+        },
+        {
+          "second": 625,
+          "proposal": "buy_1",
+          "observed": [
+            "level"
+          ]
+        },
+        {
+          "second": 640,
+          "proposal": "buy_1",
+          "observed": [
+            "hold"
+          ]
+        },
+        {
+          "second": 1100,
+          "proposal": "field_1",
+          "observed": [
+            "roll"
+          ]
+        },
+        {
+          "second": 1280,
+          "proposal": "buy_4",
+          "observed": [
+            "roll"
+          ]
+        },
+        {
+          "second": 1478,
+          "proposal": "buy_1",
+          "observed": [
+            "buy_2"
+          ]
+        }
+      ],
+      "placements": [
+        1,
+        1,
+        1,
+        2,
+        1,
+        1,
+        1,
+        1
+      ],
+      "agreement": 863,
+      "total": 954
+    }
+  }
+}

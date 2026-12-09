@@ -159,18 +159,23 @@ def sample(recognize, capture, source, index, scheduled, interval, dropped, *, s
     }
 
 
-def full_frame_reader(reader, unit_panel):
-    if not unit_panel:
+def full_frame_reader(reader, unit_panel, shop_controls=False):
+    if not (unit_panel or shop_controls):
         return reader.read
     from tft_hud_ocr.unit_panel import read_unit_panel
+    from tft_hud_ocr.shop_controls import read_shop_controls
     def read(image):
-        hud = reader.read(image)
-        return dict(hud, selectedUnit=read_unit_panel(image, reader))
+        hud = dict(reader.read(image))
+        if unit_panel:
+            hud['selectedUnit'] = read_unit_panel(image, reader)
+        if shop_controls and hud.get('hudDetected'):
+            hud.update(read_shop_controls(image, reader))
+        return hud
     return read
 
 
-def window_records(reader, interval, backend, *, unit_panel=False):
-    recognize = full_frame_reader(reader, unit_panel)
+def window_records(reader, interval, backend, *, unit_panel=False, shop_controls=False):
+    recognize = full_frame_reader(reader, unit_panel, shop_controls)
     window = WindowCapture(backend)
     scheduled = time.perf_counter()
     started = scheduled
@@ -188,7 +193,7 @@ def window_records(reader, interval, backend, *, unit_panel=False):
         dropped += skipped
 
 
-def video_records(reader, filename, interval, *, unit_panel=False):
+def video_records(reader, filename, interval, *, unit_panel=False, shop_controls=False):
     result = subprocess.run(
         ["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height",
          "-of", "json", filename], capture_output=True, check=True,
@@ -199,7 +204,7 @@ def video_records(reader, filename, interval, *, unit_panel=False):
     stream = streams[0]
     size = stream["width"], stream["height"]
     (left, top, right, bottom), boxes = reader.video_crops(size)
-    if unit_panel:
+    if unit_panel or shop_controls:
         left, top, right, bottom = 0, 0, *size
     hud_size = right - left, bottom - top
     frame_bytes = hud_size[0] * hud_size[1] * 3
@@ -210,8 +215,8 @@ def video_records(reader, filename, interval, *, unit_panel=False):
     def recognize(image):
         return reader.read_crops(image, boxes)
 
-    if unit_panel:
-        recognize = full_frame_reader(reader, True)
+    if unit_panel or shop_controls:
+        recognize = full_frame_reader(reader, unit_panel, shop_controls)
 
     command = ["ffmpeg", "-nostdin", "-v", "error", "-threads", "2", "-noautorotate", "-i", filename,
                "-map", "0:v:0", "-vf", filters, "-threads", "2",
@@ -349,6 +354,7 @@ def main():
     parser.add_argument("--capture", choices=("window", "screen"), default="window",
                         help="Windows capture backend; screen requires TFT in foreground")
     parser.add_argument("--interval", type=float, default=0.25, help="seconds between samples")
+    parser.add_argument("--shop-controls", action="store_true", help="read XP and reroll cost on the English 16:9 Set 19 shop")
     parser.add_argument("--unit-panel", action="store_true", help="read the selected unit title on a full Set 19 frame")
     parser.add_argument("--once", action="store_true")
     parser.add_argument("--no-roi-cache", action="store_true",
@@ -378,16 +384,16 @@ def main():
             min_confidence=args.min_confidence,
             threshold_config=args.threshold_config,
         )
-        if args.unit_panel and reader.profile.get('set') != 19:
-            parser.error('--unit-panel requires a Set 19 profile')
+        if (args.unit_panel or args.shop_controls) and reader.profile.get('set') != 19:
+            parser.error('--unit-panel and --shop-controls require a Set 19 profile')
         if args.image:
             with Image.open(args.image) as image:
-                records = [sample(full_frame_reader(reader, args.unit_panel), image.copy, "image", 0, time.perf_counter(), args.interval, 0)]
+                records = [sample(full_frame_reader(reader, args.unit_panel, args.shop_controls), image.copy, "image", 0, time.perf_counter(), args.interval, 0)]
         elif args.video:
-            records = video_records(reader, args.video, args.interval, unit_panel=args.unit_panel)
+            records = video_records(reader, args.video, args.interval, unit_panel=args.unit_panel, shop_controls=args.shop_controls)
         else:
             args.output = args.output or Path("captures/hud-live.json")
-            records = window_records(reader, args.interval, args.capture, unit_panel=args.unit_panel)
+            records = window_records(reader, args.interval, args.capture, unit_panel=args.unit_panel, shop_controls=args.shop_controls)
 
         try:
             for record in records:
