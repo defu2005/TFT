@@ -23,3 +23,17 @@ The roll candidate is the strongest available economy evidence because the exact
 - Selection rule: inspect allowed labeled frames for readable shop, gold, level/XP HUD and action controls; prioritize an adjacent pair with both a visible economy delta and a changed action-relevant state. Treat price-consistent deltas as candidates only when the action itself is not captured. Do not infer buys or XP from balance changes alone.
 - The M0 fidelity document’s ruleset baseline says reroll costs 2 gold and Buy XP costs 4. This clip’s HUD has Set 10 traits and cannot establish Set 19 applicability. Patch, hotfix, exact action count, and intervening income/interest/purchases remain unknown.
 
+
+## Reproduce the candidate inspection
+
+The W26 extraction log uses a 60-second clip beginning at 480s in [the source video](https://www.youtube.com/watch?v=9Fp0ANW4xhk&t=529s). Clip-relative 49s, 53s and 57s correspond to 08:49, 08:53 and 08:57 in that source. Inspect the continuous interval to adjudicate the action. The frame-only result above remains unknown.
+
+To reproduce the historical PNGs from the same input, use the cached 60-second MP4 (SHA-256 024d924efd4e8adb15ce8e3a0910b80740aa6bac8e17f25842989832d7181728) or obtain the source interval with the original selection below. Run outside Git in a fresh directory. YouTube re-encodes may change byte hashes; check the MP4 checksum first.
+
+~~~powershell
+yt-dlp -f 'bestvideo[height<=1080][ext=mp4]/best[height<=1080]/best' --download-sections '*480-540' --force-keyframes-at-cuts -o clip.mp4 'https://www.youtube.com/watch?v=9Fp0ANW4xhk'
+foreach ($sec in 49,53,57) {
+    ffmpeg -loglevel error -ss $sec -i clip.mp4 -frames:v 1 -vf 'scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2' "frame-$sec.png"
+    Get-FileHash "frame-$sec.png"
+}
+~~~
