@@ -132,6 +132,7 @@ class PlayerTable:
         self.intent_number = 0
         self.selected = None
         self.drag = None
+        self.pending_inspect = None
         self.closed = False
         self.note = tk.StringVar(master=self.window, value="Chọn ghế 02–08 để scout, hoặc về ghế 01 để thao tác.")
         self.viewed = tk.StringVar(master=self.window)
@@ -172,6 +173,9 @@ class PlayerTable:
         self.board.bind("<ButtonPress-1>", self.press)
         self.board.bind("<B1-Motion>", self.motion)
         self.board.bind("<ButtonRelease-1>", self.release)
+        if scenario in MATCH_SCENARIOS:
+            self.board.bind("<ButtonPress-3>", self.begin_inspect)
+            self.board.bind("<ButtonRelease-3>", self.finish_inspect)
         self.window.bind("<Escape>", self.cancel_drag)
 
         sidebar = self.sidebar = ttk.Frame(body, padding=(13, 0, 0, 0))
@@ -311,6 +315,23 @@ class PlayerTable:
         self.drag = ((event.x, event.y), slot, state["view"], state["revision"],
                      self.session.now() + 5_000_000) if slot else None
 
+    def begin_inspect(self, event):
+        state = self.session.state
+        slot = slot_at(event.x, event.y)
+        self.pending_inspect = None
+        if slot and not state["scoreboard"]:
+            self.pending_inspect = (slot, state["view"], state["revision"], self.session.now() + 5_000_000,
+                                    [event.x, event.y])
+
+    def finish_inspect(self, event):
+        pending, self.pending_inspect = self.pending_inspect, None
+        if pending is None:
+            return
+        slot, board, revision, deadline, down = pending
+        if slot == slot_at(event.x, event.y):
+            self.act("inspect", {"board": board, "slot": slot, "down": down, "up": [event.x, event.y]},
+                     revision, deadline)
+
     def motion(self, event):
         if self.drag:
             self.board.delete("drag")
@@ -326,6 +347,7 @@ class PlayerTable:
             self.act("move", {"board": board, "from": source, "slot": slot_at(event.x, event.y)}, revision, deadline)
 
     def cancel_drag(self, _event=None):
+        self.pending_inspect = None
         if self.drag:
             _, source, board, revision, deadline = self.drag
             self.drag = None

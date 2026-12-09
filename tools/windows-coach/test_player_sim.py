@@ -13,6 +13,7 @@ from zipfile import ZipFile
 
 from PIL import Image
 
+from client_gesture import plan_gesture
 from operator_ui import Operator
 from player_model import (HOME, LEGACY_SCENARIO, MATCH_SCENARIO, OPENING_SCENARIO, SCENARIO, SEATS,
                           PlayerSession, Rejected, audit_evidence, observe, snapshot, verify_replay)
@@ -337,6 +338,26 @@ class TableGuiTests(unittest.TestCase):
         self.pointer("<ButtonPress-1>", source)
         self.pointer("<B1-Motion>", destination)
         self.pointer("<ButtonRelease-1>", destination)
+
+    def test_planned_inspect_reaches_the_visible_slot(self):
+        table = self.operator.table
+        left, top, right, bottom = SLOT_BOXES["P5"]
+        point = [(left + right) // 2, (top + bottom) // 2]
+        gesture = plan_gesture({"size": [544, 432], "targets": {"hex:P5": point}}, "inspect-unit", "hex:P5")
+        for item in gesture["events"]:
+            kind = {"down": "ButtonPress", "up": "ButtonRelease"}[item["event"]]
+            self.assertEqual(item["button"], "right")
+            table.board.event_generate(f"<{kind}-3>", x=item["at"][0], y=item["at"][1])
+            self.root.update()
+        event = table.session.rows[-1]
+        self.assertEqual(event["type"], "observed")
+        self.assertEqual(event["target"], {"board": HOME, "slot": "P5", "down": point, "up": point})
+        self.assertEqual(table.session.state["inspect"], "P5")
+        self.pointer("<ButtonPress-3>", "B1")
+        table.roll_button.invoke()
+        self.pointer("<ButtonRelease-3>", "B1")
+        self.assertEqual(table.session.rows[-1]["reason"], "stale")
+        self.assertEqual(table.session.state["inspect"], "P5")
 
     def test_opening_clock_shop_lock_and_upgrade_across_rounds(self):
         self.operator.stop_button.invoke()
