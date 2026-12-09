@@ -162,11 +162,14 @@ def test_live_ocr_reopens_worker_without_reusing_failed_result(monkeypatch):
 
 def test_recovery_requires_two_consecutive_frames_and_a_changed_state():
     gate = module.LiveRecovery()
-    before = (9, 6, 2, ("gnar", None, "elise", "kayn", "neeko"))
-    after = (8, 6, 2, (None, None, "elise", "kayn", "neeko"))
+    before = (9, 6, 2, ("gnar", "", "elise", "kayn", "neeko"), 2)
+    after = (8, 6, 2, ("", "", "elise", "kayn", "neeko"), 2)
     gate.begin("missing_receipt", before)
     assert not gate.observe(before)
     assert not gate.observe(before)
+    unread = (9, 6, 2, (None, "", "elise", "kayn", "neeko"), None)
+    assert not gate.observe(unread)
+    assert not gate.observe(unread)
     assert not gate.observe(after)
     assert not gate.observe(None)
     assert not gate.observe(after)

@@ -85,9 +85,15 @@ def hud_recovery_key(hud):
     gold, level, xp = hud.get("gold"), hud.get("level"), (hud.get("xp") or {}).get("current")
     cards = hud.get("shopSlots") or []
     if (hud.get("hudDetected") is not True or any(type(value) is not int for value in (gold, level, xp))
-            or len(cards) != 5 or any(not card or not (card.get("id") or card.get("kind") == "empty") for card in cards)):
+            or len(cards) != 5):
         return None
-    return gold, level, xp, tuple(card.get("id") for card in cards), hud.get("rerollPrice")
+    slots = []
+    for card in cards:
+        if card and card.get("kind") == "empty":
+            slots.append("")
+        else:
+            slots.append(card.get("id") if card else None)
+    return gold, level, xp, tuple(slots), hud.get("rerollPrice")
 
 
 class LiveRecovery:
@@ -102,7 +108,15 @@ class LiveRecovery:
         self.last = None
 
     def observe(self, key):
-        ready = key is not None and key != self.uncertain and key == self.last
+        changed = key is not None and key != self.uncertain
+        if changed and self.uncertain is not None and type(key[0]) is type(self.uncertain[0]) is int:
+            before_gold, before_level, before_xp, before_slots, before_roll = self.uncertain
+            gold, level, xp, slots, roll = key
+            # A slot going unreadable or coming back alone is not a game-state change.
+            changed = ((gold, level, xp) != (before_gold, before_level, before_xp)
+                       or any(a is not None and b is not None and a != b for a, b in zip(before_slots, slots))
+                       or (before_roll in (0, 2) and roll in (0, 2) and roll != before_roll))
+        ready = changed and key == self.last
         self.last = key
         return ready
 
