@@ -3,6 +3,11 @@
 > Tài liệu bàn giao chuẩn theo hợp đồng trong [`docs/agents/handoff.md`](../agents/handoff.md#hợp-đồng-bàn-giao-orchestrator-orchestrator-handoff-contract).
 > Mọi orchestrator (Antigravity, Claude Code, Codex, Cursor, Gemini CLI, ChatGPT Web, hoặc người điều phối) đều có thể đọc và tiếp quản ngay mà không cần lịch sử phiên chat cũ.
 
+## Cập nhật 2026-12-10T03:22:14+07:00 · Trận kiểm tra bench và augment
+
+- Lượt `live-20261209201621-d5bfbf9f`, PID 25780, chạy mã `33adee90` và ảnh bench đã xác minh SHA. Runner đã tự ghép, accept và vào trận. Tại checkpoint đầu lượt có 6 lượt mua tướng và 1 lần đưa quân được xác nhận. Augment lượt đầu đóng bảng chọn và ảnh sau hiện biểu tượng Shimmerscale Essence. Đối chiếu tên là thủ công từ ảnh, biên nhận tự động ghi `panel_resolved`. [Biên bản frame](../../manifests/evidence/m1-live-normal-recovery-pilot.json).
+- Tiếp tục theo dõi phiên này trên dashboard đến màn kết quả và đợi audit xhigh. Giữ cùng tiến trình. Kiểm tra tụt quyền điều khiển, hành động bỏ qua khi bench đầy và số augment có biên nhận. Bản sửa bench đã qua replay 17 lần mua ở trận trước và 65 hồi quy cục bộ. [Quyết định kỹ thuật](../technical-decisions.md).
+
 ## Cập nhật 2026-12-10T02:49:33+07:00 · TFT Live Normal
 
 - **ACTIVE.** Product Owner chuyển mốc nghiệm thu từ PBE sang TFT Live Normal và xác nhận phạm vi dùng HUD hiển thị cùng thao tác chơi bình thường. Điều này thay cho giới hạn offline ở snapshot lịch sử bên dưới đối với pilot Normal. Giữ nguyên phạm vi nguồn thông tin người chơi thấy được. Nhánh làm việc `codex/gpt-distillation-pilot` trong `wt-tft-interaction`. Ref `origin/master` local khi kiểm tra là `9f47161a`. Các commit pilot vẫn ở nhánh làm việc.

@@ -200,5 +200,31 @@
       "fileSha256": "78ab730acd8c2e50129758775591212324b781b3b161b29682d674ffa8a669a2",
       "timedLocalEvidenceSha256": "666133bc3a4449dd8d65d36f9d8c03b54260edaf8054606fd64832b98d640dea"
     }
+  },
+  "benchGuardAndAugmentPilot": {
+    "runId": "live-20261209201621-d5bfbf9f",
+    "runnerRevision": "33adee90",
+    "emptyBenchReferenceSha256": "f3a87e1ceb6b7681a5cc872bfb696c9f813fdb44341a61b50e4b262cd872b1f5",
+    "guardedBuy": {
+      "dispatch": 419,
+      "receipt": 420,
+      "confirmed": true,
+      "frameHashes": {
+        "419": "b1b34859eb62640de9ddb642442ee733f95fc8dd5fc2f8497fe73b44d46e5553",
+        "420": "fec15e4e993a5003b9232593856de4b90996bf77abd2d595af5d4f7db5e8b2dd"
+      }
+    },
+    "augment": {
+      "dispatch": 655,
+      "receipt": 657,
+      "slot": 1,
+      "title": "Shimmerscale Essence",
+      "automatedReceipt": "panel_resolved",
+      "visualObservation": "After the panel closed, a badge matching the anvil-and-question-mark icon on the selected card was visible. This is a manual screenshot comparison.",
+      "frameHashes": {
+        "655": "1d0214320ace75c657b0b96b2f9d753c19a839fdb527cdbfd67f7087a288c92b",
+        "657": "20d7cce3a8ea49182e5818498c1eae55f69c2aa0db7d65b3a1413e61808be0b2"
+      }
+    }
   }
 }
