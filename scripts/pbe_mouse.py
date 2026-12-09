@@ -32,9 +32,16 @@ class PbeMouse:
         sequence = tuple(event["event"] for event in events)
         if gesture["executed"] or sequence not in (("down", "up"), ("down", "move", "up")):
             raise DispatchRefused("Expected a fresh click or drag")
-        if any(event.get("button", "left") != "left" for event in events):
-            raise DispatchRefused("Expected a left-button gesture")
         capture, api, flags = self.capture, self.api, self.flags
+        button = events[0].get("button", "left")
+        if any(event.get("button", "left") != button for event in events):
+            raise DispatchRefused("Mixed mouse buttons")
+        if button == "right" and gesture["action"] == "walk" and sequence == ("down", "up"):
+            mouse_down, mouse_up = flags.MOUSEEVENTF_RIGHTDOWN, flags.MOUSEEVENTF_RIGHTUP
+        elif button == "left":
+            mouse_down, mouse_up = flags.MOUSEEVENTF_LEFTDOWN, flags.MOUSEEVENTF_LEFTUP
+        else:
+            raise DispatchRefused("Right button is restricted to a walk click")
         hwnd, gui = capture.hwnd, capture.gui
         origin = gui.ClientToScreen(hwnd, (0, 0))
         width, height = frame_size
@@ -54,8 +61,8 @@ class PbeMouse:
             return screen
 
         points = [verify(event["at"]) for event in events]
-        if api.GetAsyncKeyState(flags.VK_LBUTTON) & 0x8000:
-            raise DispatchRefused("Left button is already held")
+        if any(api.GetAsyncKeyState(key) & 0x8000 for key in (flags.VK_LBUTTON, flags.VK_RBUTTON)):
+            raise DispatchRefused("A mouse button is already held")
         held = False
         gesture["mouseDownSent"] = False
         try:
@@ -65,14 +72,14 @@ class PbeMouse:
                 if verify(event["at"]) != api.GetCursorPos():
                     raise DispatchRefused("Mouse position changed")
                 if event["event"] == "down":
-                    api.mouse_event(flags.MOUSEEVENTF_LEFTDOWN, 0, 0, 0, 0)
+                    api.mouse_event(mouse_down, 0, 0, 0, 0)
                     held = True
                     gesture["mouseDownSent"] = True
                 elif event["event"] == "up":
-                    api.mouse_event(flags.MOUSEEVENTF_LEFTUP, 0, 0, 0, 0)
+                    api.mouse_event(mouse_up, 0, 0, 0, 0)
                     held = False
                 time.sleep(0.02)
         finally:
             if held:
-                api.mouse_event(flags.MOUSEEVENTF_LEFTUP, 0, 0, 0, 0)
+                api.mouse_event(mouse_up, 0, 0, 0, 0)
         gesture["executed"] = True

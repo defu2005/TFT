@@ -29,8 +29,11 @@ class BlueLootOrb:
         self.template_fft = np.fft.rfft2(self.template[::-1, ::-1], s=self.fft_shape, axes=(0, 1))
 
     def find(self, frame):
+        return self.observe(frame)[1]
+
+    def observe(self, frame):
         if frame.size != self.size:
-            return None
+            return "unknown", None
         mask = cyan_pixels(frame.crop(self.search_box))
         hits = np.fft.irfft2(np.fft.rfft2(mask, s=self.fft_shape, axes=(0, 1)) *
                              self.template_fft, s=self.fft_shape, axes=(0, 1))
@@ -42,11 +45,11 @@ class BlueLootOrb:
         y, x = np.unravel_index(scores.argmax(), scores.shape)
         score = float(scores[y, x])
         if score < self.min_score:
-            return None
+            return "absent", None
         # Adjacent offsets represent the same glyph. Reject another separated candidate.
         scores[max(0, y-h//2):y+h//2+1, max(0, x-w//2):x+w//2+1] = 0
         if scores.max() >= self.min_score:
-            return None
+            return "ambiguous", None
         left, top, _, _ = self.search_box
-        return {"target": "loot:blue_orb", "point": [int(left + x + w//2), int(top + y + h//2)],
+        return "visible", {"target": "loot:blue_orb", "point": [int(left + x + w//2), int(top + y + h//2)],
                 "score": round(score, 3)}

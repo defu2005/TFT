@@ -268,6 +268,30 @@ class PendingField:
         return dict(outcome, plannedAt=self.index, elapsedMs=round(elapsed, 2))
 
 
+class PendingLoot:
+    """Compare an observed walk with disappearance and a stable visible gold gain."""
+
+    def __init__(self, index, hud, deadline):
+        self.index = index
+        self.gold = hud["gold"]
+        self.economy = hud["level"], hud["xp"]
+        self.deadline = deadline
+        self.previous_gain = None
+
+    def observe(self, state, hud):
+        gain = None
+        if state == "absent" and hud.get("hudDetected") and type(hud.get("gold")) is int:
+            if (hud.get("level"), hud.get("xp")) == self.economy and hud["gold"] > self.gold:
+                gain = hud["gold"] - self.gold
+        matches = gain is not None and gain == self.previous_gain
+        self.previous_gain = gain
+        outcome = dict(status="matches_proposal" if matches else "waiting", plannedAt=self.index,
+                       orbState=state, goldBefore=self.gold)
+        if gain is not None:
+            outcome.update(goldAfter=hud["gold"], goldDelta=gain)
+        return outcome
+
+
 class CaptureTimeout(RuntimeError):
     """Desktop capture did not return within the remaining observation budget."""
 
@@ -403,6 +427,8 @@ class SessionEvidence:
         self.counts["samples"] += 1
         if record.get("executed"):
             self.counts["executed"] += 1
+            if record.get("decisionSource") == "loot_fallback":
+                self.counts["fallback"] += 1
         if record.get("dispatchSkipped"):
             self.counts["dispatchSkipped"] += 1
         if receipt := record.get("pbeReceipt"):
@@ -438,7 +464,9 @@ class SessionEvidence:
         summary = dict(mode=self.mode, checkpointSha256=self.checkpoint, stopReason=reason,
                        counts=dict(self.counts), executedActions=self.counts["executed"],
                        placement=self.match_result["placement"] if self.match_result else None,
-                       interventions=None, fallbackActions=None, finalFrames=evidence)
+                       interventions=None,
+                       fallbackActions=self.counts["fallback"] if self.mode.startswith("pbe_") else None,
+                       finalFrames=evidence)
         if self.match_result:
             summary["matchResult"] = self.match_result
         if self.action_evidence:
@@ -488,6 +516,7 @@ def main(*, local_canvas=None):
     p.add_argument("--evidence-dir", type=Path, help="new directory for events and sampled final window frames")
     p.add_argument("--additional-planning-reference", action="append", type=Path, default=[],
                    help="additional labeled self-planning image for the same layout")
+    p.add_argument("--pbe-pickup-loot", action="store_true", help="opt in to a calibrated PBE loot fallback")
     p.add_argument("--loot-reference", type=Path, help="screenshot containing one labeled blue loot orb")
     p.add_argument("--loot-reference-box", type=int, nargs=4, help="orb crop L T R B in the loot reference")
     p.add_argument("--loot-search-box", type=int, nargs=4, help="board-only search area L T R B")
@@ -553,6 +582,8 @@ def main(*, local_canvas=None):
                 loot_orb = BlueLootOrb(reference, args.loot_reference_box, args.loot_search_box)
         except (ValueError, OSError) as error:
             p.error(str(error))
+    if args.pbe_pickup_loot and (not args.pbe_max_actions or not loot_orb):
+        p.error("Loot actions require PBE action mode and calibrated loot observation")
     import numpy as np
     sys.path.insert(0, str(ROOT/"tft-sim/scripts"))
     from propose_hud_image import frame_proposal
@@ -573,6 +604,7 @@ def main(*, local_canvas=None):
     with np.load(io.BytesIO(model_bytes), allow_pickle=False) as saved, open_reader(args.wsl_distro) as read:
         model = {k: saved[k] for k in ("w","v")}
         pending_field = None
+        pending_loot = None
         shop_deadline = None
         mode = ("pbe_single_action" if args.pbe_max_actions == 1 else "pbe_batch") if pbe_mouse else (
             "local_fixture" if local_canvas is not None else "dry_run")
@@ -589,6 +621,8 @@ def main(*, local_canvas=None):
                 deadline = min(deadline, shop_deadline)
             if pending_field is not None:
                 deadline = min(deadline, pending_field.started + args.field_feedback_ms/1000)
+            if pending_loot is not None:
+                deadline = min(deadline, pending_loot.deadline)
             return bounded_capture(capture.read, deadline)
 
         dispatch_refresh = None
@@ -645,6 +679,12 @@ def main(*, local_canvas=None):
                     observer = ShopObserver(observer.boxes)
                 elif shop_deadline is not None and captured >= shop_deadline:
                     record["unresolvedPlan"] = observer.finish("shop_feedback_timeout")
+                elif pending_loot is not None:
+                    state, _ = loot_orb.observe(image)
+                    hud = read(image, deadline=pending_loot.deadline) if state == "absent" else {}
+                    record["lootOutcome"] = pending_loot.observe(state, hud)
+                    if record["lootOutcome"]["status"] == "matches_proposal":
+                        pending_loot = None
                 elif pending_field is not None:
                     outcome = pending_field.observe(image, destination, captured, args.field_feedback_ms)
                     record["fieldOutcome"] = outcome
@@ -720,7 +760,7 @@ def main(*, local_canvas=None):
                             observer.pending = None
                         if pending_field and pending_field.index == index:
                             pending_field = None
-                field_feedback = record.get("fieldOutcome")
+                field_feedback = record.get("fieldOutcome") or record.get("lootOutcome")
                 pbe_receipt = active_pbe_action is not None and (
                     feedback or "missing" in record or (field_feedback and field_feedback["status"] != "waiting"))
                 pilot_finished = False
@@ -746,6 +786,24 @@ def main(*, local_canvas=None):
                 pbe_ready = pbe_mouse and active_pbe_action is None and not pbe_receipt
                 if (local_canvas is not None or pbe_ready) and not shop_failed:
                     action = record.get("fieldPlan") or record.get("shopPlan", {})
+                    if (args.pbe_pickup_loot and index+1 < args.samples and action.get("status") != "planned"
+                            and (candidate := record.get("lootCandidate"))
+                            and hud.get("hudDetected") and type(hud.get("gold")) is int):
+                        fresh = refresh_for_dispatch()
+                        refreshed = loot_orb.find(fresh) if fresh is not None and not anchors.check(fresh) else None
+                        if refreshed and all(abs(a-b) <= image.width * .008
+                                             for a,b in zip(candidate["point"], refreshed["point"])):
+                            same_hud = read(fresh)
+                            if (same_hud.get("hudDetected") and all(same_hud.get(key) == hud.get(key)
+                                    for key in ("gold", "level", "xp"))
+                                    and (time.perf_counter()-dispatch_refresh[1])*1000 <= args.max_refresh_age_ms):
+                                from client_gesture import plan_gesture
+
+                                target = refreshed["target"]
+                                layout = {"size": list(fresh.size), "targets": {target: refreshed["point"]}}
+                                action = {"status": "planned", "gesture": plan_gesture(layout, "walk", target)}
+                                record["lootPlan"] = action
+                                record["decisionSource"] = "loot_fallback"
                     if action.get("status") == "planned":
                         if index+1 == args.samples:
                             record["dispatchSkipped"] = "no_feedback_sample"
@@ -777,6 +835,10 @@ def main(*, local_canvas=None):
                                 record["executed"] = True
                                 if action is record.get("shopPlan"):
                                     shop_deadline = time.perf_counter() + args.shop_feedback_ms/1000
+                                elif action is record.get("lootPlan"):
+                                    pending_loot = PendingLoot(index, hud, time.perf_counter()+3)
+                                if pbe_mouse and "decisionSource" not in record:
+                                    record["decisionSource"] = "checkpoint"
                 record.update(captureMs=round((captured-start)*1000,2),
                               totalMs=round((time.perf_counter()-start)*1000,2))
                 if image is None or index+1 == args.samples:
@@ -803,7 +865,8 @@ def main(*, local_canvas=None):
             if isinstance(error, CaptureTimeout):
                 stop_reason = "capture_timeout"
             else:
-                stop_reason = "shop_feedback_timeout" if shop_deadline is not None else "ocr_timeout"
+                stop_reason = ("loot_feedback_timeout" if pending_loot is not None else
+                               "shop_feedback_timeout" if shop_deadline is not None else "ocr_timeout")
             record.update(missing=stop_reason, captureMonotonicSeconds=captured,
                           totalMs=round((time.perf_counter()-start)*1000,2))
             if final := observer.finish(stop_reason):

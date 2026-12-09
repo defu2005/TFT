@@ -342,7 +342,8 @@ def test_pbe_mouse_rejects_focus_and_occlusion_and_releases_partial_drag(monkeyp
         WindowFromPoint=lambda _: 99 if state.occluded else hwnd,
     )
     mouse.capture = SimpleNamespace(hwnd=hwnd, gui=gui, same_window=lambda: True)
-    mouse.flags = SimpleNamespace(VK_LBUTTON=1, MOUSEEVENTF_LEFTDOWN=2, MOUSEEVENTF_LEFTUP=4)
+    mouse.flags = SimpleNamespace(VK_LBUTTON=1, VK_RBUTTON=2, MOUSEEVENTF_LEFTDOWN=2, MOUSEEVENTF_LEFTUP=4,
+                                  MOUSEEVENTF_RIGHTDOWN=8, MOUSEEVENTF_RIGHTUP=16)
 
     def send(flag, *_):
         state.sent.append(flag)
@@ -371,6 +372,11 @@ def test_pbe_mouse_rejects_focus_and_occlusion_and_releases_partial_drag(monkeyp
         mouse.dispatch(plan, (100, 100))
     assert state.sent == [2, 4]
     assert gesture["mouseDownSent"] and not gesture["executed"]
+    state.focus = hwnd
+    walk = {"action": "walk", "executed": False, "events": [
+        {"event": event, "button": "right", "at": (20, 20)} for event in ("down", "up")]}
+    mouse.dispatch({"gesture": walk}, (100, 100))
+    assert state.sent[-2:] == [8, 16] and walk["executed"]
 
 
 def test_match_result_requires_two_consecutive_frames_and_keeps_evidence(tmp_path):
@@ -417,3 +423,61 @@ def test_capture_deadline_returns_when_native_worker_is_stalled():
         assert time.perf_counter() - started < 2
     finally:
         released.set()
+
+
+def test_pbe_loot_walk_is_counted_only_after_disappearance_and_repeated_gold_gain(tmp_path, monkeypatch, capsys):
+    import json
+    import numpy as np
+    from contextlib import nullcontext
+    import pbe_mouse
+    import propose_hud_image
+
+    planning = Image.new("RGB", (1280, 720), "black")
+    draw = ImageDraw.Draw(planning)
+    for point in ((20, 20), (40, 40)):
+        draw.point(point, fill="white")
+    visible = planning.copy()
+    draw = ImageDraw.Draw(visible)
+    draw.ellipse((90, 90, 110, 110), outline="cyan", width=2)
+    draw.line((94, 100, 106, 106), fill="cyan", width=2)
+    ref = tmp_path / "planning.png"
+    visible.save(ref)
+    checkpoint = tmp_path / "student.npz"
+    np.savez(checkpoint, w=np.zeros((15, 32)), v=np.zeros((32, 26)))
+    images = iter((visible, visible, planning, planning))
+    capture = SimpleNamespace(hwnd=1, pid=2, read=lambda: next(images), same_window=lambda: True)
+    monkeypatch.setattr(module.runpy, "run_path", lambda _: {"WindowCapture": lambda *_: capture})
+    monkeypatch.setattr(propose_hud_image, "frame_proposal", lambda *_: {"proposal": "hold"})
+
+    def read(image, *, deadline=None):
+        return dict(hudDetected=True, level=3, xp={"current": 0}, gold=1 if image is visible else 3)
+
+    monkeypatch.setattr(module, "open_reader", lambda _: nullcontext(read))
+    dispatched = []
+    monkeypatch.setattr(pbe_mouse, "PbeMouse", lambda _: SimpleNamespace(
+        dispatch=lambda plan, size: dispatched.append(plan["gesture"])))
+    evidence = tmp_path / "evidence"
+    monkeypatch.setattr(sys, "argv", [
+        "window-student", "--window-handle", "1", "--checkpoint", str(checkpoint),
+        "--samples", "5", "--self-planning", "--planning-reference", str(ref),
+        "--view-box", "18", "18", "23", "23", "--phase-box", "38", "38", "43", "43",
+        "--pbe-single-action", "--pbe-pickup-loot", "--evidence-dir", str(evidence),
+        "--loot-reference", str(ref), "--loot-reference-box", "88", "88", "112", "112",
+        "--loot-search-box", "65", "65", "140", "140",
+    ])
+    module.main()
+    assert len(dispatched) == 1
+    assert [event["button"] for event in dispatched[0]["events"]] == ["right", "right"]
+    events = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    assert events[0]["decisionSource"] == "loot_fallback"
+    assert [row["lootOutcome"]["status"] for row in events[1:]] == ["waiting", "matches_proposal"]
+    assert events[-1]["lootOutcome"]["goldDelta"] == 2
+    summary = json.loads((evidence / "summary.json").read_text())
+    assert summary["fallbackActions"] == summary["counts"]["pbeConfirmed"] == 1
+
+
+def test_loot_disappearance_without_gold_gain_does_not_confirm():
+    pending = module.PendingLoot(0, {"level": 3, "xp": {"current": 0}, "gold": 1}, 10)
+    for state, gold in (("absent", 1), ("absent", 1), ("ambiguous", 3), ("absent", 3), ("visible", 3)):
+        hud = {"hudDetected": True, "level": 3, "xp": {"current": 0}, "gold": gold}
+        assert pending.observe(state, hud)["status"] == "waiting"
