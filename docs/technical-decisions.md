@@ -453,4 +453,6 @@ Trận đầu của chuỗi `live-series-20261210-02` chốt hạng 2. Tại qu�
 
 ## 2026-12-10 — Student đa phương thức và self-play tám ghế
 
+**Bổ sung về capture.** Thử Windows Graphics Capture trong worker Rust để đưa texture cửa sổ qua tiền xử lý và encoder cục bộ trên GPU. Dùng ảnh toàn bàn thu nhỏ cùng vùng HUD độ phân giải cao. So với đường Pillow/OCR về độ trễ, độ chính xác và lỗi frame trước khi áp dụng. Chi phí copy và đồng bộ cần được đo trước khi kết luận zero-copy. [Phương án GPU-native capture](tft-ai-architecture-proposal.md#phương-án-capture-và-vision-trên-gpu).
+
 Đưa encoder ảnh, trí nhớ xuyên trận và dự đoán phân bố thứ hạng vào kiến trúc đích. Giữ HUD-only, student có ảnh và student có ảnh cùng lịch sử làm ba đối chứng. Dùng GPT Gateway xhigh gắn nhãn và audit ngoài vòng realtime. Ưu tiên mô phỏng trạng thái và đối chiếu Set 19 trước khi đầu tư world model combat. Đã cân nhắc VLM lớn trực tiếp điều khiển từng nhịp và port toàn bộ Python sang Rust; chọn student nhỏ có runner xác minh, chuyển Rust theo số đo nút thắt và parity. Quyết định này mở rộng thiết kế ngày 09/12/2026. [Đề xuất](tft-ai-architecture-proposal.md) · [Định hướng](technology-direction.md).

@@ -25,6 +25,18 @@ flowchart LR
 3. **Policy và giá trị.** Policy xuất thao tác có kiểu, đối tượng, đích, số lượt và điều kiện dừng. Đầu giá trị dự đoán xác suất các hạng 1–8. Ví dụ, model có thể đề nghị mua XP đến cấp kế, kiểm biên nhận rồi chọn quân lấp ô hoặc đổi hướng nếu shop đổi. Chỉ thử search có deadline cho quyết định tốn tài nguyên. Khi hết ngân sách thời gian, dùng nước hợp lệ từ policy trực tiếp.
 4. **Thực thi.** Runner xác nhận cửa sổ, tuổi ảnh, tiền đề và phạm vi cử chỉ trước khi gửi chuột. Ghi thao tác đã gửi, kết quả, nguồn quyết định, trường hợp chưa xác minh và khoảng ngừng điều khiển. Một lần gửi được chuột chưa đủ để xác nhận thao tác thành công. Dùng cùng schema quan sát và hành động trong simulator, replay và Live.
 
+### Phương án capture và vision trên GPU
+
+Thử dùng **Windows Graphics Capture** trong worker Rust để nhận khung hình cửa sổ TFT dưới dạng texture Direct3D. Đưa texture qua tiền xử lý trên GPU để tạo hai đầu vào từ cùng một frame. Ảnh toàn bàn ở độ phân giải thấp giữ bố cục. Các vùng HUD, shop, bench và kho đồ lấy mẫu ở độ phân giải cao giữ chi tiết như chữ số và biểu tượng. Encoder cục bộ nhận tensor trên GPU nếu backend hỗ trợ, rồi chuyển đặc trưng cho policy. Phương án này đọc pixel được Windows cung cấp trên cửa sổ. [Windows Graphics Capture](https://learn.microsoft.com/en-us/windows/apps/develop/media-authoring-processing/screen-capture) · [ONNX Runtime I/O Binding](https://onnxruntime.ai/docs/performance/tune-performance/iobinding.html).
+
+```text
+Cửa sổ TFT → texture Direct3D → lấy mẫu trên GPU → tensor → encoder cục bộ → policy
+```
+
+Mục tiêu là bỏ đường sao chép cả ảnh về CPU, mã hóa ảnh và gửi qua worker OCR cho những trường vision đã đọc được. Đo riêng chi phí đồng bộ, chuyển định dạng và copy giữa texture với tensor trước khi kết luận đạt zero-copy. Giữ bộ đọc HUD hiện tại làm đối chứng và đường dự phòng khi frame trễ, ảnh không đọc được hoặc backend GPU chưa hỗ trợ. Capture ở nền được kiểm riêng với cửa sổ bị che và bị thu nhỏ. Runner giữ điều kiện xác nhận tiền cảnh trước khi gửi chuột.
+
+**Nghiệm thu.** Chạy hai đường capture trên cùng client, độ phân giải và các tình huống đã gắn nhãn. Đo p50/p95/p99 từ timestamp của frame đến khi có quyết định, tuổi ảnh, tỷ lệ frame lỗi hoặc cũ và độ chính xác của từng trường HUD. So riêng chữ số nhỏ, orb, vật phẩm và ô bench ở trạng thái chuyển pha. Chỉ chuyển đường chạy Live khi lợi ích đo được và biên nhận vẫn đúng trên các ca đối chứng. Hạng mục này hiện là đề xuất thử nghiệm.
+
 ## Đường train và đánh giá
 
 - **Dữ liệu.** Dùng VOD có thời điểm và patch đối chiếu được, chuỗi quan sát có biên nhận, và simulator tám ghế. Chia tập theo trận và nguồn VOD. Với ca streamer làm điều validator đánh dấu bất thường, giữ chuỗi trước và sau, phân biệt lỗi OCR, trạng thái chưa thấy, cơ chế hợp lệ và thao tác không hiệu lực.
