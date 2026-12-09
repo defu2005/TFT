@@ -205,3 +205,26 @@ def test_local_dispatch_checks_window_ownership_before_sending_events():
     module.dispatch_local(widget,capture,plan)
     assert [event for event,_ in sent] == ["<ButtonPress-1>","<ButtonRelease-1>"]
     assert plan["gesture"]["executed"]
+
+def test_ocr_deadline_bounds_both_blocked_pipe_directions(monkeypatch):
+    import subprocess
+    import time
+    import pytest
+
+    popen = subprocess.Popen
+    monkeypatch.setattr(subprocess, "Popen", lambda *args, **kwargs:
+                        popen(*args, stderr=subprocess.DEVNULL, **kwargs))
+    commands = (
+        "import time; time.sleep(30)",
+        "import sys, struct, time; pipe = sys.stdin.buffer; "
+        "pipe.read(struct.unpack('!I', pipe.read(4))[0]); time.sleep(30)",
+    )
+    image = Image.new("RGB", (1024, 768))
+    for command in commands:
+        started = time.perf_counter()
+        with module.ocr_process([sys.executable, "-c", command]) as read:
+            with pytest.raises(module.OcrTimeout):
+                read(image, deadline=started + 0.5)
+            with pytest.raises(module.OcrTimeout):
+                read(image)
+        assert time.perf_counter() - started < 4

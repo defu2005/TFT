@@ -212,3 +212,7 @@ The gateway implementation worker supplied the pending-state correction and the 
 
 ### 2026-12-09 — Bound feedback after a dispatched shop gesture
 The implementation worker proposed an acknowledgement deadline. Scope it to actual local fixture dispatches so offline observations still run to completion. On timeout, lost context or contradictory feedback, finalize evidence and stop sending input. A Windows fixture dropping all releases recorded one dispatch, zero accepted clicks and one timeout; the normal run still produced two matched purchases. Default 3000 ms is provisional, evaluated per capture. [Runner](../scripts/window-student.py).
+
+## 2026-12-09 · Hạn chờ OCR của runner pilot
+
+Vòng thao tác giữ tiến trình OCR dùng chung giữa các frame. Mỗi yêu cầu có hạn chờ bao gồm ghi và đọc pipe. Khi đang đợi phản hồi shop, dùng thời gian còn lại của thao tác làm giới hạn chặt hơn. Runner ghi kết quả chưa xác nhận, dừng ca và kết thúc worker nếu OCR treo. Giữ subprocess dùng chung để tránh khởi động OCR lại theo từng frame. Kiểm bằng hai tiến trình con thật, một tiến trình bỏ đọc input và một tiến trình đọc input nhưng bỏ trả phản hồi. Fixture shop dùng WSL xác nhận hai lần mua qua năm mẫu. [Runner](../scripts/window-student.py) · [Kiểm thử](../scripts/test_window_student.py).

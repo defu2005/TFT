@@ -1,6 +1,7 @@
 """Observe a pinned Windows planning window and evaluate the HUD student in memory."""
 import argparse
 from collections import Counter, deque
+from concurrent.futures import Future
 from contextlib import contextmanager
 import hashlib
 import io
@@ -11,6 +12,7 @@ import runpy
 import struct
 import subprocess
 import sys
+from threading import Thread
 import time
 
 from PIL import Image, ImageChops
@@ -44,22 +46,75 @@ def open_reader(distro):
         command = ["wsl", "-d", distro, "--", "python3", "scripts/window-student.py", "--ocr-worker"]
     else:
         command = [sys.executable, str(Path(__file__).resolve()), "--ocr-worker"]
-    with subprocess.Popen(command, cwd=ROOT, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as process:
-        def read(image):
-            data = io.BytesIO()
-            image.save(data, format="BMP")
-            payload = data.getbuffer()
-            process.stdin.write(struct.pack("!I", len(payload)))
-            process.stdin.write(payload)
-            process.stdin.flush()
-            line = process.stdout.readline()
-            if not line:
-                raise RuntimeError("OCR worker exited without returning a reading")
-            return json.loads(line)
+    with ocr_process(command) as recognize:
+        yield recognize
+
+
+class OcrTimeout(TimeoutError):
+    """The worker did not complete a request before its deadline."""
+
+
+@contextmanager
+def ocr_process(command, timeout_s=10):
+    process = subprocess.Popen(command, cwd=ROOT, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+    exchange_thread = None
+    failed = False
+
+    def read(image, *, deadline=None):
+        nonlocal exchange_thread, failed
+        if failed:
+            raise OcrTimeout("OCR worker is unavailable after a timeout")
+        expires = time.perf_counter() + timeout_s
+        if deadline is not None:
+            expires = min(expires, deadline)
+        if expires <= time.perf_counter():
+            failed = True
+            raise OcrTimeout("OCR request deadline already elapsed")
+        response = Future()
+
+        def exchange():
+            try:
+                data = io.BytesIO()
+                image.save(data, format="BMP")
+                payload = data.getvalue()
+                process.stdin.write(struct.pack("!I", len(payload)))
+                process.stdin.write(payload)
+                process.stdin.flush()
+                line = process.stdout.readline()
+                if not line:
+                    raise RuntimeError("OCR worker exited without returning a reading")
+                response.set_result(json.loads(line))
+            except Exception as error:
+                response.set_exception(error)
+
+        exchange_thread = Thread(target=exchange, daemon=True)
+        exchange_thread.start()
         try:
-            yield read
-        finally:
+            result = response.result(timeout=max(0, expires - time.perf_counter()))
+            if time.perf_counter() >= expires:
+                raise TimeoutError
+            return result
+        except TimeoutError as error:
+            failed = True
+            raise OcrTimeout("OCR request exceeded its deadline") from error
+
+    try:
+        yield read
+    finally:
+        if failed and process.poll() is None:
+            process.kill()
+        if not failed:
             process.stdin.close()
+        try:
+            process.wait(timeout=1)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait(timeout=1)
+        if exchange_thread is not None:
+            exchange_thread.join(timeout=0.1)
+        if exchange_thread is None or not exchange_thread.is_alive():
+            process.stdin.close()
+            process.stdout.close()
 
 
 class PlanningAnchors:
@@ -393,7 +448,7 @@ def main(*, local_canvas=None):
                     if outcome["status"] != "waiting":
                         pending_field = None
                 else:
-                    hud = read(image)
+                    hud = read(image, deadline=shop_deadline) if shop_deadline is not None else read(image)
                     recognized = time.perf_counter()
                     decision = (frame_proposal(image, hud, model) if capture.same_window()
                                 else {"missing": "window_lost"})
@@ -494,6 +549,15 @@ def main(*, local_canvas=None):
                     break
             else:
                 stop_reason = "sample_limit"
+        except OcrTimeout:
+            stop_reason = "shop_feedback_timeout" if shop_deadline is not None else "ocr_timeout"
+            record.update(missing=stop_reason, captureMonotonicSeconds=captured,
+                          totalMs=round((time.perf_counter()-start)*1000,2))
+            if final := observer.finish(stop_reason):
+                record["unresolvedPlan"] = final
+            if evidence:
+                evidence.observe(image, record, captured)
+            print(json.dumps(record), flush=True)
         finally:
             if evidence:
                 evidence.finish(stop_reason)
