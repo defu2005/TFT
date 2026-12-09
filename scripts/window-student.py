@@ -777,12 +777,12 @@ def main(*, local_canvas=None, argv=None, frame_sink=None):
         evidence = SessionEvidence(args.evidence_dir, checkpoint_hash, mode) if args.evidence_dir else None
         stop_reason = "interrupted"
         dispatch_stopped_reason = "observation_requested" if args.live_normal_observe_only else None
-        missing_captures = 0
+        capture_gap_started = None
 
         def read_frame():
             if not pbe_mouse:
                 return capture.read()
-            deadline = time.perf_counter() + 1
+            deadline = time.perf_counter() + (1.5 if live_normal else 1)
             if shop_deadline is not None:
                 deadline = min(deadline, shop_deadline)
             if pending_field is not None:
@@ -821,9 +821,13 @@ def main(*, local_canvas=None, argv=None, frame_sink=None):
                 captured = time.perf_counter()
                 if frame_sink is not None:
                     frame_sink(image, captured)
-                missing_captures = missing_captures + 1 if image is None else 0
+                if image is None and capture_gap_started is None:
+                    capture_gap_started = captured
                 record = dict(frame=index, windowHandle=capture.hwnd, windowPid=capture.pid,
                               checkpointSha256=checkpoint_hash, executed=False, mode=mode)
+                if image is not None and capture_gap_started is not None:
+                    record["captureGapRecoveredMs"] = round((captured - capture_gap_started)*1000)
+                    capture_gap_started = None
                 ocr_result = None
                 if image is not None and shows_match_result(image):
                     ocr_result = read(image, deadline=shop_deadline).get("matchResult")
@@ -873,22 +877,21 @@ def main(*, local_canvas=None, argv=None, frame_sink=None):
                             record["augmentStage"], record["augmentChoices"])
                     record["unresolvedPlan"] = observer.finish("augment_choice_screen")
                     observer = ShopObserver(observer.boxes)
-                elif reason := anchors.check(image):
-                    # The shop can remain visible across combat. Resolve a pending
-                    # purchase on our own board without letting the policy act here.
-                    if (live_normal and reason == "phase_unverified" and shop_deadline is not None
-                            and observer.pending is not None and observer.pending[1].startswith("shop:")
-                            and captured < shop_deadline):
-                        receipt_hud = read(image, deadline=shop_deadline)
-                        receipt_hud["resolution"] = list(image.size)
-                        record.update(planningBlocked=reason, hud=receipt_hud, shopPlan=observer.feed(
-                            index, receipt_hud, {}, wait_for_incomplete=True, receipt_only=True))
-                    else:
-                        record["missing"] = reason
-                        record["unresolvedPlan"] = observer.finish(reason)
-                        observer = ShopObserver(observer.boxes)
+                elif (reason := anchors.check(image)) not in (None, "phase_unverified") or (
+                        reason == "phase_unverified" and not (live_normal and shop_deadline is not None
+                                                               and observer.pending is not None)):
+                    record["missing"] = reason
+                    record["unresolvedPlan"] = observer.finish(reason)
+                    observer = ShopObserver(observer.boxes)
                 elif shop_deadline is not None and captured >= shop_deadline:
                     record["unresolvedPlan"] = observer.finish("shop_feedback_timeout")
+                elif live_normal and shop_deadline is not None and observer.pending is not None:
+                    if reason:
+                        record["planningBlocked"] = reason
+                    receipt_hud = read(image, deadline=shop_deadline)
+                    receipt_hud["resolution"] = list(image.size)
+                    record.update(hud=receipt_hud, shopPlan=observer.feed(
+                        index, receipt_hud, {}, wait_for_incomplete=True, receipt_only=True))
                 elif pending_loot is not None:
                     state, _ = loot_orb.observe(image)
                     hud = read(image, deadline=pending_loot.deadline) if state == "absent" else {}
@@ -1092,15 +1095,15 @@ def main(*, local_canvas=None, argv=None, frame_sink=None):
                     evidence.observe(image, record, captured, dispatch_refresh=dispatch_refresh)
                 print(json.dumps(record), flush=True)
                 if shop_failed or pilot_finished or dispatch_failed:
-                    if not args.live_normal_observe_after_stop or image is None:
+                    if not args.live_normal_observe_after_stop:
                         break
                     dispatch_stopped_reason = stop_reason
                     shop_deadline = None
                     pending_field = pending_loot = pending_augment = None
                 if image is None:
                     stop_reason = record["missing"]
-                    if (args.live_normal_observe_after_stop and active_pbe_action is None and not capture.lost
-                            and missing_captures < 3):
+                    if (args.live_normal_observe_after_stop and not capture.lost
+                            and captured - capture_gap_started < 30):
                         time.sleep(.25)
                         continue
                     break

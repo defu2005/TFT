@@ -247,7 +247,7 @@ def test_shop_loop_stops_after_contradiction_and_skips_final_new_dispatch(tmp_pa
     frame.save(reference)
     checkpoint = tmp_path / "student.npz"
     np.savez(checkpoint, w=np.zeros((15, 32)), v=np.zeros((32, 26)))
-    capture = SimpleNamespace(hwnd=1, pid=2, read=lambda: frame, same_window=lambda: True)
+    capture = SimpleNamespace(hwnd=1, pid=2, read=lambda: frame, same_window=lambda: True, lost=False)
     monkeypatch.setattr(module.runpy, "run_path", lambda _: {"WindowCapture": lambda *_: capture})
     monkeypatch.setattr(module, "verify_planning_frame", lambda *args, **kwargs: None)
     monkeypatch.setattr(propose_hud_image, "frame_proposal", lambda image, hud, model:
@@ -264,7 +264,7 @@ def test_shop_loop_stops_after_contradiction_and_skips_final_new_dispatch(tmp_pa
     for outcome, samples in (("final_sample", 2), ("contradiction", 5), ("timeout", 5),
                              ("pbe", 7), ("pbe_capture_stall", 5),
                              ("live_combat", 5), ("live_other_board", 5), ("live_observe", 8),
-                             ("live_observe_timeout", 8)):
+                             ("live_observe_timeout", 8), ("live_observe_capture_stall", 8)):
         reads = iter([original, original, purchased, purchased, purchased_twice]
                      if outcome in {"pbe", "live_combat"} else [original, original, other_slot])
         dispatched = []
@@ -298,9 +298,13 @@ def test_shop_loop_stops_after_contradiction_and_skips_final_new_dispatch(tmp_pa
         if outcome.startswith("live_observe"):
             monkeypatch.setattr(module.MatchResult, "observe", lambda _, image, index, ocr: (
                 {"placement": 5, "confirmed": index == 5} if index >= 4 else None))
-        if outcome == "pbe_capture_stall":
+        if outcome.endswith("capture_stall"):
+            failures_left = 1
+
             def stalled_after_dispatch(read_frame, deadline):
-                if dispatched:
+                nonlocal failures_left
+                if dispatched and failures_left:
+                    failures_left -= 1
                     raise module.CaptureTimeout
                 return original_capture(read_frame, deadline)
 
@@ -337,7 +341,8 @@ def test_shop_loop_stops_after_contradiction_and_skips_final_new_dispatch(tmp_pa
             assert events[3]["missing"] == "observation_only"
             assert not any(row["executed"] for row in events[2:])
             summary = json.loads((evidence / "summary.json").read_text())
-            expected = "shop_feedback_timeout" if outcome.endswith("timeout") else "view_unverified"
+            expected = {"live_observe_timeout": "shop_feedback_timeout",
+                        "live_observe_capture_stall": "capture_timeout"}.get(outcome, "view_unverified")
             assert summary["dispatchStoppedReason"] == expected
             assert summary["stopReason"] == "match_result_confirmed"
             assert summary["placement"] == 5
@@ -413,6 +418,13 @@ def test_pbe_mouse_rejects_focus_and_occlusion_and_releases_partial_drag(monkeyp
         {"event": event, "at": (20, 20)} for event in ("down", "up")]}
     mouse.dispatch({"gesture": buy}, (100, 100))
     assert state.sent[-2:] == [2, 4] and buy["cursorParked"] and state.cursor == (10, 9)
+    timings = []
+    monkeypatch.setattr(pbe_mouse.time, "sleep", timings.append)
+    xp = {"action": "buy-xp", "executed": False, "events": [
+        {"event": event, "at": (20, 20)} for event in ("down", "up")]}
+    mouse.dispatch({"gesture": xp}, (100, 100))
+    assert state.sent[-2:] == [2, 4] and xp["cursorParked"]
+    assert timings[:2] == [.08, .09]
 
 
 def test_match_result_requires_two_consecutive_frames_and_keeps_evidence(tmp_path):

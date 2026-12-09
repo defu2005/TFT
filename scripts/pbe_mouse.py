@@ -38,6 +38,9 @@ class PbeMouse:
         if gesture["executed"] or sequence not in (("down", "up"), ("down", "move", "up")):
             raise DispatchRefused("Expected a fresh click or drag")
         capture, api, flags = self.capture, self.api, self.flags
+        xp_click = gesture.get("action") == "buy-xp"
+        if xp_click:
+            press_seconds = max(press_seconds, .09)
         button = events[0].get("button", "left")
         if any(event.get("button", "left") != button for event in events):
             raise DispatchRefused("Mixed mouse buttons")
@@ -74,6 +77,8 @@ class PbeMouse:
             for event, point in zip(events, points):
                 verify(event["at"])
                 api.SetCursorPos(point)
+                if xp_click and event["event"] == "down":
+                    time.sleep(.08)
                 if verify(event["at"]) != api.GetCursorPos():
                     raise DispatchRefused("Mouse position changed")
                 if event["event"] == "down":
@@ -88,8 +93,8 @@ class PbeMouse:
             if held:
                 api.mouse_event(mouse_up, 0, 0, 0, 0)
         gesture["executed"] = True
-        if gesture.get("action") == "buy":
-            # The hover glow can hide the empty-card outline immediately after a purchase.
+        if gesture.get("action") in ("buy", "buy-xp", "reroll"):
+            # Clear the hover glow or tooltip before collecting receipt pixels.
             try:
                 neutral = verify((round(width * .10), round(height * .09)))
                 api.SetCursorPos(neutral)
