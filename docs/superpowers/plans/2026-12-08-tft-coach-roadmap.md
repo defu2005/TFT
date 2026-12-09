@@ -2,6 +2,24 @@
 
 Đích đến là một AI tự chơi trọn trận TFT, đủ sức vượt người chơi mạnh nhất, sau đó dùng cùng policy cho coach realtime. Trong TFT có yếu tố ngẫu nhiên. Đánh giá sức chơi bằng thứ hạng qua nhiều trận, gồm khả năng cứu hạng trong thế xấu và chuyển lợi thế thành top 1 trong thế đẹp.
 
+## Lịch điều phối được duyệt ngày 09/12/2026
+
+Bảng này thay lịch khởi động tuần tự bên dưới. Các gói 1A–5B vẫn giữ điều kiện nghiệm thu. Ngày tính từ khi khởi động đợt mới, các khoảng chồng nhau. Thời lượng là ước tính khi đủ seat. Dựng thử sớm không tự mở quyền tăng compute.
+
+| Cửa sổ | Chủ trì và đầu ra song song | Điều kiện chuyển bước |
+|---|---|---|
+| Ngày 1–7 | B1 lập ma trận luật theo hotfix. B2 tách API quan sát. B4 khóa quy tắc split 2A, tập đối thủ và quyền truy cập. P1 thử rò rỉ. P2 đo 1/2/4 worker. | Định danh trận và hotfix chưa rõ ở vùng cách ly. Có checksum và người giữ tập kín. Không dùng trận đã xem để đánh giá kín. |
+| Ngày 5–10 | B3 dựng chuỗi hành động, nhặt thưởng, bán quân và chi phí từng bước. Gateway chạy Teacher và Critic độc lập. | Hai người đọc đối chiếu, ghi chỗ bất đồng và tách hậu kiểm khỏi prompt. Ca chưa rõ không vào loss hành động. |
+| Tuần 1–2 | B5 dựng student snapshot và GRU nhỏ, đóng băng bot luật và random hợp lệ. B2 thử phân tầng chiến lược, chiến thuật, thực thi. | Smoke test trên dữ liệu tổng hợp. Chỉ học từ nhãn đã xác minh cho kết quả chính thức. |
+| Tuần 2–4 | B1/B2 kiểm kinh tế, shop, unlock, pool, sát thương, board và combat theo từng phạm vi. P1 kiểm chuỗi đổi quyết định. | M1 cần cả lobby hoàn chỉnh và môi trường đáng tin trong phạm vi công bố. Lưu trước, thao tác, sau, phiên bản và nguồn đối chứng. Loại phần chưa xác minh. |
+| Tuần 4–6 | B2/B5 so snapshot, memory, memory + belief. B3/B1 dựng nhánh phản thực. P2 đo chi phí và độ trễ. | So policy trực tiếp với search cùng trọng số, seed và deadline. Giữ phương án hợp lệ dự phòng. Không dùng nhánh chưa đạt fidelity để dạy student. |
+| Tuần 6–8 | B4/B5 dựng league nhỏ thử nghiệm, checkpoint đóng băng, đối thủ tempo, ép bài và khai thác điểm yếu. P1 tìm lỗi simulator. | Chỉ thử kỹ thuật trên tập phát triển. Gửi trạng thái bất thường lại B1. Chưa tăng compute M3. |
+| Tuần 8–12 | B4/P1 đánh giá độc lập. P2 tái lập và báo chi phí. Orchestrator ký biên bản M2. | Khóa checkpoint, cỡ mẫu, mức cải thiện có ý nghĩa thực tế và dung sai rủi ro trước khi mở tập kín. Chỉ scale M3 khi đạt M2. |
+
+**Quy tắc thống kê.** Pilot riêng để ước lượng phương sai và tính cỡ mẫu theo MDE. Phân biệt MDE dùng thiết kế thử nghiệm với mức lợi ích tối thiểu để đầu tư. Ghép seed, đảo ghế, bootstrap cả cụm seed khi cùng seed có nhiều lượt xoay. Đạt khi cận trên CI 95% của chênh hạng ứng viên trừ baseline dưới 0, lợi ích đạt ngưỡng thực tế, hạng 7–8 không vượt biên đã khóa và đạt deadline. Báo cả lần bị từ chối trước fallback. Không tinh chỉnh trên tập đã mở.
+
+**Đường găng.** Thu đủ trận độc lập cùng patch, kiểm chứng chuyển trạng thái, chạy các thế hệ phụ thuộc checkpoint trước và lịch người chơi M4. Mỗi mốc phải có biên bản kể cả khi chưa đạt, kèm commit, phạm vi, bằng chứng, chi phí, reviewer độc lập và bước tiếp. M3–M5 giữ lịch tương đối bên dưới. [Định hướng đã duyệt](../../technology-direction.md) · [Bàn giao pilot](../../handoffs/m1-interaction-contract.md)
+
 ## Xuất phát điểm
 
 Repo đã có arena tám ghế, baseline scripted, behavior cloning, tìm kiếm hành động kinh tế và đo thứ hạng theo seed. README của sim ghi resolver chiến đấu theo tick chủ yếu cho Set 17, phạm vi trang bị và vị trí còn hạn chế. Một clone từng ngang teacher trong mô phỏng; đây chưa phải bằng chứng về sức chơi Set 19. Tái chạy benchmark trên máy hiện tại, ghi commit, patch, resolver, seed, thời gian và RAM trước khi dùng lại bất cứ con số hiệu năng nào.
@@ -35,7 +53,7 @@ Ngày 1 chốt schema quan sát/hành động/trace và owner cho file dùng chu
 | Mốc | ETA | Nghiệm thu và điều kiện tiến tiếp |
 |---|---|---|
 | M0 · Baseline tái lập | Ngày 2–5 | Một lobby replay được, chạy đối chứng, số lobby/giờ và ma trận thiếu hụt Set 19. Xác định cơ chế có khả năng đảo thứ tự hai nước đi. |
-| M1 · Agent tự chơi phạm vi đã chốt | Tuần 2–6 | Chơi từ đầu đến cuối qua nhiều seed, ghi action hợp lệ, deadline và kết quả. Dùng replay thật để kiểm chuyển trạng thái. Ghi rõ phần giả lập giản lược. |
+| M1 · Môi trường đã kiểm và agent trọn trận | Tuần 2–6 | Chơi từ đầu đến cuối qua nhiều seed, ghi action hợp lệ, deadline và kết quả. Dùng replay thật để kiểm chuyển trạng thái. Ghi rõ phần giả lập giản lược. |
 | M2 · Chứng minh chơi flex trong sim | Tuần 6–12 | So clone, tìm kiếm và baseline cùng ngân sách. Chạy ablation có/không scout, search và lịch sử. Báo hiệu quả các nhóm khó/dễ, bao gồm các trường hợp simulator và người kiểm bất đồng. |
 | M3 · Học qua đối thủ đa dạng | Thử nghiệm 4–8 tuần sau M2 | Cho đấu pool đối thủ gồm baseline, policy cũ và các chiến thuật ép bài/tempo khác nhau; thử self-play nếu tốc độ sim đủ. Quyết định tiếp tục dựa trên tiến bộ khi gặp đối thủ mới và đối chiếu với trận thật. |
 | M4 · Đối chứng với cao thủ | Chốt lịch sau M3 | Lobby đánh giá được phép, cùng patch/thông tin/thời gian, chốt trước đối thủ và cỡ mẫu. Công bố phạm vi của kết luận; lịch đạt trình độ vượt mọi người chơi còn mở. |
@@ -66,7 +84,7 @@ Các tuần tính từ lúc bắt đầu M0. ETA là ngân sách thử nghiệm.
 |---|---|---|
 | **M0 · Đã đóng ở PR #188** | Tái hiện arena tám ghế; đo CPU; đối chiếu nhãn HP với nguồn thật; kiểm tài nguyên. | Orchestrator tổng hợp, P1 kiểm độc lập. [Báo cáo M0](../../agents/m0-resource-check.md) ghi 32/32 lobby tổng hợp, replay 430 bước, 160 frame thật và giới hạn về patch. |
 | **M1 · Tuần 2–6, đang làm** | Tuần 2: B1 khóa bảng luật theo hotfix, B3 gắn nguồn VOD; B2 hoàn thiện quan sát riêng từng ghế. Tuần 3–4: nối mua/bán, roll, XP và pool chung; lưu lịch sử scout và thời gian. Tuần 5–6: chạy full lobby, kiểm giao dịch thật và thử đổi trạng thái ẩn. | B1/B2 bàn giao agent và bảng cơ chế được hỗ trợ. P1 kiểm không lộ seed tương lai; P2 tái lập từ checkout sạch. Mọi loại chuyển trạng thái trong phạm vi phải có ca đối chứng, mọi lobby nghiệm thu phải kết thúc với thao tác hợp lệ. Ghi riêng cơ chế còn giản lược. |
-| **M2 · Tuần 6–12** | B3 tách dữ liệu theo trận/patch; B4 khóa nhóm thế xấu/đẹp và đối thủ; B5 so bot luật, clone có trí nhớ và search cùng deadline. Có thể dựng bài thi trước khi M1 đóng; bảng xếp hạng chính thức dùng bản sim đã nghiệm thu. | B4 báo bootstrap CI 95% theo lobby cho chênh hạng ứng viên trừ baseline. Đạt khi cận trên dưới 0, tỷ lệ hạng 7–8 ở thế xấu nằm trong dung sai đã khóa và quyết định kịp deadline. Báo top 1 ở thế đẹp, ca giữ bài đúng, ca pivot sai và chi phí mỗi cải tiến. |
+| **M2 · Tuần 6–12** | B3 rà lại split đã khóa từ tuần 1 theo trận/patch; B4 xác nhận nhóm thế xấu/đẹp và đối thủ; B5 so bot luật, clone có trí nhớ và search cùng deadline. Có thể dựng bài thi trước khi M1 đóng; bảng xếp hạng chính thức dùng bản sim đã nghiệm thu. | B4 báo bootstrap CI 95% theo lobby cho chênh hạng ứng viên trừ baseline. Đạt khi cận trên dưới 0, tỷ lệ hạng 7–8 ở thế xấu nằm trong dung sai đã khóa và quyết định kịp deadline. Báo top 1 ở thế đẹp, ca giữ bài đúng, ca pivot sai và chi phí mỗi cải tiến. |
 | **M3 · 4–8 tuần sau M2** | B5 huấn luyện qua nhiều thế hệ; B1/B3 đối chiếu trạng thái mới do policy tạo với VOD; B4 thử đối thủ ngoài league; P2 đo lobby/giờ và GPU-giờ. Mỗi vòng giữ checkpoint có thể rollback. | So với policy M2 trên đối thủ giữ riêng, cùng thông tin và thời gian. Báo cải thiện theo từng phong cách lobby, CI, chi phí và lỗi khai thác sai lệch sim. Chỉ tăng compute khi kết quả tái lập trên seed mới và qua kiểm fidelity. |
 | **M4 · Đấu đối chứng với cao thủ** | Sau M3 dành dự kiến 2–4 tuần thiết kế pilot, mời đối thủ và kiểm môi trường thi đấu được phép. Thời gian thu đủ trận phụ thuộc lịch người chơi và cỡ mẫu tính từ phương sai pilot. B4 khóa protocol trước khi thi; P1 giữ kết quả đánh giá riêng. | Orchestrator báo danh sách tiêu chí chọn đối thủ, patch, số lobby hợp lệ, chênh hạng, CI và deadline. Thiếu mẫu hoặc không vượt nhóm đối chứng thì ghi chưa chứng minh, lên lịch thử lại. Kết luận chỉ áp dụng cho nhóm đã đấu. |
 | **M5 · Coach sau khi đạt cổng sức chơi** | Dự kiến 3–6 tuần cho bản thử trong simulator/replay: tuần đầu nối đúng phiên bản policy; tiếp theo tích hợp hiển thị, hủy gợi ý lỗi thời, đo trên Windows và thử với người chơi. | So quyết định của coach với cùng policy trên replay; đo p50/p95/p99 từ đổi màn hình đến hiển thị và tỷ lệ đến trước thao tác. Khóa ngưỡng bằng pilot trên máy đích. Nghiệm thu cả ca shop đổi liên tiếp và HUD bị che. |
@@ -111,9 +129,9 @@ Hai lệnh tái lập mốc tổng hợp cũ. P2 ghi SHA, phiên bản engine, h
 
 | Gói / cửa sổ | Chủ trì, phụ thuộc | Bàn giao và phép quyết định |
 |---|---|---|
-| 2A · Tuần 6–7 | B3/B4, sau 1B/E | Khóa split theo trận/hotfix, đối thủ chưa dùng để học và định nghĩa thế khó/đẹp từ dữ kiện trước quyết định. P1 thử phát hiện trùng frame, trận và nhãn tương lai. |
-| 2B · Tuần 7–9 | B5, sau 1C/F | Train clone có/không lịch sử trên cùng dữ liệu. Báo số hành động từng loại, chất lượng ở trạng thái do chính policy tạo ra, thứ hạng và latency. Nếu chỉ tăng mức giống teacher, giữ baseline trước. |
-| 2C · Tuần 8–10 | B2/B5, sau 1D | Thử search chỉ ở roll/level/pivot. Ghi số nhánh, số diễn biến ngẫu nhiên, ngân sách thời gian và nước dự phòng khi hết hạn. So với policy không search trong cùng deadline. |
+| 2A · Từ tuần 1 | B3/B4, rà lại sau 1B/E | Khóa split theo trận/hotfix, đối thủ chưa dùng để học và định nghĩa thế khó/đẹp từ dữ kiện trước quyết định. P1 thử phát hiện trùng frame, trận và nhãn tương lai. |
+| 2B · Prototype tuần 1–2, đánh giá tuần 4–9 | B5, sau 1C/F | Train clone có/không lịch sử trên cùng dữ liệu. Báo số hành động từng loại, chất lượng ở trạng thái do chính policy tạo ra, thứ hạng và latency. Nếu chỉ tăng mức giống teacher, giữ baseline trước. |
+| 2C · Prototype tuần 4–6, đánh giá tuần 8–10 | B2/B5, sau 1D | Thử search chỉ ở roll/level/pivot. Ghi số nhánh, số diễn biến ngẫu nhiên, ngân sách thời gian và nước dự phòng khi hết hạn. So với policy không search trong cùng deadline. |
 | 2D · Tuần 10–12 | B4/P2, sau 2A/B/C | Pilot đối chứng để ước lượng phương sai theo lobby. Trước lần chấm chính thức, ghi hiệu ứng tối thiểu đáng dùng, dung sai tăng hạng 7–8, số lobby và seed. Báo CI toàn tập và từng nhóm. P1 xác nhận không chọn checkpoint bằng tập chấm. |
 | 3A · Hai tuần đầu sau M2 | B4/B5 | Lập pool gồm bot ép bài, tempo, baseline mạnh và checkpoint cũ. Khóa thêm nhóm đối thủ ngoài league. Chạy một vòng train–đấu–lưu checkpoint–rollback trước khi cấp thêm GPU. |
 | 3B · Tuần thứ 3–6 sau M2 | B5/P2/B1 | So từng thế hệ với policy M2; đo hạng trước đối thủ mới, GPU-giờ, lobby/giờ và lỗi khai thác simulator. B1 lấy trạng thái do policy mới tạo để đối chiếu replay. Nếu lời giải dựa vào sai luật, sửa sim và chạy lại đối chứng. |

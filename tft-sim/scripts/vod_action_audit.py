@@ -39,7 +39,7 @@ def evaluate(raw, report, evidence):
         if any(anchor[k] != v for k, v in obs.items()):
             raise ValueError("Cannot overwrite source observation")
         start = case.get("before", anchor)["t_sec"]
-        key = (seq, start, case["after"]["t_sec"])
+        key = (seq, start)
         if key in seen:
             raise ValueError("Duplicate action window")
         seen.add(key)

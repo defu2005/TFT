@@ -83,3 +83,11 @@ Chạy lại từ gốc repo với PYTHONPATH như trên
 ## 2026-12-09 · Cập nhật nguồn vàng trên nền 7bb4dbe1
 
 Chạy lại CLI hậu kiểm ở trên. income_frames là nhãn thủ công, income_events là các dấu hiệu suy ra, không dùng làm số dư. 4-1 ở 631.5–633.5s có một lần tiếp cận quả cầu, ghế tăng 5→8, vàng tăng trễ 100→102→104. Ba dòng cùng contact_at=632 chỉ là một cụm sự kiện. 4-2 ở 727.2–728.5s ghế giảm 7→6→5 dưới con trỏ, vàng tăng 1→4→8, phù hợp hai lần bán. Roll sau đó còn 6. Không xác nhận tuyệt đối nguồn vàng. Chưa có nhận diện pixel tự động hoặc kiểm chứng thao tác nhặt trong client. Teacher v2 chưa có lựa chọn nhặt. Tiếp theo cần theo dõi từng vật thể, thử trên nhiều VOD và xác minh tồn kho khi nhận vật phẩm.
+
+## Pilot 1C/1F · 09/12/2026
+
+Nền 77494cd4, nhánh codex/m1-interaction-contract, M1 đang mở. Dùng TFT_GOAT d5358e94 và môi trường M0 theo [README](../../tft-sim/README.md). Đặt PYTHONPATH gồm hai thư mục src. Chạy python tft-sim/scripts/public_policy_pilot.py và so JSON với [kết quả](../../tft-sim/results/fixed/m1-public-policy-pilot.json). Kiểm bằng python -m pytest -q tft-sim/tests. Không cần GPU.
+
+Tempo và random công khai đấu 4/4, seed 193100–193103, policy seed 17. Bốn lobby tổng hợp kết thúc sau tổng 2.177 bước môi trường, không bị từ chối. Chạy lại seed đầu khớp số bước, hạng theo nhóm và danh sách từ chối. Chưa kiểm checksum mọi thao tác. Không có nhãn sức chơi. Tiếp tục 1C với scout, bản ghi thiếu dữ kiện, bất biến logits và alias. Mẫu cũ có đặc quyền chỉ dùng chẩn đoán. Các bước tiếp theo xem [bàn giao điều phối](orchestrator-latest.md).
+
+Audit độc lập đạt trong phạm vi pilot. Hai policy hiện tại là hàm không giữ trạng thái. Chỉ lưu trạng thái hồi quy trong memory theo ghế. Cần factory theo ghế nếu dùng callable giữ trạng thái. Sau khi reviewer tái hiện lỗi, thêm test và chặn nhãn VOD trùng seq và thời điểm bắt đầu dù hai thời điểm kết thúc khác nhau.

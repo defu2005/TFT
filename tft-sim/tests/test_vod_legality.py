@@ -67,6 +67,10 @@ class VodLegalityTests(unittest.TestCase):
         self.assertEqual([r["action"] for r in result["rows"][-3:]], ["buy_2", "roll", "buy_3"])
         self.assertIsNone(result["rows"][-2]["teacher"])
         self.assertTrue(all(not row["training_approved"] for row in result["rows"]))
+        first = evidence["cases"][0]
+        duplicate = dict(first, after=dict(first["after"], t_sec=first["after"]["t_sec"] + 0.01))
+        with self.assertRaises(ValueError):
+            cli.evaluate(raw, report, dict(evidence, cases=evidence["cases"] + [duplicate]))
         for wrong in (dict(evidence, seat="other"), dict(evidence, input_sha256="stale")):
             with self.assertRaises(ValueError):
                 cli.evaluate(raw, report, wrong)

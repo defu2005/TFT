@@ -55,3 +55,9 @@ Tách [kiểm tra điều kiện](../tft-sim/src/tft_sim/vod_legality.py) khỏi
 ## 2026-12-09 · Phân biệt nhặt thưởng và bán quân trên VOD
 
 [Hậu kiểm](../tft-sim/src/tft_sim/vod_legality.py) dùng dấu hiệu quả cầu biến mất khi linh thú tiếp cận, thay đổi ghế, con trỏ và vàng rơi. Giới hạn 1 giây cho chuyển tiếp và 2 giây cho vàng tăng trễ là giả định phân tích. Không suy nguồn chỉ từ vàng hoặc hiệu ứng đồng xu. Chỉ dùng số vàng HUD trước thao tác để kiểm điều kiện. [Mẫu](../manifests/evidence/m1-robin-action-windows.json) · [Kiểm thử](../tft-sim/tests/test_vod_legality.py).
+
+## 2026-12-09 · Phê duyệt kiến trúc và thử ranh giới policy
+
+PO duyệt [kiến trúc](technology-direction.md) và [lịch song song](superpowers/plans/2026-12-08-tft-coach-roadmap.md). Lịch này thay thứ tự khởi động 2A–2C trước đây. Giữ điều kiện nghiệm thu M1–M5. Ưu tiên kiểm luật và split, sau đó đo từng thay đổi bằng đối chứng. Tách vai Teacher và Critic, đánh giá phương án thay thế, huấn luyện policy phân tầng có trí nhớ và đo rủi ro theo hạng. Chỉ tăng compute khi đã chứng minh lợi ích.
+
+[Adapter pilot](../tft-sim/src/tft_sim/public_policy.py) dựng ứng viên từ dữ liệu công khai vì mask mua của TFT_GOAT d5358e94 đọc số bản còn trong pool. Kiểm mask thật sau khi policy trả lời. Ghi riêng từ chối trước khi chuyển PASS, dừng nếu không có PASS. Dùng RNG policy độc lập, trí nhớ mới theo ghế và trận. Giữ runner cũ cho benchmark chẩn đoán. Ranh giới API cùng process chưa cách ly mã không tin cậy. [Test](../tft-sim/tests/test_public_policy.py) · [Pilot](../tft-sim/results/fixed/m1-public-policy-pilot.json).
