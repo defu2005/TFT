@@ -27,3 +27,7 @@ Theo Product Owner, quyền ghi `docs/technology-direction.md` thuộc riêng Ch
 ## 2026-12-09 · Nghiệm thu mỗi giai đoạn
 
 Product Owner yêu cầu orchestrator báo nghiệm thu từng giai đoạn theo kế hoạch. Mỗi kết luận phải gắn với chỉ tiêu khóa trước, kết quả đo, audit độc lập và quyết định có chuyển mốc. [Kế hoạch và mẫu báo cáo](superpowers/plans/2026-12-08-tft-coach-roadmap.md).
+
+## 2026-12-09 · Đích thao tác là giao diện Riot test/PBE
+
+Theo PO, dùng chung mô tả click/drag/scout, hiệu chuẩn từng build từ ảnh và kiểm hậu điều kiện ở lần quan sát kế tiếp. Bước đầu xuất gesture theo layout trong replay. Quyền gửi input thật và độ tương thích live cần xác minh riêng. [CLI](../tools/windows-coach/client_gesture.py) · [Roadmap](superpowers/plans/2026-12-08-tft-coach-roadmap.md).
