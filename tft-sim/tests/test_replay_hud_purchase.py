@@ -76,8 +76,11 @@ def test_xp_batch_requires_a_stable_count_and_verifies_the_full_transition():
     observer = ShopObserver([])
     observer.feed(0, hud, decision, lambda: None)
     assert observer.feed(1, hud, decision, lambda: None)["gesture"]["repeats"] == 3
+    partial = dict(hud, gold=20, xp={"current": 14, "needed": 20})
+    waiting = observer.feed(2, partial, {}, receipt_only=True, wait_for_incomplete=True)
+    assert waiting["status"] == "waiting" and waiting["xpClicksObserved"] == 1
     after = dict(hud, gold=12, level=6, xp={"current": 2, "needed": 36})
-    outcome = observer.feed(2, after, {}, receipt_only=True, wait_for_incomplete=True)["observedOutcome"]
+    outcome = observer.feed(3, after, {}, receipt_only=True, wait_for_incomplete=True)["observedOutcome"]
     assert outcome["status"] == "matches_proposal" and outcome["xpClicks"] == 3
 
 

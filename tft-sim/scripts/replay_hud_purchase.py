@@ -95,6 +95,11 @@ def compare_control(target, before, after, *, repeats=1):
         matches = (same_shop and before.get("xpPrice") == 4 and remaining == balance-4*repeats
                    and (next_level, next_xp["current"]) == expected
                    and (next_level != level or next_xp["needed"] == xp["needed"]))
+        spent = balance-remaining
+        if (same_shop and before.get("xpPrice") == 4 and 0 < spent < 4*repeats and spent % 4 == 0
+                and next_level == level and next_xp["needed"] == xp["needed"]
+                and next_xp["current"] == xp["current"]+spent < xp["needed"]):
+            return {"status": "waiting", "reason": "xp_batch_in_progress", "xpClicksObserved": spent//4}
     result = {"status":"matches_proposal" if matches else "unknown", "goldBefore":balance, "goldAfter":remaining}
     if repeats > 1:
         result["xpClicks"] = repeats
@@ -196,6 +201,8 @@ class ShopObserver:
                                                                  xp.get("current"), xp.get("needed"))))
             self.unchanged_receipts = self.unchanged_receipts + 1 if identical else 0
             if outcome is not None:
+                if outcome["status"] == "waiting":
+                    return {"from": prev_index, "to": index, **outcome}
                 if wait_for_incomplete and outcome.get("reason") == "incomplete_hud":
                     return {"from": prev_index, "to": index, "status": "waiting", "reason": "incomplete_hud"}
                 if "observedSlot" in outcome:

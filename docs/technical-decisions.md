@@ -445,6 +445,8 @@ Từ trạng thái HUD rõ, nếu checkpoint chọn XP, chạy lại policy trê
 
 Cho phép xem xét nhặt orb khi model muốn đưa quân nhưng runner báo không xác nhận được ô trống, sức chứa hoặc vừa thấy thao tác xếp quân không có hiệu lực trên cùng trạng thái. Các ca này từng chặn lệnh nhặt dù lệnh đưa quân không thể gửi. Vẫn giữ lượt nhặt ở sau các lệnh game thực sự có thể gửi. [Runner](../scripts/window-student.py).
 
+Nếu ảnh đầu sau lệnh XP nhiều click chỉ phản ánh một phần nhóm, giữ biên nhận mở trong thời hạn hiện tại khi vàng và XP cùng đổi đúng bội số 4, shop cùng cấp chưa đổi. Ghi số click đã quan sát và chỉ xác nhận trọn nhóm khi HUD thể hiện đủ. Không gửi thêm click trong lúc chờ. [Biên nhận nhóm XP](../tft-sim/scripts/replay_hud_purchase.py) · [Kiểm thử](../tft-sim/tests/test_replay_hud_purchase.py).
+
 ## 2026-12-10 — Ghi can thiệp tiền cảnh và tăng thời gian chờ audit xhigh
 
 Trận đầu của chuỗi `live-series-20261210-02` chốt hạng 2. Tại quãng mất tiền cảnh dài 231,852 giây, orchestrator kích hoạt lại cửa sổ đã chọn và ghi `operator-events.jsonl`. Đưa loại can thiệp này vào audit nếu có log, tiếp tục giữ tổng số can thiệp độc lập ở trạng thái chưa biết. API dùng thời hạn 270 giây sau khi lượt xhigh cũ hết thời gian chờ ở giới hạn mặc định 150 giây. Không gửi lại tự động trong cùng lượt. Bộ điều phối đã dừng đúng ở trận chưa có audit xác minh. [Biên bản](../manifests/evidence/m1-live-normal-recovery-pilot.json) · [Audit](../scripts/live_normal_runner.py).
