@@ -78,3 +78,61 @@ Các tuần tính từ lúc bắt đầu M0. ETA là ngân sách thử nghiệm.
 Chief Architect kiêm Orchestrator chịu trách nhiệm ghi báo cáo tại `docs/handoffs/acceptance/<mốc>.md`, dẫn link trong backlog và handoff hiện hành, đồng thời gửi bản tóm tắt cùng link cho Product Owner trong chat. Khi kết quả chưa đạt vẫn phải báo. Công việc độc lập có thể tiếp tục; mốc phụ thuộc chỉ được đóng sau khi bằng chứng đạt đã được kiểm độc lập.
 
 Mỗi báo cáo dùng bảng **Chỉ tiêu đã khóa | Thực tế | Cỡ mẫu và phạm vi | Đạt/chưa đạt | Bằng chứng**. Ghi ngày, commit/PR, patch, phiên bản model/simulator, nguồn real/synthetic/unknown, lệnh chạy lại, seed hoặc manifest, CPU/GPU-giờ và sai lệch thời gian so với ETA. Kèm tên seat thực hiện và seat kiểm độc lập, giới hạn kết luận, lỗi còn mở, người sửa, hạn thử lại và quyết định chuyển giai đoạn. Nếu không đủ bằng chứng, trạng thái là **chưa đủ dữ liệu**. M0 dùng báo cáo hiện có của PR #188 làm mốc lịch sử.
+
+## Sổ giao việc M1–M5 · bản 09/12/2026
+
+**Điểm bắt đầu.** PR #188 đã có pilot tám ghế, nhãn HP của 160 frame và phép thử flex tổng hợp. PR #190 đã chốt quyền ghi và thủ tục nghiệm thu. Các gói dưới đây là việc dự kiến. Tuần tính từ đầu M0; số ngày trong bảng là công thực hiện ước tính của một seat, có thể chồng lấn. Các cỡ mẫu pilot dùng để phát hiện lỗi và ước lượng phương sai. Chỉ khóa cỡ mẫu đánh giá sức chơi sau pilot.
+
+### M1 · Lịch giao việc sáu tuần đầu
+
+| Gói, chủ trì, công dự kiến | Đầu vào và phạm vi | Đầu ra giao cho ai | Cách chấp nhận hoặc trả về |
+|---|---|---|---|
+| 1A · B1 · 2–3 ngày | Đọc contracts/rulesets/set19, đối chiếu từng phiên bản live, hotfix, PBE với bằng chứng trong VOD. | Bảng patch × shop odds, pool, unlock, vàng, XP, sát thương; mỗi hàng có nguồn và trạng thái xác minh. Giao B2/B4. | P1 chọn một ca sát ranh giới mỗi cơ chế. Trường thiếu bằng chứng vẫn là unknown; loại khỏi phạm vi tuyên bố. |
+| 1B · B3 · 3–5 ngày | Bắt đầu ở 10 segment M0. Lấy thêm VOD có nguồn xác minh khi thiếu thao tác mua, bán, roll, lên cấp hoặc thay unit. | Manifest gồm trận, hotfix, thời điểm trước/sau, hành động nhìn thấy, giá trị cũ/mới và mức chắc chắn. Giao B1/B4. | Hai người đọc độc lập các ca gây đảo quyết định. Ca bất đồng ghi riêng; mỗi trận thuộc duy nhất một tập dữ liệu. |
+| 1C · B2 · 3–5 ngày | Từ giao diện policy trong arena, xác định trường riêng từng ghế, lịch sử quan sát và mask hành động. Có thể dùng fixture trước khi 1A hoàn tất. | Bản ghi mẫu một lượt chọn gồm thời gian, quan sát, hành động hợp lệ, lựa chọn và chi phí. Giao B5/P1. | Đổi thông tin đối thủ chưa nhìn thấy và RNG tương lai; với cùng lịch sử và RNG của policy, hành động hiện tại phải giữ nguyên. |
+| 1D · B1 + B2 · 5–10 ngày | Sau 1A/1C, kiểm chuỗi mua–bán, roll trừ tiền, XP vượt ngưỡng cấp, pool giảm và hoàn trả khi bán. B1 giữ luật, B2 giữ adapter. | Trước/sau của mỗi thao tác, phiên bản patch, test hồi quy cho lỗi thực sự phát hiện. | P1 đối chiếu với 1B. Kiểm biên thiếu tiền, bench đầy, tướng khóa, quân cuối pool. Nếu ca thực chưa có, thu hẹp phạm vi M1 và ghi lý do. |
+| 1E · B4 · 3–5 ngày | Tạo cặp quan sát cùng opening, lần lượt đổi HP, mức tranh bài, đồ và shop. Có đối chứng đổi chi tiết trung tính. | Bộ phát triển và bộ đánh giá do B4 giữ riêng; ghi biến thay đổi, biến giữ nguyên và tập hành động có ý nghĩa. | Bao gồm cả ca giữ bài và ca có thể pivot. Không dùng tần suất pivot hoặc kết quả của một round làm nhãn tối ưu. |
+| 1F · B5 · 4–7 ngày | Chạy baseline chỉ thấy quan sát từ 1C; so với bot scripted cũ trên fixture đã định phiên bản. | Một policy luôn cung cấp hành động hợp lệ trong thời hạn; trace giúp phân biệt lỗi đọc trạng thái, luật, policy và timeout. | P2 chạy từ checkout sạch, kiểm cùng seed tái lập, không thao tác bất hợp lệ. Bot có thông tin đặc quyền chỉ dùng để chẩn đoán. |
+| 1G · P2 · 2–3 ngày | Chạy arena một worker rồi thử 2 và 4 khi RAM cho phép, trên cùng máy và nhóm matchup. | Bảng lobby/giờ tổng, RAM đỉnh, p95/p99 thời gian chọn nước, lỗi và cấu hình máy. | Chọn cấu hình ổn định có throughput tốt nhất; lặp lại mẫu đủ lâu để tách chi phí khởi động. Không ngoại suy từ số seat. |
+
+**Thứ tự ghép.** Tuần 1 đã có baseline M0. Tuần 2 khởi động 1A/B/C/E/G; B5 chạy lại bot cũ. Tuần 3 ghép 1C với 1F và đưa ca đầu từ 1B cho B1. Tuần 4 chạy 1D theo từng cơ chế và cho B4 phân loại các quyết định có thể đảo chiều. Tuần 5 chạy lại full lobby, so sai lệch trên replay và sửa nhóm lỗi lớn nhất. Tuần 6 P1 audit bằng chứng, P2 tái lập và orchestrator đóng phạm vi thực tế. Nếu chỉ xác minh được kinh tế, báo rõ phần shop/board/combat còn mở.
+
+**Lệnh kiểm nhanh.** Từ gốc repo, trong môi trường đã cài dependency theo [README simulator](../../../tft-sim/README.md) và revision TFT_GOAT ghi trong [receipt M0](../../../tft-sim/results/fixed/m0-local-arena-20261209.json):
+
+~~~powershell
+$env:PYTHONPATH = 'tft-sim/src'
+python -m pytest tft-sim/tests/test_macro_flex_pairs.py tft-sim/tests/test_belief_search.py
+python tft-sim/scripts/local_arena_pilot.py --first-seed 193000 --lobbies 16
+~~~
+
+Hai lệnh tái lập mốc tổng hợp cũ. P2 ghi SHA, phiên bản engine, hash trace, số ván kết thúc, số hành động sai và thời gian. M1 cần bổ sung phép đối chiếu VOD thật theo [ma trận fidelity](../../agents/set19-m0-fidelity.md).
+
+### M2–M5 · Gói việc kế tiếp và quyết định đầu tư
+
+| Gói / cửa sổ | Chủ trì, phụ thuộc | Bàn giao và phép quyết định |
+|---|---|---|
+| 2A · Tuần 6–7 | B3/B4, sau 1B/E | Khóa split theo trận/hotfix, đối thủ chưa dùng để học và định nghĩa thế khó/đẹp từ dữ kiện trước quyết định. P1 thử phát hiện trùng frame, trận và nhãn tương lai. |
+| 2B · Tuần 7–9 | B5, sau 1C/F | Train clone có/không lịch sử trên cùng dữ liệu. Báo số hành động từng loại, chất lượng ở trạng thái do chính policy tạo ra, thứ hạng và latency. Nếu chỉ tăng mức giống teacher, giữ baseline trước. |
+| 2C · Tuần 8–10 | B2/B5, sau 1D | Thử search chỉ ở roll/level/pivot. Ghi số nhánh, số diễn biến ngẫu nhiên, ngân sách thời gian và nước dự phòng khi hết hạn. So với policy không search trong cùng deadline. |
+| 2D · Tuần 10–12 | B4/P2, sau 2A/B/C | Pilot đối chứng để ước lượng phương sai theo lobby. Trước lần chấm chính thức, ghi hiệu ứng tối thiểu đáng dùng, dung sai tăng hạng 7–8, số lobby và seed. Báo CI toàn tập và từng nhóm. P1 xác nhận không chọn checkpoint bằng tập chấm. |
+| 3A · Hai tuần đầu sau M2 | B4/B5 | Lập pool gồm bot ép bài, tempo, baseline mạnh và checkpoint cũ. Khóa thêm nhóm đối thủ ngoài league. Chạy một vòng train–đấu–lưu checkpoint–rollback trước khi cấp thêm GPU. |
+| 3B · Tuần thứ 3–6 sau M2 | B5/P2/B1 | So từng thế hệ với policy M2; đo hạng trước đối thủ mới, GPU-giờ, lobby/giờ và lỗi khai thác simulator. B1 lấy trạng thái do policy mới tạo để đối chiếu replay. Nếu lời giải dựa vào sai luật, sửa sim và chạy lại đối chứng. |
+| 3C · Tối đa 2 tuần kế | B4/P1 | Tái đấu ứng viên với nhiều seed và ghế. Bàn giao checkpoint, phiên bản luật, ngân sách suy luận, cách rollback và báo cáo chi phí cho mức cải thiện. Nếu không qua gate M3, chọn thí nghiệm bằng lỗi cụ thể. |
+| 4A · Pilot 2–4 tuần | Orchestrator/B4 sau M3 | Xác nhận môi trường được phép, đối thủ phù hợp, patch, giới hạn thông tin và thời gian. Chốt cách xử lý disconnect, patch đổi giữa đợt và lobby bị loại trước khi biết điểm. |
+| 4B · Theo lịch đối thủ | B4/P1 | Ước lượng số trận từ phương sai pilot; thời gian lịch = số lobby cần / số lobby hợp lệ tổ chức được mỗi tuần. Chấm độc lập, báo CI và nhóm người thực sự đã đấu. Thiếu mẫu thì ghi ngày xem xét lại, giữ nguyên checkpoint. |
+| 5A · Tuần 1–2 sau gate sức chơi | B2/B5 | Nối policy được nghiệm thu vào simulator luyện tập/replay. Một snapshot chuẩn phải dẫn đến cùng hành động như khi AI tự chơi, gồm ca dữ liệu thiếu và hết thời gian. |
+| 5B · Tuần 3–6 | B3/B4/P2 | Pilot Windows với replay shop đổi nhanh và HUD bị che. Đo thời gian màn hình→khuyến nghị, tỷ lệ còn kịp thao tác, số lời khuyên cũ còn hiển thị. Chốt ngưỡng từ thử nghiệm người dùng và nghiệm thu lại trên tập riêng. |
+
+### Điều phối khi thiếu nguồn lực
+
+Mỗi đầu tuần orchestrator cập nhật **gói đang chạy, seat chính/phụ, phụ thuộc, ETA mới và nguyên nhân đổi**. Khi thiếu Colab, B5 chuẩn bị dữ liệu, chạy clone nhỏ và rollout CPU; đưa lượt train GPU về hàng chờ. Khi gateway lỗi, B3 ưu tiên kiểm tay ca quyết định quan trọng, tách backlog nhãn số lượng lớn. Khi nguồn VOD chưa xác minh hotfix, vẫn kiểm kỹ thuật trên set được hỗ trợ nhưng ghi đúng phạm vi. Hai gói chỉ ghép khi schema và test giao nhận đã thống nhất.
+
+### Phiếu nghiệm thu để orchestrator dùng trực tiếp
+
+Lưu một bản theo từng mốc vào `docs/handoffs/acceptance/<mốc>.md`. M0 tham chiếu báo cáo lịch sử. Mỗi chỉ tiêu giữ cùng mẫu số với mục tiêu đã khóa.
+
+| Chỉ tiêu đã khóa / ngày khóa | Thực tế / mẫu số | Set, hotfix, real/synthetic | Pass, fail hoặc thiếu mẫu | Receipt, lệnh, commit |
+|---|---|---|---|---|
+| Ví dụ M1: 0 hành động không hợp lệ trong batch đã đăng ký | Điền số action sai / tổng action và số lobby hoàn tất / dự kiến | Điền phiên bản thực chạy | Điền sau kiểm | Link JSON, seed, PR |
+
+Cuối phiếu ghi: **quyết định chuyển mốc**, phạm vi được phép tuyên bố, giờ CPU/GPU thực dùng, ETA dự kiến/thực tế, seat thực hiện và seat audit. Mỗi mục chưa đạt có nguyên nhân đã kiểm, việc sửa, owner, ngày thử lại. Orchestrator cập nhật backlog/handoff và gửi PO trong chat tóm tắt kết quả cùng link phiếu; không phải chờ PO hỏi tiến độ.
