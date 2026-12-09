@@ -101,3 +101,6 @@ CLI HUD dùng catalog do profile chọn và gắn đúng set. Khi vàng, cấp v
 
 ### 2026-12-09 — Kiểm số bản qua lần mua và ghép sao
 Bộ kiểm giao dịch có thể nhận roster đồng bộ của bàn mình, đếm bản theo sao và theo dõi đúng quân kể cả khi ô shop trống sau mua. Ô che hoặc danh tính thiếu khiến tổng chưa xác minh; sao chưa rõ của quân khác không làm mất bằng chứng cho mục tiêu đã xác định. Sửa producer runtime để chuyển timeBase thực của context cùng PTS/frame đến consumer. Kiểm trên hợp đồng HUD và roster tổng hợp. Chưa nghiệm thu nhận diện roster tự động trên client. [Bộ kiểm](../tools/windows-coach/purchase_replay.py).
+
+### 2026-12-09 — Kiểm nhận diện tướng bằng crop trên bàn từ nhiều VOD
+Chạy descriptor icon hiện có lên crop thân tướng được định vị sẵn trong ba batch W24–26. Kiểm SHA-256 ảnh, chia theo video gốc, loại hash trùng giữa tham chiếu và kiểm tra. Trên 428 crop, 182 có nhãn tên ứng viên; chỉ 20 có lớp tương ứng trong tập tham chiếu và nearest-neighbour khớp 0/182. Nhãn từ phân tích VOD chưa xác minh; đây là phép thử chọn kỹ thuật, không phải kết quả detector có ground truth. Không nối dự đoán này vào quyết định mua. [Phép thử](../packages/local-vision/scripts/benchmark_board_crops.py).
