@@ -113,6 +113,46 @@ def test_audit_short_match_lists_all_actions_in_order_with_field_evidence():
     assert payload["actions"][12]["receipt"]["observedPoint"] == [1230, 643]
 
 
+def test_audit_measures_control_gaps_from_capture_times():
+    events = [
+        {"frame": 0, "captureMonotonicSeconds": 10, "missing": "phase_unverified"},
+        {"frame": 1, "captureMonotonicSeconds": 11, "missing": "recovery_waiting",
+         "recovery": {"status": "waiting", "reason": "augment_feedback_timeout"}},
+        {"frame": 2, "captureMonotonicSeconds": 17, "missing": "recovery_waiting",
+         "recovery": {"status": "waiting", "reason": "augment_feedback_timeout"}},
+        {"frame": 3, "captureMonotonicSeconds": 19,
+         "recovery": {"status": "resumed", "reason": "augment_feedback_timeout"}},
+        {"frame": 4, "captureMonotonicSeconds": 21, "missing": "foreground_unavailable"},
+        {"frame": 5, "captureMonotonicSeconds": 25, "missing": "foreground_unavailable"},
+    ]
+    coverage = audit_payload({}, events)["controlCoverage"]
+    assert coverage["longestRecoveryWaitSeconds"] == 8
+    assert coverage["longestForegroundUnavailableSeconds"] == 4
+    assert coverage["checkpointObservationSeconds"] == 15
+
+
+def test_audit_includes_lobby_receipts_and_recorder_gaps(tmp_path):
+    def write(name, rows):
+        (tmp_path / name).write_text("\n".join(map(json.dumps, rows)), encoding="utf-8")
+
+    write("lobby.jsonl", [
+        {"event": "lobby_dispatch", "action": START, "private": "discard"},
+        {"event": "lobby_dispatch", "action": ACCEPT},
+        {"event": "left_normal_lobby_after_accept", "verifiedGameEntryFrames": 2},
+    ])
+    write("video-frames.jsonl", [
+        {"frame": 0, "videoSeconds": 0, "capturedMonotonicSeconds": 20},
+        {"event": "held_video_frame", "fromFrame": 1, "untilFrame": 4},
+        {"frame": 4, "videoSeconds": 1, "capturedMonotonicSeconds": 21},
+        {"event": "video_finished", "encoderExitCode": 0, "droppedFrames": 0},
+    ])
+    payload = runner.read_audit_payload(tmp_path)
+    assert payload["lobbyEvidence"] == {"normalDispatches": [START, ACCEPT], "verifiedGameEntryFrames": 2}
+    assert payload["videoEvidence"] == {"encoderExitCode": 0, "droppedFrames": 0,
+                                        "lastVideoSeconds": 1, "longestHeldVideoFrameSeconds": .75}
+    assert "private" not in str(payload)
+
+
 def test_video_retains_capture_timeline_across_hud_processing_gaps(tmp_path):
     ffmpeg, ffprobe = shutil.which("ffmpeg"), shutil.which("ffprobe")
     if not ffmpeg or not ffprobe:
