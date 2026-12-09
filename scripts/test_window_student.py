@@ -90,3 +90,55 @@ def test_field_outcome_requires_source_loss_and_one_new_bar_in_destination():
     assert (match["status"],match["observedPoint"],match["unitIdentityVerified"]) == ("matches_proposal",[500,350],False)
     draw.rectangle((360,315,400,317), fill="lime")
     assert module.field_outcome(frame,before,"bench:8",destination)["status"] == "unknown"
+
+def test_delayed_field_feedback_handles_animation_and_expires_late_match():
+    frame = Image.new("RGB", (1280,720))
+    draw = ImageDraw.Draw(frame)
+    draw.point((500,350), fill="gray")
+    draw.rectangle((898,480,938,482), fill="lime")
+    destination = module.FieldDestination(frame,(480,330,520,370))
+    pending = module.PendingField(2,["bench:8"],"bench:8",10.0)
+    assert pending.observe(frame,destination,10.1,1500)["status"] == "waiting"
+    draw.rectangle((898,480,938,482), fill="black")
+    assert pending.observe(frame,destination,10.2,1500)["observation"] == "source_disappeared"
+    draw.rectangle((480,315,520,317), fill="lime")
+    assert pending.observe(frame,destination,10.3,1500)["status"] == "matches_proposal"
+    result = pending.observe(frame,destination,11.5,1500)
+    assert (result["reason"],result["plannedAt"]) == ("field_feedback_timeout",2)
+
+def test_window_loop_emits_one_drag_while_waiting_for_visual_feedback(tmp_path, monkeypatch, capsys):
+    import json
+    from contextlib import nullcontext
+    import numpy as np
+
+    frame = Image.new("RGB", (1280,720))
+    draw = ImageDraw.Draw(frame)
+    for point in ((20,20),(40,40),(500,350)):
+        draw.point(point,fill="gray")
+    draw.rectangle((898,480,938,482),fill="lime")
+    transit = frame.copy()
+    ImageDraw.Draw(transit).rectangle((898,480,938,482),fill="black")
+    landed = transit.copy()
+    ImageDraw.Draw(landed).rectangle((480,315,520,317),fill="lime")
+    reference = tmp_path/"ref.png"
+    frame.save(reference)
+    checkpoint = tmp_path/"student.npz"
+    w = np.zeros((15,32))
+    v = np.zeros((32,26))
+    w[0,0] = v[0,17] = 1
+    np.savez(checkpoint,w=w,v=v)
+    frames = iter([frame,frame,frame,transit,landed])
+    capture = SimpleNamespace(hwnd=1,pid=2,read=lambda:next(frames),same_window=lambda:True)
+    monkeypatch.setattr(module.runpy,"run_path",lambda _: {"WindowCapture":lambda *_:capture})
+    hud = dict(set=19,hudDetected=True,rerollPrice=2,gold=0,level=3,xp={"current":0},
+               hp=100,shopSlots=[{"id":"yunara","price":1}]*5)
+    monkeypatch.setattr(module,"open_reader",lambda _:nullcontext(lambda _: dict(hud)))
+    monkeypatch.setattr(sys,"argv",["window-student","--window-handle","1","--checkpoint",str(checkpoint),
+        "--samples","4","--self-planning","--planning-reference",str(reference),"--view-box","18","18","23","23",
+        "--phase-box","38","38","43","43","--empty-hex-box","480","330","520","370",
+        "--max-refresh-age-ms","20000","--field-feedback-ms","20000"])
+    module.main()
+    records = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    assert [row["fieldOutcome"]["status"] for row in records[1:]] == ["waiting","waiting","matches_proposal"]
+    assert sum("fieldPlan" in row for row in records) == 1
+    assert all("shopPlan" not in row for row in records[1:])

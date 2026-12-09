@@ -128,14 +128,36 @@ def field_outcome(frame, before_targets, source, destination):
     added, removed = set(targets)-before, before-set(targets)
     if not added and not removed:
         return {"status": "unchanged_roster"}
-    if removed == {source} and len(added) == 1:
+    if removed == {source} and not added:
+        return {"status": "source_disappeared"}
+    if removed in (set(), {source}) and len(added) == 1:
         target = next(iter(added))
         x, y = targets[target]
         left, top, right, bottom = destination.box
         if target.startswith("hex:") and left <= x < right and top <= y < bottom:
+            if not removed:
+                return {"status": "destination_appeared"}
             return {"status": "matches_proposal", "source": source, "boardTarget": target,
                     "observedPoint": [x, y], "unitIdentityVerified": False}
     return {"status": "unknown", "reason": "ambiguous_roster_change"}
+
+
+class PendingField:
+    def __init__(self, index, targets, source, started):
+        self.index = index
+        self.targets = targets
+        self.source = source
+        self.started = started
+
+    def observe(self, image, destination, now, timeout_ms):
+        elapsed = (now-self.started)*1000
+        if elapsed >= timeout_ms:
+            outcome = {"status": "unknown", "reason": "field_feedback_timeout"}
+        else:
+            outcome = field_outcome(image, self.targets, self.source, destination)
+            if outcome["status"] in ("unchanged_roster", "source_disappeared", "destination_appeared"):
+                outcome = {"status": "waiting", "observation": outcome["status"]}
+        return dict(outcome, plannedAt=self.index, elapsedMs=round(elapsed, 2))
 
 
 def verify_planning_frame(capture, original, decision, *, recheck=None, context=None):
@@ -196,11 +218,15 @@ def main():
     p.add_argument("--phase-box", type=int, nargs=4, help="planning indicator L T R B in reference pixels")
     p.add_argument("--empty-hex-box", type=int, nargs=4,
                    help="labeled empty own-board cell in planning reference, L T R B with drop point at center")
+    p.add_argument("--field-feedback-ms", type=float, default=1500,
+                   help="maximum time to associate observed movement with a dry-run drag plan")
     args = p.parse_args()
     if args.ocr_worker:
         return ocr_worker()
     if not math.isfinite(args.max_refresh_age_ms) or args.max_refresh_age_ms <= 0:
         p.error("--max-refresh-age-ms must be positive and finite")
+    if not math.isfinite(args.field_feedback_ms) or args.field_feedback_ms <= 0:
+        p.error("--field-feedback-ms must be positive and finite")
     if not args.window_handle or not args.checkpoint or not args.self_planning or args.samples < 1:
         p.error("Specify HWND, checkpoint, --self-planning and a positive sample count")
     if not args.planning_reference or not args.view_box or not args.phase_box:
@@ -231,11 +257,12 @@ def main():
                 record["missing"] = reason
                 record["unresolvedPlan"] = observer.finish(reason)
                 observer = ShopObserver(observer.boxes)
-            else:
-                if pending_field:
-                    at, targets, source = pending_field
-                    record["fieldOutcome"] = dict(field_outcome(image, targets, source, destination), plannedAt=at)
+            elif pending_field is not None:
+                outcome = pending_field.observe(image, destination, captured, args.field_feedback_ms)
+                record["fieldOutcome"] = outcome
+                if outcome["status"] != "waiting":
                     pending_field = None
+            else:
                 hud = read(image)
                 recognized = time.perf_counter()
                 decision = (frame_proposal(image, hud, model) if capture.same_window()
@@ -281,7 +308,8 @@ def main():
                             if reason:
                                 field = {"status": "replan", "reason": reason}
                     if field["status"] == "planned":
-                        pending_field = index, decision["rosterTargets"], field["gesture"]["target"]
+                        pending_field = PendingField(index, decision["rosterTargets"], field["gesture"]["target"],
+                                                     time.perf_counter())
                     record["fieldPlan"] = field
                 record.update(hud=hud, decision=decision, shopPlan=plan, ocrMs=round((recognized-captured)*1000,2),
                               policyMs=round((policy_end-recognized)*1000,2),
@@ -292,7 +320,7 @@ def main():
                 if final := observer.finish(record.get("missing", "sample_limit")):
                     record["unresolvedPlan"] = final
             if pending_field and ("missing" in record or index+1 == args.samples):
-                record["unresolvedFieldPlan"] = {"plannedAt": pending_field[0], "status": "unknown",
+                record["unresolvedFieldPlan"] = {"plannedAt": pending_field.index, "status": "unknown",
                                                  "reason": record.get("missing", "sample_limit")}
                 pending_field = None
             print(json.dumps(record), flush=True)
