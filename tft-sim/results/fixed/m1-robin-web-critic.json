@@ -1,0 +1,478 @@
+{
+  "input_sha256": "65a740caa0a8f57459e76961adb9b6bbf973fa21b90feac6f33fe6ac06a2e6e6",
+  "match_id": "robin-pov-01",
+  "teacher_model": "gpt-6.2-sol",
+  "decisions": [
+    {
+      "seq": 3,
+      "teacher_action": "buy_1",
+      "critic": {
+        "cache_key": "36ccd211324fc830ac2873a842582a029a63ddda195034fad925347b9c910134",
+        "cache_hit": false,
+        "output": {
+          "action": "buy_1",
+          "alternative": "hold",
+          "rationale": "Có 5 vàng, 100 máu và chuỗi thắng +1. Shop có hai Yunara giá 1 vàng, mua trước một bản mở cơ hội tạo cặp với chi phí thấp, linh hoạt hơn giữ vàng hoàn toàn.",
+          "risk": "Có thể chậm mốc lợi tức 10 vàng nếu Yunara không phù hợp đội hình.",
+          "plan": "Kiểm tra đội hình và hàng chờ, cân nhắc mua Yunara ở ô 4 để tạo cặp. Dừng mua nếu không có giá trị nâng cấp, không roll.",
+          "switch_if": "Yunara không phù hợp đội hình hiện tại và giữ vàng giúp đạt mốc lợi tức 10 vàng sớm hơn.",
+          "confidence": "medium",
+          "unknowns": [
+            "Danh tính và cấp sao các tướng trên sân",
+            "Danh tính tướng hàng chờ",
+            "Tương thích tộc hệ của Yunara",
+            "Sức mạnh đối thủ",
+            "Thu nhập vòng tiếp theo"
+          ],
+          "facts": [
+            {
+              "seq": 3,
+              "field": "gold",
+              "value": 5
+            },
+            {
+              "seq": 3,
+              "field": "hp",
+              "value": 100
+            },
+            {
+              "seq": 3,
+              "field": "streak",
+              "value": 1
+            },
+            {
+              "seq": 3,
+              "field": "bench_count",
+              "value": 3
+            }
+          ],
+          "evidence_seq": [
+            3
+          ]
+        },
+        "billed_run_usage": null
+      },
+      "agreement": true,
+      "teacher_alternative": "hold"
+    },
+    {
+      "seq": 7,
+      "teacher_action": "hold",
+      "critic": {
+        "cache_key": "a8129ecb7afa85e5733bec36a862ef79f4d1fd98bf1d4ad2073a1b2d7862952d",
+        "cache_hit": false,
+        "output": {
+          "action": "buy_3",
+          "alternative": "hold",
+          "rationale": "Seq 7 có hai Katarina giá 1 vàng, tạo cơ hội tích cặp chỉ với 2 vàng mà vẫn giữ mốc lợi tức 30. Với 88 máu, ưu tiên mua có chọn lọc thay vì roll hoặc giữ toàn bộ vàng.",
+          "risk": "Katarina có thể không phù hợp đội hình hiện tại, chiếm ghế dự bị và làm chậm tích vàng lên mốc 40.",
+          "plan": "Mua tiếp buy_4 nếu cửa hàng không đổi và còn thời gian. Dừng ở 33 vàng, không roll, đánh giá lại sau giao tranh.",
+          "switch_if": "Chọn hold nếu xác nhận Katarina không phù hợp hướng đội hình hoặc không còn đủ thời gian mua cặp.",
+          "confidence": "medium",
+          "unknowns": [
+            "Danh sách tướng và cấp sao hiện tại",
+            "Tướng cụ thể trên ghế dự bị",
+            "Mức độ phù hợp của Katarina với đội hình",
+            "Sức mạnh đối thủ",
+            "Lõi nâng cấp"
+          ],
+          "facts": [
+            {
+              "seq": 7,
+              "field": "gold",
+              "value": 35
+            },
+            {
+              "seq": 7,
+              "field": "hp",
+              "value": 88
+            },
+            {
+              "seq": 7,
+              "field": "bench_count",
+              "value": 5
+            },
+            {
+              "seq": 7,
+              "field": "planning_seconds",
+              "value": 7
+            }
+          ],
+          "evidence_seq": [
+            7
+          ]
+        },
+        "billed_run_usage": null
+      },
+      "agreement": false,
+      "teacher_alternative": "buy_3"
+    },
+    {
+      "seq": 9,
+      "teacher_action": "level",
+      "critic": {
+        "cache_key": "50e319db078907abaddb5fd7b84dccc10eb79f278b5f3e73453be6e0d25e1e42",
+        "cache_hit": false,
+        "output": {
+          "action": "level",
+          "alternative": "roll",
+          "rationale": "Ở 4-1 có 110 vàng, 80 máu và chuỗi thắng 3. Cấp 6 đã kín 6/6 ô, còn 5 tướng dự bị. Lên cấp 7 mở thêm ô triển khai, tăng tiềm năng sức mạnh ổn định hơn roll ngẫu nhiên khi chưa xác nhận các cặp tướng.",
+          "risk": "Tốn vàng mua kinh nghiệm và có thể không tăng đáng kể sức mạnh nếu tướng dự bị không phù hợp.",
+          "plan": "Lên cấp 7, kiểm tra tướng dự bị để bổ sung đội hình. Ưu tiên giữ ít nhất 50 vàng; chỉ roll nếu đội hình thiếu sức mạnh.",
+          "switch_if": "Xác nhận có nhiều cặp tướng chủ lực gần nâng sao nhưng không có tướng dự bị phù hợp để bổ sung ô mới.",
+          "confidence": "high",
+          "unknowns": [
+            "Danh sách và số sao tướng trên sân",
+            "Danh sách tướng dự bị và các cặp chờ nâng sao",
+            "Trang bị cụ thể và lõi nâng cấp",
+            "Sức mạnh đội hình đối thủ"
+          ],
+          "facts": [
+            {
+              "seq": 9,
+              "field": "gold",
+              "value": 110
+            },
+            {
+              "seq": 9,
+              "field": "xp",
+              "value": "10/36"
+            },
+            {
+              "seq": 9,
+              "field": "board_unit_count",
+              "value": 6
+            },
+            {
+              "seq": 9,
+              "field": "bench_count",
+              "value": 5
+            }
+          ],
+          "evidence_seq": [
+            9
+          ]
+        },
+        "billed_run_usage": null
+      },
+      "agreement": true,
+      "teacher_alternative": "hold"
+    },
+    {
+      "seq": 10,
+      "teacher_action": "field_unit",
+      "critic": {
+        "cache_key": "fd23685a7ed020bc4d0cf4e19e6836b4359d33534d971ba917a2df5141ceddf2",
+        "cache_hit": false,
+        "output": {
+          "action": "field_unit",
+          "alternative": "level",
+          "rationale": "Ở seq 10, bàn mới có 6/7 quân, dự bị 8 quân, 84 vàng và chuỗi thắng +3. Thêm quân miễn phí giúp tăng tempo ngay mà không cần tiêu vàng lên cấp 8.",
+          "risk": "Quân dự bị có thể không phù hợp đội hình; trì hoãn cấp 8 có thể bỏ lỡ cơ hội tăng sức mạnh đáng kể.",
+          "plan": "Lấp đủ 7/7 quân, ưu tiên kích hệ hoặc bổ sung chống chịu, sát thương. Giữ kinh tế nếu bàn đủ mạnh; dừng chi tiêu khi chưa xác định được nâng cấp hiệu quả.",
+          "switch_if": "Bàn đã đủ 7/7, còn quân dự bị mạnh có thể triển khai ngay và đủ vàng lên cấp 8.",
+          "confidence": "high",
+          "unknowns": [
+            "Danh tính và cấp sao quân dự bị",
+            "Cấp sao đội hình hiện tại",
+            "Sức mạnh đối thủ",
+            "Khả năng kích thêm hệ",
+            "Chi phí lên cấp 8 chính xác"
+          ],
+          "facts": [
+            {
+              "seq": 10,
+              "field": "board_unit_count",
+              "value": 6
+            },
+            {
+              "seq": 10,
+              "field": "board_capacity",
+              "value": 7
+            },
+            {
+              "seq": 10,
+              "field": "bench_count",
+              "value": 8
+            },
+            {
+              "seq": 10,
+              "field": "gold",
+              "value": 84
+            }
+          ],
+          "evidence_seq": [
+            10
+          ]
+        },
+        "billed_run_usage": null
+      },
+      "agreement": true,
+      "teacher_alternative": "level"
+    },
+    {
+      "seq": 13,
+      "teacher_action": "field_unit",
+      "critic": {
+        "cache_key": "89cf96e02bc70710bf88cb49b762adc67a960b7d150b8145cd900c0eb128a443",
+        "cache_hit": false,
+        "output": {
+          "action": "field_unit",
+          "alternative": "roll",
+          "rationale": "Seq 13 có 7/8 tướng trên sân, 5 tướng dự bị, 44 vàng, 80 máu và chuỗi thắng 4. Bổ sung tướng miễn phí tăng sức mạnh tức thì, giữ kinh tế tốt hơn roll khi chưa biết nâng cấp cần tìm.",
+          "risk": "Tướng dự bị có thể yếu hoặc không bổ sung tộc hệ hữu ích, bỏ lỡ cơ hội tìm nâng cấp bằng roll.",
+          "plan": "Đưa tướng dự bị phù hợp nhất lên sân, ưu tiên kích hệ hoặc bổ sung chống chịu. Dừng chi tiêu khi đủ 8/8 và không có nâng cấp rõ ràng; tích lại 50 vàng.",
+          "switch_if": "Không có tướng dự bị hữu ích, cửa hàng hiện tại không có nâng cấp phù hợp và đội hình thiếu sức mạnh rõ rệt.",
+          "confidence": "high",
+          "unknowns": [
+            "Danh tính và cấp sao tướng dự bị",
+            "Cấp sao đội hình hiện tại",
+            "Các cặp tướng chờ nâng cấp",
+            "Sức mạnh đối thủ",
+            "Khả năng kích thêm tộc hệ"
+          ],
+          "facts": [
+            {
+              "seq": 13,
+              "field": "board_unit_count",
+              "value": 7
+            },
+            {
+              "seq": 13,
+              "field": "board_capacity",
+              "value": 8
+            },
+            {
+              "seq": 13,
+              "field": "bench_count",
+              "value": 5
+            },
+            {
+              "seq": 13,
+              "field": "gold",
+              "value": 44
+            }
+          ],
+          "evidence_seq": [
+            13
+          ]
+        },
+        "billed_run_usage": null
+      },
+      "agreement": true,
+      "teacher_alternative": "roll"
+    },
+    {
+      "seq": 18,
+      "teacher_action": "hold",
+      "critic": {
+        "cache_key": "6ae7c6190ea9d0e4ee48ba4f9c34d0a40ac03c1e1198625ea39e5f1042c367a3",
+        "cache_hit": false,
+        "output": {
+          "action": "hold",
+          "alternative": "roll",
+          "rationale": "Giữ mốc 50 vàng có lợi hơn roll khi còn 72 máu, chuỗi thắng +1, đủ 8/8 tướng và chỉ còn 6 giây chuẩn bị. Chưa có bằng chứng cần nâng cấp khẩn cấp.",
+          "risk": "Có thể mất tempo ở giai đoạn 5-1 nếu đối thủ đã hoàn thiện đội hình mạnh hơn.",
+          "plan": "Giữ 50 vàng qua vòng này. Vòng sau kiểm tra các cặp tướng và scout; nếu cần nâng cấp, roll đến khi đội hình ổn định hoặc chạm 30 vàng.",
+          "switch_if": "Roll ngay nếu xác nhận có nhiều cặp tướng chủ lực hoặc chống chịu cần nâng cấp và còn đủ thời gian thao tác.",
+          "confidence": "medium",
+          "unknowns": [
+            "Danh sách và cấp sao tướng trên sân",
+            "Các cặp tướng trên hàng chờ",
+            "Trang bị cụ thể và lõi nâng cấp",
+            "Sức mạnh đội hình đối thủ",
+            "Mức sát thương nhận khi thua"
+          ],
+          "facts": [
+            {
+              "seq": 18,
+              "field": "gold",
+              "value": 50
+            },
+            {
+              "seq": 18,
+              "field": "hp",
+              "value": 72
+            },
+            {
+              "seq": 18,
+              "field": "board_unit_count",
+              "value": 8
+            },
+            {
+              "seq": 18,
+              "field": "planning_seconds",
+              "value": 6
+            }
+          ],
+          "evidence_seq": [
+            18
+          ]
+        },
+        "billed_run_usage": null
+      },
+      "agreement": true,
+      "teacher_alternative": "roll"
+    },
+    {
+      "seq": 22,
+      "teacher_action": "field_unit",
+      "critic": {
+        "cache_key": "defc784e47b2f7d44272a0d5b744c721824d2d2c2bbb2bb79e7204418d3c5e4d",
+        "cache_hit": false,
+        "output": {
+          "action": "field_unit",
+          "alternative": "roll",
+          "rationale": "Cấp 9 nhưng mới có 8/9 tướng, hàng chờ có 5 tướng. Đưa thêm tướng vào sân tăng sức mạnh ngay mà không tốn vàng, hiệu quả hơn roll khi chỉ còn 23 vàng.",
+          "risk": "Tướng hàng chờ có thể yếu, không kích hệ hoặc chiếm vị trí của tướng mạnh hơn sau đó.",
+          "plan": "Lấp đủ 9/9, ưu tiên tướng mạnh hoặc bổ sung hệ. Scout đối thủ, giữ tối thiểu 20 vàng nếu đội hình đủ ổn định.",
+          "switch_if": "Kiểm tra thấy toàn bộ tướng hàng chờ quá yếu hoặc không phù hợp, cần roll tìm tướng bổ sung sức mạnh.",
+          "confidence": "high",
+          "unknowns": [
+            "Danh sách và số sao tướng trên sân",
+            "Danh sách và số sao tướng hàng chờ",
+            "Trang bị cụ thể",
+            "Sức mạnh đối thủ",
+            "Khả năng kích thêm hệ"
+          ],
+          "facts": [
+            {
+              "seq": 22,
+              "field": "board_capacity",
+              "value": 9
+            },
+            {
+              "seq": 22,
+              "field": "board_unit_count",
+              "value": 8
+            },
+            {
+              "seq": 22,
+              "field": "bench_count",
+              "value": 5
+            },
+            {
+              "seq": 22,
+              "field": "gold",
+              "value": 23
+            }
+          ],
+          "evidence_seq": [
+            22
+          ]
+        },
+        "billed_run_usage": null
+      },
+      "agreement": true,
+      "teacher_alternative": "buy_5"
+    },
+    {
+      "seq": 25,
+      "teacher_action": "scout",
+      "critic": {
+        "cache_key": "e40025d0c89cc8f41782684b9f0b6c1633810b35fce37b0d7da869d7cbbe7bd3",
+        "cache_hit": false,
+        "output": {
+          "action": "roll",
+          "alternative": "hold",
+          "confidence": "medium",
+          "rationale": "Đã cấp 9, còn 5 người chơi và 56 máu, giảm 16 máu kể từ seq 24. Roll một lần để tìm nâng cấp có giá trị hơn giữ vàng ở giai đoạn 5-6. Chi phí 2 vàng chưa làm giảm mốc lợi tức hiện tại từ 29 xuống 27.",
+          "risk": "Có thể bỏ qua tướng tạo cặp trong shop hiện tại hoặc tốn vàng mà không cải thiện đội hình.",
+          "plan": "Đối chiếu shop mới với bàn và hàng chờ, ưu tiên nâng cấp trực tiếp. Dừng khi đội hình mạnh lên rõ rệt hoặc còn 20 vàng.",
+          "switch_if": "Chuyển sang hold nếu kiểm tra thấy chủ lực và chống chịu đã nâng cấp tốt, không có cặp tiềm năng cần hoàn thiện và đội hình đủ sức thắng các đối thủ còn lại.",
+          "unknowns": [
+            "Danh tính và cấp sao từng tướng trên bàn",
+            "Danh tính tướng hàng chờ",
+            "Trang bị cụ thể của chủ lực và chống chịu",
+            "Sức mạnh đội hình các đối thủ còn lại",
+            "Khả năng nâng cấp từ shop hiện tại"
+          ],
+          "facts": [
+            {
+              "seq": 24,
+              "field": "hp",
+              "value": 72
+            },
+            {
+              "seq": 25,
+              "field": "hp",
+              "value": 56
+            },
+            {
+              "seq": 25,
+              "field": "gold",
+              "value": 29
+            },
+            {
+              "seq": 25,
+              "field": "players_alive",
+              "value": 5
+            }
+          ],
+          "evidence_seq": [
+            24,
+            25
+          ]
+        },
+        "billed_run_usage": null
+      },
+      "agreement": false,
+      "teacher_alternative": "roll"
+    },
+    {
+      "seq": 29,
+      "teacher_action": "roll",
+      "critic": {
+        "cache_key": "6265587ab474c273e07b84f729962d1bcd28f27da7ad4096116fd2e83201e185",
+        "cache_hit": false,
+        "output": {
+          "action": "roll",
+          "alternative": "buy_2",
+          "rationale": "Chỉ còn 2 người, 7 máu và chuỗi thua 3. Với 16 vàng, roll tìm nâng cấp trực tiếp có giá trị hơn mua Zeri 5 vàng khi chưa xác nhận độ phù hợp đội hình. Không cần giữ lợi tức.",
+          "risk": "Roll có thể không ra tướng cần thiết và làm mất cơ hội mua Zeri hiện tại.",
+          "plan": "Roll tìm nâng cấp chủ lực hoặc chống chịu, ưu tiên sức mạnh tức thời. Dừng khi hết khả năng nâng cấp bằng vàng còn lại hoặc sắp hết thời gian chuẩn bị.",
+          "switch_if": "Mua Zeri nếu xác nhận cô có thể hoàn thành nâng cấp hoặc thay thế trực tiếp một tướng yếu trên sân.",
+          "confidence": "medium",
+          "unknowns": [
+            "Danh sách tướng và cấp sao hiện tại",
+            "Các cặp tướng trên hàng chờ",
+            "Trang bị cụ thể",
+            "Sức mạnh và vị trí đội hình đối thủ",
+            "Khả năng Zeri cải thiện đội hình"
+          ],
+          "facts": [
+            {
+              "seq": 28,
+              "field": "hp",
+              "value": 25
+            },
+            {
+              "seq": 29,
+              "field": "hp",
+              "value": 7
+            },
+            {
+              "seq": 29,
+              "field": "gold",
+              "value": 16
+            },
+            {
+              "seq": 29,
+              "field": "players_alive",
+              "value": 2
+            }
+          ],
+          "evidence_seq": [
+            28,
+            29
+          ]
+        },
+        "billed_run_usage": null
+      },
+      "agreement": true,
+      "teacher_alternative": "buy_2"
+    }
+  ],
+  "disagreements": 2,
+  "critic_backend": "GPT Web gateway / verified extra_high"
+}

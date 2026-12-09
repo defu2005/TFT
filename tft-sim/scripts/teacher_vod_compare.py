@@ -32,13 +32,13 @@ def query(model, prompt):
     return {"output": json.loads(reply), "usage": usage}
 
 
-def decision(model, prompt, cache, allowed_seqs, *, cache_only=False, visible=None, cutoff=None):
-    key = hashlib.sha256(json.dumps(["codex-exec-v1", model, prompt], ensure_ascii=False).encode()).hexdigest()
+def decision(model, prompt, cache, allowed_seqs, *, cache_only=False, visible=None, cutoff=None, backend=None, namespace="codex-exec-v1"):
+    key = hashlib.sha256(json.dumps([namespace, model, prompt], ensure_ascii=False).encode()).hexdigest()
     path = cache / (key + ".json")
     hit = path.is_file()
     if cache_only and not hit:
         raise FileNotFoundError(f"Missing cached teacher response {key}")
-    record = json.loads(path.read_text("utf8")) if hit else query(model, prompt)
+    record = json.loads(path.read_text("utf8")) if hit else (backend or query)(model, prompt)
     answer = record["output"]
     if visible is not None:
         validate_explanation(answer, visible, cutoff, available_choices(visible[cutoff]))

@@ -65,3 +65,9 @@ B2 sửa xử lý alias của chính người chơi, B4 bổ sung kiểm thử f
 [Roadmap đang áp dụng](../superpowers/plans/2026-12-08-tft-coach-roadmap.md) · [Kiến trúc](../technology-direction.md) · [Bằng chứng M1](m1-interaction-contract.md). M0 hoàn thành phần hạ tầng. Xác minh Set 19 vẫn mở. B4/P1 ưu tiên khóa quy tắc split trước thử nghiệm tiếp. B1 kiểm shop và pool theo patch. B2 bổ sung lịch sử scout, kiểm logits và parity giữa ứng viên công khai với hành động thực thi. B3 tách dữ liệu quan sát và hậu kiểm. B5 kế thừa BC sau audit feature. P2 đo worker khi bật kiểm luật. Gateway chuẩn bị Critic độc lập. Đây là phân công kế hoạch, chưa xác nhận worker đang chạy.
 
 Pilot 1C/1F dùng play_public. Đường play cũ còn nhận env nên chỉ dùng chẩn đoán. Cấm lấy kết quả bốn lobby tổng hợp làm nghiệm thu M1 hoặc sức chơi. Chưa mở tập kín, chưa duyệt scale M3.
+
+### M1 · Ca sau PR 193
+
+- GPT Web là worker Critic. Client gửi extra_high mặc định, tương ứng Extra High. Đã kiểm 9 câu trả lời ở 9 mốc, replay 9/9 cache. Tại 3-2 teacher giữ vàng và critic mua Katarina ô 3. Tại 5-6 teacher scout và critic roll. [Báo cáo](../../tft-sim/results/fixed/m1-robin-web-critic.json).
+- PO chọn sopen cho OmniRoute. Dùng combo tft-sopen-coder cho coding/review và tft-sopen-vision cho video. Ghi tên route thực sự trả lời trước khi ghi hoàn thành. Sự cố 401 của credential nguồn sopen khác với 401 của connector quản trị OmniRoute.
+- B2 đã chạy lại pilot tổng hợp với callable riêng từng ghế. B3/B4 đã cách ly 4 artifact của 1 trận đã lộ. B1 đối chiếu sáu ruleset, ghi bốn tướng tier 5 giá 7. M1 còn cần match độc lập có hotfix đã xác minh và kiểm luật từ chuyển trạng thái thật. [Đối chiếu](../agents/m1-set19-rule-reconciliation.md) · [Split](../../manifests/evidence/m1-split-policy.json).

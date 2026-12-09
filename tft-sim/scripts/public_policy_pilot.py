@@ -1,10 +1,11 @@
 """Reproducible smoke test only. No model selection or strength claim."""
 import json
+from functools import partial
 from pathlib import Path
 
 import tft_goat
 from local_arena_pilot import new_env, revision
-from tft_sim.public_policy import play_public, random_public, tempo_public
+from tft_sim.public_policy import play_public_factories, random_public, tempo_public
 
 
 def pilot():
@@ -13,7 +14,8 @@ def pilot():
         raise ValueError("Unexpected TFT_GOAT revision")
     runs = []
     for seed in (193100, 193101, 193102, 193103, 193100):
-        result, rejects = play_public(new_env(), seed, tempo_public, random_public, policy_seed=17)
+        result, rejects = play_public_factories(new_env(), seed, lambda: partial(tempo_public),
+                                      lambda: partial(random_public), policy_seed=17)
         placements = result.placements_a + result.placements_b
         if not result.completed or sorted(placements) != list(range(1, 9)) or any(result.illegal.values()):
             raise ValueError("Incomplete or invalid lobby")

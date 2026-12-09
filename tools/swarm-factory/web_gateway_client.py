@@ -121,7 +121,7 @@ def complete(
     prompt: str,
     base_url: str = DEFAULT_BASE_URL,
     api_key: str | None = None,
-    thinking_mode: str = "extended",
+    thinking_mode: str = "extra_high",
     tools: list[str] | None = None,
     conversation_id: str | None = None,
     timeout_s: float = 150.0,
@@ -140,7 +140,7 @@ def complete(
 
     payload: dict[str, Any] = {
         "messages": [{"role": "user", "content": prompt}],
-        "thinking_mode": thinking_mode,
+        "thinking_mode": "extra_high" if thinking_mode == "xhigh" else thinking_mode,
     }
     if tools:
         payload["tools"] = [str(t).strip() for t in tools if str(t).strip()]
@@ -184,7 +184,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--search")
     parser.add_argument("--prompt")
     parser.add_argument("--prompt-file", type=Path)
-    parser.add_argument("--thinking-mode", default="extended")
+    parser.add_argument("--thinking-mode", default="extra_high")
     parser.add_argument("--with-tools", default="")
     parser.add_argument("--conversation-id")
     parser.add_argument("--timeout-s", type=float, default=150.0)

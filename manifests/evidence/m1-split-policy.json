@@ -1,0 +1,13 @@
+{
+  "schema": "tft.vod-split.v1",
+  "scope": "M1 teacher and action-window artifacts for the publicly examined Robin POV, including its W24 excerpt. Metadata only; future evaluation must use independent matches and sources.",
+  "grouping": "Use a stable match_id across all seats, derived clips and versions. Use a source_id shared by all re-encodes/crops of that recording. Conservatively keep a source in a single split. Pin hotfix_id to a verified patch+hotfix. One match cannot have two hotfix IDs. Different matches on the same hotfix may be evaluated separately.",
+  "exposure": "Exposure is permanent for the match, source and known checksums. Unknown provenance stays in quarantine. Exposed material can support exploratory development outside patch-specific comparisons. No claim is made about frame hash coverage: the artifact hashes below identify UTF-8 JSON bytes normalized to LF across Git checkouts, not the original media.",
+  "usage": "python tft-sim/scripts/vod_split.py [additional_public_metadata.json]. Add future record IDs, verified canonical IDs, exposure flags, artifact SHA-256s, and frame SHA-256s when available; never supply sealed payloads. An independent custodian must reconcile aliases and newly collected provenance. Digest equality detects exact duplication only.",
+  "records": [
+    {"record_id":"m1-teacher-robin.json","source_id":"youtube:x_6RT4-gby0","match_id":"robin-pov-01","hotfix_id":null,"split":"quarantine","exposed":true,"artifact_sha256":"28a4f02c0bb364452a417211f5525b03c90178523ae1b4f81a21f2c28722fd8c"},
+    {"record_id":"m1-teacher-robin-rich.json","source_id":"youtube:x_6RT4-gby0","match_id":"robin-pov-01","hotfix_id":null,"split":"quarantine","exposed":true,"artifact_sha256":"65a740caa0a8f57459e76961adb9b6bbf973fa21b90feac6f33fe6ac06a2e6e6"},
+    {"record_id":"m1-robin-action-windows.json","source_id":"youtube:x_6RT4-gby0","match_id":"robin-pov-01","hotfix_id":null,"split":"quarantine","exposed":true,"artifact_sha256":"ba48eeae470ee63bf3cf7e5d5ed17a9522904133feb14295ba7258194431d756"},
+    {"record_id":"m1-teacher-w24-segment.json","source_id":"youtube:x_6RT4-gby0","match_id":"robin-pov-01","original_match_alias":"youtube-x_6RT4-gby0-late60s","hotfix_id":null,"split":"quarantine","exposed":true,"artifact_sha256":"e37211d79b30535b0f1b70a00760fff202fd6a90f089f27641bf45c276800f17"}
+  ]
+}

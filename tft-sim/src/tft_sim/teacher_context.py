@@ -3,7 +3,7 @@ import json
 import re
 
 
-def teacher_prompt(match_id, seat, events, decision_seq, choices, *, legacy=False):
+def teacher_prompt(match_id, seat, events, decision_seq, choices, *, legacy=False, critic=False):
     """seq is the order information became visible to this seat, including the current frame."""
     if type(decision_seq) is not int or decision_seq < 0:
         raise ValueError("Invalid decision sequence")
@@ -24,7 +24,13 @@ def teacher_prompt(match_id, seat, events, decision_seq, choices, *, legacy=Fals
     payload = {"timeline": [{"seq": seq, "observed": obs} for seq, obs in timeline],
                "legal_choices": choices}
     if not legacy:
-        return EXPLAIN + json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        instructions = EXPLAIN
+        if critic:
+            instructions = instructions.replace("Offline TFT teacher.", "Independent offline TFT critic v1.")
+            instructions += ("Consider alternative plans and the uncertainty in their opportunity costs. "
+                             "Choose your own "
+                             "first move and explain its downside. Use only the supplied history.\n")
+        return instructions + json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
     return ("You are an offline TFT strategy teacher. Use only this seat's observations "
             "available through the final event. Scout sightings can go stale. Missing facts "
             "are unknown. Return JSON with action, alternative (distinct legal choices), "

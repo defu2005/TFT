@@ -1,6 +1,7 @@
 """Seat-local pilot for TFT_GOAT d5358e94. In-process API boundary, not a sandbox."""
 from dataclasses import dataclass
 from random import Random
+from functools import partial
 
 from tft_sim.tftgoat import play
 
@@ -60,17 +61,26 @@ def candidates(o):
     return tuple(ids)
 
 
-def bridge(policy, policy_seed, rejected):
-    """Policies must be stateless functions. Store all recurrence in the supplied memory."""
-    memories, streams = {}, {}
+def factory_bridge(policy_factory, policy_seed, rejected, *, policy_instances=None):
+    """Construct a separate policy per seat. Factories must return fresh callables.
+
+    The public API isolates callable-local state, memory and randomness. Trusted
+    factory implementations can share immutable weights; Python globals are not isolated.
+    """
+    contexts = {}
+    instances = {} if policy_instances is None else policy_instances
 
     def step(env, seat, _raw, mask, _engine_rng):
         obs = observe(env._state, seat)
         legal = candidates(obs)
-        if seat not in streams:
-            streams[seat] = Random(f"{policy_seed}/{seat}")
-            memories[seat] = {}
-        action = policy(obs, legal, memories[seat], streams[seat])
+        if seat not in contexts:
+            policy = policy_factory()
+            if not callable(policy) or id(policy) in instances:
+                raise ValueError("A policy factory must return a fresh callable per seat")
+            instances[id(policy)] = policy
+            contexts[seat] = (policy, {}, Random(f"{policy_seed}/{seat}"))
+        policy, memory, stream = contexts[seat]
+        action = policy(obs, legal, memory, stream)
         if type(action) is not int or action not in legal:
             raise ValueError("Action outside public candidates")
         if not mask[action]:
@@ -83,12 +93,24 @@ def bridge(policy, policy_seed, rejected):
     return step
 
 
-def play_public(env, seed, policy_a, policy_b, *, policy_seed):
-    """Use fresh per-seat memory and policy randomness independent of the lobby seed."""
+def play_public_factories(env, seed, factory_a, factory_b, *, policy_seed):
+    """Factories are invoked once per active seat, again on each new lobby."""
     rejected = []
-    result = play(env, seed, bridge(policy_a, policy_seed, rejected),
-                  bridge(policy_b, policy_seed, rejected))
+    instances = {}
+    result = play(env, seed, factory_bridge(factory_a, policy_seed, rejected, policy_instances=instances),
+                  factory_bridge(factory_b, policy_seed, rejected, policy_instances=instances))
     return result, rejected
+
+
+def bridge(policy, policy_seed, rejected):
+    """Historical API for stateless callbacks, with recurrent state in the memory argument."""
+    return factory_bridge(lambda: partial(policy), policy_seed, rejected)
+
+
+def play_public(env, seed, policy_a, policy_b, *, policy_seed):
+    """Historical stateless callback API. Stateful callable objects use play_public_factories."""
+    return play_public_factories(env, seed, lambda: partial(policy_a), lambda: partial(policy_b),
+                                 policy_seed=policy_seed)
 
 
 def random_public(obs, legal, memory, rng):
