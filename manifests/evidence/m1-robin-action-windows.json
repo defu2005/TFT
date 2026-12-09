@@ -1,0 +1,328 @@
+{
+  "match_id": "robin-pov-01",
+  "seat": "pov",
+  "input_sha256": "65a740caa0a8f57459e76961adb9b6bbf973fa21b90feac6f33fe6ac06a2e6e6",
+  "source": "https://www.youtube.com/watch?v=x_6RT4-gby0",
+  "notes": "Manual HUD transitions from edited POV, no input telemetry. Hold = no observed spend. Sequences can include other actions. No verified patch or client mask. Offline only.",
+  "cases": [
+    {
+      "seq": 3,
+      "action": "buy_3",
+      "after": {
+        "stage": "2-2",
+        "t_sec": 103,
+        "gold": 2,
+        "emptied_slot": 3
+      },
+      "follow": {
+        "stage": "2-2",
+        "t_sec": 106,
+        "gold": 0,
+        "emptied_slot": 2
+      }
+    },
+    {
+      "seq": 7,
+      "action": "hold",
+      "after": {
+        "stage": "3-2",
+        "t_sec": 396,
+        "gold": 35,
+        "xp": "0/36",
+        "shop_changed": false
+      }
+    },
+    {
+      "seq": 9,
+      "action": "level",
+      "after": {
+        "stage": "4-1",
+        "t_sec": 635,
+        "gold": 84,
+        "level": 7
+      },
+      "income_frames": [
+        {
+          "t_sec": 631.5,
+          "stage": "4-1",
+          "view_mode": "self",
+          "gold": 100,
+          "bench_count": 5,
+          "loot_visible": true
+        },
+        {
+          "t_sec": 632,
+          "stage": "4-1",
+          "view_mode": "self",
+          "gold": 100,
+          "bench_count": 8,
+          "loot_visible": false,
+          "contact": true
+        },
+        {
+          "t_sec": 632.5,
+          "stage": "4-1",
+          "view_mode": "self",
+          "gold": 100,
+          "bench_count": 8,
+          "coins_on_board": true
+        },
+        {
+          "t_sec": 633,
+          "stage": "4-1",
+          "view_mode": "self",
+          "gold": 102,
+          "bench_count": 8,
+          "coins_on_board": true
+        },
+        {
+          "t_sec": 633.5,
+          "stage": "4-1",
+          "view_mode": "self",
+          "gold": 104,
+          "bench_count": 8,
+          "coins_on_board": true
+        },
+        {
+          "t_sec": 634,
+          "stage": "4-1",
+          "view_mode": "self",
+          "gold": 96,
+          "bench_count": 8,
+          "xp": "26/36"
+        }
+      ]
+    },
+    {
+      "seq": 10,
+      "action": "hold",
+      "after": {
+        "stage": "4-1",
+        "t_sec": 645,
+        "gold": 84,
+        "xp": "2/60",
+        "shop_changed": false,
+        "board_unit_count": 6
+      }
+    },
+    {
+      "seq": 13,
+      "action": "roll",
+      "after": {
+        "stage": "4-2",
+        "t_sec": 711,
+        "gold": 42,
+        "shop_changed": true,
+        "board_unit_count": 7
+      },
+      "follow": {
+        "stage": "4-2",
+        "t_sec": 725,
+        "gold": 1,
+        "board_unit_count": 8
+      }
+    },
+    {
+      "seq": 14,
+      "action": "roll",
+      "anchor_extra": {
+        "view_mode": "self",
+        "combat_phase": "planning",
+        "reroll_price": 2
+      },
+      "intermediate": [
+        {
+          "stage": "4-2",
+          "t_sec": 727.5,
+          "gold": 4
+        }
+      ],
+      "before": {
+        "stage": "4-2",
+        "t_sec": 728.5,
+        "gold": 8,
+        "view_mode": "self",
+        "combat_phase": "planning",
+        "reroll_price": 2,
+        "board_unit_count": 8,
+        "board_capacity": 8
+      },
+      "after": {
+        "stage": "4-2",
+        "t_sec": 729,
+        "gold": 6,
+        "shop_changed": true
+      },
+      "follow": {
+        "stage": "4-2",
+        "t_sec": 730,
+        "gold": 2,
+        "emptied_slot": 3
+      },
+      "income_frames": [
+        {
+          "t_sec": 727.2,
+          "stage": "4-2",
+          "view_mode": "self",
+          "gold": 1,
+          "bench_count": 7
+        },
+        {
+          "t_sec": 727.4,
+          "stage": "4-2",
+          "view_mode": "self",
+          "gold": 4,
+          "bench_count": 6,
+          "cursor_on_removed_unit": true
+        },
+        {
+          "t_sec": 728.2,
+          "stage": "4-2",
+          "view_mode": "self",
+          "gold": 4,
+          "bench_count": 6
+        },
+        {
+          "t_sec": 728.5,
+          "stage": "4-2",
+          "view_mode": "self",
+          "gold": 8,
+          "bench_count": 5,
+          "cursor_on_removed_unit": true
+        },
+        {
+          "t_sec": 729,
+          "stage": "4-2",
+          "view_mode": "self",
+          "gold": 6,
+          "bench_count": 5
+        }
+      ]
+    },
+    {
+      "seq": 18,
+      "action": "hold",
+      "after": {
+        "stage": "5-1",
+        "t_sec": 1060,
+        "gold": 50,
+        "xp": "10/68",
+        "shop_changed": false
+      }
+    },
+    {
+      "seq": 22,
+      "action": "roll",
+      "after": {
+        "stage": "5-2",
+        "t_sec": 1101,
+        "gold": 21,
+        "shop_changed": true,
+        "board_unit_count": 8
+      },
+      "follow": {
+        "stage": "5-2",
+        "t_sec": 1117,
+        "gold": 3,
+        "board_unit_count": 9
+      }
+    },
+    {
+      "seq": 25,
+      "action": "roll",
+      "after": {
+        "stage": "5-6",
+        "t_sec": 1282,
+        "gold": 27,
+        "shop_changed": true
+      },
+      "follow": {
+        "stage": "5-6",
+        "t_sec": 1290,
+        "gold": 1
+      }
+    },
+    {
+      "seq": 29,
+      "action": "buy_2",
+      "after": {
+        "stage": "6-3",
+        "t_sec": 1478.8,
+        "gold": 11,
+        "emptied_slot": 2
+      },
+      "follow": {
+        "stage": "6-3",
+        "t_sec": 1479,
+        "gold": 9,
+        "shop_changed": true
+      }
+    },
+    {
+      "seq": 29,
+      "action": "roll",
+      "before": {
+        "stage": "6-3",
+        "t_sec": 1478.8,
+        "gold": 11,
+        "view_mode": "self",
+        "combat_phase": "planning",
+        "reroll_price": 2,
+        "players_alive": 2
+      },
+      "after": {
+        "stage": "6-3",
+        "t_sec": 1479,
+        "gold": 9,
+        "shop_changed": true
+      },
+      "follow": {
+        "stage": "6-3",
+        "t_sec": 1481,
+        "gold": 4,
+        "emptied_slot": 3
+      }
+    },
+    {
+      "seq": 29,
+      "action": "buy_3",
+      "before": {
+        "stage": "6-3",
+        "t_sec": 1479,
+        "gold": 9,
+        "view_mode": "self",
+        "combat_phase": "planning",
+        "reroll_price": 2,
+        "bench_count": 4,
+        "shop": [
+          [
+            "Braum",
+            3
+          ],
+          [
+            "Swain",
+            3
+          ],
+          [
+            "Pyke",
+            5
+          ],
+          [
+            "Nasus",
+            2
+          ],
+          [
+            "Shyvana",
+            4
+          ]
+        ]
+      },
+      "after": {
+        "stage": "6-3",
+        "t_sec": 1481,
+        "gold": 4,
+        "emptied_slot": 3
+      }
+    }
+  ]
+}

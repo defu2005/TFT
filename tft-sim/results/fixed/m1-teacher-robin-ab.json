@@ -1,0 +1,398 @@
+{
+  "match_id": "robin-pov-01",
+  "input_sha256": "28a4f02c0bb364452a417211f5525b03c90178523ae1b4f81a21f2c28722fd8c",
+  "model": "gpt-6.2-sol",
+  "comparisons": [
+    {
+      "seq": 3,
+      "snapshot": {
+        "cache_key": "5bb92e258c52bdac8dfeabe404d39323b6cca1d0ff425ca6f69e815724017086",
+        "cache_hit": false,
+        "output": {
+          "action": "hold",
+          "alternative": "scout",
+          "evidence_seq": [
+            3
+          ],
+          "switch_if": "Scout if a fresh look at opposing boards would inform an immediate positioning decision."
+        },
+        "billed_run_usage": {
+          "input_tokens": 28627,
+          "cached_input_tokens": 15232,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 51,
+          "reasoning_output_tokens": 0
+        }
+      },
+      "history": {
+        "cache_key": "2c69ee91daaf5788f627051ba7af73ee18c2a7d2ee03c78178c8936feb2b3ea9",
+        "cache_hit": false,
+        "output": {
+          "action": "hold",
+          "alternative": "scout",
+          "evidence_seq": [
+            3
+          ],
+          "switch_if": "Scout if a fresh look at opponents could inform a positioning change before combat."
+        },
+        "billed_run_usage": {
+          "input_tokens": 28805,
+          "cached_input_tokens": 15232,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 78,
+          "reasoning_output_tokens": 25
+        }
+      },
+      "changed": false
+    },
+    {
+      "seq": 7,
+      "snapshot": {
+        "cache_key": "6e5650d327c53b18492c61820eeb615a498cad11c895d682faa15ab10ed8a389",
+        "cache_hit": false,
+        "output": {
+          "action": "hold",
+          "alternative": "scout",
+          "evidence_seq": [
+            7
+          ],
+          "switch_if": "Scout if current opponent boards or unit overlap would change your next spending decision."
+        },
+        "billed_run_usage": {
+          "input_tokens": 28627,
+          "cached_input_tokens": 15232,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 51,
+          "reasoning_output_tokens": 0
+        }
+      },
+      "history": {
+        "cache_key": "865d930ff0b947998ba69693e99eca5596f9d8ffa50642fc58c932d28f7b6947",
+        "cache_hit": false,
+        "output": {
+          "action": "hold",
+          "alternative": "scout",
+          "evidence_seq": [
+            6,
+            7
+          ],
+          "switch_if": "Scout during planning if you need a current read on opponent strength before committing gold. At 3-2, you are level 6 with 35 gold and 88 HP, and the latest streak is +1, so the observed results give you room to save."
+        },
+        "billed_run_usage": {
+          "input_tokens": 29051,
+          "cached_input_tokens": 15232,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 93,
+          "reasoning_output_tokens": 0
+        }
+      },
+      "changed": false
+    },
+    {
+      "seq": 9,
+      "snapshot": {
+        "cache_key": "5b8a82c889da6adc41423613cb2ebc051df9d59c9d37a7d146aa385618298477",
+        "cache_hit": false,
+        "output": {
+          "action": "level",
+          "alternative": "hold",
+          "evidence_seq": [
+            9
+          ],
+          "switch_if": "Hold if your bench has no unit that would improve the board at level 7."
+        },
+        "billed_run_usage": {
+          "input_tokens": 28627,
+          "cached_input_tokens": 15232,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 90,
+          "reasoning_output_tokens": 36
+        }
+      },
+      "history": {
+        "cache_key": "4a9a9523f164131aefa8dd54f2b9dd6614387a08b8a9ae76f2021b4feaecca06",
+        "cache_hit": false,
+        "output": {
+          "action": "level",
+          "alternative": "scout",
+          "evidence_seq": [
+            8,
+            9
+          ],
+          "switch_if": "Scout first if you have no useful unit ready for the extra slot or if a fresh look at opposing boards would change how you spend your gold."
+        },
+        "billed_run_usage": {
+          "input_tokens": 29181,
+          "cached_input_tokens": 15232,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 68,
+          "reasoning_output_tokens": 0
+        }
+      },
+      "changed": false
+    },
+    {
+      "seq": 10,
+      "snapshot": {
+        "cache_key": "20d6b95c30ac199db1af49d43f68fe62d695c4fd4b4ceddb19a4597475d95e48",
+        "cache_hit": false,
+        "output": {
+          "action": "hold",
+          "alternative": "scout",
+          "evidence_seq": [
+            10
+          ],
+          "switch_if": "Scout during planning if current opponent boards would help determine whether to spend gold now."
+        },
+        "billed_run_usage": {
+          "input_tokens": 28689,
+          "cached_input_tokens": 15232,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 91,
+          "reasoning_output_tokens": 37
+        }
+      },
+      "history": {
+        "cache_key": "98eed4deeb20076817a2946dab71dcb99b7abc8d86372da794592be517c10e24",
+        "cache_hit": false,
+        "output": {
+          "action": "hold",
+          "alternative": "scout",
+          "evidence_seq": [
+            9,
+            10
+          ],
+          "switch_if": "Scout before committing more gold if the next matchup could change your positioning or spending. At the final observation, you have 80 HP, 84 gold, and a three-win streak after reaching level 7, so you can wait for more information."
+        },
+        "billed_run_usage": {
+          "input_tokens": 29261,
+          "cached_input_tokens": 15232,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 172,
+          "reasoning_output_tokens": 81
+        }
+      },
+      "changed": false
+    },
+    {
+      "seq": 13,
+      "snapshot": {
+        "cache_key": "ed84d6bc22bedc128360bd1a91f4d6db313389679fd7d6b0874f37693cb8318e",
+        "cache_hit": false,
+        "output": {
+          "action": "hold",
+          "alternative": "scout",
+          "evidence_seq": [
+            13
+          ],
+          "switch_if": "Scout during planning if you need a fresh read on how your board compares with the lobby before committing gold."
+        },
+        "billed_run_usage": {
+          "input_tokens": 28689,
+          "cached_input_tokens": 15232,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 57,
+          "reasoning_output_tokens": 0
+        }
+      },
+      "history": {
+        "cache_key": "f5f1e72399fb75426e10d4e67c5ec182b88c06fe3ab376e8b5e55409c8858f2d",
+        "cache_hit": false,
+        "output": {
+          "action": "hold",
+          "alternative": "roll",
+          "evidence_seq": [
+            10,
+            12,
+            13
+          ],
+          "switch_if": "Roll if a fresh board check shows you are likely to take heavy losses and have clear upgrades to look for at level 8."
+        },
+        "billed_run_usage": {
+          "input_tokens": 29449,
+          "cached_input_tokens": 15232,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 116,
+          "reasoning_output_tokens": 47
+        }
+      },
+      "changed": false
+    },
+    {
+      "seq": 18,
+      "snapshot": {
+        "cache_key": "59b723ed7e815d67e525076c2457ae331d89fbbd0a0507b99b0f1c9ba872cb2a",
+        "cache_hit": false,
+        "output": {
+          "action": "hold",
+          "alternative": "scout",
+          "evidence_seq": [
+            18
+          ],
+          "switch_if": "Scout before committing gold if you need a fresh read on opponent boards to decide whether to roll at level 8."
+        },
+        "billed_run_usage": {
+          "input_tokens": 28690,
+          "cached_input_tokens": 15232,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 95,
+          "reasoning_output_tokens": 34
+        }
+      },
+      "history": {
+        "cache_key": "105d193030430f9d0edbe0852c8e52c136ad967ff93d9461c6c2fdb19bf536b8",
+        "cache_hit": false,
+        "output": {
+          "action": "hold",
+          "alternative": "scout",
+          "evidence_seq": [
+            16,
+            17,
+            18
+          ],
+          "switch_if": "Switch to scout if you need a current matchup read before committing gold. HP held at 72 through the last three observations, the latest streak is +1, and gold recovered to 50. The final event gives no opponent board information."
+        },
+        "billed_run_usage": {
+          "input_tokens": 29755,
+          "cached_input_tokens": 15232,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 90,
+          "reasoning_output_tokens": 0
+        }
+      },
+      "changed": false
+    },
+    {
+      "seq": 22,
+      "snapshot": {
+        "cache_key": "69374312c2fb039c3888b23bec8bcbc77677acf3627998d0b3990ee4feca8825",
+        "cache_hit": false,
+        "output": {
+          "action": "hold",
+          "alternative": "scout",
+          "evidence_seq": [
+            22
+          ],
+          "switch_if": "Scout during planning if opponent boards or positioning could change your next decision. Consider rolling if a fresh look at your board reveals an immediate, attainable upgrade."
+        },
+        "billed_run_usage": {
+          "input_tokens": 28698,
+          "cached_input_tokens": 15232,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 66,
+          "reasoning_output_tokens": 0
+        }
+      },
+      "history": {
+        "cache_key": "4c1a1eb7e0adb1ba97ae4cda2e654b6d5e62157aaf29e676dfe4d0b72fbdd544",
+        "cache_hit": false,
+        "output": {
+          "action": "scout",
+          "alternative": "hold",
+          "evidence_seq": [
+            17,
+            21,
+            22
+          ],
+          "switch_if": "Switch to hold if scouting shows your board matches up well. You're at level 9 with 72 HP, a two-win streak, and 23 gold. Roll instead if scouting reveals an immediate threat and your own board has clear upgrades to hit."
+        },
+        "billed_run_usage": {
+          "input_tokens": 30005,
+          "cached_input_tokens": 15232,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 92,
+          "reasoning_output_tokens": 0
+        }
+      },
+      "changed": true
+    },
+    {
+      "seq": 25,
+      "snapshot": {
+        "cache_key": "6a56e8d0051ebd88c581078faf295680b825cd200a2695c9679c666f1bea2ddb",
+        "cache_hit": false,
+        "output": {
+          "action": "scout",
+          "alternative": "hold",
+          "evidence_seq": [
+            25
+          ],
+          "switch_if": "Hold if scouting would leave too little time to act before combat."
+        },
+        "billed_run_usage": {
+          "input_tokens": 28698,
+          "cached_input_tokens": 15232,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 49,
+          "reasoning_output_tokens": 0
+        }
+      },
+      "history": {
+        "cache_key": "7f6188f5f8783e1e34dd9b78575f532dd898060e7c557cec022a2628d1246aa1",
+        "cache_hit": false,
+        "output": {
+          "action": "scout",
+          "alternative": "roll",
+          "evidence_seq": [
+            24,
+            25
+          ],
+          "switch_if": "Roll at level 9 if fresh scouting shows your likely opponents are clearly stronger and you can identify upgrades worth spending the 29 gold to find. Your HP fell from 72 to 56, but your latest streak is +1, so the HP drop alone does not establish that your current board is weak."
+        },
+        "billed_run_usage": {
+          "input_tokens": 30196,
+          "cached_input_tokens": 15232,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 198,
+          "reasoning_output_tokens": 95
+        }
+      },
+      "changed": false
+    },
+    {
+      "seq": 29,
+      "snapshot": {
+        "cache_key": "7af80e6f414ea13ea49353849d4fdd6119f130295cd45c5f1027a2815f17b263",
+        "cache_hit": false,
+        "output": {
+          "action": "roll",
+          "alternative": "scout",
+          "evidence_seq": [
+            29
+          ],
+          "switch_if": "Scout first if you have time to check an opponent's current board and still act before combat. At 7 HP on stage 6-3 after three losses, prioritize immediate upgrades with 16 gold. Level 10 is 42 XP away."
+        },
+        "billed_run_usage": {
+          "input_tokens": 28698,
+          "cached_input_tokens": 15232,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 86,
+          "reasoning_output_tokens": 0
+        }
+      },
+      "history": {
+        "cache_key": "7bd0bbba055ce4ecef844045b4cf66547e49d110b32b27cc20aa1b6d443c198a",
+        "cache_hit": false,
+        "output": {
+          "action": "roll",
+          "alternative": "scout",
+          "evidence_seq": [
+            27,
+            28,
+            29
+          ],
+          "switch_if": "Scout first if your current board and bench offer no clear upgrade targets. At 7 HP after losses of 15, 16, and 18 HP, use the 16 gold to improve this fight. Level 10 is out of reach at 26/68 XP."
+        },
+        "billed_run_usage": {
+          "input_tokens": 30446,
+          "cached_input_tokens": 15232,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 98,
+          "reasoning_output_tokens": 0
+        }
+      },
+      "changed": false
+    }
+  ],
+  "source": "https://www.youtube.com/watch?v=x_6RT4-gby0"
+}

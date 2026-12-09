@@ -1,0 +1,396 @@
+{
+  "match_id": "youtube-x_6RT4-gby0-late60s",
+  "seat": "pov",
+  "source": "W24 segment, pre-existing VOD frame annotations; patch unverified, 0\u201357s; not a complete match",
+  "events": [
+    {
+      "match_id": "youtube-x_6RT4-gby0-late60s",
+      "seat": "pov",
+      "seq": 1,
+      "observation": {
+        "stage": "5-1",
+        "combat_phase": "combat",
+        "t_sec": 0.0,
+        "view_mode": "combat",
+        "gold": 27,
+        "level": 8,
+        "xp": "26/68",
+        "hp": 72,
+        "board_unit_count": null
+      }
+    },
+    {
+      "match_id": "youtube-x_6RT4-gby0-late60s",
+      "seat": "pov",
+      "seq": 2,
+      "observation": {
+        "stage": "5-1",
+        "combat_phase": "combat",
+        "t_sec": 4.0,
+        "view_mode": "combat",
+        "gold": 46,
+        "level": 8,
+        "xp": "26/68",
+        "hp": 72,
+        "board_unit_count": null
+      }
+    },
+    {
+      "match_id": "youtube-x_6RT4-gby0-late60s",
+      "seat": "pov",
+      "seq": 3,
+      "observation": {
+        "stage": "5-1",
+        "combat_phase": "combat",
+        "t_sec": 8.0,
+        "view_mode": "combat",
+        "gold": 46,
+        "level": 8,
+        "xp": "26/68",
+        "hp": 72,
+        "board_unit_count": null
+      }
+    },
+    {
+      "match_id": "youtube-x_6RT4-gby0-late60s",
+      "seat": "pov",
+      "seq": 4,
+      "observation": {
+        "stage": "5-1",
+        "combat_phase": "combat",
+        "t_sec": 12.0,
+        "view_mode": "combat",
+        "gold": 46,
+        "level": 8,
+        "xp": "26/68",
+        "hp": 72,
+        "board_unit_count": null
+      }
+    },
+    {
+      "match_id": "youtube-x_6RT4-gby0-late60s",
+      "seat": "pov",
+      "seq": 5,
+      "observation": {
+        "stage": "5-1",
+        "combat_phase": "combat",
+        "t_sec": 15.0,
+        "view_mode": "combat",
+        "gold": 47,
+        "level": 8,
+        "xp": "26/68",
+        "hp": 72,
+        "board_unit_count": null
+      }
+    },
+    {
+      "match_id": "youtube-x_6RT4-gby0-late60s",
+      "seat": "pov",
+      "seq": 6,
+      "observation": {
+        "stage": "5-2",
+        "combat_phase": "planning",
+        "t_sec": 19.0,
+        "view_mode": "self",
+        "gold": 35,
+        "level": 8,
+        "xp": "56/68",
+        "hp": 72,
+        "board_unit_count": 8,
+        "shop": [
+          "Kai'Sa",
+          "Draven",
+          "Locke",
+          "Yuumi",
+          "Galio"
+        ],
+        "own_board": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          "Braum",
+          null,
+          null
+        ]
+      }
+    },
+    {
+      "match_id": "youtube-x_6RT4-gby0-late60s",
+      "seat": "pov",
+      "seq": 7,
+      "observation": {
+        "stage": "5-2",
+        "combat_phase": "planning",
+        "t_sec": 23.0,
+        "view_mode": "self",
+        "gold": 13,
+        "level": 9,
+        "xp": "0/68",
+        "hp": 72,
+        "board_unit_count": 8,
+        "shop": [
+          "Ahri",
+          "Bard",
+          "Yuumi",
+          "Jhin",
+          "Nasus"
+        ],
+        "own_board": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          "Braum",
+          null,
+          null
+        ]
+      }
+    },
+    {
+      "match_id": "youtube-x_6RT4-gby0-late60s",
+      "seat": "pov",
+      "seq": 8,
+      "observation": {
+        "stage": "5-2",
+        "combat_phase": "planning",
+        "t_sec": 27.0,
+        "view_mode": "self",
+        "gold": 3,
+        "level": 9,
+        "xp": "0/68",
+        "hp": 72,
+        "board_unit_count": 8,
+        "shop": [],
+        "own_board": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          "Braum",
+          null,
+          null
+        ]
+      }
+    },
+    {
+      "match_id": "youtube-x_6RT4-gby0-late60s",
+      "seat": "pov",
+      "seq": 9,
+      "observation": {
+        "stage": "5-2",
+        "combat_phase": "planning",
+        "t_sec": 30.0,
+        "view_mode": "self",
+        "gold": 3,
+        "level": 9,
+        "xp": "0/68",
+        "hp": 72,
+        "board_unit_count": 8,
+        "shop": [
+          null,
+          "Zeri",
+          null,
+          "Xayah",
+          "Gnar"
+        ],
+        "own_board": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          "Braum",
+          null,
+          null
+        ]
+      }
+    },
+    {
+      "match_id": "youtube-x_6RT4-gby0-late60s",
+      "seat": "pov",
+      "seq": 10,
+      "observation": {
+        "stage": "5-2",
+        "combat_phase": "planning",
+        "t_sec": 34.0,
+        "view_mode": "self",
+        "gold": 3,
+        "level": 9,
+        "xp": "0/68",
+        "hp": 72,
+        "board_unit_count": 8,
+        "shop": [],
+        "own_board": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          "Braum",
+          null,
+          null
+        ]
+      }
+    },
+    {
+      "match_id": "youtube-x_6RT4-gby0-late60s",
+      "seat": "pov",
+      "seq": 11,
+      "observation": {
+        "stage": "5-2",
+        "combat_phase": "planning",
+        "t_sec": 38.0,
+        "view_mode": "self",
+        "gold": 3,
+        "level": 9,
+        "xp": "0/68",
+        "hp": 72,
+        "board_unit_count": 9,
+        "shop": [
+          null,
+          "Zeri",
+          null,
+          "Xayah",
+          "Gnar"
+        ],
+        "own_board": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          "Braum",
+          null,
+          null
+        ]
+      }
+    },
+    {
+      "match_id": "youtube-x_6RT4-gby0-late60s",
+      "seat": "pov",
+      "seq": 12,
+      "observation": {
+        "stage": "5-2",
+        "combat_phase": "planning",
+        "t_sec": 42.0,
+        "view_mode": "self",
+        "gold": 3,
+        "level": 9,
+        "xp": "0/68",
+        "hp": 72,
+        "board_unit_count": 9,
+        "shop": [
+          null,
+          "Zeri",
+          null,
+          "Xayah",
+          "Gnar"
+        ],
+        "own_board": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          "Braum",
+          null,
+          null
+        ]
+      }
+    },
+    {
+      "match_id": "youtube-x_6RT4-gby0-late60s",
+      "seat": "pov",
+      "seq": 13,
+      "observation": {
+        "stage": "5-2",
+        "combat_phase": "planning",
+        "t_sec": 45.0,
+        "view_mode": "self",
+        "gold": 3,
+        "level": 9,
+        "xp": "0/68",
+        "hp": 72,
+        "board_unit_count": 9,
+        "shop": [
+          null,
+          "Zeri",
+          null,
+          "Xayah",
+          "Gnar"
+        ],
+        "own_board": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          "Braum",
+          null,
+          null
+        ]
+      }
+    },
+    {
+      "match_id": "youtube-x_6RT4-gby0-late60s",
+      "seat": "pov",
+      "seq": 14,
+      "observation": {
+        "stage": "5-2",
+        "combat_phase": "combat",
+        "t_sec": 49.0,
+        "view_mode": "combat",
+        "gold": 3,
+        "level": 9,
+        "xp": "0/68",
+        "hp": 72,
+        "board_unit_count": null
+      }
+    },
+    {
+      "match_id": "youtube-x_6RT4-gby0-late60s",
+      "seat": "pov",
+      "seq": 15,
+      "observation": {
+        "stage": "5-2",
+        "combat_phase": "combat",
+        "t_sec": 53.0,
+        "view_mode": "combat",
+        "gold": 9,
+        "level": 9,
+        "xp": "0/68",
+        "hp": 72,
+        "board_unit_count": null
+      }
+    },
+    {
+      "match_id": "youtube-x_6RT4-gby0-late60s",
+      "seat": "pov",
+      "seq": 16,
+      "observation": {
+        "stage": "5-2",
+        "combat_phase": "combat",
+        "t_sec": 57.0,
+        "view_mode": "combat",
+        "gold": 13,
+        "level": 9,
+        "xp": "0/68",
+        "hp": 72,
+        "board_unit_count": null
+      }
+    }
+  ],
+  "decision_seqs": [
+    6,
+    8,
+    10,
+    12
+  ]
+}

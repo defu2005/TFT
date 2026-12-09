@@ -1,0 +1,485 @@
+{
+  "schema": "vod-action-audit-v1",
+  "match_id": "robin-pov-01",
+  "seat": "pov",
+  "input_sha256": "65a740caa0a8f57459e76961adb9b6bbf973fa21b90feac6f33fe6ac06a2e6e6",
+  "source": "https://www.youtube.com/watch?v=x_6RT4-gby0",
+  "verdicts": {
+    "consistent": 11,
+    "resolved_by_new_frame": 1
+  },
+  "comparisons": {
+    "different": 6,
+    "same": 3
+  },
+  "rows": [
+    {
+      "action": "buy_3",
+      "initial": "allowed",
+      "initial_reason": "affordable",
+      "income_events": [],
+      "gold_path": [
+        5,
+        2
+      ],
+      "frame_seconds": [
+        100,
+        103
+      ],
+      "review": "Observed transition fits the tested preconditions. Intent remains uncertain.",
+      "precondition": "allowed",
+      "reason": "affordable",
+      "effect_matches": true,
+      "verdict": "consistent",
+      "teacher": "buy_1",
+      "agreement": "different",
+      "hypothesis": {
+        "possible_goal": "Giữ lựa chọn với Senna trước khi shop thay đổi",
+        "alternative": "Có thể chỉ mua để giữ tạm hoặc bán lại",
+        "verify": "Kiểm tra quân được đưa vào sân, ghép sao hay bán lại",
+        "support": "unresolved"
+      },
+      "intent_confirmed": null,
+      "training_approved": false,
+      "seq": 3,
+      "stage": "2-2",
+      "t_sec": 100,
+      "after_sec": 103,
+      "matches_alternative": false
+    },
+    {
+      "action": "hold",
+      "initial": "allowed",
+      "initial_reason": "no_spend_required",
+      "income_events": [],
+      "gold_path": [
+        35,
+        35
+      ],
+      "frame_seconds": [
+        390,
+        396
+      ],
+      "review": "Observed transition fits the tested preconditions. Intent remains uncertain.",
+      "precondition": "allowed",
+      "reason": "no_spend_required",
+      "effect_matches": true,
+      "verdict": "consistent",
+      "teacher": "hold",
+      "agreement": "same",
+      "hypothesis": {
+        "possible_goal": "Giữ mốc lãi",
+        "alternative": "Có thể đang chỉnh vị trí hoặc chưa kịp thao tác",
+        "verify": "Kiểm tra vàng khi khóa giao tranh",
+        "support": "unresolved"
+      },
+      "intent_confirmed": null,
+      "training_approved": false,
+      "seq": 7,
+      "stage": "3-2",
+      "t_sec": 390,
+      "after_sec": 396,
+      "matches_alternative": false
+    },
+    {
+      "action": "level",
+      "initial": "allowed",
+      "initial_reason": "affordable",
+      "income_events": [
+        {
+          "start": 631.5,
+          "end": 632,
+          "source": "pickup_candidate",
+          "net_gold": 0,
+          "bench_delta": 3,
+          "item_delta": null,
+          "contact_at": 632,
+          "confirmed": false
+        },
+        {
+          "start": 632.5,
+          "end": 633,
+          "source": "pickup_candidate",
+          "net_gold": 2,
+          "bench_delta": 0,
+          "item_delta": null,
+          "contact_at": 632,
+          "confirmed": false
+        },
+        {
+          "start": 633,
+          "end": 633.5,
+          "source": "pickup_candidate",
+          "net_gold": 2,
+          "bench_delta": 0,
+          "item_delta": null,
+          "contact_at": 632,
+          "confirmed": false
+        }
+      ],
+      "gold_path": [
+        110,
+        84
+      ],
+      "frame_seconds": [
+        625,
+        635
+      ],
+      "review": "Observed transition fits the tested preconditions. Intent remains uncertain.",
+      "precondition": "allowed",
+      "reason": "affordable",
+      "effect_matches": true,
+      "verdict": "consistent",
+      "teacher": "level",
+      "agreement": "same",
+      "hypothesis": {
+        "possible_goal": "Mở thêm ô đội hình",
+        "alternative": "Có thể chỉ muốn đổi tỉ lệ shop",
+        "verify": "Kiểm tra quân được thêm và lượt roll tiếp theo",
+        "support": "unresolved"
+      },
+      "intent_confirmed": null,
+      "training_approved": false,
+      "seq": 9,
+      "stage": "4-1",
+      "t_sec": 625,
+      "after_sec": 635,
+      "matches_alternative": false
+    },
+    {
+      "action": "hold",
+      "initial": "allowed",
+      "initial_reason": "no_spend_required",
+      "income_events": [],
+      "gold_path": [
+        84,
+        84
+      ],
+      "frame_seconds": [
+        640,
+        645
+      ],
+      "review": "Observed transition fits the tested preconditions. Intent remains uncertain.",
+      "precondition": "allowed",
+      "reason": "no_spend_required",
+      "effect_matches": true,
+      "verdict": "consistent",
+      "teacher": "field_unit",
+      "agreement": "different",
+      "hypothesis": {
+        "possible_goal": "Giữ mốc lãi",
+        "alternative": "Có thể đang chỉnh vị trí hoặc chưa kịp thao tác",
+        "verify": "Kiểm tra vàng khi khóa giao tranh",
+        "support": "unresolved"
+      },
+      "intent_confirmed": null,
+      "training_approved": false,
+      "seq": 10,
+      "stage": "4-1",
+      "t_sec": 640,
+      "after_sec": 645,
+      "matches_alternative": false
+    },
+    {
+      "action": "roll",
+      "initial": "allowed",
+      "initial_reason": "affordable",
+      "income_events": [],
+      "gold_path": [
+        44,
+        42
+      ],
+      "frame_seconds": [
+        710,
+        711
+      ],
+      "review": "Observed transition fits the tested preconditions. Intent remains uncertain.",
+      "precondition": "allowed",
+      "reason": "affordable",
+      "effect_matches": true,
+      "verdict": "consistent",
+      "teacher": "field_unit",
+      "agreement": "different",
+      "hypothesis": {
+        "possible_goal": "Tìm quân trước khi lấp ô trống",
+        "alternative": "Có thể đã quên đưa quân vào sân",
+        "verify": "Kiểm tra số quân trước giao tranh",
+        "support": "supported"
+      },
+      "intent_confirmed": null,
+      "training_approved": false,
+      "seq": 13,
+      "stage": "4-2",
+      "t_sec": 710,
+      "after_sec": 711,
+      "matches_alternative": true
+    },
+    {
+      "action": "roll",
+      "initial": "blocked",
+      "initial_reason": "insufficient_gold",
+      "income_events": [
+        {
+          "start": 727.2,
+          "end": 727.4,
+          "source": "sale_candidate",
+          "net_gold": 3,
+          "bench_delta": -1,
+          "item_delta": null,
+          "contact_at": null,
+          "confirmed": false
+        },
+        {
+          "start": 728.2,
+          "end": 728.5,
+          "source": "sale_candidate",
+          "net_gold": 4,
+          "bench_delta": -1,
+          "item_delta": null,
+          "contact_at": null,
+          "confirmed": false
+        }
+      ],
+      "gold_path": [
+        1,
+        4,
+        8,
+        6
+      ],
+      "frame_seconds": [
+        725,
+        727.5,
+        728.5,
+        729
+      ],
+      "review": "The earlier state was stale. Use the last frame before the action.",
+      "precondition": "allowed",
+      "reason": "affordable",
+      "effect_matches": true,
+      "verdict": "resolved_by_new_frame",
+      "teacher": null,
+      "agreement": null,
+      "hypothesis": {
+        "possible_goal": "Tìm quân để mua ngay",
+        "alternative": "Có thể chỉ mua quân giữ tạm",
+        "verify": "Xem quân vừa mua có được dùng hoặc ghép sao",
+        "support": "supported"
+      },
+      "intent_confirmed": null,
+      "training_approved": false,
+      "seq": 14,
+      "stage": "4-2",
+      "t_sec": 728.5,
+      "after_sec": 729,
+      "matches_alternative": null
+    },
+    {
+      "action": "hold",
+      "initial": "allowed",
+      "initial_reason": "no_spend_required",
+      "income_events": [],
+      "gold_path": [
+        50,
+        50
+      ],
+      "frame_seconds": [
+        1050,
+        1060
+      ],
+      "review": "Observed transition fits the tested preconditions. Intent remains uncertain.",
+      "precondition": "allowed",
+      "reason": "no_spend_required",
+      "effect_matches": true,
+      "verdict": "consistent",
+      "teacher": "hold",
+      "agreement": "same",
+      "hypothesis": {
+        "possible_goal": "Giữ mốc lãi",
+        "alternative": "Có thể đang chỉnh vị trí hoặc chưa kịp thao tác",
+        "verify": "Kiểm tra vàng khi khóa giao tranh",
+        "support": "unresolved"
+      },
+      "intent_confirmed": null,
+      "training_approved": false,
+      "seq": 18,
+      "stage": "5-1",
+      "t_sec": 1050,
+      "after_sec": 1060,
+      "matches_alternative": false
+    },
+    {
+      "action": "roll",
+      "initial": "allowed",
+      "initial_reason": "affordable",
+      "income_events": [],
+      "gold_path": [
+        23,
+        21
+      ],
+      "frame_seconds": [
+        1100,
+        1101
+      ],
+      "review": "Observed transition fits the tested preconditions. Intent remains uncertain.",
+      "precondition": "allowed",
+      "reason": "affordable",
+      "effect_matches": true,
+      "verdict": "consistent",
+      "teacher": "field_unit",
+      "agreement": "different",
+      "hypothesis": {
+        "possible_goal": "Tìm quân trước khi lấp ô trống",
+        "alternative": "Có thể đã quên đưa quân vào sân",
+        "verify": "Kiểm tra số quân trước giao tranh",
+        "support": "supported"
+      },
+      "intent_confirmed": null,
+      "training_approved": false,
+      "seq": 22,
+      "stage": "5-2",
+      "t_sec": 1100,
+      "after_sec": 1101,
+      "matches_alternative": false
+    },
+    {
+      "action": "roll",
+      "initial": "allowed",
+      "initial_reason": "affordable",
+      "income_events": [],
+      "gold_path": [
+        29,
+        27
+      ],
+      "frame_seconds": [
+        1280,
+        1282
+      ],
+      "review": "Observed transition fits the tested preconditions. Intent remains uncertain.",
+      "precondition": "allowed",
+      "reason": "affordable",
+      "effect_matches": true,
+      "verdict": "consistent",
+      "teacher": "scout",
+      "agreement": "different",
+      "hypothesis": {
+        "possible_goal": "Chi vàng để củng cố bàn",
+        "alternative": "Có thể roll quá sớm",
+        "verify": "Kiểm tra các lượt mua, ghép sao và sức bàn sau roll",
+        "support": "unresolved"
+      },
+      "intent_confirmed": null,
+      "training_approved": false,
+      "seq": 25,
+      "stage": "5-6",
+      "t_sec": 1280,
+      "after_sec": 1282,
+      "matches_alternative": true
+    },
+    {
+      "action": "buy_2",
+      "initial": "allowed",
+      "initial_reason": "affordable",
+      "income_events": [],
+      "gold_path": [
+        16,
+        11
+      ],
+      "frame_seconds": [
+        1478,
+        1478.8
+      ],
+      "review": "Observed transition fits the tested preconditions. Intent remains uncertain.",
+      "precondition": "allowed",
+      "reason": "affordable",
+      "effect_matches": true,
+      "verdict": "consistent",
+      "teacher": "roll",
+      "agreement": "different",
+      "hypothesis": {
+        "possible_goal": "Giữ lựa chọn với Zeri trước khi shop thay đổi",
+        "alternative": "Có thể chỉ mua để giữ tạm hoặc bán lại",
+        "verify": "Kiểm tra quân được đưa vào sân, ghép sao hay bán lại",
+        "support": "unresolved"
+      },
+      "intent_confirmed": null,
+      "training_approved": false,
+      "seq": 29,
+      "stage": "6-3",
+      "t_sec": 1478,
+      "after_sec": 1478.8,
+      "matches_alternative": true
+    },
+    {
+      "action": "roll",
+      "initial": "allowed",
+      "initial_reason": "affordable",
+      "income_events": [],
+      "gold_path": [
+        16,
+        11,
+        9
+      ],
+      "frame_seconds": [
+        1478,
+        1478.8,
+        1479
+      ],
+      "review": "Observed transition fits the tested preconditions. Intent remains uncertain.",
+      "precondition": "allowed",
+      "reason": "affordable",
+      "effect_matches": true,
+      "verdict": "consistent",
+      "teacher": null,
+      "agreement": null,
+      "hypothesis": {
+        "possible_goal": "Tìm nâng cấp cho trận đấu cuối",
+        "alternative": "Có thể roll theo thói quen",
+        "verify": "Kiểm tra quân mua, nâng sao và vị trí sau roll",
+        "support": "unresolved"
+      },
+      "intent_confirmed": null,
+      "training_approved": false,
+      "seq": 29,
+      "stage": "6-3",
+      "t_sec": 1478.8,
+      "after_sec": 1479,
+      "matches_alternative": null
+    },
+    {
+      "action": "buy_3",
+      "initial": "allowed",
+      "initial_reason": "affordable",
+      "income_events": [],
+      "gold_path": [
+        16,
+        9,
+        4
+      ],
+      "frame_seconds": [
+        1478,
+        1479,
+        1481
+      ],
+      "review": "Observed transition fits the tested preconditions. Intent remains uncertain.",
+      "precondition": "allowed",
+      "reason": "affordable",
+      "effect_matches": true,
+      "verdict": "consistent",
+      "teacher": null,
+      "agreement": null,
+      "hypothesis": {
+        "possible_goal": "Giữ lựa chọn với Pyke trước khi shop thay đổi",
+        "alternative": "Có thể chỉ mua để giữ tạm hoặc bán lại",
+        "verify": "Kiểm tra quân được đưa vào sân, ghép sao hay bán lại",
+        "support": "unresolved"
+      },
+      "intent_confirmed": null,
+      "training_approved": false,
+      "seq": 29,
+      "stage": "6-3",
+      "t_sec": 1479,
+      "after_sec": 1481,
+      "matches_alternative": null
+    }
+  ]
+}

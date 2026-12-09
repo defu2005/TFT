@@ -1,5 +1,7 @@
 # Lộ trình phát triển TFT Coach
 
+> Kế hoạch AI hiện hành nằm trong [roadmap M0–M5](superpowers/plans/2026-12-08-tft-coach-roadmap.md). Phần dưới lưu lịch sử coach.
+
 Cập nhật: 2026-11-23. Tài liệu này dựa trên `docs/data-sources.md`, `docs/network-and-ram-layer.md` (master), `docs/needs.md` và `docs/engine-state.md` (nhánh `claude/dazzling-feynman-g7a0b9`), cùng `HANDOFF.md` (nhánh `codex/hud-realtime-handoff`) và `tft-sim/README.md` (nhánh `claude/claude-fable-5-2-awwmf5`).
 
 ## Điểm xuất phát

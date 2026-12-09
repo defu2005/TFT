@@ -1,0 +1,72 @@
+{
+  "evidence_kind": "synthetic",
+  "engine_revision": "d5358e9402569f745bea81b61c5aed0500c57d66",
+  "policy_seed": 17,
+  "policies": [
+    "tempo_public_v1",
+    "random_public_v1"
+  ],
+  "replay_summary_equal": true,
+  "runs": [
+    {
+      "seed": 193100,
+      "steps": 590,
+      "placements_by_group": [
+        3,
+        2,
+        4,
+        1,
+        6,
+        5,
+        7,
+        8
+      ],
+      "rejected": []
+    },
+    {
+      "seed": 193101,
+      "steps": 550,
+      "placements_by_group": [
+        2,
+        4,
+        3,
+        1,
+        5,
+        7,
+        8,
+        6
+      ],
+      "rejected": []
+    },
+    {
+      "seed": 193102,
+      "steps": 578,
+      "placements_by_group": [
+        2,
+        1,
+        4,
+        3,
+        5,
+        7,
+        8,
+        6
+      ],
+      "rejected": []
+    },
+    {
+      "seed": 193103,
+      "steps": 459,
+      "placements_by_group": [
+        1,
+        3,
+        2,
+        4,
+        7,
+        6,
+        5,
+        8
+      ],
+      "rejected": []
+    }
+  ]
+}

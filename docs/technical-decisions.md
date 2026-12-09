@@ -27,3 +27,37 @@ Theo Product Owner, quyền ghi `docs/technology-direction.md` thuộc riêng Ch
 ## 2026-12-09 · Nghiệm thu mỗi giai đoạn
 
 Product Owner yêu cầu orchestrator báo nghiệm thu từng giai đoạn theo kế hoạch. Mỗi kết luận phải gắn với chỉ tiêu khóa trước, kết quả đo, audit độc lập và quyết định có chuyển mốc. [Kế hoạch và mẫu báo cáo](superpowers/plans/2026-12-08-tft-coach-roadmap.md).
+
+## 2026-12-09 · Đích thao tác là giao diện Riot test/PBE
+
+Theo PO, dùng chung mô tả click/drag/scout, hiệu chuẩn từng build từ ảnh và kiểm hậu điều kiện ở lần quan sát kế tiếp. Bước đầu xuất gesture theo layout trong replay. Quyền gửi input thật và độ tương thích live cần xác minh riêng. [CLI](../tools/windows-coach/client_gesture.py) · [Roadmap](superpowers/plans/2026-12-08-tft-coach-roadmap.md).
+
+## 2026-12-09 · Teacher ban đầu và layout dùng chung
+
+Theo PO, dùng LLM mạnh làm teacher trước khi hiệu chỉnh với tuyển thủ. Ưu tiên tái sử dụng layout đã kiểm trên PBE, chỉ chỉnh các điểm neo sai trong môi trường đích. [Roadmap](superpowers/plans/2026-12-08-tft-coach-roadmap.md).
+
+## 2026-12-09 · Teacher nhận diễn biến trận đến thời điểm quyết định
+
+Theo PO, dùng chuỗi quan sát của một ghế; snapshot đơn làm đối chứng. Lý do là hai bàn có cùng HP/vàng nhưng khác lịch sử ổn định hoặc mất máu có thể cần nước khác nhau. [Bộ dựng prompt](../tft-sim/src/tft_sim/teacher_context.py) · [Pilot tổng hợp](../tft-sim/results/fixed/m1-teacher-history-pilot.json).
+
+## 2026-12-09 · Đo tác dụng của lịch sử trận với teacher
+
+Dùng cùng model và cùng mốc cho hai nhánh. Chỉ gửi quan sát của ghế POV đến thời điểm quyết định. Tách nhãn đối chiếu khỏi prompt. Lưu phản hồi đã kiểm theo SHA-256 của phiên bản runner, model và prompt ở ngoài Git, cho phép phát lại bằng `--cache-only`. Khi đo dao động phải dùng thư mục cache mới. Giữ snapshot làm đối chứng vì lần đổi lệnh ở 5-2 chưa lặp lại ổn định. [Runner](../tft-sim/scripts/teacher_vod_compare.py) · [Kết quả và bàn giao](handoffs/m1-interaction-contract.md).
+
+## 2026-12-09 · Teacher v2 giải thích quyết định và dẫn dữ kiện
+
+Thay mặc định của pilot v1 bằng [prompt v2](../tft-sim/src/tft_sim/teacher_context.py). Bổ sung shop, số quân trên sân và ghế, hệ, số quân mang đồ, thời gian và số người còn sống ở chín mốc. Cho mua theo ô và đưa quân vào sân để tránh ép teacher chọn giữ vàng khi còn ô trống. Yêu cầu nêu lý do so với phương án khác, rủi ro, kế hoạch và điều kiện dừng, điều kiện đổi ý, dữ liệu thiếu và độ tin cậy tự đánh giá. Kiểm giá trị và mốc trích dẫn trước khi lưu và khi đọc cache. V1 chỉ dùng phát lại. [Dữ liệu](../manifests/evidence/m1-teacher-robin-rich.json) · [18 quyết định](../tft-sim/results/fixed/m1-teacher-robin-rich-ab.json) · [Kiểm thử](../tft-sim/tests/test_teacher_context.py).
+
+## 2026-12-09 · Đối chiếu hành động streamer với trạng thái sát thao tác
+
+Tách [kiểm tra điều kiện](../tft-sim/src/tft_sim/vod_legality.py) khỏi bộ chọn hành động của teacher. Một nước khác khuyến nghị có thể hợp lệ. Khi thấy xung đột, đối chiếu giá, HUD cùng góc nhìn, biến động trung gian và kết quả ngay sau thao tác. Một lần bấm bị từ chối khác với một hành động thành công nhưng sai với mô hình luật. Giữ giả thuyết mục tiêu, cách giải thích khác và bằng chứng cần kiểm tra riêng. Không dùng dữ liệu hậu kiểm làm đầu vào teacher hay tự động duyệt nhãn huấn luyện. [CLI](../tft-sim/scripts/vod_action_audit.py) · [Báo cáo](../tft-sim/results/fixed/m1-robin-action-audit.json) · [Kiểm thử](../tft-sim/tests/test_vod_legality.py).
+
+## 2026-12-09 · Phân biệt nhặt thưởng và bán quân trên VOD
+
+[Hậu kiểm](../tft-sim/src/tft_sim/vod_legality.py) dùng dấu hiệu quả cầu biến mất khi linh thú tiếp cận, thay đổi ghế, con trỏ và vàng rơi. Giới hạn 1 giây cho chuyển tiếp và 2 giây cho vàng tăng trễ là giả định phân tích. Không suy nguồn chỉ từ vàng hoặc hiệu ứng đồng xu. Chỉ dùng số vàng HUD trước thao tác để kiểm điều kiện. [Mẫu](../manifests/evidence/m1-robin-action-windows.json) · [Kiểm thử](../tft-sim/tests/test_vod_legality.py).
+
+## 2026-12-09 · Phê duyệt kiến trúc và thử ranh giới policy
+
+PO duyệt [kiến trúc](technology-direction.md) và [lịch song song](superpowers/plans/2026-12-08-tft-coach-roadmap.md). Lịch này thay thứ tự khởi động 2A–2C trước đây. Giữ điều kiện nghiệm thu M1–M5. Ưu tiên kiểm luật và split, sau đó đo từng thay đổi bằng đối chứng. Tách vai Teacher và Critic, đánh giá phương án thay thế, huấn luyện policy phân tầng có trí nhớ và đo rủi ro theo hạng. Chỉ tăng compute khi đã chứng minh lợi ích.
+
+[Adapter pilot](../tft-sim/src/tft_sim/public_policy.py) dựng ứng viên từ dữ liệu công khai vì mask mua của TFT_GOAT d5358e94 đọc số bản còn trong pool. Kiểm mask thật sau khi policy trả lời. Ghi riêng từ chối trước khi chuyển PASS, dừng nếu không có PASS. Dùng RNG policy độc lập, trí nhớ mới theo ghế và trận. Giữ runner cũ cho benchmark chẩn đoán. Ranh giới API cùng process chưa cách ly mã không tin cậy. [Test](../tft-sim/tests/test_public_policy.py) · [Pilot](../tft-sim/results/fixed/m1-public-policy-pilot.json).

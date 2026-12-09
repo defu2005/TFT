@@ -5,8 +5,8 @@
 
 ## 1. Metadata
 
-- **Lần kiểm tra:** 2026-12-09T03:07:59+07:00
-- **Last verified master commit:** 40ede71a, sau bàn giao Wave 27 ở 34764411.
+- **Lần kiểm tra:** 2026-12-09T09:52:51+07:00
+- **Last verified master commit:** df23ccea (#192). Pilot và kế hoạch cập nhật trên codex/m1-interaction-contract, chờ CI và audit.
 - **ACTIVE:** Ưu tiên AI tự chơi trong simulator. Ca M0/M1 được Product Owner duyệt, merge sau CI xanh và audit độc lập.
 - **Repo mục tiêu:** `https://github.com/defu2005/TFT`
 - **Local monorepo worktree chuẩn:** `C:\Users\defu\Projects\tft-coach-monorepo` (tạo nhánh tính năng sạch từ `origin/master`; xóa nhánh tạm sau khi squash-merge)
@@ -59,3 +59,9 @@
 ### M1 · Đợt song song từ edc75fe2
 
 B2 sửa xử lý alias của chính người chơi, B4 bổ sung kiểm thử flex tổng hợp, B3 kiểm ca kinh tế W26. Xem [bằng chứng thao tác](../agents/m1-economy-evidence.md). M1 đang chạy. Tiếp theo lấy đoạn liên tục có patch xác minh, kiểm luật shop/pool và biên quan sát riêng từng ghế trước khi chấm thứ hạng.
+
+### M1 · Cập nhật theo quyết định PO ngày 09/12/2026
+
+[Roadmap đang áp dụng](../superpowers/plans/2026-12-08-tft-coach-roadmap.md) · [Kiến trúc](../technology-direction.md) · [Bằng chứng M1](m1-interaction-contract.md). M0 hoàn thành phần hạ tầng. Xác minh Set 19 vẫn mở. B4/P1 ưu tiên khóa quy tắc split trước thử nghiệm tiếp. B1 kiểm shop và pool theo patch. B2 bổ sung lịch sử scout, kiểm logits và parity giữa ứng viên công khai với hành động thực thi. B3 tách dữ liệu quan sát và hậu kiểm. B5 kế thừa BC sau audit feature. P2 đo worker khi bật kiểm luật. Gateway chuẩn bị Critic độc lập. Đây là phân công kế hoạch, chưa xác nhận worker đang chạy.
+
+Pilot 1C/1F dùng play_public. Đường play cũ còn nhận env nên chỉ dùng chẩn đoán. Cấm lấy kết quả bốn lobby tổng hợp làm nghiệm thu M1 hoặc sức chơi. Chưa mở tập kín, chưa duyệt scale M3.

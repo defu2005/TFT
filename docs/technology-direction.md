@@ -2,9 +2,26 @@
 
 **Quyền ghi** thuộc riêng Chief Architect kiêm Orchestrator được Product Owner giao nhiệm vụ. [Quy tắc sở hữu](agents/ownership.md).
 
-**Ngày 09/12/2026 · Đề xuất kiến trúc cho giai đoạn sau M0**
+**Ngày 09/12/2026 · Kiến trúc được Product Owner duyệt sau M0**
 
 Mục tiêu là xây AI tự chơi trọn trận TFT và hướng tới sức chơi vượt những người chơi mạnh nhất. Coach là ứng dụng sau của cùng bộ chọn hành động (policy). Câu hỏi đầu tiên cần trả lời là liệu AI có chọn nước giúp cải thiện thứ hạng trên nhiều thế trận, trong thời gian một người chơi thực sự có để hành động.
+
+## Quyết định kiến trúc ngày 09/12/2026
+
+Phát triển song song, nghiệm thu theo bằng chứng. Ưu tiên một AI có khả năng thay đổi kế hoạch khi shop, đối thủ hoặc nguồn lực thay đổi. Dùng lại pipeline BC v4 sau khi loại đặc trưng đặc quyền. [Benchmark cũ](../tft-sim/README.md) cho thấy clone theo sát v4 trong engine cũ. Kết quả đó chỉ hỗ trợ quyết định tái sử dụng hạ tầng.
+
+| Thành phần | Thiết kế và lý do | Cách kiểm chứng |
+|---|---|---|
+| Quan sát | Adapter lấy dữ liệu ghế hiện tại, bản ghi scout có tuổi, cờ thiếu dữ liệu. Tách RNG policy, trí nhớ từng ghế và trạng thái phân xử. Danh sách ứng viên chỉ dựa trên dữ liệu nhìn thấy. | Đổi pool ẩn, alias, shop tương lai và thông tin chưa scout. Giữ nguyên đầu vào công khai thì logits, ứng viên và hành động với RNG cố định phải giữ nguyên. |
+| Ba tầng quyết định | Chiến lược giữ nhiều hướng đội hình và ngưỡng pivot. Chiến thuật chọn loại hành động rồi mục tiêu và ngân sách. Thực thi kiểm lại từng bước, dừng và lập lại kế hoạch khi HUD khác dự kiến. | So với policy phẳng cùng deadline. Đo khả năng đổi hướng đúng lúc, chi phí pivot, timeout và thứ hạng. |
+| Học có trí nhớ | So snapshot với GRU/LSTM nhỏ có cùng dữ liệu và ngân sách. Bổ sung phân phối ước lượng đối thủ, tranh bài và pool từ quan sát cũ. | Chỉ giữ trí nhớ hoặc belief khi cải thiện hạng hay rủi ro theo tiêu chí khóa trước. Kiểm hiệu chuẩn riêng. |
+| Giá trị và rủi ro | Dự đoán phân phối hạng 1–8. Tối ưu hạng trung bình dưới ràng buộc hạng 7–8 ở thế xấu. Báo top 1/4, tổn thất trung bình ở đuôi xấu và độ bất định. | Khóa nhóm khó/dễ bằng thông tin trước quyết định. Đặt ngưỡng rủi ro từ pilot trước khi mở tập đánh giá. |
+| Teacher, Critic và Student | Hai LLM offline nhận cùng lịch sử hợp lệ và trả lời độc lập trước khi đối chiếu. Lưu đề xuất, lý do, bằng chứng, phương án khác, rủi ro và điều kiện đổi hướng. Student học hành động đã xác minh, có thể học giải thích như mục tiêu phụ. | Tách nhãn quan sát, suy luận và chưa rõ. Tách cache theo vai trò, model, phiên bản prompt và dữ liệu nhìn thấy. Kiểm ảnh hưởng của nhãn phụ bằng ablation. |
+| Học từ phương án thay thế | So nước streamer, Teacher, Critic và các hướng giữ, lên cấp, roll, pivot bằng nhiều nhánh mô phỏng ghép cặp. Chỉ dùng cơ chế đã đối chiếu đúng patch. | Lấy mẫu trạng thái ẩn phù hợp thông tin tại thời điểm đó. Cùng phân phối RNG và đối thủ, cấm cấp tương lai thật cho policy. Lưu phân phối kết quả và từ chối xếp hạng khi chưa đủ chắc. |
+
+**Bốn câu hỏi khi xem VOD.** Client có chấp nhận thao tác không? Trạng thái trước thao tác có đủ bằng chứng không? Chuỗi hành động có khả thi theo từng bước không? Giá trị chiến thuật có tốt hơn phương án khác không? Tách vàng trong tay, vật phẩm hoặc vàng chưa nhặt và giá trị có thể thu từ bán quân. Chỉ tiêu vàng đã được xác nhận. Mẫu lệch với teacher được giữ để xem xét. [Hậu kiểm VOD](handoffs/m1-interaction-contract.md)
+
+**Giới hạn đầu tư.** Giữ search top-k có deadline và fallback. Chỉ thử mô hình thay thế combat khi profiler xác định nút thắt, đo cả số lần đảo thứ tự ứng viên và tốc độ toàn vòng. Trì hoãn Transformer lớn, Decision Transformer, full MuZero, PBT và self-play quy mô lớn đến khi có baseline tái lập và lợi ích đo được. LLM chạy ngoài đường quyết định realtime. Coach M5 thử trong replay và simulator, triển khai động trên client cần căn cứ cho phép riêng.
 
 ## 1. Mô phỏng đúng các cơ chế có thể làm đổi nước đi
 

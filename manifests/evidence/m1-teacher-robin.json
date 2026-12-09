@@ -1,0 +1,471 @@
+{
+  "match_id": "robin-pov-01",
+  "seat": "pov",
+  "source": "https://www.youtube.com/watch?v=x_6RT4-gby0",
+  "coverage": "Hand-read HUD samples, edited POV 1-4 through 6-3 final combat. Signed streak (+wins/-losses). No patch certification or placement label.",
+  "decision_seqs": [
+    3,
+    7,
+    9,
+    10,
+    13,
+    18,
+    22,
+    25,
+    29
+  ],
+  "events": [
+    {
+      "match_id": "robin-pov-01",
+      "seat": "pov",
+      "seq": 1,
+      "observation": {
+        "t_sec": 5,
+        "stage": "1-4",
+        "level": 3,
+        "xp": "0/6",
+        "gold": 0,
+        "hp": 100,
+        "streak": 0
+      }
+    },
+    {
+      "match_id": "robin-pov-01",
+      "seat": "pov",
+      "seq": 2,
+      "observation": {
+        "t_sec": 60,
+        "stage": "2-1",
+        "level": 4,
+        "xp": "0/10",
+        "gold": 1,
+        "hp": 100,
+        "streak": 0
+      }
+    },
+    {
+      "match_id": "robin-pov-01",
+      "seat": "pov",
+      "seq": 3,
+      "observation": {
+        "t_sec": 100,
+        "stage": "2-2",
+        "level": 4,
+        "xp": "2/10",
+        "gold": 5,
+        "hp": 100,
+        "streak": 1,
+        "view_mode": "self",
+        "combat_phase": "planning"
+      }
+    },
+    {
+      "match_id": "robin-pov-01",
+      "seat": "pov",
+      "seq": 4,
+      "observation": {
+        "t_sec": 110,
+        "stage": "2-2",
+        "level": 4,
+        "xp": "2/10",
+        "gold": 0,
+        "hp": 100,
+        "streak": 1
+      }
+    },
+    {
+      "match_id": "robin-pov-01",
+      "seat": "pov",
+      "seq": 5,
+      "observation": {
+        "t_sec": 220,
+        "stage": "2-5",
+        "level": 5,
+        "xp": "0/20",
+        "gold": 17,
+        "hp": 95,
+        "streak": -1
+      }
+    },
+    {
+      "match_id": "robin-pov-01",
+      "seat": "pov",
+      "seq": 6,
+      "observation": {
+        "t_sec": 300,
+        "stage": "2-7",
+        "level": 5,
+        "xp": "4/20",
+        "gold": 31,
+        "hp": 88,
+        "streak": -1
+      }
+    },
+    {
+      "match_id": "robin-pov-01",
+      "seat": "pov",
+      "seq": 7,
+      "observation": {
+        "t_sec": 390,
+        "stage": "3-2",
+        "level": 6,
+        "xp": "0/36",
+        "gold": 35,
+        "hp": 88,
+        "streak": 1,
+        "view_mode": "self",
+        "combat_phase": "planning"
+      }
+    },
+    {
+      "match_id": "robin-pov-01",
+      "seat": "pov",
+      "seq": 8,
+      "observation": {
+        "t_sec": 570,
+        "stage": "3-6",
+        "level": 6,
+        "xp": "6/36",
+        "gold": 59,
+        "hp": 80,
+        "streak": 2
+      }
+    },
+    {
+      "match_id": "robin-pov-01",
+      "seat": "pov",
+      "seq": 9,
+      "observation": {
+        "t_sec": 625,
+        "stage": "4-1",
+        "level": 6,
+        "xp": "10/36",
+        "gold": 110,
+        "hp": 80,
+        "streak": 3,
+        "view_mode": "self",
+        "combat_phase": "planning"
+      }
+    },
+    {
+      "match_id": "robin-pov-01",
+      "seat": "pov",
+      "seq": 10,
+      "observation": {
+        "t_sec": 640,
+        "stage": "4-1",
+        "level": 7,
+        "xp": "2/60",
+        "gold": 84,
+        "hp": 80,
+        "streak": 3,
+        "view_mode": "self",
+        "combat_phase": "planning"
+      }
+    },
+    {
+      "match_id": "robin-pov-01",
+      "seat": "pov",
+      "seq": 11,
+      "observation": {
+        "t_sec": 660,
+        "stage": "4-1",
+        "level": 7,
+        "xp": "2/60",
+        "gold": 84,
+        "hp": 80,
+        "streak": 3
+      }
+    },
+    {
+      "match_id": "robin-pov-01",
+      "seat": "pov",
+      "seq": 12,
+      "observation": {
+        "t_sec": 690,
+        "stage": "4-1",
+        "level": 7,
+        "xp": "2/60",
+        "gold": 98,
+        "hp": 80,
+        "streak": 4
+      }
+    },
+    {
+      "match_id": "robin-pov-01",
+      "seat": "pov",
+      "seq": 13,
+      "observation": {
+        "t_sec": 710,
+        "stage": "4-2",
+        "level": 8,
+        "xp": "0/68",
+        "gold": 44,
+        "hp": 80,
+        "streak": 4,
+        "view_mode": "self",
+        "combat_phase": "planning"
+      }
+    },
+    {
+      "match_id": "robin-pov-01",
+      "seat": "pov",
+      "seq": 14,
+      "observation": {
+        "t_sec": 725,
+        "stage": "4-2",
+        "level": 8,
+        "xp": "0/68",
+        "gold": 1,
+        "hp": 80,
+        "streak": 4
+      }
+    },
+    {
+      "match_id": "robin-pov-01",
+      "seat": "pov",
+      "seq": 15,
+      "observation": {
+        "t_sec": 840,
+        "stage": "4-3",
+        "level": 8,
+        "xp": "2/68",
+        "gold": 20,
+        "hp": 80,
+        "streak": 5
+      }
+    },
+    {
+      "match_id": "robin-pov-01",
+      "seat": "pov",
+      "seq": 16,
+      "observation": {
+        "t_sec": 930,
+        "stage": "4-5",
+        "level": 8,
+        "xp": "4/68",
+        "gold": 25,
+        "hp": 72,
+        "streak": -1
+      }
+    },
+    {
+      "match_id": "robin-pov-01",
+      "seat": "pov",
+      "seq": 17,
+      "observation": {
+        "t_sec": 1020,
+        "stage": "4-7",
+        "level": 8,
+        "xp": "8/68",
+        "gold": 38,
+        "hp": 72,
+        "streak": 1
+      }
+    },
+    {
+      "match_id": "robin-pov-01",
+      "seat": "pov",
+      "seq": 18,
+      "observation": {
+        "t_sec": 1050,
+        "stage": "5-1",
+        "level": 8,
+        "xp": "10/68",
+        "gold": 50,
+        "hp": 72,
+        "streak": 1,
+        "view_mode": "self",
+        "combat_phase": "planning"
+      }
+    },
+    {
+      "match_id": "robin-pov-01",
+      "seat": "pov",
+      "seq": 19,
+      "observation": {
+        "t_sec": 1070,
+        "stage": "5-1",
+        "level": 8,
+        "xp": "18/68",
+        "gold": 40,
+        "hp": 72,
+        "streak": 1
+      }
+    },
+    {
+      "match_id": "robin-pov-01",
+      "seat": "pov",
+      "seq": 20,
+      "observation": {
+        "t_sec": 1080,
+        "stage": "5-1",
+        "level": 8,
+        "xp": "26/68",
+        "gold": 27,
+        "hp": 72,
+        "streak": 1
+      }
+    },
+    {
+      "match_id": "robin-pov-01",
+      "seat": "pov",
+      "seq": 21,
+      "observation": {
+        "t_sec": 1095,
+        "stage": "5-1",
+        "level": 8,
+        "xp": "26/68",
+        "gold": 47,
+        "hp": 72,
+        "streak": 2
+      }
+    },
+    {
+      "match_id": "robin-pov-01",
+      "seat": "pov",
+      "seq": 22,
+      "observation": {
+        "t_sec": 1100,
+        "stage": "5-2",
+        "level": 9,
+        "xp": "0/68",
+        "gold": 23,
+        "hp": 72,
+        "streak": 2,
+        "view_mode": "self",
+        "combat_phase": "planning"
+      }
+    },
+    {
+      "match_id": "robin-pov-01",
+      "seat": "pov",
+      "seq": 23,
+      "observation": {
+        "t_sec": 1110,
+        "stage": "5-2",
+        "level": 9,
+        "xp": "0/68",
+        "gold": 3,
+        "hp": 72,
+        "streak": 2
+      }
+    },
+    {
+      "match_id": "robin-pov-01",
+      "seat": "pov",
+      "seq": 24,
+      "observation": {
+        "t_sec": 1200,
+        "stage": "5-3",
+        "level": 9,
+        "xp": "2/68",
+        "gold": 2,
+        "hp": 72,
+        "streak": 1
+      }
+    },
+    {
+      "match_id": "robin-pov-01",
+      "seat": "pov",
+      "seq": 25,
+      "observation": {
+        "t_sec": 1280,
+        "stage": "5-6",
+        "level": 9,
+        "xp": "6/68",
+        "gold": 29,
+        "hp": 56,
+        "streak": 1,
+        "view_mode": "self",
+        "combat_phase": "planning"
+      }
+    },
+    {
+      "match_id": "robin-pov-01",
+      "seat": "pov",
+      "seq": 26,
+      "observation": {
+        "t_sec": 1290,
+        "stage": "5-6",
+        "level": 9,
+        "xp": "6/68",
+        "gold": 1,
+        "hp": 56,
+        "streak": 1
+      }
+    },
+    {
+      "match_id": "robin-pov-01",
+      "seat": "pov",
+      "seq": 27,
+      "observation": {
+        "t_sec": 1370,
+        "stage": "6-1",
+        "level": 9,
+        "xp": "22/68",
+        "gold": 2,
+        "hp": 41,
+        "streak": -1
+      }
+    },
+    {
+      "match_id": "robin-pov-01",
+      "seat": "pov",
+      "seq": 28,
+      "observation": {
+        "t_sec": 1440,
+        "stage": "6-2",
+        "level": 9,
+        "xp": "24/68",
+        "gold": 6,
+        "hp": 25,
+        "streak": -2
+      }
+    },
+    {
+      "match_id": "robin-pov-01",
+      "seat": "pov",
+      "seq": 29,
+      "observation": {
+        "t_sec": 1478,
+        "stage": "6-3",
+        "level": 9,
+        "xp": "26/68",
+        "gold": 16,
+        "hp": 7,
+        "streak": -3,
+        "view_mode": "self",
+        "combat_phase": "planning"
+      }
+    },
+    {
+      "match_id": "robin-pov-01",
+      "seat": "pov",
+      "seq": 30,
+      "observation": {
+        "t_sec": 1490,
+        "stage": "6-3",
+        "level": 9,
+        "xp": "26/68",
+        "gold": 4,
+        "hp": 7,
+        "streak": -3
+      }
+    },
+    {
+      "match_id": "robin-pov-01",
+      "seat": "pov",
+      "seq": 31,
+      "observation": {
+        "t_sec": 1520,
+        "stage": "6-3",
+        "level": 9,
+        "xp": "26/68",
+        "gold": 12,
+        "hp": 7,
+        "streak": -3
+      }
+    }
+  ]
+}
