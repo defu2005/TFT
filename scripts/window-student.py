@@ -263,6 +263,8 @@ class SessionEvidence:
         self.counts["samples"] += 1
         if record.get("executed"):
             self.counts["executed"] += 1
+        if record.get("dispatchSkipped"):
+            self.counts["dispatchSkipped"] += 1
         for name in ("fieldPlan", "shopPlan"):
             if record.get(name, {}).get("status") == "planned":
                 self.counts[name] += 1
@@ -440,6 +442,11 @@ def main(*, local_canvas=None):
                     if action.get("status") == "planned":
                         if index+1 == args.samples:
                             record["dispatchSkipped"] = "no_feedback_sample"
+                            if action is record.get("fieldPlan"):
+                                if pending_field is not None and pending_field.index == index:
+                                    pending_field = None
+                            elif observer.pending is not None and observer.pending[0] == index:
+                                observer.pending = None
                         else:
                             dispatch_local(local_canvas, capture, action)
                             record["executed"] = True
