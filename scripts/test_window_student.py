@@ -136,6 +136,18 @@ def test_field_outcome_requires_source_loss_and_one_new_bar_in_destination():
     draw.rectangle((360,315,400,317), fill="lime")
     assert module.field_outcome(frame,before,"bench:8",destination)["status"] == "unknown"
 
+def test_live_field_no_effect_requires_stable_unchanged_roster_at_deadline(monkeypatch):
+    frame = Image.new("RGB", (1280, 720))
+    current = {"status": "unchanged_roster"}
+    monkeypatch.setattr(module, "field_outcome", lambda *_: dict(current))
+    pending = module.PendingField(4, ["bench:0"], "bench:0", 0)
+    assert pending.observe(frame, None, .5, 1500, allow_no_effect=True)["status"] == "waiting"
+    assert pending.observe(frame, None, 1.3, 1500, allow_no_effect=True)["status"] == "waiting"
+    assert pending.observe(frame, None, 1.6, 1500, allow_no_effect=True)["status"] == "no_observed_effect"
+    current["status"] = "source_disappeared"
+    assert pending.observe(frame, None, 1.7, 1500, allow_no_effect=True)["status"] == "unknown"
+
+
 def test_delayed_field_feedback_handles_animation_and_expires_late_match():
     frame = Image.new("RGB", (1280,720))
     draw = ImageDraw.Draw(frame)

@@ -370,13 +370,18 @@ class PendingField:
         self.source = source
         self.started = started
         self.previous_landing = None
+        self.unchanged_frames = 0
 
-    def observe(self, image, destination, now, timeout_ms):
+    def observe(self, image, destination, now, timeout_ms, *, allow_no_effect=False):
         elapsed = (now-self.started)*1000
         if elapsed >= timeout_ms:
             outcome = {"status": "unknown", "reason": "field_feedback_timeout"}
+            if (allow_no_effect and self.unchanged_frames >= 2
+                    and field_outcome(image, self.targets, self.source, destination)["status"] == "unchanged_roster"):
+                outcome = {"status": "no_observed_effect"}
         else:
             outcome = field_outcome(image, self.targets, self.source, destination)
+            self.unchanged_frames = self.unchanged_frames + 1 if outcome["status"] == "unchanged_roster" else 0
             if outcome["status"] == "matches_proposal":
                 point = outcome["observedPoint"]
                 previous, self.previous_landing = self.previous_landing, point
@@ -949,7 +954,7 @@ def main(*, local_canvas=None, argv=None, frame_sink=None, stop_requested=None, 
             deadline = time.perf_counter() + (1.5 if live_normal else 1)
             if shop_deadline is not None:
                 deadline = min(deadline, shop_deadline)
-            if pending_field is not None:
+            if pending_field is not None and not args.live_normal_recover:
                 deadline = min(deadline, pending_field.started + args.field_feedback_ms/1000)
             if pending_loot is not None and not args.live_normal_recover:
                 deadline = min(deadline, pending_loot.deadline)
@@ -1142,7 +1147,8 @@ def main(*, local_canvas=None, argv=None, frame_sink=None, stop_requested=None, 
                     if record["lootOutcome"]["status"] != "waiting":
                         pending_loot = None
                 elif pending_field is not None:
-                    outcome = pending_field.observe(image, pending_field.destination, captured, args.field_feedback_ms)
+                    outcome = pending_field.observe(image, pending_field.destination, captured, args.field_feedback_ms,
+                                                    allow_no_effect=args.live_normal_recover)
                     record["fieldOutcome"] = outcome
                     if outcome["status"] != "waiting":
                         pending_field = None
@@ -1352,7 +1358,9 @@ def main(*, local_canvas=None, argv=None, frame_sink=None, stop_requested=None, 
                                 dispatch_local(local_canvas, capture, action)
                             if not dispatch_failed:
                                 record["executed"] = True
-                                if action is record.get("shopPlan"):
+                                if action is record.get("fieldPlan"):
+                                    pending_field.started = time.perf_counter()
+                                elif action is record.get("shopPlan"):
                                     shop_deadline = time.perf_counter() + args.shop_feedback_ms/1000
                                     last_shop_receipt_frame_at = None
                                 elif action is record.get("lootPlan"):
