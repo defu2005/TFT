@@ -26,6 +26,8 @@ Tại 7fd89eea, --pbe-single-action chạy một thao tác từ checkpoint và c
 
 ## Mở đúng client PBE
 
+Chẩn đoán thao tác ngoài game: nút Normal của TFT Live và nút thử trong một cửa sổ Tk cục bộ đều báo SendInput gửi 0/1 sự kiện, mã Windows 87. Chụp ảnh vẫn được. Cửa sổ Win32 thử riêng đã nhận cặp xuống/nhả chuột từ adapter dự án. Vì lỗi tái hiện ngoài game, chưa có căn cứ quy lỗi cho TFT hay anti-cheat. [Tài liệu SendInput](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-sendinput).
+
 Tại 1b311860, monorepo CI và Windows Live preflight xanh. Fixture shop với WSL xác nhận 2/2 lần mua. Kiểm bổ sung bằng cửa sổ Win32 do dự án tạo cho thấy adapter gửi đúng mouse-down và mouse-up tại tọa độ test khi cửa sổ đã foreground. Fixture dùng tiến trình thử và không chạy bước kiểm danh tính executable PBE. Bài này xác minh đường gửi chuột hệ điều hành, còn bài PBE vẫn cần login và lobby.
 
 Theo Riot, đăng nhập Riot Client bằng tài khoản PBE, chọn League of Legends rồi dùng mũi tên cạnh Play để chọn League of Legends PBE. Xác minh tải hoàn tất và lobby thử mở được trước khi lấy HWND gameplay. Lần kiểm tra gần nhất máy có tiến trình TFT Live và thư mục PBE/Game mới có một DLL, chưa có executable gameplay. PO đăng nhập trực tiếp trên client. [Hướng dẫn Riot](https://support.riotgames.com/en-us/league-of-legends/support-tools/league-of-legends-pbe-client-download).
