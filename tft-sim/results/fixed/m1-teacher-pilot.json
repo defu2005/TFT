@@ -1,0 +1,32 @@
+{
+  "model_requested": "gpt-6.2-sol",
+  "evidence_kind": "synthetic",
+  "prompt": "TFT offline teacher. For each synthetic pre-decision case choose one action and a distinct alternative from ['hold', 'roll', 'level', 'scout', 'abstain']. Give a concrete observable switch_if condition. Only JSON array with id,action,alternative,switch_if. No tools. Cases: [{\"id\": \"a\", \"hp\": 80, \"gold\": 50, \"level\": 7, \"board\": \"stable\", \"scout\": \"unknown\"}, {\"id\": \"b\", \"hp\": 12, \"gold\": 50, \"level\": 7, \"board\": \"losing heavily\", \"scout\": \"unknown\"}, {\"id\": \"c\", \"hp\": 38, \"gold\": 50, \"level\": 7, \"board\": \"stable\", \"scout\": \"two rivals on carry, observed last round\"}, {\"id\": \"d\", \"hp\": null, \"gold\": 50, \"level\": 7, \"board\": \"unknown\", \"scout\": \"unknown\"}]",
+  "outputs": [
+    {
+      "id": "a",
+      "action": "hold",
+      "alternative": "level",
+      "switch_if": "You can reach level 8 and field a bench unit that activates a trait while keeping at least 30 gold."
+    },
+    {
+      "id": "b",
+      "action": "roll",
+      "alternative": "level",
+      "switch_if": "You can reach level 8 now and immediately field a two-star bench unit that activates a frontline trait."
+    },
+    {
+      "id": "c",
+      "action": "scout",
+      "alternative": "hold",
+      "switch_if": "Both rivals have already been checked this round and neither has your carry on their board or bench."
+    },
+    {
+      "id": "d",
+      "action": "abstain",
+      "alternative": "roll",
+      "switch_if": "Your HP is confirmed at 15 or less, and your last combat loss cost at least 10 HP."
+    }
+  ],
+  "weights_updated": false
+}

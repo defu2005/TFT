@@ -26,3 +26,25 @@ class ClientGestureTests(unittest.TestCase):
                 plan_gesture(self.layout, *args)
         with self.assertRaises(ValueError):
             plan_gesture({"size": [10, 10], "targets": {"shop:1": [10, 0]}}, "click", "shop:1")
+
+    def test_semantic_intents_and_buttons(self):
+        from client_gesture import INTENTS
+        for intent, (gesture, sources, destinations) in INTENTS.items():
+            for source in sources:
+                for dest in destinations or (None,):
+                    name = source + "1" if source.endswith(":") else source
+                    end = dest + "2" if dest and dest.endswith(":") else dest
+                    targets = {name: [1, 2]}
+                    if end:
+                        targets[end] = [3, 4]
+                    with self.subTest(intent=intent, source=name, destination=end):
+                        result = plan_gesture({"size": [10, 10], "targets": targets}, intent, name, end)
+                        self.assertFalse(result["executed"])
+                        events = result["events"]
+                        expected = {"click": ["down", "up"], "drag": ["down", "move", "up"],
+                                    "right-click": ["down", "up"], "hover": ["move"]}
+                        self.assertEqual([e["event"] for e in events], expected[gesture])
+                        if gesture == "right-click":
+                            self.assertTrue(all(e["button"] == "right" for e in events))
+        with self.assertRaises(ValueError):
+            plan_gesture(self.layout, "sell", "bench:2", "shop:1")
