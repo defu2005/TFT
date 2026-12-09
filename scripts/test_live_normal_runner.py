@@ -46,6 +46,18 @@ def test_pinned_lobby_receives_only_the_normal_matchmaking_sequence(monkeypatch)
     assert terminal["event"] == "left_normal_lobby_after_accept" and terminal["verifiedGameEntryFrames"] == 2
 
 
+def test_operator_stop_between_lobby_read_and_dispatch_sends_no_click(monkeypatch):
+    frame = Image.new("RGB", runner.SIZE)
+    capture = SimpleNamespace(read=lambda: frame)
+    def refuse_click(*args, **kwargs):
+        pytest.fail("Operator stop must prevent lobby dispatch")
+    mouse = SimpleNamespace(dispatch=refuse_click)
+    monkeypatch.setattr(runner, "read_label", lambda frame, key, _: key == NORMAL)
+    checks = iter((False, True))
+    assert not runner.join_normal(capture, mouse, None, io.StringIO(), 10,
+                                  stop_requested=lambda: next(checks))
+
+
 def test_audit_contains_only_compact_game_evidence_and_keeps_unconfirmed_actions():
     event = {
         "frame": 12, "executed": True, "windowHandle": 1234, "playerName": "private",

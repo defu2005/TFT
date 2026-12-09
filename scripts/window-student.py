@@ -600,7 +600,7 @@ def dispatch_local(canvas, capture, plan):
     gesture["executed"] = True
 
 
-def main(*, local_canvas=None, argv=None, frame_sink=None):
+def main(*, local_canvas=None, argv=None, frame_sink=None, stop_requested=None):
     p = argparse.ArgumentParser(description=__doc__)
     pbe = p.add_mutually_exclusive_group()
     pbe.add_argument("--pbe-single-action", dest="pbe_max_actions", action="store_const", const=1,
@@ -815,6 +815,9 @@ def main(*, local_canvas=None, argv=None, frame_sink=None):
 
         try:
             for index in range(args.samples):
+                if stop_requested and stop_requested():
+                    stop_reason = "operator_stop"
+                    break
                 dispatch_refresh = None
                 start = time.perf_counter()
                 capture_error = None
@@ -1082,6 +1085,9 @@ def main(*, local_canvas=None, argv=None, frame_sink=None):
                             elif observer.pending is not None and observer.pending[0] == index:
                                 observer.pending = None
                         else:
+                            if stop_requested and stop_requested():
+                                stop_reason = "operator_stop"
+                                break
                             if pbe_mouse:
                                 try:
                                     pbe_mouse.dispatch(action, image.size)

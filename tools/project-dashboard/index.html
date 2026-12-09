@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TFT Control</title>
+  <link rel="stylesheet" href="/dashboard.css">
+  <script type="module" src="/dashboard.js"></script>
+</head>
+<body>
+  <header>
+    <div class="shell bar">
+      <a class="brand" href="/">TFT <span>Control</span></a>
+      <nav aria-label="Điều hướng">
+        <a href="#runner">Runner</a><a href="#model">Model</a><a href="#train">Huấn luyện</a>
+      </nav>
+      <span id="connection" class="connection">Đang kết nối</span>
+    </div>
+  </header>
+  <main class="shell">
+    <section class="heading">
+      <h1>Điều khiển dự án</h1>
+      <p>Chạy model trong TFT Live Normal, xem bằng chứng và huấn luyện checkpoint mới.</p>
+    </section>
+    <div id="notification" role="status" hidden></div>
+    <div class="top">
+      <section id="runner" class="panel runner">
+        <div class="title"><h2>Runner Live Normal</h2><span class="badge" id="live-state">–</span></div>
+        <p>Mở TFT Live ở 1920×1080. Sau khi bấm chạy, chuyển sang cửa sổ TFT trong 25 giây.</p>
+        <p id="live-missing" class="hint" hidden></p>
+        <div class="buttons">
+          <button id="live-start" disabled>Chạy một trận Normal</button>
+          <button id="live-stop" class="secondary" disabled>Dừng runner</button>
+        </div>
+        <p id="live-detail" class="detail"></p>
+        <details><summary>Nhật ký phiên</summary><pre id="live-log">Chưa có phiên từ dashboard.</pre></details>
+        <dialog id="confirm">
+          <h3>Chạy một trận Normal?</h3>
+          <p>Runner có thể tự tìm trận, accept và dùng chuột khi cửa sổ TFT ở tiền cảnh.</p>
+          <div class="buttons">
+            <button id="confirm-start">Chạy runner</button><button id="confirm-cancel" class="secondary" autofocus>Quay lại</button>
+          </div>
+        </dialog>
+      </section>
+      <section class="panel last">
+        <h2>Trận gần nhất có audit</h2>
+        <p id="placement" class="placement">–</p>
+        <p id="match-actions"></p>
+        <p id="match-audit"></p>
+        <details><summary>Vị trí video và log</summary><pre id="match-folder">Chưa có bằng chứng trận.</pre></details>
+      </section>
+    </div>
+    <section id="model" class="panel">
+      <div class="title"><h2>Năng lực của model</h2><span class="badge" id="verified">–</span></div>
+      <div class="model-grid">
+        <div><h3>HUD Student</h3><p id="architecture"></p><code id="digest"></code></div>
+        <div>
+          <h3>Đã xác nhận trên Live</h3><p>Mua tướng ở shop và mua XP.</p>
+        </div>
+        <div>
+          <h3>Phạm vi policy</h3>
+          <p>Giữ, roll, mua XP, mua tướng và triển khai quân. Trạng thái bàn và bằng chứng sau thao tác quyết định runner có gửi chuột tiếp hay không.</p>
+          <p class="hint">Chưa nghiệm thu tự chơi trọn trận.</p>
+        </div>
+      </div>
+    </section>
+    <section id="train" class="panel">
+      <div class="title"><h2>Huấn luyện HUD Student</h2><span class="badge" id="train-state">–</span></div>
+      <p>Dùng teacher checkpoint local và dữ liệu sinh từ simulator. Mỗi phiên lưu một checkpoint và báo cáo riêng.</p>
+      <p id="train-missing" class="hint" hidden></p>
+      <div class="buttons"><button id="train-start" disabled>Train HUD Student</button><button id="train-stop" class="secondary" disabled>Dừng train</button></div>
+      <p id="train-detail" class="detail"></p>
+      <details><summary>Nhật ký và thư mục đầu ra</summary><pre id="train-log">Chưa có phiên train.</pre></details>
+      <p>Vision Tiny CNN dùng dữ liệu hiệu chuẩn HUD riêng. Hiện dashboard chỉ khởi chạy được pipeline HUD Student.</p>
+    </section>
+  </main>
+</body>
+</html>

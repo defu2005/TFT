@@ -3,6 +3,7 @@ import argparse
 from collections import Counter
 import hashlib
 import json
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -10,6 +11,10 @@ import numpy as np
 from combined_tool_student import combined
 from tool_student import match, tools_for, train
 from hud_policy import action_name, hud_input, pick, uses_shop_pairs
+
+
+class TrainingStopped(Exception):
+    pass
 
 
 def from_arena(o, shop_pairs=False, shared=False):
@@ -39,7 +44,7 @@ def replay_vod(w, v):
     return vod
 
 
-def train_shared(rows):
+def train_shared(rows, check_stop=lambda: None):
     inputs = np.asarray([row[0] for row in rows])
     labels = np.asarray([row[2] for row in rows])
     mask = np.zeros((len(rows), 26), dtype=bool)
@@ -49,6 +54,7 @@ def train_shared(rows):
     w = rng.normal(0, .15, (inputs.shape[-1], 32))
     v = rng.normal(0, .15, (32, 26))
     for _ in range(20):
+        check_stop()
         for ids in np.array_split(rng.permutation(len(rows)), max(1, len(rows)//64)):
             batch = inputs[ids]
             hidden = np.tanh(batch @ w)
@@ -77,10 +83,22 @@ def main():
     parser.add_argument("output", type=Path)
     parser.add_argument("--shop-pairs", action="store_true", help="include pairwise shop identity matches")
     parser.add_argument("--shared-offers", action="store_true", help="tie the five shop scorers")
+    parser.add_argument("--stop-file", type=Path, help="request a graceful stop when this file exists")
+    parser.add_argument("--progress", action="store_true", help="report training stages on stderr")
     args = parser.parse_args()
+
+    def check_stop():
+        if args.stop_file is not None and args.stop_file.is_file():
+            raise TrainingStopped
+
+    check_stop()
+    def progress(message):
+        if args.progress:
+            print(message, file=sys.stderr, flush=True)
+
     if args.shared_offers and args.shop_pairs:
         parser.error("Choose one shop representation")
-    fit = train_shared if args.shared_offers else lambda rows: train(rows, [], [])
+    fit = (lambda rows: train_shared(rows, check_stop)) if args.shared_offers else lambda rows: train(rows, [], [])
     args.output.mkdir(parents=True, exist_ok=True)
     with np.load(args.teacher, allow_pickle=False) as model:
         bw, bv, skill = (model[k] for k in ("w", "v", "skill"))
@@ -89,6 +107,7 @@ def main():
         skipped = 0
         def teacher(o, base):
             nonlocal skipped
+            check_stop()
             tool = combined(o, base, skill)
             a = next(a for a, c in tools_for(o).items() if c == tool)
             x, legal = from_arena(o, args.shop_pairs, args.shared_offers)
@@ -101,8 +120,10 @@ def main():
             return tools_for(o)[pick(*rollout, x, legal)]
         games = [match(seed, bw, bv, True, select_tool=teacher) for seed in seeds]
         return rows, games, skipped
+    progress('Generating training samples in the simulator')
     train_rows, _, train_skipped = collect(range(954000, 954024))
     test_rows, reference, test_skipped = collect(range(954100, 954108))
+    progress(f'Fitting first checkpoint on {len(train_rows)} samples')
     w, v = fit(train_rows)
     checkpoint = args.output/"hud-student.npz"
     np.savez(checkpoint, w=w, v=v)
@@ -110,6 +131,7 @@ def main():
         w, v = saved["w"], saved["v"]
     confusion = Counter((action_name(a), action_name(pick(w, v, x, legal))) for x, legal, a in test_rows)
     def student(o, _base):
+        check_stop()
         x, legal = from_arena(o, args.shop_pairs, args.shared_offers)
         return tools_for(o)[pick(w, v, x, legal)]
     games = [match(seed, bw, bv, True, select_tool=student) for seed in range(954100, 954108)]
@@ -125,18 +147,21 @@ def main():
     first_weights = w, v
     aggregated = list(train_rows)
     for iteration in range(3):
+        progress(f'Aggregating student rollouts {iteration + 1}/3')
         first_seed = 955000 + iteration * 8
         visited, _, skipped = collect(range(first_seed, first_seed+8), rollout=(w, v))
         aggregated.extend(visited)
         w, v = fit(aggregated)
         report.setdefault("aggregation", []).append(dict(first_seed=first_seed, rows=len(visited), skipped=skipped))
     np.savez(args.output/"hud-student-aggregated.npz", w=w, v=v)
+    progress('Evaluating on eight held-out simulation lobbies')
     final_seeds = range(956000,956008)
     final_rows, control, _ = collect(final_seeds)
     report["fresh_eval"] = dict(seeds=list(final_seeds), teacher=[g["placement"] for g in control])
     for arm, weights in (("first",first_weights), ("aggregated",(w,v))):
         aw, av = weights
         def evaluate(o, _base):
+            check_stop()
             x, legal = from_arena(o, args.shop_pairs, args.shared_offers)
             return tools_for(o)[pick(aw, av, x, legal)]
         evaluated = [match(seed,bw,bv,True,select_tool=evaluate) for seed in final_seeds]
@@ -148,4 +173,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except TrainingStopped:
+        print("Training stopped by operator", file=sys.stderr)

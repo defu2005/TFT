@@ -14,7 +14,8 @@
     "probe:network": "python scripts/probe-network.py",
     "probe:ram": "python scripts/probe-ram.py --interactive",
     "probe:ram:check": "python scripts/probe-ram.py --check",
-    "probe:ram:live": "python scripts/probe-ram.py --live"
+    "probe:ram:live": "python scripts/probe-ram.py --live",
+    "dashboard": "node tools/project-dashboard/server.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",

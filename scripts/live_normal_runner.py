@@ -85,7 +85,7 @@ def emit(log, **fields):
     log.flush()
 
 
-def join_normal(capture, mouse, tesseract, log, timeout, frame_sink=None):
+def join_normal(capture, mouse, tesseract, log, timeout, frame_sink=None, stop_requested=None):
     sys.path.insert(0, str(ROOT / "tools/windows-coach"))
     from client_gesture import plan_gesture
 
@@ -95,6 +95,8 @@ def join_normal(capture, mouse, tesseract, log, timeout, frame_sink=None):
     accepted_at = None
     declined_count = 0
     while time.perf_counter() < deadline:
+        if stop_requested and stop_requested():
+            return False
         frame = capture.read()
         if frame is None or frame.size != SIZE:
             raise RuntimeError("TFT Live must stay in the foreground at 1920×1080")
@@ -106,7 +108,7 @@ def join_normal(capture, mouse, tesseract, log, timeout, frame_sink=None):
             loading_frames = loading_frames + 1 if in_game else 0
             if loading_frames >= 2:
                 emit(log, event="left_normal_lobby_after_accept", verifiedGameEntryFrames=loading_frames)
-                return
+                return True
             if in_game:
                 continue
         if read_label(frame, READY_DECLINED, tesseract):
@@ -141,6 +143,8 @@ def join_normal(capture, mouse, tesseract, log, timeout, frame_sink=None):
                 point = (960, 577) if action == READY_DECLINED else ((left+right)//2, (top+bottom)//2)
                 layout = {"size": SIZE, "targets": {target: point}}
                 gesture = plan_gesture(layout, "click", target)
+                if stop_requested and stop_requested():
+                    return False
                 mouse.dispatch({"gesture": gesture}, SIZE, press_seconds=.09)
                 if action == READY_DECLINED:
                     sent.difference_update((START, ACCEPT))
@@ -347,6 +351,8 @@ def main():
                         help="include an earlier log segment when auditing an interrupted match")
     parser.add_argument("--resume-normal-from", type=Path, help="record a separate continuation of a known Normal pilot")
     parser.add_argument("--observe-only", action="store_true", help="record a known Normal pilot with mouse disabled")
+    parser.add_argument("--stop-file", type=Path, help="stop safely once this file exists")
+    parser.add_argument("--foreground-timeout", type=int, default=0, help="wait for the sole TFT window")
     parser.add_argument("--window-handle", type=lambda value: int(value, 0))
     parser.add_argument("--checkpoint", type=Path)
     parser.add_argument("--planning-reference", type=Path)
@@ -360,7 +366,8 @@ def main():
         audit_match(output, allow_partial=True, earlier_segments=args.audit_segment)
         return
     ffmpeg = shutil.which("ffmpeg")
-    if not ffmpeg or not args.window_handle or not args.checkpoint or not args.planning_reference:
+    if (not ffmpeg or not (args.window_handle or args.foreground_timeout > 0)
+            or not args.checkpoint or not args.planning_reference):
         parser.error("Require ffmpeg, a pinned TFT Live window, a checkpoint and a planning reference")
     if args.lobby_timeout <= 0 or args.action_limit <= 0:
         parser.error("Timeout and action limit must be positive")
@@ -375,7 +382,22 @@ def main():
     previous = args.resume_normal_from.resolve() if args.resume_normal_from else None
     os.chdir(ROOT)
     sys.path.insert(0, str(ROOT / "packages/hud-ocr"))
-    capture = runpy.run_path(str(ROOT / "scripts/hud-reader.py"))["WindowCapture"]("screen", args.window_handle)
+    reader = runpy.run_path(str(ROOT / "scripts/hud-reader.py"))
+    stop_requested = args.stop_file.resolve().is_file if args.stop_file else None
+    if not args.window_handle:
+        import win32gui
+        deadline = time.monotonic() + args.foreground_timeout
+        while time.monotonic() < deadline:
+            if stop_requested and stop_requested():
+                return
+            handle = reader["find_tft_hwnd"](win32gui)
+            if handle and handle == win32gui.GetForegroundWindow():
+                args.window_handle = handle
+                break
+            time.sleep(.1)
+        else:
+            raise TimeoutError("Open the TFT Live client and bring it to the foreground before the timer expires")
+    capture = reader["WindowCapture"]("screen", args.window_handle)
     mouse = PbeMouse(capture, live_normal=True)
     if previous and not verify_resume(previous, capture, observe_only=args.observe_only):
         parser.error("Resume requires this TFT window's Normal acceptance and no unresolved earlier clicks")
@@ -393,12 +415,13 @@ def main():
     with (output / "lobby.jsonl").open("x", encoding="utf-8") as lobby, record_match(output, ffmpeg) as submit:
         if previous:
             emit(lobby, event="resumed_normal_pilot", previousRun=previous.name)
-        else:
-            join_normal(capture, mouse, ["wsl", "-d", args.wsl_distro, "--", "tesseract"], lobby,
-                        args.lobby_timeout, frame_sink=submit)
+        elif not join_normal(capture, mouse, ["wsl", "-d", args.wsl_distro, "--", "tesseract"], lobby,
+                             args.lobby_timeout, frame_sink=submit, stop_requested=stop_requested):
+            emit(lobby, event="operator_stop")
+            return
         emit(lobby, event="checkpoint_runner_started")
         with (output / "runner-console.log").open("x", encoding="utf-8") as console, redirect_stdout(console):
-            student(argv=student_args, frame_sink=submit)
+            student(argv=student_args, frame_sink=submit, stop_requested=stop_requested)
         emit(lobby, event="checkpoint_runner_finished")
     if (output / "runner" / "summary.json").is_file():
         audit_match(output, earlier_segments=([previous] if previous else []) + args.audit_segment)
