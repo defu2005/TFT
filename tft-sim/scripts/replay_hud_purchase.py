@@ -34,6 +34,29 @@ def prepare_purchase(first, second, before, fresh, shop_boxes):
     return {"status": "planned", "offer": fresh["shopSlots"][slot-1], "gesture": gesture}
 
 
+def compare_purchase(pending, before, after):
+    """Compare visible transitions with a replay proposal; no input receipt is implied."""
+    old, new = before.get("shopSlots"), after.get("shopSlots")
+    balance, remaining = before.get("gold"), after.get("gold")
+    if (not after.get("hudDetected") or type(remaining) is not int or type(balance) is not int
+            or before.get("resolution") != after.get("resolution")
+            or not isinstance(new, list) or len(new) != 5
+            or any(not isinstance(card, dict) for card in new)):
+        return {"status": "unknown", "reason": "incomplete_hud"}
+    changed = [i for i in range(5) if old[i] != new[i]]
+    if not changed and remaining == balance:
+        return None
+    if len(changed) == 1:
+        i = changed[0]
+        card = old[i]
+        if (new[i] == {"kind": "empty"} and card.get("id") and type(card.get("price")) is int
+                and remaining == balance-card["price"]):
+            status = "matches_proposal" if pending == f"shop:{i+1}" else "different_purchase"
+            return {"status": status, "observedSlot": i+1, "observedUnit": card["id"],
+                    "goldBefore": balance, "goldAfter": remaining, "rosterVerified": False}
+    return {"status": "unknown", "reason": "ambiguous_transition"}
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("trace", type=Path, help="Ordered image/OCR pairs sampled from one self-planning clip")
@@ -46,11 +69,20 @@ if __name__ == "__main__":
     with np.load(args.checkpoint, allow_pickle=False) as model:
         previous = None
         last_plan = None
+        pending = None
         for frame in trace["frames"]:
             hud = json.loads((args.trace.parent/frame["hud"]).read_text(encoding="utf-8-sig"))
             decision = proposal(args.trace.parent/frame["image"], hud, model)
             if previous is not None:
                 index, prior_hud, prior_decision = previous
+                outcome = None
+                if pending is not None:
+                    planned_at, target = pending
+                    outcome = (compare_purchase(target, prior_hud, hud) if frame["index"] == index+1
+                               else {"status": "unknown", "reason": "frame_gap"})
+                    if outcome is not None:
+                        outcome.update(plannedAt=planned_at, proposedTarget=target)
+                        pending = None
                 if frame["index"] != index+1:
                     result = {"status": "replan", "reason": "frame_gap"}
                 else:
@@ -58,9 +90,15 @@ if __name__ == "__main__":
                 if result["status"] == "planned":
                     key = (decision["proposal"], hud["shopSlots"], hud["gold"], hud["level"], hud["xp"],
                            decision["boardCandidates"], decision["benchCandidates"], hud["resolution"])
-                    if key == last_plan:
+                    if pending is not None or key == last_plan:
                         result = {"status": "unchanged_plan"}
                     else:
                         last_plan = key
+                        pending = frame["index"], result["gesture"]["target"]
+                if outcome is not None:
+                    result["observedOutcome"] = outcome
                 print(json.dumps({"from": index, "to": frame["index"], **result}))
             previous = frame["index"], hud, decision
+        if pending is not None:
+            print(json.dumps({"plannedAt": pending[0], "proposedTarget": pending[1],
+                              "status": "unknown", "reason": "clip_ended"}))
