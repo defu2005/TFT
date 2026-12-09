@@ -180,13 +180,15 @@ def outcome(call, before, after):
     return "confirmed" if ok else "unconfirmed"
 
 
-def match(seed, w, v, economy=False):
+def match(seed, w, v, economy=False, *, select_tool=None):
     env = new_env()
     _,infos = env.reset(seed=seed)
     seat = env.possible_agents[seed%8]
     stats, checks = Counter(),Counter()
     traces = {}
     blocked_round = None
+    previous_roll = None
+    roll_buys = []
     for step in range(MAX_STEPS):
         if not env.agents:
             break
@@ -208,6 +210,8 @@ def match(seed, w, v, economy=False):
                 else:
                     scores = np.tanh(np.asarray(encode(o,economy))@w)@v
                     call = calls[max(calls,key=lambda a:scores[a])]
+                    if select_tool is not None:
+                        call = select_tool(o,call)
                     act = arena_input(call,o,observe(env._state,who))
                     if act is None or not infos[who]["action_mask"][act]:
                         act = 0
@@ -225,6 +229,15 @@ def match(seed, w, v, economy=False):
             after = observe(env._state,seat)
             verdict = outcome(call,before,after)
             checks[call.name+"/"+verdict] += 1
+            if call.name=="buy" and verdict=="confirmed" and previous_roll is not None:
+                round_id, roll_step, gold_before, old_shop = previous_roll
+                unit = call.target[0]
+                if (before.round_index==round_id and roll_step+1==step and before.shop!=old_shop
+                        and copies(before,unit)==2 and copies(after,unit)==3):
+                    roll_buys.append(dict(step=step,unit=unit,slot=call.slot,
+                                          gold=[gold_before,before.gold,after.gold]))
+            previous_roll = ((before.round_index,step,before.gold,before.shop)
+                             if call.name=="reroll" and verdict=="confirmed" else None)
             if verdict=="unconfirmed":
                 blocked_round = before.round_index
             traces.setdefault(call.name, dict(tool=call.name,slot=call.slot,target=call.target,
@@ -233,7 +246,7 @@ def match(seed, w, v, economy=False):
     if env.agents or sorted(places)!=list(range(1,9)):
         raise RuntimeError("Incomplete lobby")
     return dict(seed=seed,seat=seat,placement=env._state.players[seat].placement,
-                counts=dict(stats),checks=dict(checks),examples=traces)
+                counts=dict(stats),checks=dict(checks),examples=traces,roll_buys=roll_buys)
 
 
 if __name__=="__main__":
