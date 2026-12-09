@@ -18,6 +18,10 @@ Từ 362e7860 có thêm --pbe-max-actions N. Sau khi qua bài một thao tác, d
 
 Tại 7fd89eea, --pbe-single-action chạy một thao tác từ checkpoint và chờ biên nhận HUD. Adapter ghim tiến trình gameplay PBE tại đường dẫn cài trên máy thử. Trước khi dispatch, cần cửa sổ gameplay foreground, tham chiếu HUD đã gắn nhãn và thư mục bằng chứng mới. 20 test đích đã qua, gồm focus mất giữa lúc kéo, che mục tiêu và runner đối chiếu biên nhận một thao tác. Bằng chứng này dùng fixture. Trên máy thử, PBE vẫn thiếu executable gameplay khi kiểm, còn cửa sổ TFT 19.1 đang mở thuộc Live. Chờ lobby PBE được phép để đo vòng thao tác thật. [Quyết định và điều kiện chạy](https://github.com/defu2005/TFT/blob/7fd89eea/docs/technical-decisions.md).
 
+## Mở đúng client PBE
+
+Theo Riot, đăng nhập Riot Client bằng tài khoản PBE, chọn League of Legends rồi dùng mũi tên cạnh Play để chọn League of Legends PBE. Xác minh tải hoàn tất và lobby thử mở được trước khi lấy HWND gameplay. Lần kiểm tra gần nhất máy có tiến trình TFT Live và thư mục PBE/Game mới có một DLL, chưa có executable gameplay. PO đăng nhập trực tiếp trên client. [Hướng dẫn Riot](https://support.riotgames.com/en-us/league-of-legends/support-tools/league-of-legends-pbe-client-download).
+
 ## Năm phút đầu
 
 Chạy trong worktree sạch. Worktree chính của người dùng đang dành cho codex/ram-region-errors. Giữ nguyên native-combat/contracts/v1/. Đọc quy tắc claim trong [hướng dẫn agent](../agents/README.md).
