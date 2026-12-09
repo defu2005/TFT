@@ -95,12 +95,29 @@ def join_normal(capture, mouse, tesseract, log, timeout, frame_sink=None, stop_r
     loading_frames = 0
     accepted_at = None
     declined_count = 0
+    capture_waiting = False
+
+    def read_lobby_frame():
+        nonlocal capture_waiting
+        frame = capture.read()
+        if getattr(capture, "lost", False):
+            raise RuntimeError("The pinned TFT Live window closed during matchmaking")
+        usable = frame is not None and frame.size == SIZE
+        if usable and capture_waiting:
+            emit(log, event="lobby_capture_resumed")
+        elif not usable and not capture_waiting:
+            emit(log, event="lobby_capture_waiting", reason="foreground_or_resolution_unavailable")
+        capture_waiting = not usable
+        return frame if usable else None
+
     while time.perf_counter() < deadline:
         if stop_requested and stop_requested():
             return False
-        frame = capture.read()
-        if frame is None or frame.size != SIZE:
-            raise RuntimeError("TFT Live must stay in the foreground at 1920×1080")
+        frame = read_lobby_frame()
+        if frame is None:
+            loading_frames = 0
+            time.sleep(.2)
+            continue
         if frame_sink is not None:
             frame_sink(frame, time.perf_counter())
         if ACCEPT in sent:
@@ -133,9 +150,10 @@ def join_normal(capture, mouse, tesseract, log, timeout, frame_sink=None, stop_r
             checks = {ACCEPT: (ACCEPT, "NORMAL_OFFER", MATCH_FOUND), START: (START, "NORMAL_LOBBY"),
                       PLAY_AGAIN: (PLAY_AGAIN, "NORMAL_RESULT"),
                       EXIT_NOW: (EXIT_NOW, "YOU_FINISHED")}.get(action, (action,))
-            fresh = capture.read()
-            if fresh is None or fresh.size != SIZE:
-                raise RuntimeError("Lost the TFT Live lobby before dispatch")
+            fresh = read_lobby_frame()
+            if fresh is None:
+                time.sleep(.2)
+                continue
             if action == READY_DECLINED and declined_count >= 2:
                 raise TimeoutError("Normal ready check repeatedly returned to the lobby")
             if all(stable_mask(frame, fresh, LABELS[key][1], 120 if key == READY_DECLINED else 170) for key in checks):

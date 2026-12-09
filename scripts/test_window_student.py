@@ -720,6 +720,29 @@ def test_final_visual_check_rejects_changed_purchase_price():
     assert module.verify_shop_text_after_ocr(fresh, checked, decision, profile, context) == "shop_text_changed_after_ocr"
 
 
+def test_final_xp_check_ignores_shop_art_but_rejects_a_changed_control_price():
+    import json
+
+    profile = json.loads(module.PROFILE.read_text())
+    checked = Image.new("RGB", (1280, 720))
+    fresh = checked.copy()
+    decision = {"proposal": "level", "rosterTargets": []}
+    x1, y1, x2, y2 = profile["shop"][0]
+    ImageDraw.Draw(fresh).rectangle((x1 * 1280, y1 * 720, x2 * 1280, y2 * 720), fill="white")
+    context = lambda _: None
+    assert module.verify_shop_text_after_ocr(fresh, checked, decision, profile, context) is None
+    ImageDraw.Draw(fresh).rectangle((251, 645, 260, 650), fill="white")
+    assert module.verify_shop_text_after_ocr(fresh, checked, decision, profile, context) == "shop_text_changed_after_ocr"
+
+
+def test_live_loot_yields_to_a_checkpoint_intent_while_it_is_being_checked():
+    for action in ("level", "roll", "buy_2", "field_1"):
+        assert not module.allows_loot_fallback({"proposal": action}, live_normal=True)
+    assert module.allows_loot_fallback({"proposal": "hold"}, live_normal=True)
+    assert module.allows_loot_fallback({"missing": "shop slot identity or price"}, live_normal=True)
+    assert module.allows_loot_fallback({"proposal": "level"}, live_normal=False)
+
+
 def test_augment_receipt_needs_two_planning_frames_with_matching_badge():
     frame = Image.new("RGB", (50, 50))
     ImageDraw.Draw(frame).ellipse((10, 10, 30, 35), fill="white")

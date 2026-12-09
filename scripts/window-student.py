@@ -541,6 +541,11 @@ def economy_boxes(profile):
     return [profile["gold"], profile["level"], (309/1280, 588/720, 344/1280, 606/720)]
 
 
+def allows_loot_fallback(decision, *, live_normal):
+    # A fallback opens a receipt window and can reset planning before frame two.
+    return not live_normal or decision.get("proposal") in (None, "hold")
+
+
 def hud_text_unchanged(fresh, checked, boxes):
     sizes = (*fresh.size, *fresh.size)
     for box in boxes:
@@ -567,7 +572,8 @@ def verify_shop_text_after_ocr(fresh, checked, decision, profile, context):
     elif proposal in ("roll", "level"):
         y = 691 if proposal == "roll" else 640
         boxes.append((249/1280, y/720, 270/1280, (y+20)/720))
-        boxes.extend(profile["shop"])
+        if proposal == "roll":
+            boxes.extend(profile["shop"])
     if not hud_text_unchanged(fresh, checked, boxes):
         return "shop_text_changed_after_ocr"
     targets = robin_inspection_layout(fresh)["targets"]
@@ -1317,6 +1323,7 @@ def main(*, local_canvas=None, argv=None, frame_sink=None, stop_requested=None, 
                         record["lootSkip"] = "unchanged_target_after_no_effect"
                         candidate = None
                     if (args.pbe_pickup_loot and index+1 < args.samples and action.get("status") != "planned"
+                            and allows_loot_fallback(record.get("decision", {}), live_normal=live_normal)
                             and candidate and candidate.get("dispatchable", True)
                             and hud.get("hudDetected") and type(hud.get("gold")) is int
                             and (not args.loot_manifest or (type(hud.get("level")) is int and isinstance(hud.get("xp"), dict)))):

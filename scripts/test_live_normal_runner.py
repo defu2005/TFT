@@ -58,6 +58,23 @@ def test_operator_stop_between_lobby_read_and_dispatch_sends_no_click(monkeypatc
                                   stop_requested=lambda: next(checks))
 
 
+def test_lobby_waits_for_foreground_and_rechecks_ready_offer(monkeypatch):
+    offer, loading = [Image.new("RGB", runner.SIZE) for _ in range(2)]
+    frames = iter((None, offer, None, offer, offer, loading, loading))
+    capture = SimpleNamespace(read=lambda: next(frames), lost=False)
+    labels = {id(offer): {"NORMAL_OFFER", MATCH_FOUND, ACCEPT}, id(loading): {"GAME_ENTRY"}}
+    monkeypatch.setattr(runner, "read_label", lambda frame, key, _: key in labels[id(frame)])
+    monkeypatch.setattr(runner.time, "sleep", lambda _: None)
+    dispatched = []
+    mouse = SimpleNamespace(dispatch=lambda action, _, **kwargs: dispatched.append(action["gesture"]["target"]))
+    log = io.StringIO()
+
+    assert runner.join_normal(capture, mouse, None, log, 30)
+    assert dispatched == ["normal-lobby:ACCEPT!"]
+    events = [json.loads(line)["event"] for line in log.getvalue().splitlines()]
+    assert events[:4] == ["lobby_capture_waiting", "lobby_capture_resumed"] * 2
+
+
 def test_audit_contains_only_compact_game_evidence_and_keeps_unconfirmed_actions():
     event = {
         "frame": 12, "executed": True, "windowHandle": 1234, "playerName": "private",
