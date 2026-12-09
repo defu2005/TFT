@@ -18,10 +18,14 @@ import time
 from PIL import Image, ImageChops
 
 ROOT = Path(__file__).resolve().parents[1]
-PROFILE = ROOT / "packages/hud-ocr/profiles/set19-1080p.json"
+HUD_OCR = ROOT / "packages/hud-ocr"
+PROFILE = HUD_OCR / "profiles/set19-1080p.json"
+sys.path.insert(0, str(HUD_OCR))
 
 
 def ocr_worker():
+    from tft_hud_ocr.augment_choices import read_augment_choices
+
     module = runpy.run_path(str(ROOT/"scripts/hud-reader.py"))
     reader = module["build_reader"](PROFILE, "eng", "tesseract")
     try:
@@ -35,7 +39,9 @@ def ocr_worker():
             if len(data) != size:
                 raise EOFError("Incomplete input frame")
             with Image.open(io.BytesIO(data)) as image:
-                print(json.dumps(dict(recognize(image), set=19)), flush=True)
+                choices = read_augment_choices(image, reader)
+                record = {"augmentChoices": choices} if choices is not None else recognize(image)
+                print(json.dumps(dict(record, set=19)), flush=True)
     finally:
         reader.close()
 
@@ -590,6 +596,7 @@ def main(*, local_canvas=None):
     from replay_hud_purchase import ShopObserver
     observer = ShopObserver(json.loads(PROFILE.read_text())["shop"])
     from pbe_mouse import DispatchRefused, PbeMouse
+    from tft_hud_ocr.augment_choices import shows_augment_layout
 
     backend = "screen" if args.pbe_max_actions else "window"
     capture = runpy.run_path(str(ROOT/"scripts/hud-reader.py"))["WindowCapture"](backend, args.window_handle)
@@ -673,6 +680,11 @@ def main(*, local_canvas=None):
                                          "window_lost" if capture.lost else "capture_unavailable")
                     if capture_error:
                         record["captureError"] = capture_error
+                elif shows_augment_layout(image):
+                    record["missing"] = "augment_choice_screen"
+                    record["augmentChoices"] = read(image, deadline=shop_deadline).get("augmentChoices")
+                    record["unresolvedPlan"] = observer.finish("augment_choice_screen")
+                    observer = ShopObserver(observer.boxes)
                 elif reason := anchors.check(image):
                     record["missing"] = reason
                     record["unresolvedPlan"] = observer.finish(reason)
