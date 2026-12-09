@@ -188,3 +188,20 @@ def test_field_rechecks_capacity_when_bench_and_destination_stay_unchanged():
     assert destination.plan(frame,decision)["status"] == "planned"
     draw.rectangle((511,158,570,192), fill="black")
     assert destination.plan(frame,decision)["reason"] == "board_capacity_unverified"
+
+def test_local_dispatch_checks_window_ownership_before_sending_events():
+    import os
+    import pytest
+    sent = []
+    widget = SimpleNamespace(winfo_id=lambda:12, event_generate=lambda event,**pos:sent.append((event,pos)),
+                             update_idletasks=lambda:None)
+    capture = SimpleNamespace(hwnd=12,pid=os.getpid()+1,same_window=lambda:True)
+    plan = {"gesture":{"action":"buy","executed":False,"events":[
+        {"event":"down","at":[400,700]}, {"event":"up","at":[400,700]}]}}
+    with pytest.raises(RuntimeError):
+        module.dispatch_local(widget,capture,plan)
+    assert not sent and not plan["gesture"]["executed"]
+    capture.pid = os.getpid()
+    module.dispatch_local(widget,capture,plan)
+    assert [event for event,_ in sent] == ["<ButtonPress-1>","<ButtonRelease-1>"]
+    assert plan["gesture"]["executed"]

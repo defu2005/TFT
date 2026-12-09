@@ -142,6 +142,8 @@ def complete(
         "messages": [{"role": "user", "content": prompt}],
         "thinking_mode": "extra_high" if thinking_mode == "xhigh" else thinking_mode,
     }
+    if tools is None:
+        tools = ["github", "google_drive"]
     if tools:
         payload["tools"] = [str(t).strip() for t in tools if str(t).strip()]
     if conversation_id:

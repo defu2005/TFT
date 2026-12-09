@@ -247,7 +247,8 @@ def verify_changed_hud(fresh, original_hud, decision, read, model):
 class SessionEvidence:
     """Bounded visual evidence for a pinned window, including non-planning frames."""
 
-    def __init__(self, directory, checkpoint):
+    def __init__(self, directory, checkpoint, mode="dry_run"):
+        self.mode = mode
         directory.mkdir(parents=True, exist_ok=False)
         self.directory = directory
         self.checkpoint = checkpoint
@@ -260,6 +261,8 @@ class SessionEvidence:
         self.log.write(json.dumps(record)+"\n")
         self.log.flush()
         self.counts["samples"] += 1
+        if record.get("executed"):
+            self.counts["executed"] += 1
         for name in ("fieldPlan", "shopPlan"):
             if record.get(name, {}).get("status") == "planned":
                 self.counts[name] += 1
@@ -286,13 +289,30 @@ class SessionEvidence:
             image.save(path)
             evidence.append(dict(frame=index, monotonicSeconds=timestamp, file=filename,
                                  sha256=hashlib.sha256(path.read_bytes()).hexdigest()))
-        summary = dict(mode="dry_run", checkpointSha256=self.checkpoint, stopReason=reason,
-                       counts=dict(self.counts), executedActions=0, placement=None,
+        summary = dict(mode=self.mode, checkpointSha256=self.checkpoint, stopReason=reason,
+                       counts=dict(self.counts), executedActions=self.counts["executed"], placement=None,
                        interventions=None, fallbackActions=None, finalFrames=evidence)
         (self.directory/"summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
 
 
-def main():
+def dispatch_local(canvas, capture, plan):
+    """Send Tk events to the same test widget that provided the captured image."""
+    import os
+    if (capture.pid != os.getpid() or canvas.winfo_id() != capture.hwnd
+            or not capture.same_window()):
+        raise RuntimeError("Local test widget no longer owns the captured window")
+    gesture = plan["gesture"]
+    events = {"down": "<ButtonPress-1>", "move": "<B1-Motion>", "up": "<ButtonRelease-1>"}
+    if gesture["action"] not in ("position", "buy", "buy-xp", "reroll"):
+        raise ValueError("Unsupported local gesture")
+    for event in gesture["events"]:
+        x, y = event["at"]
+        canvas.event_generate(events[event["event"]], x=x, y=y)
+    canvas.update_idletasks()
+    gesture["executed"] = True
+
+
+def main(*, local_canvas=None):
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--ocr-worker", action="store_true", help=argparse.SUPPRESS)
     p.add_argument("--window-handle", type=lambda v: int(v, 0))
@@ -342,7 +362,8 @@ def main():
     with np.load(io.BytesIO(model_bytes), allow_pickle=False) as saved, open_reader(args.wsl_distro) as read:
         model = {k: saved[k] for k in ("w","v")}
         pending_field = None
-        evidence = SessionEvidence(args.evidence_dir, checkpoint_hash) if args.evidence_dir else None
+        mode = "local_fixture" if local_canvas is not None else "dry_run"
+        evidence = SessionEvidence(args.evidence_dir, checkpoint_hash, mode) if args.evidence_dir else None
         stop_reason = "interrupted"
         try:
             for index in range(args.samples):
@@ -350,7 +371,7 @@ def main():
                 image = capture.read()
                 captured = time.perf_counter()
                 record = dict(frame=index, windowHandle=capture.hwnd, windowPid=capture.pid,
-                              checkpointSha256=checkpoint_hash, executed=False)
+                              checkpointSha256=checkpoint_hash, executed=False, mode=mode)
                 if image is None:
                     record["missing"] = "window_lost" if capture.lost else "capture_unavailable"
                 elif reason := anchors.check(image):
@@ -383,7 +404,7 @@ def main():
                         record["refreshAgeMs"] = round(age_ms,2)
                         return reason or ("refresh_expired" if age_ms > args.max_refresh_age_ms else None)
                     plan = observer.feed(index, hud, decision, verify)
-                    if decision.get("proposal", "").startswith("field_"):
+                    if observer.pending is None and decision.get("proposal", "").startswith("field_"):
                         field = destination.plan(image, decision) if destination else {
                             "status": "replan", "reason": "empty_hex_reference_missing"}
                         if field["status"] == "planned":
@@ -414,6 +435,14 @@ def main():
                     record.update(hud=hud, decision=decision, shopPlan=plan, ocrMs=round((recognized-captured)*1000,2),
                                   policyMs=round((policy_end-recognized)*1000,2),
                                   planMs=round((time.perf_counter()-policy_end)*1000,2))
+                if local_canvas is not None:
+                    action = record.get("fieldPlan") or record.get("shopPlan", {})
+                    if action.get("status") == "planned":
+                        if index+1 == args.samples:
+                            record["dispatchSkipped"] = "no_feedback_sample"
+                        else:
+                            dispatch_local(local_canvas, capture, action)
+                            record["executed"] = True
                 record.update(captureMs=round((captured-start)*1000,2),
                               totalMs=round((time.perf_counter()-start)*1000,2))
                 if image is None or index+1 == args.samples:
