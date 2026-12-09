@@ -26,6 +26,9 @@ export function runtimeObservation(hud, context) {
       phase: context.phase, view: context.view, eligible: context.eligible,
       reason: context.reason, at: { frame: context.frame, pts: context.pts, timeBase: context.timeBase ?? null },
     } : null,
+    ...(Object.hasOwn(hud, "selectedUnit") && {
+      selectedUnit: observe(hud.selectedUnit, "unit_panel_unreadable"),
+    }),
     set: hud.set ?? null, patch: hud.patch ?? null,
     stage: read(hud.stage, "stage"),
     round: read(hud.round, "round"),
