@@ -24,3 +24,20 @@ class PurchaseReplayTests(unittest.TestCase):
         for frame in [dict(self.after, copies={}), dict(self.after, frame=10),
                       dict(self.after, window="other"), dict(self.after, shop={})]:
             self.assertEqual(check_purchase(3, self.start, self.latest, [frame])["status"],"unconfirmed")
+
+class RuntimeAdapterTests(unittest.TestCase):
+    def test_unreadable_shop_is_distinct_from_confirmed_empty(self):
+        from purchase_replay import runtime_purchase_frame
+        at = dict(frame=1, pts=40, timeBase="1/1000")
+        known = lambda v: {"status":"observed","value":v}
+        unknown = {"status":"unknown","value":None}
+        obs = dict(schemaVersion="tft.runtime.observation.v1", at=at, gold=known(52),
+                   context=dict(at=at, view="self", phase="planning", eligible=True),
+                   shop=[unknown, known({"kind":"empty"}),
+                         known(dict(kind="champion",id="kayn",price=known(1))),unknown,unknown])
+        inv = dict(at=at, window="match/seat/6-1", copies={"kayn":2}, can_buy=True)
+        frame = runtime_purchase_frame(obs, inv)
+        self.assertEqual(frame["shop"], {"shop:2":None, "shop:3":["kayn",1]})
+        self.assertTrue(frame["planning"])
+        self.assertIsNone(runtime_purchase_frame(obs,dict(inv,at=dict(at,pts=41)))["window"])
+        self.assertEqual(runtime_purchase_frame(obs)["copies"], {})
