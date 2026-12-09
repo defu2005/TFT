@@ -22,7 +22,7 @@ Theo xác nhận của Product Owner, B3 dùng ChatGPT Web qua gpt-web-gateway c
 
 ## 2026-12-09 · Quyền ghi định hướng công nghệ
 
-Theo Product Owner, quyền ghi tài liệu này thuộc riêng Chief Architect kiêm Orchestrator để định hướng công nghệ có một đầu mối chịu trách nhiệm. Các workstream gửi đề xuất qua review. [Quy tắc sở hữu](agents/ownership.md) · [Định hướng](technology-direction.md).
+Theo Product Owner, quyền ghi `docs/technology-direction.md` thuộc riêng Chief Architect kiêm Orchestrator để định hướng công nghệ có một đầu mối chịu trách nhiệm. Các workstream gửi đề xuất qua review. [Quy tắc sở hữu](agents/ownership.md) · [Định hướng](technology-direction.md).
 
 ## 2026-12-09 · Nghiệm thu mỗi giai đoạn
 
