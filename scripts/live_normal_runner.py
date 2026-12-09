@@ -171,7 +171,8 @@ def record_match(output, ffmpeg):
         encoder = subprocess.Popen([
             ffmpeg, "-hide_banner", "-loglevel", "warning", "-f", "rawvideo", "-pix_fmt", "rgb24",
             "-s:v", "960x540", "-r", "4", "-i", "pipe:0", "-an", "-c:v", "libx264", "-preset", "ultrafast",
-            "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(output / "match.mp4"),
+            "-pix_fmt", "yuv420p", "-g", "8", "-movflags", "+frag_keyframe+empty_moov+default_base_moof",
+            str(output / "match.mp4"),
         ], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=errors)
 
         def capture_frames():

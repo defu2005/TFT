@@ -68,14 +68,16 @@ def test_video_retains_capture_timeline_across_hud_processing_gaps(tmp_path):
     with runner.record_match(tmp_path, ffmpeg) as submit:
         submit(Image.new("RGB", runner.SIZE, "red"), 10.0)
         submit(Image.new("RGB", runner.SIZE, "blue"), 11.0)
-    result = subprocess.run([ffprobe, "-v", "error", "-select_streams", "v:0", "-show_entries",
-                             "stream=nb_frames", "-of", "json", str(tmp_path / "match.mp4")],
+    result = subprocess.run([ffprobe, "-v", "error", "-count_frames", "-select_streams", "v:0", "-show_entries",
+                             "stream=nb_read_frames", "-of", "json", str(tmp_path / "match.mp4")],
                             input=b"", capture_output=True, check=True)
-    assert json.loads(result.stdout)["streams"][0]["nb_frames"] == "5"
+    assert json.loads(result.stdout)["streams"][0]["nb_read_frames"] == "5"
     entries = [json.loads(line) for line in (tmp_path / "video-frames.jsonl").read_text().splitlines()]
     assert entries[1]["event"] == "held_video_frame" and entries[1]["untilFrame"] == 4
     assert entries[2]["capturedMonotonicSeconds"] == 11.0
     assert entries[-1]["encoderExitCode"] == 0
+    video = (tmp_path / "match.mp4").read_bytes()
+    assert video.index(b"moov") < video.index(b"moof") < video.index(b"mdat")
 
 
 def test_gameplay_resume_requires_a_source_session_with_zero_input(tmp_path, monkeypatch):
