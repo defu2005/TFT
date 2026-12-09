@@ -220,3 +220,7 @@ Vòng thao tác giữ tiến trình OCR dùng chung giữa các frame. Mỗi yê
 ## 2026-12-09 · Kiểm thử một thao tác PBE qua cửa sổ foreground
 
 Runner có cờ --pbe-single-action để kiểm bước đầu của vòng điều khiển. Chỉ bật sau khi vào bàn thử PBE. Chỉ định HWND của cửa sổ gameplay, tham chiếu HUD cần hiệu chuẩn trên cùng layout và thư mục bằng chứng mới. Giữ cửa sổ foreground để runner chụp ảnh màn hình và xác minh focus, kích thước cùng mục tiêu trước khi gửi input. Runner giới hạn một click/kéo, kết thúc sau biên nhận hoặc ghi rõ lý do chưa xác nhận. Chế độ này cần pywin32 và psutil trên Windows. Phương án dùng lại Tk chỉ phù hợp fixture sở hữu cục bộ. [Runner](../scripts/window-student.py) · [Adapter](../scripts/pbe_mouse.py) · [Kiểm thử](../scripts/test_window_student.py).
+
+## 2026-12-09 · Nhiều thao tác PBE có biên nhận từng nước
+
+Runner hỗ trợ --pbe-max-actions N để đo một chuỗi nước do checkpoint điều khiển. Chỉ có một thao tác đang chờ và mỗi biên nhận được ghép với frame đã gửi. Runner thu lại frame lập kế hoạch sau biên nhận, dừng nếu thiếu hoặc mâu thuẫn, rồi ghi số nước đã xác nhận. Fixture xác nhận hai lần mua tại hai ô với frame quan sát xen giữa. [Runner](../scripts/window-student.py) · [Kiểm thử](../scripts/test_window_student.py).

@@ -249,15 +249,19 @@ def test_shop_loop_stops_after_contradiction_and_skips_final_new_dispatch(tmp_pa
     capture = SimpleNamespace(hwnd=1, pid=2, read=lambda: frame, same_window=lambda: True)
     monkeypatch.setattr(module.runpy, "run_path", lambda _: {"WindowCapture": lambda *_: capture})
     monkeypatch.setattr(module, "verify_planning_frame", lambda *args, **kwargs: None)
-    monkeypatch.setattr(propose_hud_image, "frame_proposal", lambda *args:
-                        dict(proposal="buy_1", boardCandidates=0, benchCandidates=0))
+    monkeypatch.setattr(propose_hud_image, "frame_proposal", lambda image, hud, model:
+                        dict(proposal="buy_2" if hud["shopSlots"][0].get("kind") == "empty" else "buy_1",
+                             boardCandidates=0, benchCandidates=0))
     original = dict(set=19, hudDetected=True, gold=5, level=4, xp={"current": 2},
                     shopSlots=[{"id": "yunara", "price": 1}] * 5)
     other_slot = dict(original, gold=4, shopSlots=[original["shopSlots"][0], {"kind": "empty"},
                                                  *original["shopSlots"][2:]])
     purchased = dict(original, gold=4, shopSlots=[{"kind": "empty"}, *original["shopSlots"][1:]])
-    for outcome, samples in (("final_sample", 2), ("contradiction", 5), ("timeout", 5), ("pbe", 5)):
-        reads = iter([original, original, purchased if outcome == "pbe" else other_slot])
+    purchased_twice = dict(purchased, gold=3, shopSlots=[
+        purchased["shopSlots"][0], {"kind": "empty"}, *purchased["shopSlots"][2:]])
+    for outcome, samples in (("final_sample", 2), ("contradiction", 5), ("timeout", 5), ("pbe", 7)):
+        reads = iter([original, original, purchased, purchased, purchased_twice]
+                     if outcome == "pbe" else [original, original, other_slot])
         dispatched = []
 
         def read(_, *, deadline=None):
@@ -274,7 +278,7 @@ def test_shop_loop_stops_after_contradiction_and_skips_final_new_dispatch(tmp_pa
         ]
         if outcome == "pbe":
             evidence = tmp_path / "pbe-evidence"
-            argv.extend(["--pbe-single-action", "--evidence-dir", str(evidence)])
+            argv.extend(["--pbe-max-actions", "2", "--evidence-dir", str(evidence)])
             monkeypatch.setattr(pbe_mouse, "PbeMouse", lambda _: SimpleNamespace(
                 dispatch=lambda plan, size: dispatched.append(plan)))
         monkeypatch.setattr(sys, "argv", argv)
@@ -292,11 +296,14 @@ def test_shop_loop_stops_after_contradiction_and_skips_final_new_dispatch(tmp_pa
             assert len(dispatched) == 1 and len(events) == 3
             assert final["unresolvedPlan"]["reason"] == "shop_feedback_timeout"
         else:
-            assert len(dispatched) == 1 and len(events) == 3
-            assert final["shopPlan"]["observedOutcome"]["status"] == "matches_proposal"
+            assert [plan["gesture"]["target"] for plan in dispatched] == ["shop:1", "shop:2"]
+            assert [row["frame"] for row in events if row["executed"]] == [1, 3]
+            assert [row["pbeReceipt"] for row in events if "pbeReceipt" in row] == [
+                {"actionFrame": 1, "confirmed": True}, {"actionFrame": 3, "confirmed": True}]
             summary = json.loads((evidence / "summary.json").read_text())
             assert summary["stopReason"] == "pbe_action_confirmed"
-            assert summary["executedActions"] == 1 and summary["placement"] is None
+            assert summary["executedActions"] == summary["counts"]["pbeConfirmed"] == 2
+            assert summary["placement"] is None
 
 
 def test_pbe_mouse_rejects_focus_and_occlusion_and_releases_partial_drag(monkeypatch):

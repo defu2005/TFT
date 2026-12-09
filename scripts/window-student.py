@@ -320,6 +320,8 @@ class SessionEvidence:
             self.counts["executed"] += 1
         if record.get("dispatchSkipped"):
             self.counts["dispatchSkipped"] += 1
+        if receipt := record.get("pbeReceipt"):
+            self.counts["pbeConfirmed" if receipt["confirmed"] else "pbeUnconfirmed"] += 1
         for name in ("fieldPlan", "shopPlan"):
             if record.get(name, {}).get("status") == "planned":
                 self.counts[name] += 1
@@ -371,8 +373,11 @@ def dispatch_local(canvas, capture, plan):
 
 def main(*, local_canvas=None):
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--pbe-single-action", action="store_true",
-                   help="send one gesture to the verified PBE game, then wait for HUD feedback")
+    pbe = p.add_mutually_exclusive_group()
+    pbe.add_argument("--pbe-single-action", dest="pbe_max_actions", action="store_const", const=1,
+                     help="send one gesture to the verified PBE game and wait for HUD feedback")
+    pbe.add_argument("--pbe-max-actions", type=int,
+                     help="maximum gestures in PBE, each gated by confirmation of the previous gesture")
     p.add_argument("--ocr-worker", action="store_true", help=argparse.SUPPRESS)
     p.add_argument("--window-handle", type=lambda v: int(v, 0))
     p.add_argument("--checkpoint", type=Path)
@@ -407,7 +412,9 @@ def main(*, local_canvas=None):
         p.error("Specify HWND, checkpoint, --self-planning and a positive sample count")
     if not args.planning_reference or not args.view_box or not args.phase_box:
         p.error("Supply a labeled --planning-reference, --view-box and --phase-box")
-    if args.pbe_single_action and (local_canvas is not None or not args.evidence_dir or args.samples < 3):
+    if args.pbe_max_actions is not None and args.pbe_max_actions < 1:
+        p.error("--pbe-max-actions must be positive")
+    if args.pbe_max_actions and (local_canvas is not None or not args.evidence_dir or args.samples < 3):
         p.error("A PBE pilot requires a new evidence directory and at least three samples")
     with Image.open(args.planning_reference) as reference:
         references = [PlanningAnchors(reference, args.view_box, args.phase_box, args.anchor_correlation)]
@@ -423,10 +430,10 @@ def main(*, local_canvas=None):
     observer = ShopObserver(json.loads(PROFILE.read_text())["shop"])
     from pbe_mouse import DispatchRefused, PbeMouse
 
-    backend = "screen" if args.pbe_single_action else "window"
+    backend = "screen" if args.pbe_max_actions else "window"
     capture = runpy.run_path(str(ROOT/"scripts/hud-reader.py"))["WindowCapture"](backend, args.window_handle)
     pbe_mouse = None
-    if args.pbe_single_action:
+    if args.pbe_max_actions:
         try:
             pbe_mouse = PbeMouse(capture)
         except DispatchRefused as error:
@@ -437,19 +444,27 @@ def main(*, local_canvas=None):
         model = {k: saved[k] for k in ("w","v")}
         pending_field = None
         shop_deadline = None
-        mode = "pbe_single_action" if pbe_mouse else "local_fixture" if local_canvas is not None else "dry_run"
-        pilot_dispatched = False
+        mode = ("pbe_single_action" if args.pbe_max_actions == 1 else "pbe_batch") if pbe_mouse else (
+            "local_fixture" if local_canvas is not None else "dry_run")
+        active_pbe_action = None
+        confirmed_pbe_actions = 0
         evidence = SessionEvidence(args.evidence_dir, checkpoint_hash, mode) if args.evidence_dir else None
         stop_reason = "interrupted"
         try:
             for index in range(args.samples):
                 start = time.perf_counter()
-                image = capture.read()
+                capture_error = None
+                try:
+                    image = capture.read()
+                except OSError as error:
+                    image, capture_error = None, str(error)
                 captured = time.perf_counter()
                 record = dict(frame=index, windowHandle=capture.hwnd, windowPid=capture.pid,
                               checkpointSha256=checkpoint_hash, executed=False, mode=mode)
                 if image is None:
                     record["missing"] = "window_lost" if capture.lost else "capture_unavailable"
+                    if capture_error:
+                        record["captureError"] = capture_error
                 elif reason := anchors.check(image):
                     record["missing"] = reason
                     record["unresolvedPlan"] = observer.finish(reason)
@@ -529,18 +544,30 @@ def main(*, local_canvas=None):
                         if pending_field and pending_field.index == index:
                             pending_field = None
                 field_feedback = record.get("fieldOutcome")
-                pilot_finished = pilot_dispatched and (
+                pbe_receipt = active_pbe_action is not None and (
                     feedback or "missing" in record or (field_feedback and field_feedback["status"] != "waiting"))
-                if pilot_finished:
+                pilot_finished = False
+                if pbe_receipt:
                     receipt = feedback or field_feedback or {}
-                    stop_reason = ("pbe_action_confirmed" if receipt.get("status") == "matches_proposal"
-                                   else receipt.get("reason") or record.get("missing") or "pbe_action_unconfirmed")
+                    confirmed = (receipt.get("plannedAt") == active_pbe_action
+                                 and receipt.get("status") == "matches_proposal")
+                    if confirmed:
+                        confirmed_pbe_actions += 1
+                    record["pbeReceipt"] = {"actionFrame": active_pbe_action, "confirmed": confirmed}
+                    active_pbe_action = None
+                    pilot_finished = not confirmed or confirmed_pbe_actions >= args.pbe_max_actions
+                    if pilot_finished:
+                        stop_reason = ("pbe_action_confirmed" if confirmed else
+                                       receipt.get("reason") or record.get("missing") or "pbe_action_unconfirmed")
+                    # An action proposed in the receipt frame still needs a fresh planning frame.
                     if observer.pending and observer.pending[0] == index:
                         observer.pending = None
+                        observer.last_plan = None
                     if pending_field and pending_field.index == index:
                         pending_field = None
                 dispatch_failed = False
-                if (local_canvas is not None or (pbe_mouse and not pilot_dispatched)) and not shop_failed:
+                pbe_ready = pbe_mouse and active_pbe_action is None and not pbe_receipt
+                if (local_canvas is not None or pbe_ready) and not shop_failed:
                     action = record.get("fieldPlan") or record.get("shopPlan", {})
                     if action.get("status") == "planned":
                         if index+1 == args.samples:
@@ -566,7 +593,7 @@ def main(*, local_canvas=None):
                                             plannedAt=pending_field.index, status="unknown", reason=stop_reason)
                                         pending_field = None
                                 else:
-                                    pilot_dispatched = True
+                                    active_pbe_action = index
                             else:
                                 dispatch_local(local_canvas, capture, action)
                             if not dispatch_failed:
@@ -582,6 +609,8 @@ def main(*, local_canvas=None):
                     record["unresolvedFieldPlan"] = {"plannedAt": pending_field.index, "status": "unknown",
                                                      "reason": record.get("missing", "sample_limit")}
                     pending_field = None
+                if active_pbe_action is not None and index+1 == args.samples:
+                    record["pbeReceipt"] = {"actionFrame": active_pbe_action, "confirmed": False}
                 record["captureMonotonicSeconds"] = captured
                 if evidence:
                     evidence.observe(image, record, captured)
@@ -599,6 +628,8 @@ def main(*, local_canvas=None):
                           totalMs=round((time.perf_counter()-start)*1000,2))
             if final := observer.finish(stop_reason):
                 record["unresolvedPlan"] = final
+            if active_pbe_action is not None:
+                record["pbeReceipt"] = {"actionFrame": active_pbe_action, "confirmed": False}
             if evidence:
                 evidence.observe(image, record, captured)
             print(json.dumps(record), flush=True)
