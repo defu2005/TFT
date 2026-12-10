@@ -3,6 +3,14 @@
 > Tài liệu bàn giao chuẩn theo hợp đồng trong [`docs/agents/handoff.md`](../agents/handoff.md#hợp-đồng-bàn-giao-orchestrator-orchestrator-handoff-contract).
 > Mọi orchestrator (Antigravity, Claude Code, Codex, Cursor, Gemini CLI, ChatGPT Web, hoặc người điều phối) đều có thể đọc và tiếp quản ngay mà không cần lịch sử phiên chat cũ.
 
+## Cập nhật 2026-12-10 · TFT Mobile
+
+- **Tạm dừng theo yêu cầu Product Owner.** Redmi K40G qua ADB đang ở Thử Thách Của Gà Máy, vòng 1-1, shop đã đóng. Chưa nhấn nút **Đấu** ở màn bàn, chưa ghép TFT Mobile Normal và không có tiến trình điều khiển đang chạy. Trạng thái nghiệm thu toàn trận vẫn mở.
+- **Capture Android.** `MediaProjection` nhận 1.053 frame trong 25 giây, khoảng 42 FPS, khi TFT mở ở 2400 × 1080. App chỉ đo capture. ADB USB trả ảnh thô khoảng 837 ms, ảnh PNG khoảng 1.503 ms và giải mã PNG trên PC thêm 142 ms, trung vị mỗi nhóm 5 lượt.
+- **Thao tác mobile đã xác nhận.** Một lần kéo quân thủ công từ bench lên bàn. Checkpoint Windows `b5c6ff237932ccdfc113b76deeab458cefbfc65efc6f4daba9e6e28caf8a20aa` chọn mua Elise trong bản thử đầu. Lượt probe sau đó tự đọc vàng, cấp, XP, vòng, shop và các thanh máu, rồi mua Lillia và Neeko. Hai lượt probe có ảnh xác nhận vàng 2 → 1 → 0, ô shop tương ứng trống và bench 1 → 2 → 3. Model chọn giữ khi hết vàng. OCR và policy chạy ở PC, ảnh và thao tác đi qua ADB.
+- **Điểm tiếp quản.** Chụp các trạng thái shop đóng/mở, chuẩn bị, giao chiến, augment, loot và kết quả trong PvE để hoàn chỉnh profile mobile. Tách định vị và kiểm tra thao tác khỏi các tọa độ Windows. Khi vòng quan sát, hành động và biên nhận chạy qua nhiều pha, dùng cùng checkpoint từ lobby đến kết quả trong Normal. Ghi video, sự kiện và ranh giới can thiệp để GPT Gateway xhigh audit. Sau đó đo trên thiết bị đường capture → vision → policy → thao tác → biên nhận.
+- **Mã và dữ liệu.** [Probe Android và ADB](../../tools/mobile-probe/README.md) · [Nhật ký kỹ thuật](../technical-decisions.md#2026-12-10--thử-thu-ảnh-ngay-trên-android). Ảnh và log gốc nằm trong thư mục local `%TEMP%/tft-mobile-loop-20261210-093321`. Các nguồn lực, phạm vi HUD quan sát được và ảnh hiệu chuẩn theo mục bàn giao phía dưới.
+
 ## Cập nhật 2026-12-10T05:12:46+07:00 · Kiến trúc đích và trạng thái bàn giao
 
 - **PAUSED theo Product Owner.** Goal là một checkpoint tự chơi trọn trận TFT Live Normal trong một tiến trình, qua HUD nhìn thấy và chuột thông thường, có video, log và audit GPT Gateway xhigh. Không tự mở trận khi goal còn pause. Repo `defu2005/TFT`, nhánh bàn giao `codex/gpt-distillation-pilot`, [PR #195](https://github.com/defu2005/TFT/pull/195). Ref `origin/master` đã xác minh là `6d940fc4`.
