@@ -16,6 +16,9 @@ except ImportError:  # pragma: no cover - pure stdlib fallback used on minimal e
 PATCH_W = 16
 PATCH_H = 24
 PATCH_DIM = PATCH_W * PATCH_H
+# Lề trái thêm cho ô vàng, tính ở độ rộng khung 1920 px (profile set19-1080p); đổi theo độ phân giải thật.
+GOLD_LEFT_PAD_PX = 7
+GOLD_PAD_REF_WIDTH = 1920
 
 DEFAULT_MODEL_PATH = Path(__file__).resolve().parent / "models" / "set19-digits-v1.json"
 DEFAULT_PROFILE_PATH = Path(__file__).resolve().parents[2] / "hud-ocr" / "profiles" / "set19-1080p.json"
@@ -294,11 +297,17 @@ class LocalHudVisionReader:
     ) -> tuple[int | None, float | None]:
         gray = ImageOps.grayscale(crop_im)
         for fg_thresh, min_score, min_margin in (passes if passes is not None else self._threshold_passes()):
+            full_digits = 0
             for left_trim in (0.0, 0.18):
                 sub = gray if left_trim == 0.0 else gray.crop((round(gray.width * left_trim), 0, gray.width, gray.height))
                 boxes = segment_glyph_boxes(sub, fg_thresh=fg_thresh, min_height_ratio=0.35)
                 # Filter out tiny noise ticks before/after digits if rightmost cluster is clean
                 digit_boxes = [b for b in boxes if (b[3] - b[1]) >= max(6, round(sub.height * 0.40))]
+                if left_trim == 0.0:
+                    full_digits = len(digit_boxes)
+                elif len(digit_boxes) < full_digits:
+                    # Cat mep trai lam mat chu so dau: ket qua cat co it chu so hon crop day du la so sai, bo qua.
+                    continue
                 val, conf = self._decode_digit_sequence(
                     sub,
                     digit_boxes,
@@ -370,7 +379,14 @@ class LocalHudVisionReader:
         vp = prof["viewport"]
         if vp != [0, 0, 1, 1]:
             im = im.crop(_pixel_box(vp, im.size))
-        return im.crop(_pixel_box(prof["gold"], im.size)), im.crop(_pixel_box(prof["level"], im.size))
+        x0, y0, x1, y1 = _pixel_box(prof["gold"], im.size)
+        # Vang ba chu so (>= 100) bi cat mep trai o o cu: chu so dau nam ngoai crop, doc thanh 16/13 hoac None.
+        # Noi lề 7 px (o 1920 px) sang trai: tren 706 dong chi muc doi 26 gia tri vang, deu la khoi phuc chu so dau
+        # (16->116, 61->161, 13->113, None->100/103). Pad 7 dua dong xu vao crop cua so 1 chu so; nhanh cat bo dong xu
+        # nhung dieu kien dem loai no, nen 25 dong chi giam do tin cay 100.0->99.9, gia tri giu nguyen (xem goal.md, M2).
+        pad = round(GOLD_LEFT_PAD_PX * im.width / GOLD_PAD_REF_WIDTH)
+        gold = im.crop((max(0, x0 - pad), y0, x1, y1))
+        return gold, im.crop(_pixel_box(prof["level"], im.size))
 
     def _read_with_profile(
         self,
