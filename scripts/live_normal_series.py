@@ -1,6 +1,7 @@
 """Run a bounded series through the existing Windows dashboard and audit each match."""
 import argparse
 import json
+import re
 from pathlib import Path
 import time
 from urllib.request import Request, urlopen
@@ -38,6 +39,22 @@ def classify_match(job):
         return None
     return {key: evidence.get(key) for key in (
         "placement", "confirmedActions", "totalActions", "fallbackActions", "requiresLocalReview", "controlCoverage")}
+
+
+_VERDICT_LINE = re.compile(r"^##\s*Audit verdict:\s*([A-Za-z]+)", re.MULTILINE)
+
+
+def audit_verdict(job):
+    """Verdict (vi du HOLD, PASS) o dong '## Audit verdict:' cua gateway-audit.json; None neu khong doc duoc.
+
+    classify_match chi kiem status 'verified'; verdict moi cho biet audit co chap nhan hieu nang hay khong.
+    """
+    try:
+        review = json.loads((Path(job["output"]) / "gateway-audit.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    match = _VERDICT_LINE.search(review.get("text") or "")
+    return match.group(1).upper() if match else None
 
 
 def run_series(limit, output):
