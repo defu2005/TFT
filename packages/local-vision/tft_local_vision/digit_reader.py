@@ -346,8 +346,12 @@ class LocalHudVisionReader:
                 # Prefix must sit left of level digits; skip if separator gap looks like fraction noise inside digits
                 if prefix[-1][2] > cand[0][0]:
                     continue
-                # Reject XP fraction pattern like "8/20" when k == 2 and the two digits span separated sides of '/'
-                if k == 2 and (cand[1][0] - cand[0][2]) > round(h * 0.45):
+                # Reject XP fraction pattern like "8/20" when k == 2 and the two digits span separated sides of '/'.
+                # Chieu cao dung la chieu cao glyph (18 px o 1080p), khong phai chieu cao crop (28 px): voi crop 28 px
+                # nguong 13 px cho phep chu 'l' cua 'Lvl.' (cach '2' 11 px) lot vao lam chu so 1 -> doc 12 thay vi 2.
+                # Chu so lien nhau tren gold 3 chu so cach 0-4 px.
+                glyph_h = cand[0][3] - cand[0][1]
+                if k == 2 and (cand[1][0] - cand[0][2]) > round(glyph_h * 0.45):
                     continue
                 val, conf = self._decode_digit_sequence(
                     gray,
