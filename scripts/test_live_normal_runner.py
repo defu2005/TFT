@@ -274,3 +274,65 @@ def test_resume_after_normal_entry_without_started_checkpoint(tmp_path):
     assert not runner.verify_unstarted_resume(tmp_path, capture, now=300, process_started=80)
     (tmp_path / "runner-console.log").write_text('{"executed": true}\n')
     assert not runner.verify_unstarted_resume(tmp_path, capture, now=130, process_started=80)
+
+
+def test_failed_run_defers_audit_with_exception_type_and_never_calls_gateway(tmp_path, monkeypatch):
+    import sys
+    sys.path.insert(0, str(runner.ROOT / "tools/swarm-factory"))
+    import web_gateway_client
+    calls = []
+    monkeypatch.setattr(web_gateway_client, "complete", lambda *args, **kwargs: calls.append(1))
+    (tmp_path / "lobby.jsonl").write_text(json.dumps({"event": "checkpoint_runner_started"}) + "\n", encoding="utf-8")
+    runner.audit_match(tmp_path, failure_type="RuntimeError")
+    assert calls == []
+    assert json.loads((tmp_path / "gateway-audit.json").read_text(encoding="utf-8")) == {
+        "status": "deferred", "reason": "runner_failed:RuntimeError"}
+    payload = json.loads((tmp_path / "audit-input.json").read_text(encoding="utf-8"))
+    assert payload["runnerFailure"] == "RuntimeError" and payload["requiresLocalReview"] is True
+
+
+def test_operator_event_writer_accepts_only_the_closed_set(tmp_path):
+    runner.record_operator_event(tmp_path, "orchestrator_focus_restore")
+    rows = [json.loads(line) for line in (tmp_path / "operator-events.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert [row["event"] for row in rows] == ["orchestrator_focus_restore"]
+    assert set(rows[0]) == {"monotonicSeconds", "event"}
+    with pytest.raises(ValueError):
+        runner.record_operator_event(tmp_path, "typed a personal note")
+    with pytest.raises(FileNotFoundError):
+        runner.record_operator_event(tmp_path / "missing", "orchestrator_focus_restore")
+
+
+def test_failed_run_with_a_placement_is_still_deferred(tmp_path, monkeypatch):
+    import sys
+    sys.path.insert(0, str(runner.ROOT / "tools/swarm-factory"))
+    import web_gateway_client
+    calls = []
+    monkeypatch.setattr(web_gateway_client, "complete", lambda *args, **kwargs: calls.append(1))
+    (tmp_path / "lobby.jsonl").write_text("", encoding="utf-8")
+    (tmp_path / "runner").mkdir()
+    (tmp_path / "runner" / "summary.json").write_text(json.dumps(
+        {"placement": 3, "stopReason": "match_result_confirmed", "interventions": None}), encoding="utf-8")
+    runner.audit_match(tmp_path, failure_type="KeyboardInterrupt")
+    assert calls == []
+    assert json.loads((tmp_path / "gateway-audit.json").read_text(encoding="utf-8")) == {
+        "status": "deferred", "reason": "runner_failed:KeyboardInterrupt"}
+
+
+def test_finish_run_audit_keeps_the_original_error_and_raises_clean_success_errors(tmp_path, monkeypatch, capsys):
+    def broken_audit(*args, **kwargs):
+        raise OSError("disk full")
+    monkeypatch.setattr(runner, "audit_match", broken_audit)
+    runner.finish_run_audit(tmp_path, None, [], RuntimeError("runner failed"))
+    assert "OSError" in capsys.readouterr().err
+    (tmp_path / "runner").mkdir()
+    (tmp_path / "runner" / "summary.json").write_text("{}", encoding="utf-8")
+    with pytest.raises(OSError):
+        runner.finish_run_audit(tmp_path, None, [], None)
+
+
+def test_extra_bench_references_are_other_arenas_beside_the_planning_reference(tmp_path):
+    for name in ("planning-reference.png", "planning-reference-forest.png", "empty-bench-reference.png",
+                 "empty-bench-forest.png", "notes.txt"):
+        (tmp_path / name).write_bytes(b"x")
+    found = runner.extra_bench_references(tmp_path / "planning-reference.png")
+    assert [path.name for path in found] == ["empty-bench-forest.png"]

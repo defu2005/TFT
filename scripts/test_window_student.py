@@ -849,3 +849,16 @@ def test_field_uses_another_calibrated_hex_when_first_is_occupied():
     ImageDraw.Draw(occupied).rectangle((590, 340, 610, 360), fill="gray")
     assert module.select_field_destination([first, second], occupied, decision) == (
         None, {"status": "replan", "reason": "empty_hex_unverified"})
+
+
+def test_union_bench_vacancy_merges_each_arenas_empty_slots():
+    class Template:
+        def __init__(self, slots):
+            self.slots = slots
+
+        def empty_slots(self, image):
+            return self.slots
+
+    union = module.UnionBenchVacancy([Template((0, 1)), Template((1, 5))])
+    assert union.empty_slots(None) == (0, 1, 5)
+    assert module.UnionBenchVacancy([Template(()), Template(())]).empty_slots(None) == ()

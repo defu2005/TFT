@@ -468,3 +468,50 @@ Lượt thứ hai mở probe ở hướng ngang rồi quay về TFT. Log `TftMob
 Thử lại checkpoint Windows `b5c6ff23…caf8a20aa` qua ADB trên Thử Thách Của Gà Máy. Profile Windows không phát hiện HUD. Vùng đọc mobile thử nghiệm đọc đúng vàng và cả năm thẻ shop trong ảnh vòng 1-1. Dùng PvE để kiểm thao tác đầu tiên và tách lỗi hiệu chuẩn khỏi hàng chờ Normal. Một lần kéo thủ công qua ADB đưa quân từ bench lên bàn. Với cấp, XP và số quân được đối chiếu bằng mắt, còn HP chưa biết, checkpoint chọn cùng thao tác `buy_2` trên toàn dải HP. Một lần chạm mua Elise, ảnh sau ghi vàng 3 → 2 và Elise rời ô shop 2. OCR và policy của lượt thử chạy trên PC, ảnh và chạm đi qua ADB. Kết quả xác nhận được một lượt mua trên mobile. Cần hiệu chuẩn vùng cấp, XP và bàn, rồi tích hợp đọc và điều khiển trực tiếp ở Android trước khi nghiệm thu một trận tự chủ. [Đọc HUD](../scripts/hud-reader.py) · [Policy dùng trong replay](../tft-sim/scripts/hud_policy.py).
 
 Probe chỉ gửi thao tác trong cảnh hiệu chuẩn PvE 1-1 sau khi xác nhận hai ảnh trước khi chạm. Bản sau đọc bổ sung cấp, XP, vòng và số thanh máu quân. Hai lần mua kế tiếp xác nhận Lillia và Neeko qua ba dấu hiệu là vàng giảm, ô shop trống và bench thêm quân. Dừng khi checkpoint quyết định giữ. Đưa mặc định đọc thử vào bản bàn giao để người tiếp quản có thể kiểm profile trước khi mở quyền chạm. [Mã thử và cách chạy](../tools/mobile-probe/README.md) · [Trạng thái bàn giao](handoffs/orchestrator-latest.md).
+
+## 2026-12-10 — Audit sau lỗi runner và ghi sự kiện thao tác viên
+
+Trước đây `main` chỉ gọi audit khi lobby và runner kết thúc bình thường. Nếu lobby hoặc runner ném lỗi, thư mục chạy không có `audit-input.json` hay `gateway-audit.json`. Nay lỗi được ghi lại, recorder đóng xong thì audit chạy. Kết quả khi chưa có kết luận trận được ghi `deferred` với lý do `runner_failed:<tên loại lỗi>`, không gửi Gateway. Chỉ ghi tên loại lỗi, không ghi thông điệp lỗi. Khi có lỗi gốc, lượt luôn ghi `deferred` dù đã có `placement`, để Ctrl+C hoặc lỗi giữa trận không mở đường cho kết luận `verified`. Logic nằm trong `finish_run_audit`. Nếu audit cũng lỗi, lỗi gốc vẫn được giữ và mã thoát vẫn khác 0. Không thêm lần thử lại và không tính số can thiệp; `interventions` vẫn để trống như trước. Kiểm thử: `scripts/test_live_normal_runner.py` 17 passed.
+
+`operator-events.jsonl` trước đây chỉ có bên đọc. Nay có chế độ `--record-operator-event` với tập sự kiện khép kín, hiện chỉ có `orchestrator_focus_restore`, và không nhận văn bản tự do. Thời gian dùng cùng đồng hồ `emit`. Trường `interventions` trong `SessionEvidence` vẫn gán `None` vì chưa có bên đếm cho nó.
+
+## 2026-12-10 — Kế hoạch tương lai và goal dài hạn
+
+**Quyết định.** Thêm công nghệ AI theo kiểu lai: phần hình đi vào policy qua encoder ảnh; phần số chính xác vẫn đọc ra giá trị, vì runner đối chiếu biên nhận, simulator cần schema số, và audit cần tách lỗi nhìn khỏi lỗi quyết định. Không đi thẳng từ pixel đến hành động khi chưa có đủ lượt đã gán nhãn.
+
+**Lý do.** Model yếu chủ yếu vì quan sát chỉ có khoảng 25 số và simulator Set 19 chưa đủ để học; thêm công nghệ không sửa được gốc này. Số đo ủng hộ thay đổi tầng nhìn trước: OCR p50 382 ms, policy p50 62,7 ms.
+
+**Điều chưa xác minh.** `ocrMs` có gồm thời gian khởi động tiến trình WSL hay không (đã kiểm mã: `ocrMs = recognized − captured` là lời gọi `read()` qua worker OCR chạy lâu, không spawn theo frame; phần truyền ảnh và phần Tesseract chưa đo tách); con số 82% EQUIP được ghi trong `tft-sim/README.md` dòng 507, chưa tái hiện bằng mã.
+
+**Goal dài hạn.** Mục tiêu "Não v1 thắng bot luật" chia thành M0–M7 trong `goal.md` (không đưa vào Git), có cổng nghiệm thu từng mốc. Không commit, không push, không gửi input vào game trong vòng tự chạy.
+
+## 2026-12-10 — Lớp chắn EQUIP ở adapter tft-sim
+
+**Quyết định.** Chặn EQUIP ở adapter tft-sim, không sửa tft_goat: mask EQUIP chỉ bật khi có vật phẩm đang giữ hoặc cặp thành phần đầu có công thức. Lớp chắn nối vào `tftgoat.play` qua `guarded_engine()` (vá tạm thời `legal_mask` ở ba module gọi).
+
+**Lý do.** Mask gốc bật EQUIP khi có ≥2 thành phần; `_equip` không tiêu thụ gì khi cặp thiếu công thức, nên bot luật lặp đến giới hạn. Nội dung Set 17 hiện tại đủ công thức (55/55), nên không tái hiện trên đó; cơ chế có ở Set 18 thô (README dòng 173).
+
+**Kiểm.** Set 18 thô (`tft-sim/scripts/diag_equip_guard_raw18.py`): 116 trong 190 cặp thiếu công thức. Bốn lobby script hóa: không chặn 48.015 lần EQUIP vô hiệu, có chặn 0. Chi phí chặn: trung vị 1,013 lần trên 10 lần đo xen kẽ. Arena 16 lobby không đổi hash `641efa87…`.
+
+**Không xác nhận.** Chưa kiểm hiệu lực khi chạy trên Live. Ba mươi ba script có chắn khi chạy như script (23 script cũ, gồm `tool_student.py`, và mười script `diag_*` ghi số liệu mới; đính chính mục 51: trước là 28); `collect_v3.py`, `collect_v4.py` và `gate0_tftgoat.py` đã có chắn từ trước. Chín file `diag_*` đo EQUIP thô, cố tình không chắn. Hash arena `641efa87…` không đổi.
+
+**`real_content.py`:** đường dẫn CDragon nay đọc từ `TFT_CDRAGON_JSON`, mặc định giữ nguyên.
+
+## 2026-12-10 — Cổng M4 nâng lên thầy v4 và bộ 17 hành động Live
+
+**Quyết định (advisor mục 48).** Thầy v4 là mốc phải vượt cho M4; `scripted_policy` là sàn. Clone v4 chỉ hòa thầy (−0,031 [−0,14; +0,08] trên tft-sim), nên BC là khởi tạo, không phải M4. Não v1 được tuyên bố trên 17 hành động có biên nhận Live (PASS, ROLL, BUY_XP đơn, BUY_SHOP, FIELD), trùng với tập hành động của student HUD. Đặc quyền (số quân đối thủ) chỉ dùng cho thầy.
+
+**Lý do.** Trong 185 chiều của `uni3`, 90 chiều phụ thuộc nhận diện tướng hoặc augment mà đường Live chưa có; 7 chiều là đặc quyền. Một student chỉ đọc HUD có thể được đánh giá trực tiếp trên Live; `uni3` thì chưa.
+
+**Không xác nhận.** Checkpoint HUD Live đã xác minh (`w` 14×32, `v` 32×26, 1.280 trọng số, khớp hash). Đo 500 bộ ba: thầy v4 hơn `scripted_policy` +2,30 [+2,215; +2,384]; scripted đối scripted −0,08 [−0,236; +0,066]. PICK_AUGMENT có cử chỉ nhưng biên nhận chưa xác nhận. Bản đo ba số chưa chạy. Bản song ngữ: `reports/Kiểm đặc trưng và hành động trước M4 - VI.md` và `- EN.md`.
+
+## 2026-12-10 — M3 gate and Set 19 facts (EN summary, advisor entry 51)
+
+- The M3 gate "reproduce 82% by code" is **not passed**. Original script (commit `5d7893859a`, synthetic content, 20 games, 267,726 decisions): EQUIP is 75.7% of decisions. Set 18 rebuild: 86.6% (4 lobbies) and 88.1% (40 lobbies, range 65–98%). The phenomenon reproduces; the exact 82% does not.
+- Guarded scripts: 33 (23 older plus 10 `diag_*` that write data). Engine-touching scripts: 78 of 78 classified. Full tft-sim suite: 138 passed, 28 subtests. Arena 16 lobbies: hash `641efa87…` unchanged.
+- Set 19: the repo lexicon has 94 champions (patch 19.1b). The local CDragon file has no TFTSet19 marker, so Set 19 combat data is not local. Web sources are secondary and unverified against Riot (the Riot page returned 404; esports.gg returned 403).
+- LLM teacher: not started. No GPT pilot results exist in the repo. The gateway key variable is not set in this session's shell; the gateway itself is reported unlimited by the user.
+
+### 2026-12-11 — Use each arena's own planning and empty-bench references
+The live runner passes every `planning-reference-*.png` in the dashboard folder, except the primary, as an additional planning reference, and every `empty-bench-*.png` as an additional empty-bench reference. A frame passes the planning gate only when the view and phase cues match the same reference. Empty bench slots are the union across the bench references. The forest references come from frame 1804 of run live-20261210220812-7d25d745 (normal reroll, empty bench). Measured on full-resolution frames: the forest gate passes 1804 and 3691, blocks 1802 and 3689 on phase, and still passes the three ice frames; the forest bench template returns nine empty slots on 1804 and 3691 and none on ice frames, so ice slots are unchanged. Without the forest bench template, the bench check returns no empty slots on forest, which removes buy actions in `propose_hud_image`. Placement stays off: the empty-hex crop differs from the ice reference by 78/48/46 mean against a limit of 4. Not covered: a free-reroll forest reference, a forest frame with an occupied bench, forest loot, and any live run.
+Vòng tham chiếu theo sân: runner nạp mọi `planning-reference-*.png` (trừ bản chính) và mọi `empty-bench-*.png` trong thư mục dashboard làm tham chiếu phụ. Khung chỉ qua khi ô view và ô phase khớp cùng một tham chiếu; ô bench trống là hợp của các mẫu. Đặt tướng vẫn tắt. Chưa có: reroll miễn phí rừng, bench đầy trên rừng, loot rừng, trận Live thật.

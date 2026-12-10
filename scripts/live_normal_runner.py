@@ -77,9 +77,15 @@ def read_label(frame, key, tesseract):
     pixels = io.BytesIO()
     tile.save(pixels, format="PNG")
     result = subprocess.run([*tesseract, "stdin", "stdout", "--psm", "7"],
-                            input=pixels.getvalue(), capture_output=True, check=True, timeout=5)
+                            input=pixels.getvalue(), capture_output=True, check=True, timeout=30)
     seen = " ".join(result.stdout.decode().upper().split())
     return bool(re.fullmatch(r"[0-9]{1,4}\s?MS", seen)) if key == "GAME_PING" else seen == expected
+
+
+def extra_bench_references(planning_reference):
+    """Labelled empty-bench screenshots of other arenas beside the planning reference, sorted."""
+    return sorted(path.resolve() for path in planning_reference.parent.glob("empty-bench-*.png")
+                  if path.name != "empty-bench-reference.png")
 
 
 def emit(log, **fields):
@@ -412,7 +418,20 @@ def read_audit_payload(output):
     return payload
 
 
-def audit_match(output, *, allow_partial=False, earlier_segments=()):
+OPERATOR_EVENTS = frozenset({"orchestrator_focus_restore"})
+
+
+def record_operator_event(output, event):
+    """Append one closed-set operator event; free text is refused so no personal detail enters the log."""
+    if event not in OPERATOR_EVENTS:
+        raise ValueError("unknown operator event")
+    if not output.is_dir():
+        raise FileNotFoundError("evidence directory must already exist")
+    with (output / "operator-events.jsonl").open("a", encoding="utf-8") as log:
+        emit(log, event=event)
+
+
+def audit_match(output, *, allow_partial=False, earlier_segments=(), failure_type=None):
     sys.path.insert(0, str(ROOT / "tools/swarm-factory"))
     from web_gateway_client import DEFAULT_BASE_URL, complete
 
@@ -420,11 +439,13 @@ def audit_match(output, *, allow_partial=False, earlier_segments=()):
     if earlier_segments:
         payload.update(earlierSegments=[read_audit_payload(path) for path in earlier_segments],
                        continuousCoverage=False, requiresLocalReview=True)
+    if failure_type is not None:
+        payload.update(runnerFailure=failure_type, requiresLocalReview=True)
     (output / "audit-input.json").write_text(json.dumps(payload, indent=2), encoding="utf-8")
     audit_file = output / "gateway-audit.json"
-    if payload["placement"] is None and not allow_partial:
-        audit_file.write_text(json.dumps({"status": "deferred", "reason": "match_result_unverified"}, indent=2),
-                              encoding="utf-8")
+    if (payload["placement"] is None or failure_type is not None) and not allow_partial:
+        reason = "match_result_unverified" if failure_type is None else f"runner_failed:{failure_type}"
+        audit_file.write_text(json.dumps({"status": "deferred", "reason": reason}, indent=2), encoding="utf-8")
         return
     request = ("First-pass audit of a TFT Live Normal match from this bounded, sanitized evidence. "
                "Identify verified actions, gaps, action/receipt mismatches and strength of placement attribution. "
@@ -555,8 +576,13 @@ def main():
     parser.add_argument("--wsl-distro", default="Ubuntu-24.04")
     parser.add_argument("--lobby-timeout", type=int, default=180)
     parser.add_argument("--action-limit", type=int, default=300)
+    parser.add_argument("--record-operator-event", choices=sorted(OPERATOR_EVENTS),
+                        help="append one operator event to an existing evidence directory and exit")
     args = parser.parse_args()
     output = args.output.resolve()
+    if args.record_operator_event:
+        record_operator_event(output, args.record_operator_event)
+        return
     if args.audit_only:
         audit_match(output, allow_partial=True, earlier_segments=args.audit_segment)
         return
@@ -625,6 +651,8 @@ def main():
     empty_bench = args.planning_reference.with_name("empty-bench-reference.png")
     if empty_bench.is_file():
         student_args.extend(("--empty-bench-reference", str(empty_bench)))
+        for extra in extra_bench_references(args.planning_reference):
+            student_args.extend(("--additional-empty-bench-reference", str(extra)))
     if args.observe_only:
         student_args.append("--live-normal-observe-only")
     elif args.loot_manifest:
@@ -638,23 +666,44 @@ def main():
                              "--loot-reference-box", *map(str, args.loot_reference_box),
                              "--loot-search-box", *map(str, args.loot_search_box)))
     student = runpy.run_path(str(ROOT / "scripts/window-student.py"))["main"]
-    with (output / "lobby.jsonl").open("x", encoding="utf-8") as lobby, record_match(output, ffmpeg) as submit:
-        if empty_bench.is_file():
-            emit(lobby, event="bench_reference_loaded", sha256=hashlib.sha256(empty_bench.read_bytes()).hexdigest())
-        if previous:
-            emit(lobby, event="resumed_normal_pilot", previousRun=previous.name)
-        elif not join_normal(capture, mouse, ["wsl", "-d", args.wsl_distro, "--", "tesseract"], lobby,
-                             args.lobby_timeout, frame_sink=submit, stop_requested=stop_requested):
-            emit(lobby, event="operator_stop")
-            return
-        emit(lobby, event="checkpoint_runner_started")
-        with (output / "runner-console.log").open("x", encoding="utf-8") as console, redirect_stdout(console):
-            student(argv=student_args, frame_sink=submit, stop_requested=stop_requested, recovery_seed=recovery_seed)
-        emit(lobby, event="checkpoint_runner_finished")
-    if (output / "runner" / "summary.json").is_file():
-        audit_match(output, earlier_segments=(normal_segments(previous) if previous else []) + args.audit_segment)
-    else:
-        raise RuntimeError("Runner did not produce a summary; inspect runner-console.log")
+    failure = None
+    try:
+        with (output / "lobby.jsonl").open("x", encoding="utf-8") as lobby, record_match(output, ffmpeg) as submit:
+            if empty_bench.is_file():
+                emit(lobby, event="bench_reference_loaded", sha256=hashlib.sha256(empty_bench.read_bytes()).hexdigest())
+                for extra in extra_bench_references(args.planning_reference):
+                    emit(lobby, event="bench_reference_additional", file=extra.name,
+                         sha256=hashlib.sha256(extra.read_bytes()).hexdigest())
+            if previous:
+                emit(lobby, event="resumed_normal_pilot", previousRun=previous.name)
+            elif not join_normal(capture, mouse, ["wsl", "-d", args.wsl_distro, "--", "tesseract"], lobby,
+                                 args.lobby_timeout, frame_sink=submit, stop_requested=stop_requested):
+                emit(lobby, event="operator_stop")
+                return
+            emit(lobby, event="checkpoint_runner_started")
+            with (output / "runner-console.log").open("x", encoding="utf-8") as console, redirect_stdout(console):
+                student(argv=student_args, frame_sink=submit, stop_requested=stop_requested, recovery_seed=recovery_seed)
+            emit(lobby, event="checkpoint_runner_finished")
+        if not (output / "runner" / "summary.json").is_file():
+            raise RuntimeError("Runner did not produce a summary; inspect runner-console.log")
+    except BaseException as error:
+        failure = error
+        raise
+    finally:
+        finish_run_audit(output, previous, args.audit_segment, failure)
+
+
+def finish_run_audit(output, previous, audit_segments, failure):
+    """Audit after the recorder has closed. A failed run is always deferred; an audit error never hides the original."""
+    if failure is None and not (output / "runner" / "summary.json").is_file():
+        return
+    try:
+        audit_match(output, earlier_segments=(normal_segments(previous) if previous else []) + list(audit_segments),
+                    failure_type=None if failure is None else type(failure).__name__)
+    except Exception as audit_error:
+        if failure is None:
+            raise
+        print(f"Audit after runner error failed: {type(audit_error).__name__}", file=sys.stderr)
 
 
 if __name__ == "__main__":

@@ -134,10 +134,21 @@ function start(kind, resume = false) {
     '-u', 'tft-sim/scripts/distill_hud_student.py', teacher, job.output, '--shared-offers', '--progress', '--stop-file', stopFile(job),
   ];
   if (resume) args.push('--resume-normal-from', previous.output, '--resume-recovery');
-  const additional = process.env.TFT_DASHBOARD_ADDITIONAL_REFERENCE ||
-    path.join(directory, 'planning-reference-free-reroll.png');
-  if (kind === 'live' && fs.existsSync(additional)) {
-    args.push('--additional-planning-reference', additional);
+  // Every labelled planning-reference-*.png in the dashboard folder (except the primary) is an
+  // additional reference; the runner accepts a frame only when view and phase match the same one.
+  const additionals = process.env.TFT_DASHBOARD_ADDITIONAL_REFERENCE
+    ? [process.env.TFT_DASHBOARD_ADDITIONAL_REFERENCE]
+    : fs.existsSync(directory)
+      ? fs.readdirSync(directory)
+        .filter(name => /^planning-reference-.+\.png$/.test(name))
+        .map(name => path.join(directory, name))
+        .filter(file => path.resolve(file) !== path.resolve(reference))
+        .sort()
+      : [];
+  if (kind === 'live') {
+    for (const additional of additionals) {
+      if (fs.existsSync(additional)) args.push('--additional-planning-reference', additional);
+    }
   }
   if (kind === 'live') {
     const lootManifest = path.join(directory, 'loot-templates-v1.json');

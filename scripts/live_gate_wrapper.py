@@ -6,6 +6,7 @@ khong doc key, khong ghi token ra log. Dung khi: co file STOP, 2 tran lien tiep
 khong hoan thanh, hoac 3 lan loi truoc khi dashboard tao job moi.
 
 Vi du: python scripts/live_gate_wrapper.py --state-dir <thu-muc-trang-thai> --max-hours 12 --max-matches 1
+Lenh chay truc tiep cua nguoi dung (bo cong rang, RAM, screensaver va dem loi): them --manual
 """
 import argparse
 import ctypes
@@ -73,12 +74,17 @@ def is_tft_foreground(foreground: int, tft_pids: set[int]) -> bool:
 
 
 def decide(idle_min: float, ram_mb: float, ledger: dict, today: str, min_ram_mb: float = MIN_AVAILABLE_MB,
-           blocked_by: str = "") -> tuple[str, str]:
-    """Tra ve (hanh_dong, ly_do): 'stop', 'wait' hoac 'start'. Ly do khong chua so de log chi doi khi trang thai doi."""
-    if ledger.get("consecutive_failures", 0) >= MAX_CONSECUTIVE_FAILURES:
+           blocked_by: str = "", manual: bool = False) -> tuple[str, str]:
+    """Tra ve (hanh_dong, ly_do): 'stop', 'wait' hoac 'start'. Ly do khong chua so de log chi doi khi trang thai doi.
+
+    manual=True (lenh chay truc tiep cua nguoi dung): bo cong rang, RAM va dem loi; van giu blocked_by.
+    """
+    if not manual and ledger.get("consecutive_failures", 0) >= MAX_CONSECUTIVE_FAILURES:
         return "stop", "hai tran lien tiep khong hoan thanh"
     if blocked_by:
         return "wait", blocked_by
+    if manual:
+        return "start", "lenh truc tiep: bo cong rang, RAM va dem loi"
     if ram_mb < min_ram_mb:
         return "wait", "RAM trong duoi nguong"
     if idle_min < MIN_IDLE_MINUTES:
@@ -175,10 +181,13 @@ def bring_tft_to_front() -> str:
     return "Windows chua cho dua TFT len tien canh"
 
 
-def blocking_reason() -> str:
-    """Ly do tam dung neu co screensaver, man hinh khoa, hoac client TFT khong chay."""
+def blocking_reason(manual: bool = False) -> str:
+    """Ly do tam dung neu co screensaver, man hinh khoa, hoac client TFT khong chay.
+
+    manual=True bo qua screensaver; man hinh khoa va client TFT van duoc kiem.
+    """
     table = _tasklist()
-    if any(name.endswith(".scr") for name in table):
+    if not manual and any(name.endswith(".scr") for name in table):
         return "screensaver dang chay"
     if "logonui.exe" in table:
         return "man hinh khoa dang hien"
@@ -331,6 +340,9 @@ def main() -> None:
                         default=Path(os.environ.get("LOCALAPPDATA", ".")) / "tft-coach")
     parser.add_argument("--skip-idle-once", action="store_true",
                         help="mien cong may roi 10 phut cho dung mot lan start dau tien (cac cong khac giu nguyen)")
+    parser.add_argument("--manual", action="store_true",
+                        help="lenh chay truc tiep cua nguoi dung: bo cong rang, RAM, screensaver va dem loi; "
+                             "giu man hinh khoa, TFT, STOP, gioi han focus va gioi han truoc khi bat dau")
     parser.add_argument("--runs-root", type=Path,
                         default=Path(os.environ.get("LOCALAPPDATA", ".")) / "tft-coach" / "live-normal-matches")
     args = parser.parse_args()
@@ -353,6 +365,8 @@ def _run(args: argparse.Namespace) -> None:
         _save(ledger_path, seeded)
         _log(log_path, event="seeded", folders=seeded["seeded_from"], startsToday=seeded["days"].get(today, 0),
              consecutiveFailures=seeded["consecutive_failures"])
+    if args.manual:
+        _log(log_path, event="manual_gates_waived", waived=["idle", "ram", "screensaver", "failure_stop"])
     deadline = time.time() + args.max_hours * 3600
     exit_reason = "het gio chay"
     last_reason = None
@@ -376,7 +390,8 @@ def _run(args: argparse.Namespace) -> None:
         _save(ledger_path, ledger)
         idle, ram = idle_minutes(), available_mb()
         idle_for_gate = float("inf") if skip_idle_pending else idle
-        action, reason = decide(idle_for_gate, ram, ledger, today, args.min_ram_mb, blocked_by=blocking_reason())
+        action, reason = decide(idle_for_gate, ram, ledger, today, args.min_ram_mb,
+                                blocked_by=blocking_reason(manual=args.manual), manual=args.manual)
         if action == "stop":
             _log(log_path, event="stop", reason=reason)
             exit_reason = reason

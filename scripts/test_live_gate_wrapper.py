@@ -294,3 +294,33 @@ def test_exit_line_is_written_when_the_loop_crashes(monkeypatch, tmp_path):
     assert events[-1]["event"] == "exit"
     assert events[-1]["reason"] == "loi ngoai du kien: RuntimeError"
 
+
+
+def test_manual_starts_despite_failures_idle_and_ram():
+    ledger = {"consecutive_failures": 2, "days": {}}
+    assert gate.decide(0.1, 100, ledger, "2026-12-11", min_ram_mb=2048, manual=True)[0] == "start"
+
+
+def test_manual_still_waits_for_lock_screen_or_tft():
+    action, reason = gate.decide(0.1, 100, {}, "2026-12-11", blocked_by="man hinh khoa dang hien", manual=True)
+    assert action == "wait" and "khoa" in reason
+
+
+def test_blocking_reason_manual_skips_screensaver_only(monkeypatch):
+    monkeypatch.setattr(gate, "_tasklist", lambda: {"foo.scr": {1}, "tftclient-win64-shipping.exe": {2}})
+    assert gate.blocking_reason() == "screensaver dang chay"
+    assert gate.blocking_reason(manual=True) == ""
+
+
+def test_blocking_reason_manual_still_checks_lock_and_tft(monkeypatch):
+    monkeypatch.setattr(gate, "_tasklist", lambda: {"logonui.exe": {1}})
+    assert gate.blocking_reason(manual=True) == "man hinh khoa dang hien"
+    monkeypatch.setattr(gate, "_tasklist", lambda: {})
+    assert gate.blocking_reason(manual=True) == "chua thay client TFT dang chay"
+
+
+def test_manual_flag_logs_what_was_waived(monkeypatch, tmp_path):
+    _quiet(monkeypatch)
+    events = _main_with(monkeypatch, tmp_path, "--max-matches", "0", "--manual")
+    waived = [e for e in events if e["event"] == "manual_gates_waived"]
+    assert waived and "failure_stop" in waived[0]["waived"]

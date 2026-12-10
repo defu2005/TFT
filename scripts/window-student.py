@@ -264,6 +264,16 @@ class PlanningReferences:
         return failure
 
 
+class UnionBenchVacancy:
+    """Empty slots verified by any labelled bench reference; each arena needs its own floor template."""
+
+    def __init__(self, parts):
+        self.parts = tuple(parts)
+
+    def empty_slots(self, image):
+        return tuple(sorted({slot for part in self.parts for slot in part.empty_slots(image)}))
+
+
 class FieldDestination:
     """One operator-labeled empty board cell in the planning reference."""
 
@@ -849,6 +859,8 @@ def main(*, local_canvas=None, argv=None, frame_sink=None, stop_requested=None, 
     p.add_argument("--self-planning", action="store_true", help="operator has selected a self-planning window")
     p.add_argument("--planning-reference", type=Path, help="labeled own-board planning screenshot")
     p.add_argument("--empty-bench-reference", type=Path, help="labeled own-board screenshot with an empty bench")
+    p.add_argument("--additional-empty-bench-reference", type=Path, action="append", default=[],
+                   help="labeled empty-bench screenshot of another arena; empty slots are the union")
     p.add_argument("--view-box", type=int, nargs=4, help="own-board indicator L T R B in reference pixels")
     p.add_argument("--phase-box", type=int, nargs=4, help="planning indicator L T R B in reference pixels")
     p.add_argument("--empty-hex-box", type=int, nargs=4,
@@ -972,11 +984,14 @@ def main(*, local_canvas=None, argv=None, frame_sink=None, stop_requested=None, 
 
     bench_vacancy = None
     if args.empty_bench_reference:
-        try:
-            with Image.open(args.empty_bench_reference) as reference:
-                bench_vacancy = BenchVacancy(reference)
-        except (ValueError, OSError) as error:
-            p.error(str(error))
+        benches = []
+        for path in [args.empty_bench_reference, *args.additional_empty_bench_reference]:
+            try:
+                with Image.open(path) as reference:
+                    benches.append(BenchVacancy(reference))
+            except (ValueError, OSError) as error:
+                p.error(str(error))
+        bench_vacancy = benches[0] if len(benches) == 1 else UnionBenchVacancy(benches)
 
     def propose(image, hud, model):
         if bench_vacancy is None and not live_normal:
