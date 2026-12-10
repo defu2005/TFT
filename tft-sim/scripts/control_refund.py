@@ -7,6 +7,9 @@ import tft_goat.env.actions as acts
 from tft_sim.real_content import build_real
 from tft_sim.rules import make_rule
 from tft_sim.tftgoat import make_env, play, scripted_policy, summarize
+if __name__ == "__main__":  # chi cai khi chay thanh script; import khong cai chan cho ca tien trinh
+    from tft_sim.equip_guard import install_equip_guard  # chan EQUIP vo tac dung (M3)
+    install_equip_guard()
 
 mode = sys.argv[1]  # normal | zero
 if mode == "zero":

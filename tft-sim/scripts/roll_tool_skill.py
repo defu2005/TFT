@@ -9,6 +9,9 @@ from random import Random
 import numpy as np
 from tft_goat.env.state import BoardUnit
 from tool_student import arena_input, copies, new_env, observe, outcome, tools_for
+if __name__ == "__main__":  # chi cai khi chay thanh script; import khong cai chan cho ca tien trinh
+    from tft_sim.equip_guard import install_equip_guard  # chan EQUIP vo tac dung (M3)
+    install_equip_guard()
 
 
 def fixture(seed, hp, gold):

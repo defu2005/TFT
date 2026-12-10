@@ -18,6 +18,8 @@ def combined(o, base, skill):
 
 
 if __name__=="__main__":
+    from tft_sim.equip_guard import install_equip_guard  # M3: chan EQUIP cho ca tool_student
+    install_equip_guard()
     p=argparse.ArgumentParser(description=__doc__)
     for arg in ("base","skill","output"):
         p.add_argument("--"+arg,type=Path,required=True)

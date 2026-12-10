@@ -6,6 +6,8 @@ import numpy as np
 from tft_sim.real_content import build_real
 from tft_sim.rules import make_swap_rule
 from tft_sim.tftgoat import make_env, seat_groups, universal_features_v2
+from tft_sim.equip_guard import install_equip_guard
+install_equip_guard()  # chan EQUIP vo tac dung o duong thu rieng (khong qua play)
 
 lo, hi, out = int(sys.argv[1]), int(sys.argv[2]), Path(sys.argv[3])
 env = make_env(build_real("TFTSet17"))

@@ -9,6 +9,9 @@ from tft_sim.params import make_aug_rule
 from tft_sim.real_content import build_real
 from tft_sim.rules import make_swap_rule
 from tft_sim.tftgoat import play, summarize
+if __name__ == "__main__":  # chi cai khi chay thanh script; import khong cai chan cho ca tien trinh
+    from tft_sim.equip_guard import install_equip_guard  # chan EQUIP vo tac dung (M3)
+    install_equip_guard()
 mode = sys.argv[1]
 env = TftEnv(set_content=build_real("TFTSet17"), resolver=EngineResolver())
 v3 = make_swap_rule(key="value")

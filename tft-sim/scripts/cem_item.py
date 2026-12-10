@@ -7,6 +7,9 @@ import json, sys
 from multiprocessing import Pool
 from pathlib import Path
 import numpy as np
+if __name__ == "__main__":  # chi cai khi chay thanh script; import khong cai chan cho ca tien trinh
+    from tft_sim.equip_guard import install_equip_guard  # chan EQUIP vo tac dung (M3)
+    install_equip_guard()
 
 GENS, POP, OUT = int(sys.argv[1]), int(sys.argv[2]), sys.argv[5]
 DEV_LO, DEV_HI = (int(sys.argv[3]), int(sys.argv[4])) if len(sys.argv) > 4 else (220000, 220200)
@@ -59,11 +62,16 @@ def _run(args):
     ACT._equip = orig
     return out
 
+def _install_worker():
+    """Tien trinh con (spawn tren Windows) khong chay khoi __main__; cai chan EQUIP o day."""
+    from tft_sim.equip_guard import install_equip_guard
+    install_equip_guard()
+
 def main():
     rng = np.random.default_rng(0)
     mu, sd = np.zeros(FEAT_N), np.ones(FEAT_N) * 1.0
     log = []
-    with Pool(4) as pool:
+    with Pool(4, initializer=_install_worker) as pool:
         for g in range(GENS):
             cands = [rng.normal(mu, sd) for _ in range(POP)]
             jobs = [(w, DEV_LO, DEV_HI, "dev") for w in cands]

@@ -9,6 +9,8 @@ from tft_sim.features_v4 import universal_features_v4
 from tft_sim.params import make_aug_rule
 from tft_sim.real_content import build_real
 from tft_sim.tftgoat import seat_groups
+from tft_sim.equip_guard import install_equip_guard
+install_equip_guard()  # chan EQUIP vo tac dung o duong thu rieng (khong qua play)
 
 lo, hi, out = int(sys.argv[1]), int(sys.argv[2]), Path(sys.argv[3])
 env = TftEnv(set_content=build_real("TFTSet17"), resolver=EngineResolver())

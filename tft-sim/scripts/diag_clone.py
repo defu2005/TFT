@@ -10,6 +10,9 @@ import torch
 from tft_sim.tftgoat import (default_content, make_env, seat_groups, scripted_policy, teacher_action,
                              action_type, play, summarize, MAX_STEPS)
 from tft_sim.bc_train import features, MaskedMLP, policy_from
+if __name__ == "__main__":  # M3: chi cai khi chay nhu script, khong cai khi import
+    from tft_sim.equip_guard import install_equip_guard
+    install_equip_guard()
 
 S = Path(sys.argv[1]); R = Path(sys.argv[2]); R.mkdir(parents=True, exist_ok=True)
 SEEDS = range(2000, 2200)

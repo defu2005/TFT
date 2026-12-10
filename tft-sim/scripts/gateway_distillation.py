@@ -13,6 +13,9 @@ import tft_goat.env.state
 import distill_macro_pilot
 
 from distill_macro_pilot import collect, evaluate, features, labels, revision, train
+if __name__ == "__main__":  # chi cai khi chay thanh script; import khong cai chan cho ca tien trinh
+    from tft_sim.equip_guard import install_equip_guard  # chan EQUIP vo tac dung (M3)
+    install_equip_guard()
 
 
 def dataset(seeds, samples, cache, offline):

@@ -6,6 +6,9 @@ from pathlib import Path
 import tft_goat
 from local_arena_pilot import new_env, revision
 from tft_sim.public_policy import play_public_factories, random_public, tempo_public
+if __name__ == "__main__":  # chi cai khi chay thanh script; import khong cai chan cho ca tien trinh
+    from tft_sim.equip_guard import install_equip_guard  # chan EQUIP vo tac dung (M3)
+    install_equip_guard()
 
 
 def pilot():

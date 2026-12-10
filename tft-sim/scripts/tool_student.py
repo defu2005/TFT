@@ -19,6 +19,9 @@ sys.path.insert(0, str(ROOT/"tools/swarm-factory"))
 from web_gateway_client import complete
 sys.path.insert(0, str(ROOT/'tools/windows-coach'))
 from client_gesture import plan_gesture
+if __name__ == "__main__":  # chi cai khi chay thanh script; import khong cai chan cho ca tien trinh
+    from tft_sim.equip_guard import install_equip_guard  # chan EQUIP vo tac dung (M3)
+    install_equip_guard()
 
 
 @dataclass(frozen=True)

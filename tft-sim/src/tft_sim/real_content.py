@@ -4,7 +4,9 @@ SET_MUTATOR toan cuc, nen dat tam thoi trong tien trinh (khong sua TFT_GOAT)."""
 import json
 from pathlib import Path
 
-RAW = Path("/home/user/mielpopsssssss/tft_goat/data/cdragon/cdragon_latest_fetched-2026-11-23.json")
+import os
+# Duong dan CDragon lay tu bien moi truong; mac dinh tuong doi, khong co duong dan may cu the.
+RAW = Path(os.environ.get("TFT_CDRAGON_JSON", "data/cdragon/cdragon_latest_fetched-2026-11-23.json"))
 
 
 def build_real(mutator: str):

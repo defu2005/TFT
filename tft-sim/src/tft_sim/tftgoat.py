@@ -145,6 +145,15 @@ class Lobby:
 
 def play(env, seed: int, policy_a, policy_b, *, collect: bool = False, check_teacher: bool = False,
          featurize_aux: bool = True) -> Lobby:
+    # Lop chan EQUIP (equip_guard) bat trong suot vong choi; khong doi ket qua khi noi dung co du cong thuc.
+    from tft_sim.equip_guard import guarded_engine
+    with guarded_engine():
+        return _play_impl(env, seed, policy_a, policy_b, collect=collect, check_teacher=check_teacher,
+                          featurize_aux=featurize_aux)
+
+
+def _play_impl(env, seed: int, policy_a, policy_b, *, collect: bool = False, check_teacher: bool = False,
+               featurize_aux: bool = True) -> Lobby:
     groups = seat_groups(seed)
     rngs = {a: random.Random(seed * 100 + i) for i, a in enumerate(groups)}
     obs, infos = env.reset(seed=seed)

@@ -8,6 +8,9 @@ from tft_sim.real_content import build_real
 from tft_sim.rules import make_rule, make_swap_rule
 from tft_sim.tftgoat import make_env, play, scripted_policy, summarize
 from tft_goat.env.tft_env import TftEnv
+if __name__ == "__main__":  # chi cai khi chay thanh script; import khong cai chan cho ca tien trinh
+    from tft_sim.equip_guard import install_equip_guard  # chan EQUIP vo tac dung (M3)
+    install_equip_guard()
 env = TftEnv(set_content=build_real("TFTSet17"), resolver=EngineResolver())
 v3 = make_swap_rule(key="value"); hybrid = make_rule(sell=True, floor=54, pick="hybrid")
 t0 = time.time()

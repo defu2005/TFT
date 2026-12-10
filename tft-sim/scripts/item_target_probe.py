@@ -16,6 +16,9 @@ from tft_goat.env.tft_env import TftEnv
 from tft_sim.params import make_aug_rule
 from tft_sim.real_content import build_real
 from tft_sim.tftgoat import play, seat_groups
+if __name__ == "__main__":  # chi cai khi chay thanh script; import khong cai chan cho ca tien trinh
+    from tft_sim.equip_guard import install_equip_guard  # chan EQUIP vo tac dung (M3)
+    install_equip_guard()
 
 RA, RB, lo, hi = sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4])
 ITEMS_MAX, COMPONENTS_PER_ITEM = ACT.ITEMS_MAX, ACT.COMPONENTS_PER_ITEM

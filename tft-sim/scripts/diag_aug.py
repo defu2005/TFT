@@ -10,6 +10,9 @@ from tft_goat.env.tft_env import TftEnv
 import numpy as np
 from tft_sim.real_content import build_real
 from tft_sim.rules import make_swap_rule
+if __name__ == "__main__":  # M3: chi cai khi chay nhu script, khong cai khi import
+    from tft_sim.equip_guard import install_equip_guard
+    install_equip_guard()
 env = TftEnv(set_content=build_real("TFTSet17"), resolver=EngineResolver())
 v3 = make_swap_rule(key="value")
 c = dict(aug_decisions=0, offers_with_registry=0, registry_offered_not_picked=0, registry_picked=0,

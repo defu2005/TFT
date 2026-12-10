@@ -19,6 +19,9 @@ from tft_sim.tftgoat import bootstrap_ci
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools/swarm-factory"))
 from web_gateway_client import complete
+if __name__ == "__main__":  # chi cai khi chay thanh script; import khong cai chan cho ca tien trinh
+    from tft_sim.equip_guard import install_equip_guard  # chan EQUIP vo tac dung (M3)
+    install_equip_guard()
 
 OUT = ROOT / "tft-sim/results/fixed"
 CACHE = OUT / "m1-distill-teacher.json"

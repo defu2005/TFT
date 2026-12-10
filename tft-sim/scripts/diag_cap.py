@@ -8,6 +8,9 @@ from tft_sim.real_content import build_real
 from tft_sim.rules import make_swap_rule
 from tft_sim.tftgoat import make_env, scripted_policy, seat_groups
 from tft_goat.env.tft_env import MAX_PLANNING_STEPS
+if __name__ == "__main__":  # M3: chi cai khi chay nhu script, khong cai khi import
+    from tft_sim.equip_guard import install_equip_guard
+    install_equip_guard()
 env = make_env(build_real("TFTSet17"))
 v3 = make_swap_rule(key="value")
 phases = Counter(); lengths = []

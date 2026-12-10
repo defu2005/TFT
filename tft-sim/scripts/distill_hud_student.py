@@ -12,6 +12,10 @@ from combined_tool_student import combined
 from tool_student import match, tools_for, train
 from hud_policy import action_name, hud_input, pick, uses_shop_pairs
 
+if __name__ == "__main__":  # M3: chi cai chan khi chay nhu script
+    from tft_sim.equip_guard import install_equip_guard
+    install_equip_guard()
+
 
 class TrainingStopped(Exception):
     pass

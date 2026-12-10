@@ -99,4 +99,7 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    # Gate 0 goi TftEnv va scripted_action truc tiep, khong qua tftgoat.play: bọc chắn EQUIP khi chay tu dong lenh.
+    from tft_sim.equip_guard import guarded_engine
+    with guarded_engine():
+        main()

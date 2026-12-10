@@ -10,6 +10,9 @@ from tft_sim.real_content import build_real
 from tft_sim.rules import make_rule
 from tft_sim.tftgoat import action_type, make_env, scripted_policy, seat_groups
 from tft_goat.env.actions import FIELD_BENCH_START, SELL_BENCH_START, BENCH_BOARD_START
+if __name__ == "__main__":  # M3: chi cai khi chay nhu script, khong cai khi import
+    from tft_sim.equip_guard import install_equip_guard
+    install_equip_guard()
 
 env = make_env(build_real("TFTSet17"))
 hybrid = make_rule(sell=True, floor=54, pick="hybrid")

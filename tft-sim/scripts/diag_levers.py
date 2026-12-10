@@ -11,6 +11,9 @@ from tft_sim.params import Theta, make_param_policy
 from tft_sim.real_content import build_real
 from tft_sim.rules import make_swap_rule
 from tft_sim.tftgoat import make_env, action_type
+if __name__ == "__main__":  # M3: chi cai khi chay nhu script, khong cai khi import
+    from tft_sim.equip_guard import install_equip_guard
+    install_equip_guard()
 
 def rank(x):
     o = np.argsort(x, kind="mergesort"); r = np.empty(len(x)); r[o] = np.arange(len(x))

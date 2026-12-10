@@ -11,6 +11,9 @@ from tft_sim.real_content import build_real
 from tft_sim.tftgoat import action_type, make_env, scripted_policy, seat_groups
 from tft_goat.env.economy import sell_value
 from tft_goat.env.actions import SELL_BENCH_START
+if __name__ == "__main__":  # M3: chi cai khi chay nhu script, khong cai khi import
+    from tft_sim.equip_guard import install_equip_guard
+    install_equip_guard()
 
 env = make_env(build_real("TFTSet17"))
 R = Path("results/fixed/real"); R.mkdir(parents=True, exist_ok=True)
