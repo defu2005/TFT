@@ -1,5 +1,9 @@
 # Nhật ký quyết định kỹ thuật
 
+## 2026-12-09 · Biên quan sát và nghiệm thu trận PBE đầu tiên
+
+Trong phạm vi PBE/test đã được PO xác nhận, chọn vòng điều khiển bằng HUD và thao tác thông thường để agent có cùng thông tin với người chơi. Giữ khoảng khi HUD chỉ cho thấy khoảng. Quyết định này thay thế giới hạn chỉ chạy offline của ca M0 cho môi trường PBE đã xác nhận. Nghiệm thu theo ba bước gồm thao tác có phản hồi, nhiều phase liên tục, rồi trận hoàn chỉnh có trace và bảng phân biệt model, script và can thiệp người. Giao worker từng gói có commit hoặc artifact để orchestrator tiếp quản theo bằng chứng. [Runbook và tiêu chí](handoffs/pbe-orchestrator-runbook.md) · [Mã pilot và kiểm định đang mở](https://github.com/defu2005/TFT/pull/195).
+
 ## 2026-12-08 · TFT Coach realtime và AI chiến thuật
 
 Product Owner xác nhận hai đích: tư vấn nhanh nhất có thể trong trận và phát triển AI chơi TFT mạnh. Roadmap đề xuất đo độ trễ từ thay đổi màn hình tới lời khuyên hiển thị cùng chất lượng nước đi, dùng chung biểu diễn trạng thái/hành động giữa coach live và đánh giá offline. Thay phạm vi roadmap ngày 08/12 vốn lấy tư vấn kinh tế làm trọng tâm 90 ngày. Kinh tế vẫn là bài thử đầu tiên. [Roadmap và cách kiểm chứng](superpowers/plans/2026-12-08-tft-coach-roadmap.md).

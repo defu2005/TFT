@@ -1,5 +1,7 @@
 # Roadmap TFT AI · 08/12/2026
 
+Mốc triển khai đang chạy ngày 09/12 là trận PBE tự chơi đầu tiên. [Kế hoạch thực thi và nghiệm thu](../../handoffs/pbe-orchestrator-runbook.md) ghi phụ thuộc, gói song song, ETA và điều kiện báo cáo cho từng mốc.
+
 Đích đến là một AI tự chơi trọn trận TFT, đủ sức vượt người chơi mạnh nhất, sau đó dùng cùng policy cho coach realtime. Trong TFT có yếu tố ngẫu nhiên. Đánh giá sức chơi bằng thứ hạng qua nhiều trận, gồm khả năng cứu hạng trong thế xấu và chuyển lợi thế thành top 1 trong thế đẹp.
 
 ## Lịch điều phối được duyệt ngày 09/12/2026
