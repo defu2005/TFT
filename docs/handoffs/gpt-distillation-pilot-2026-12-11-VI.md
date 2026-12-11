@@ -16,6 +16,7 @@
 - Kiểm chỉ đọc: manifest bằng chứng đã commit ghi hash checkpoint Live (xem bên dưới); không có claim nào trên origin/master phủ vùng capture Live. Trước khi commit, diff đã stage được quét tìm tên, địa chỉ e-mail, đường dẫn máy và giá trị key.
 - Mốc kiểm thử nền trên `4c7420c95f` (xem "Mốc kiểm thử nền").
 - Viết tài liệu bàn giao này bằng tiếng Anh và tiếng Việt.
+- Tìm được trainer clone-43 và commit bản đã làm sạch vào `tft-sim/scripts/clone17_eval.py` (đường dẫn máy thay bằng `TFT_GOAT_SRC` và `TFT_M4_W6_GLOB`).
 
 ## Trạng thái mốc
 
@@ -72,7 +73,7 @@ Các file này không nằm trong git. Đường dẫn được mô tả tương
 
 | Artifact | SHA-256 | Ghi chú |
 |---|---|---|
-| Checkpoint clone-43 vòng hai `clone43_ep40_seed0.pt` | `3dc6141c74e604739341686ba7488699f1bb7ef5349db14b6cb0979a7579a0a4` | 40 epoch trên 358.188 dòng huấn luyện. Dùng cho kết quả seed 420000 trở lên. Script đã huấn luyện chưa xác định: repo không chứa tên `clone43` hay `ep40`, và không tìm thấy script ở hai cấp trên của thư mục M4. |
+| Checkpoint clone-43 vòng hai `clone43_ep40_seed0.pt` | `3dc6141c74e604739341686ba7488699f1bb7ef5349db14b6cb0979a7579a0a4` | 40 epoch trên 358.188 dòng huấn luyện. Dùng cho kết quả seed 420000 trở lên. Trainer: `tft-sim/scripts/clone17_eval.py` (bản sạch của `reports/m4-tools/clone17_eval.py`): Adam lr 1e-3, batch 4096, seed 0, trên các file w6 (không có trong repo). |
 | Checkpoint clone v4 `clone_v4_seed0.pt` | chưa tìm thấy | Tạo ra các dòng `play_v4_clone_*.json` đã track. Do `tft-sim/scripts/bc_v4.py` (dòng 31) ghi. Không có trong các thư mục đã tìm. |
 | Bộ thu `collect_v4_150000_150003.npz` | chưa tìm thấy trong lượt này | 8.863 dòng, dùng cho kiểm độ khớp (0,9804 theo bản ghi M4). Chưa ghi hash. |
 | Checkpoint HUD Live `hud-student-aggregated.npz` | `b5c6ff237932ccdfc113b76deeab458cefbfc65efc6f4daba9e6e28caf8a20aa` | Chưng cất bằng `tft-sim/scripts/distill_hud_student.py`. Cũng có trong manifest đã commit. |
@@ -87,7 +88,7 @@ Các ảnh tham chiếu PNG hiển thị tên hiển thị của người chơi 
 
 ## Đính chính commit 286f2545ba
 
-Thông điệp commit ghi là thêm ảnh tham chiếu rừng và reroll miễn phí. File `planning-reference-free-reroll.png` là một khung sân băng ở trạng thái reroll miễn phí, không phải ảnh tham chiếu rừng. Ảnh tham chiếu reroll miễn phí của rừng chưa được làm. Mọi ảnh tham chiếu PNG nằm ngoài repo, nên clone không có chúng sẽ thiếu các ảnh tham chiếu rừng và chỉ có ảnh băng. Commit đã push nên không sửa lại.
+Thông điệp commit ghi là thêm ảnh tham chiếu rừng và reroll miễn phí. File `planning-reference-free-reroll.png` là một khung sân băng ở trạng thái reroll miễn phí, không phải ảnh tham chiếu rừng. Ảnh tham chiếu reroll miễn phí của rừng chưa được làm. Mọi ảnh tham chiếu PNG nằm ngoài repo. Runner Live từ chối khởi động khi thiếu ảnh tham chiếu chính (`scripts/live_normal_runner.py`, dòng 599–600), nên clone không có chúng không chạy được Live. Commit đã push nên không sửa lại.
 
 ## Tham chiếu treo trong file đã commit
 
@@ -132,11 +133,18 @@ Ghi chú, ghi rõ không che giấu:
 - `codex/ram-region-errors` (tft-coach): 3 file bẩn.
 - tft-ram-lab: detached HEAD.
 
-## Quyết định chờ người dùng
+## Quyết định (advisor, mục 114)
 
-1. Nền audit: mở PR từ nhánh này vào `master`, hay để ba agent tách nhánh từ nhánh này.
-2. Claim: agent nào nhận vùng nào. Bảng claim nằm trên `origin/master` và chỉ người điều phối ghi. Các vùng capture Live (`scripts/live_*.py`, `window-student.py`, `tools/project-dashboard/`, `packages/local-vision/`) chưa có claim.
-3. Commit giữ lại (goal, nhật ký advisor, reports, research notes): giữ riêng tư (khuyến nghị), hoặc làm sạch tên và đường dẫn rồi đẩy.
+1. Nền audit: advisor quyết định ba agent audit từ `master` sau khi fast-forward `master` lên đầu nhánh này. Đẩy `master` cần người dùng đồng ý. Trước khi hỏi, đã kiểm diff so với `origin/master`: nó chạm `package.json` và `.github/workflows/monorepo-ci.yml`. Không chạm file nào trong danh sách vùng nóng ở `docs/agents/ownership.md` và không chạm lockfile. Nếu không đẩy `master`, các agent audit chỉ đọc tại SHA đã ghim và không refactor.
+2. Claim: ba làn như bảng dưới. Dòng claim cần tên ba agent và nhánh, nên chỉ ghi khi người dùng nêu tên các agent. Hiện chưa ghi claim nào.
+3. Commit giữ lại: advisor quyết định giữ riêng tư. Một script đứng sau số clone-43, `tft-sim/scripts/clone17_eval.py`, được commit ở dạng đã làm sạch. Log, file JSONL và file kết quả ở lại máy.
+
+| Làn | Phạm vi | Ghi chú |
+|---|---|---|
+| A, Live runner | `scripts/live_*.py`, `scripts/window-student.py` và test của chúng, `tools/project-dashboard/` | `window-student.py` import `propose_hud_image` từ `tft-sim/scripts/` (dòng 675 và 974), nên file đó thuộc làn C. |
+| B, tầng nhìn | `packages/local-vision/`, `packages/hud-ocr/`, `scripts/hud*.py` | |
+| C, mô phỏng và não | `tft-sim/` (gồm `propose_hud_image.py`, `hud_policy.py`, `clone17_eval.py`) | |
+| Chỉ đọc | `src/`, các `tools/` khác, `native-combat/`, `compute-queue/`, `contracts/`, `manifests/`, `docs/agents/` | `src/` có vùng nóng. 263 nhánh remote chưa merge vào `master`. |
 
 ## Chạy tiếp
 

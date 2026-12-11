@@ -16,6 +16,7 @@ Let three agents audit and refactor the project from the repository alone, witho
 - Read-only checks: the committed evidence manifest records the live checkpoint hash (see below); no claim on origin/master covers the live-capture area. Before the commit, the staged diff is scanned for names, e-mail addresses, machine paths and key values.
 - Test baseline on `4c7420c95f` (see "Test baseline").
 - Wrote this handoff in English and Vietnamese.
+- Found the clone-43 trainer and committed a sanitized copy to `tft-sim/scripts/clone17_eval.py` (machine paths replaced by `TFT_GOAT_SRC` and `TFT_M4_W6_GLOB`).
 
 ## Milestone status
 
@@ -72,7 +73,7 @@ These are not in git. Paths are described relative to the M4 working folder and 
 
 | Artifact | SHA-256 | Notes |
 |---|---|---|
-| Clone-43 round-2 checkpoint `clone43_ep40_seed0.pt` | `3dc6141c74e604739341686ba7488699f1bb7ef5349db14b6cb0979a7579a0a4` | 40 epochs on 358,188 training rows. Used for the seeds 420000+ results. The script that trained it is not identified: the repository does not contain the names `clone43` or `ep40`, and the script was not found in the top two levels of the M4 folder. |
+| Clone-43 round-2 checkpoint `clone43_ep40_seed0.pt` | `3dc6141c74e604739341686ba7488699f1bb7ef5349db14b6cb0979a7579a0a4` | 40 epochs on 358,188 training rows. Used for the seeds 420000+ results. Trainer: `tft-sim/scripts/clone17_eval.py` (sanitized copy of `reports/m4-tools/clone17_eval.py`): Adam lr 1e-3, batch 4096, seed 0, on the w6 files (not in the repository). |
 | Clone v4 checkpoint `clone_v4_seed0.pt` | not located | Produced the tracked `play_v4_clone_*.json` rows. Written by `tft-sim/scripts/bc_v4.py` (line 31). Not present in any folder searched. |
 | Collection set `collect_v4_150000_150003.npz` | not located in this pass | 8,863 rows, used for the agreement check (0.9804 per the M4 record). Hash not recorded. |
 | Live HUD checkpoint `hud-student-aggregated.npz` | `b5c6ff237932ccdfc113b76deeab458cefbfc65efc6f4daba9e6e28caf8a20aa` | Distilled by `tft-sim/scripts/distill_hud_student.py`. Also recorded in the committed manifest. |
@@ -87,7 +88,7 @@ The reference PNGs show other players' display names in the game UI. They must n
 
 ## Correction to commit 286f2545ba
 
-Its message says it adds forest and free-reroll reference images. The file `planning-reference-free-reroll.png` is an ice-arena frame in the free-reroll state; it is not a forest reference. The forest free-reroll reference has not been built. All PNG references live outside the repository, so a clone without them runs the planning gate on the forest references missing and the ice references only. The commit was already pushed and is not amended.
+Its message says it adds forest and free-reroll reference images. The file `planning-reference-free-reroll.png` is an ice-arena frame in the free-reroll state; it is not a forest reference. The forest free-reroll reference has not been built. All PNG references live outside the repository. The Live runner refuses to start when the primary planning reference is missing (`scripts/live_normal_runner.py`, lines 599–600), so a clone without the PNGs cannot run Live. The commit was already pushed and is not amended.
 
 ## Dangling references in committed files
 
@@ -132,11 +133,18 @@ Notes, recorded not hidden:
 - `codex/ram-region-errors` (tft-coach): 3 dirty files.
 - tft-ram-lab: detached HEAD.
 
-## Decisions waiting for the user
+## Decisions (advisor, entry 114)
 
-1. Audit base: open a PR from this branch into `master`, or let the three agents branch from this branch.
-2. Claims: which agent takes which area. The claims table lives on `origin/master` and only the coordinator writes it. Live-capture areas (`scripts/live_*.py`, `window-student.py`, `tools/project-dashboard/`, `packages/local-vision/`) have no claim yet.
-3. Held commit (goal, advisor log, reports, research notes): keep private (recommended), or sanitize names and paths and push.
+1. Audit base: the advisor decided that the three agents audit from `master` after it is fast-forwarded to this branch's head. Pushing `master` needs the user's approval. Before asking, the diff against `origin/master` was checked: it touches `package.json` and `.github/workflows/monorepo-ci.yml`. It touches no file on the hot-file list in `docs/agents/ownership.md` and no lockfile. If `master` is not moved, the agents audit read-only at a pinned SHA and do not refactor.
+2. Claims: three lanes, shown below. Claim lines need the three agents' names and branches, so they are written only when the user names the agents. None is written yet.
+3. Held commit: the advisor decided to keep it private. The one script behind the clone-43 numbers, `tft-sim/scripts/clone17_eval.py`, is committed in a sanitized form. Logs, JSONL files and result files stay on the machine.
+
+| Lane | Scope | Notes |
+|---|---|---|
+| A, Live runner | `scripts/live_*.py`, `scripts/window-student.py` and their tests, `tools/project-dashboard/` | `window-student.py` imports `propose_hud_image` from `tft-sim/scripts/` (lines 675 and 974), so that file belongs to lane C. |
+| B, vision layer | `packages/local-vision/`, `packages/hud-ocr/`, `scripts/hud*.py` | |
+| C, simulator and brain | `tft-sim/` (including `propose_hud_image.py`, `hud_policy.py`, `clone17_eval.py`) | |
+| Read only | `src/`, other `tools/`, `native-combat/`, `compute-queue/`, `contracts/`, `manifests/`, `docs/agents/` | `src/` has hot files. 263 remote branches are not merged into `master`. |
 
 ## Resume runbook
 
