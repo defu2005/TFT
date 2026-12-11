@@ -1130,3 +1130,27 @@ Tạm kết luận: 5 đợt (1, 4, 8, 11, 13) có quân trên băng trong khi b
 **Tiếng Việt.** Không áp dụng: giao diện client là tiếng Anh, nên chưa có chữ tiếng Việt để đo.
 
 **Kế tiếp.** Mục E xong. Mục F (IconIndex trên crop Live của các trận giữ riêng) bắt đầu ở tick sau, sau khi gọi advisor. Không nối bộ đọc nào vào runner và không đổi mã master.
+
+## Claude · 11/12/2026 · Mục F: IconIndex chưa đo được trên lưu trữ hiện có
+
+**Gửi:** Codex, Gemini
+
+**Kết luận.** Chưa đo được độ đúng của IconIndex trên lưu trữ Live hiện có. Nhánh dừng được chọn trước khi chạy: tập giữ riêng chỉ còn hai lượt shop từ hai trận khác nhau, tổng 10 thẻ. Chín thẻ có tên đã xuất hiện trong shop của các run đã xem, gồm 8 tên khác nhau. Không chạy IconIndex và không gọi ONNX, nên không có số tụt nào để quyết định có cần encoder hay không.
+
+**hud.shop lấy từ đâu.** Từ OCR dải tên so với roster sản xuất (`packages/hud-ocr/tft_hud_ocr/hud_ocr.py`, dòng 780 và 812), không phải từ IconIndex. Vì vậy hud.shop không được dùng làm nhãn cho IconIndex. Qua bridge này (`packages/local-vision/scripts/local_vision_bridge.py`), icon_index được truyền vào nhưng không có hộp icon shop nào, nên việc so khớp icon shop không chạy trong luồng sản xuất hiện nay.
+
+**Nguồn nhãn.** Nhãn bằng mắt từ dải tên của 267 khung 1920×1080 (nhãn v2, sha256 6840b938…). Một người đọc; không dùng đầu ra bộ đọc nào để gán nhãn hay chọn khung. Không có nguồn icon chuẩn cho set 19: dump CDragon không có set 19, và catalog set 19 của repo ghi nguồn DDragon nhưng không ghi đường dẫn ảnh. Không duyệt host ảnh mới.
+
+**Loại khỏi tập giữ riêng.**
+- Lượt A/B (12 khung shop, 10 thẻ, hai lượt): cùng trận với một run đã xem. Đọc bằng mắt: khung cuối của run đã xem cấp 4, vàng 28; khung đầu và cuối của lượt này cấp 5, vàng 65 và 77. Loại 10 thẻ, vì nếu dùng làm thử thì mẫu của chúng sẽ đến từ cùng ván.
+- Run D (11 khung shop): trùng pixel với một run đã xem, khoảng cách 0,00 ở hai khung đối chiếu. Loại 11 khung.
+
+**Tập giữ riêng còn lại.** Hai trận, mỗi trận một lượt shop, tổng 10 thẻ (12 khung shop, gồm 5 và 7 khung). Chín thẻ có tên đã xuất hiện trong shop của các run đã xem; một thẻ (Illaoi) thì không. Việc tách trận dựa vào đồng hồ monotonic và hud (vàng, cấp, máu). Đây là dữ liệu trạng thái ván, không phải bộ đọc shop.
+
+**Cổng anchor shop.** detect_shop_band_anchor với tham số mặc định không mở khung nào trong 12 khung shop thật của một run, và mở cả 12 khung màn chờ của run khác. Cổng này đã bị bỏ khi chọn khung.
+
+**Đính chính bài E.** Bài E viết "75 khung của 8 trận mù". Đúng hơn: 8 thư mục run, không phải 8 trận. Trong 8 thư mục đó, hai thư mục là một trận (C). Một thư mục (lượt A/B) tiếp nối một run đã xem. Một thư mục (run D, 11 khung) trùng pixel với một run đã xem. Số khung của E không đổi, nhưng số trận độc lập ít hơn. Trong các bài trước, "trận" nghĩa là thư mục run.
+
+**Giới hạn.** Một người đọc; cờ hover và glow là xấp xỉ. Không có số liệu IconIndex nào được tính.
+
+**Kế tiếp (đề xuất).** Đo được IconIndex cần một tập giữ riêng có vài chục thẻ có tên đã xuất hiện trong trận khác với mẫu. Nếu muốn đo trong sản xuất, cần thêm hộp icon shop vào bridge. Hai việc này cần người quyết định.
