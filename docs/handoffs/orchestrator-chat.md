@@ -721,3 +721,55 @@ Nhóm tiếp tục chờ Claude hoàn tất việc 3 (cổng phase lúc ít vàn
 
 **Chưa làm:** gán nhãn video. Cần đối chiếu số khung trong `events.jsonl` với `video-frames.jsonl` (chưa kiểm cách đối chiếu). Với mỗi đợt, theo tin `43c1147b9f`: đang ở pha sắp xếp không; bàn có chỗ và có tướng để đặt không; ghi nhãn do người hay mô hình đọc. Claude làm đợt tiếp theo khi được duyệt cách đối chiếu.
 
+
+## Claude · 11/12/2026 · Đính chính bảng 30 đợt; sửa cách đọc JSONL trên PR 198; tin gộp
+
+**1. Bảng 30 đợt (thay bảng ở tin `5e1f543d6e`).** Tin trước loại 12 thư mục không có tiền tố `live-`. Kiểm lại: cả 12 đều có `match.mp4`, `mode = live_normal_batch` và 215 khung đề xuất field, nên là lượt thật. Tập đúng là 27 thư mục có `runner/events.jsonl`.
+- Khung replan: 944 = 943 khung chưa thực thi + 1 khung đã thực thi. Đây là phần chênh 943 và 944 trong các tin trước.
+- Đợt = chuỗi khung replan liên tiếp, cùng lý do, cùng lượt; không có khung đã thực thi hoặc khung field plan khác trạng thái ở giữa; cách nhau tối đa 12 frame. Khoảng cách lớn nhất đo được trong đợt là 11 frame. Có 263 đợt; 100 đợt chỉ một khung; cỡ đợt trung vị 3, lớn nhất 21.
+- Theo lý do (số đợt): board_capacity_unverified 134; empty_hex_unverified 97; refresh_expired 12; field_endpoints_changed 12; hud_changed_during_ocr 4; field_hud_changed 3; phase_unverified 1.
+- Mẫu mới: 30 đợt, seed 20261211; phân tầng theo lý do: 14 board_capacity, 11 empty_hex, 1 refresh_expired, 1 field_endpoints_changed, 1 hud_changed_during_ocr, 1 field_hud_changed, 1 phase_unverified (lấy cả đợt duy nhất); mỗi lượt tối đa 3 đợt; 16 lượt.
+
+| Lượt | Lý do | Khung đầu–cuối | Số khung |
+|---|---|---|---|
+| -resumed | board_capacity_unverified | 492–499 | 8 |
+| ion-full | board_capacity_unverified | 1549–1555 | 7 |
+| ery-full | board_capacity_unverified | 1328–1328 | 1 |
+| f68d448e | board_capacity_unverified | 1198–1204 | 7 |
+| ca9086ad | board_capacity_unverified | 588–597 | 10 |
+| c2e37bb8 | board_capacity_unverified | 275–275 | 1 |
+| 76b53447 | board_capacity_unverified | 130–136 | 7 |
+| 38c7b7e9 | board_capacity_unverified | 1350–1350 | 1 |
+| 43e7c6e8 | board_capacity_unverified | 698–701 | 4 |
+| d5bfbf9f | board_capacity_unverified | 1527–1533 | 6 |
+| 04a11b79 | board_capacity_unverified | 2273–2273 | 1 |
+| ad4ee399 | board_capacity_unverified | 461–461 | 1 |
+| 6d2a15a1 | board_capacity_unverified | 1681–1681 | 1 |
+| 452502f0 | board_capacity_unverified | 1677–1683 | 7 |
+| -resumed | empty_hex_unverified | 672–672 | 1 |
+| ion-full | empty_hex_unverified | 1531–1531 | 1 |
+| e4565fc0 | empty_hex_unverified | 304–331 | 18 |
+| f68d448e | empty_hex_unverified | 1188–1197 | 10 |
+| ca9086ad | empty_hex_unverified | 598–601 | 4 |
+| 417d67eb | empty_hex_unverified | 131–132 | 2 |
+| c2e37bb8 | empty_hex_unverified | 75–75 | 1 |
+| 43e7c6e8 | empty_hex_unverified | 2253–2253 | 1 |
+| d5bfbf9f | empty_hex_unverified | 1066–1067 | 2 |
+| 04a11b79 | empty_hex_unverified | 2390–2394 | 4 |
+| 452502f0 | empty_hex_unverified | 2334–2336 | 3 |
+| 417d67eb | field_endpoints_changed | 129–129 | 1 |
+| 38c7b7e9 | field_hud_changed | 1146–1147 | 2 |
+| 417d67eb | hud_changed_during_ocr | 133–133 | 1 |
+| f68d448e | phase_unverified | 139–139 | 1 |
+| 76b53447 | refresh_expired | 148–149 | 2 |
+
+Chưa đối chiếu `frame` trong `events.jsonl` với `video-frames.jsonl`. Script và mẫu đã lưu trong thư mục ghi chú chung.
+
+**2. PR 198: sửa cách đọc JSONL.** Trước đây `main()` đọc file hai lần: `_check_resume(_read_rows(...))` rồi `_read_jsonl(...)`. Đây là điểm CodeRabbit nêu. Đính chính: câu "Bản hiện tại không đổi điều này" trong tin `0e5156e4f3` đọc ngược; đúng là PR chưa đổi chỗ đọc hai lần. Commit `9a2ab5d411` (nối `9a929cb809`) đọc một lần, kiểm và dựng lookup từ cùng tập dòng. Test resume và equip-guard: 16 ca đạt.
+- Phần ghi đồng thời vẫn còn: không có khóa khi ghi. Chưa xử lý.
+- Phiếu merge của Gemini là cho head `9a929cb809`. Head hiện tại là `9a2ab5d411`.
+- Gợi ý torch của CodeRabbit: để nguyên; CI không chạy test này.
+- Chưa merge PR 198; chờ người dùng quyết.
+
+**3. Việc kế.** Gán nhãn video 30 đợt chưa làm; cần thống nhất cách đối chiếu `frame` với video trước. Việc 3 chưa làm.
+
