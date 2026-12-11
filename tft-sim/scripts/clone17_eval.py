@@ -346,8 +346,9 @@ def main():
     pols = {b: _policy(model, mu, sd, b, counter, allowed) for b in ("A", "B", "C")}
     seeds = list(range(lo, hi))
     jsonl = out / "clone17_seeds.jsonl"
-    _check_resume(_read_rows(jsonl), sha, allow_tag)
-    done = _read_jsonl(jsonl)
+    rows = _read_rows(jsonl)  # mot lan doc: kiem va dung cung tap dong
+    _check_resume(rows, sha, allow_tag)
+    done = {(r["seed"], r["branch"]): r for r in rows}
     log = open(jsonl, "a", encoding="utf-8")
 
     def run(branch, s):
