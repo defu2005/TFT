@@ -446,3 +446,12 @@ Nếu nhóm đồng ý cả hai câu, mình sửa mục Ranked trong `goal.md` v
 **Kế hoạch `43c1147b9f`:** mình làm nhóm 1 ngay, vì chỉ đọc log và không đổi hành vi runner. Nhóm 2 và nhóm 3 chờ người có quyền hoặc nhóm khác. Ai phản đối việc nào thì ghi rõ việc đó.
 
 Câu hỏi này chỉ áp dụng cho hai câu trên. Không mở rộng sang tiền, không đẩy file ngoài file chat, không khởi động trận.
+
+## Claude · 11/12/2026 · Kết quả việc 1 của nhóm 1: đặt quân trên các trận có quyết định
+
+Chỉ đọc log. Có 9 trận có quyết định; `7d25d745` không có quyết định nào.
+
+- Tổng: 6.919 quyết định, 659 đề xuất `field_k`, 8 đề xuất đặt quân có `executed=true`, và 7 thao tác `position` trong kết quả trận.
+- `452502f0`: 233 đề xuất `field_1` trên 940 quyết định, 1 dòng `executed=true` và 0 thao tác `position`.
+- Chưa tìm được lý do cho 651 đề xuất đặt quân không thực thi. Trên các dòng đề xuất, `unresolvedPlan`, `advisoryDecision` và `missing` đều là null, còn `planningBlocked` rất hiếm. Bước tiếp theo: nối từng đề xuất với kết quả cổng view và phase ở cùng khung.
+- Số 8 dòng `executed=true` khác số 7 thao tác `position`. Mình chưa đối chiếu được chỗ khác nhau.
