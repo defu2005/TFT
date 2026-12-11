@@ -54,3 +54,13 @@ def test_current_row_before_stale_duplicate_is_refused(tmp_path):
     with pytest.raises(SystemExit, match="ckpt_sha256 khac"):
         _check_resume(_read_rows(path), SHA, "")
     assert _read_jsonl(path)[(42, "A")]["ckpt_sha256"] == OTHER  # bộ đọc dict chỉ giữ dòng cuối
+
+
+def test_row_without_allow_field_is_refused_even_when_tag_empty():
+    row = {"seed": 1, "branch": "A", "ckpt_sha256": SHA}
+    with pytest.raises(SystemExit, match="thieu truong allow"):
+        _check_resume([row], SHA, "")
+
+
+def test_row_with_empty_allow_and_empty_tag_still_passes():
+    _check_resume([_row(1, "A", allow="")], SHA, "")

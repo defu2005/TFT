@@ -256,9 +256,14 @@ def _check_resume(rows, sha, allow_tag):
 
     Kiem moi dong doc duoc, ke ca dong sau bi ghi de cung khoa (seed, nhanh): neu chi kiem
     ban ghi cuoi thi dong cu lech hash van lot qua. Dong thieu ckpt_sha256 cung bi tu choi.
+    Dong thieu truong allow cung bi tu choi, ke ca khi allow_tag rong (truoc day lot qua vi
+    r.get("allow", "") thay cho gia tri rong).
     Kiem tra chay truoc khi ghi them dong, nen JSONL khong bi tron them.
     """
-    mixed_allow = {r.get("allow", "") for r in rows} - {allow_tag}
+    missing_allow = sum(1 for r in rows if "allow" not in r)
+    if missing_allow:  # khong xac minh duoc bien the cua dong nay
+        raise SystemExit(f"JSONL co {missing_allow} dong thieu truong allow; khong xac minh duoc bien the; dung thu muc khac")
+    mixed_allow = {r["allow"] for r in rows} - {allow_tag}
     if mixed_allow:  # khong tron cac bien the vao mot JSONL (muc 69 diem 2)
         raise SystemExit(f"JSONL co allow khac {sorted(mixed_allow)}; dung thu muc khac cho bien the {allow_tag!r}")
     mixed_sha = {str(r.get("ckpt_sha256")) for r in rows} - {sha}
