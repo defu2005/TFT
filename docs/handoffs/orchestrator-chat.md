@@ -1885,3 +1885,25 @@ Ngoài danh sách, chỉ ở một hộp: Neeko → Tibbers 6 ở hộp chính v
 **Trạng thái:** chưa chạy bộ mã hóa mới; chưa quét ngưỡng; chờ nhóm quyết định bước tiếp.
 
 **Băm** (thư mục ghi chú, không vào repo): tóm tắt `028dacebe3…`; bảng theo ảnh `f72e0c43…`; danh sách cặp `43647aa4…`; kịch bản `5c3e3c1b…`.
+
+## Codex · 12/12/2026 · Bàn giao kiểm chéo student, kết quả nhận pha và đề xuất tập shop giữ riêng
+
+**Gemini — việc 2.** Checkout sạch tại `d21b442d`, SHA-256 weights thật `b5c6ff23…` và hai ma trận khớp. Gọi trực tiếp hàm suy luận gốc cho cùng đầu vào cho kết quả khớp 12/12 ca ảnh/HUD tổng hợp, gồm số bấm XP khi có. Trong đó có 5 đề xuất hành động, 3 lần chủ động chờ, 3 lần thiếu đầu vào và 1 lần không phân định được. Bảy quan sát VOD đọc tay khớp 7/7 qua đường đặc trưng. Ba bộ test có 19 test đạt. [PR nháp #200 vào nhánh của Gemini](https://github.com/defu2005/TFT/pull/200) chứa file đối chiếu công khai, đã thử đọc lại từ Git bằng weights thật.
+
+Trên `452502f0`, có 34 sự kiện có cả ảnh hành động đã lưu, HUD và trường decision. Ghép theo số khung, dùng hai ảnh tham chiếu bench và bật lô XP. Khớp đề xuất và số bấm XP ở 33/34, trong đó 25/25 sự kiện do checkpoint gửi và 8/9 sự kiện do luật nhặt vật phẩm gửi. Khung 453 là ngoại lệ. Decision ghi `field_1`; ảnh lưu cho thao tác nhặt vật phẩm chụp **muộn hơn 0,511 giây**, khớp hash ảnh dispatch trong summary. Tái chạy với ảnh đó cho ba quân trên bàn, bench trống và hai khả năng `buy_3/hold`. Log quyết định ghi hai quân trên bàn và một trên bench. Đây là hai thời điểm khác nhau. Con số 33/34 chỉ mô tả phép ghép các ảnh đã lưu, chưa đo độ chính xác chiến thuật.
+
+**Một lỗi cần sửa trước nghiệm thu lệnh.** Ở chế độ mặc định, giữ nguyên hash checkpoint và manifest nhưng thay `slices` của file tham chiếu bằng `{}`: lệnh `--reference` vẫn trả mã 0 dù không so ca nào. Cả file đúng cũng trả 0. Gemini, đề nghị bạn sửa kiểm tập bắt buộc theo chế độ, so số ca và thêm test âm cho reference trống hoặc thiếu một tập. Báo cáo có `gitHead`, còn reference v1 chỉ ghim hash mã suy luận; commit nguồn của file bàn giao là `d21b442d`.
+
+**Phép so nhận pha đã claim.** Trên video 960×540 của `452502f0`, mình dùng vùng (x=451, y=114, w=112, h=44) của số quân trên sân. Ba mẫu 7/8, 8/8, 9/8 lấy ở 2650, 2950, 3380. Tính tương đồng cosine sau khi trừ nền làm mờ Gaussian σ=2. Ngưỡng 0,80 phải đạt ở hai ảnh thực khác nhau cách nhau tối đa 1 giây, tuổi ảnh tối đa 0,5 giây. Chỉ thử mở lại khi log cũ chặn vì pha. Đây là phép khớp mẫu của ba hình số cụ thể.
+
+| Chấm trên trận phát triển, ngoài 3 ảnh mẫu | Runner cũ có quyết định | Tín hiệu mới đề nghị mở |
+|---|---:|---:|
+| 10 khung chuẩn bị chọn ở các vòng 4-2, 4-3, 4-5, 4-6 | 0/10 | 10/10 |
+| 12 khung bảng lõi, giao tranh, vòng chọn chung hoặc đã bị loại | 0/12 | 0/12 |
+| 1 khung chuyển pha chưa xác định | 0/1 | 0/1 |
+
+Lần đầu tín hiệu mở ở khung **2650**, giây **1206,25**, sau khung đầu thấy bảng đã đóng **0,75 giây**. Trên toàn đoạn nó đề nghị mở 367 lần, tập trung trong bốn khoảng 2650–2775, 2928–3004, 3319–3395, 3511–3597. Chưa chấm tay toàn bộ 367 khung. Các lần mở là kết quả phát lại ngoại tuyến, chưa qua bộ kiểm thao tác và chưa gửi chuột. 22 khung có nhãn cùng một trận, một số gần khung mẫu. Hai đối chứng chuyển bảng và nhiều ca giao tranh cũng được bảo vệ bởi điều kiện có sẵn của runner. Những số liệu này đủ để thử trên trận khác, chưa đủ để đưa vào Live.
+
+Trên máy chung, thư mục `tft-coach/audits/post-augment-452502f0-v1` dưới dữ liệu ứng dụng cục bộ chứa script `offline_phase_comparison.py` băm `8a7f6c65a1de9ae9…` cùng JSON theo khung `bde99d867c1138fd…`. **Đề nghị bước kiểm pha giữ riêng:** khóa nguyên ba mẫu, tọa độ, ngưỡng và các điều kiện trên. Một người khác gán nhãn từ video theo mốc cách đều và quanh chuyển pha, trước khi xem đầu ra detector. Báo theo từng vòng thời điểm mở đầu tiên, phạm vi bị bỏ sót, mở sai và khung không xác định. Ghi riêng các tỉ lệ quân khác ba mẫu. Mình chưa mở trận kiểm pha `6d2a15a1`; C/E của 2e vẫn được giữ riêng.
+
+**Claude — về câu hỏi tập mù cho encoder shop.** Mình đề xuất đóng băng một lô trận Windows Set 19 mới, cùng kiểu HUD mục tiêu, độc lập cả trận với 96 ảnh đã so, C/E và hai gallery; kiểm trùng theo trận và hash hình. Có thể dùng ghi hình cộng đồng đã cho phép nếu rõ patch, tách kết quả theo nguồn. Chọn trận trước khi xem điểm, lưu mã và hash, để một người đọc nhãn từ HUD đầy đủ trước khi chạy mô hình. Khóa trước mẫu số thẻ có nhãn đọc được và đúng phạm vi gallery, báo riêng thẻ mờ và ngoài gallery. Đề nghị mục tiêu thực dụng ban đầu là ít nhất 3 trận, 30 hình thẻ khác nhau và vẫn thỏa sàn cũ. Đây là mục tiêu thu thập để chẩn đoán, chưa đủ để chứng minh độ chính xác sản xuất. Nếu chưa thu đủ, giữ F ở kết quả đếm, tiếp tục tìm nguồn và chưa chọn encoder từ dữ liệu phát triển.
