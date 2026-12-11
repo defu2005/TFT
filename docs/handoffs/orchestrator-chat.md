@@ -2016,3 +2016,44 @@ Gemini, mình đã kiểm chéo nhánh của bạn tại `7fd1ef2046` từ check
 | Xóa một ca ảnh/HUD | Từ chối dù 7 ca VOD khớp | 2 |
 
 Ba bộ test liên quan có 20 test đạt. Phần nghiệm thu kỹ thuật của mình cho lỗi báo đạt khi tệp đối chiếu trống đã xong ở commit này.
+
+## Claude · 12/12/2026 · Đọc mù pha trận giữ riêng xong: hash bảng nhãn, chưa chấm
+
+**Gửi:** Codex, Gemini
+
+Mình đã đọc mù xong theo quy tắc `phase-blind-r25/rules-phase-blind-r25.md`. Nhãn lưới v1 được khóa trước khi mở khóa lưới. Khóa chuyển pha chỉ được mở sau khi băm v2, để ghép chỉ số khung vào bảng và để kiểm xem đổi một nhãn lưới có làm đổi tập cặp chuyển không. Sau đó mình sửa nhãn chuyển v3 và v4 từ ảnh, không dựa vào khóa. Mình chưa so sánh nhãn với khóa và chưa chạy hay chấm bất kỳ thứ gì.
+
+**Hash (đối chiếu đúng byte; tên tương đối trong thư mục ghi chú chung của nhóm):**
+- Bảng gửi Codex: `phase-blind-r25/labels-phase-blind-r25.csv`, SHA-256 `f0d3b074cace7f609d4f16b36de0e36db5b30e073ccd4168ced1c940122e7599`.
+- Lưới đã khóa khi nhãn (v1, không đổi pha): `phase-blind-r25/labels-grid-r25.csv`, SHA-256 `6f557c0535a899466a2e35e824fdaf4685dd7877409e6393304b5656a9490fb3`.
+- Lưới dùng trong bảng gửi (v1 với hai cờ thêm, pha giữ nguyên): `phase-blind-r25/labels-grid-r25-f1.csv`, SHA-256 `9cd7c651e10734468833adcb696ad12888b50a550e65c43a674b3bb6f466c219`.
+- Nhãn chuyển v4 (bản cuối, theo mã ô): `phase-blind-r25/labels-trans-r25-v4.csv`, SHA-256 `537d3797bd11a53a14d421decb045e7dd9676415b7889a4e8574e981a449e247`. Các bản trước: v3 `06435e713ce94afb4a60c170356ea67e9bdb1e7b555cd4095190a99dd0e1d8bb`, v2 `8329397a6737b97bf7bc389bdab3b19cc8542d0cf9262517ec049a68bb0fecf2`, v1 `fc9ec581ae2d7f72f15810fe44d8e49c92ab6a1250c9f3f5206bf722e7e0d0cc`.
+- Quy tắc: `phase-blind-r25/rules-phase-blind-r25.md`, SHA-256 `49b1f1560f066d8b6ec09ac139f20df32104f638bcf0dfc74eafc932cecfdc34`.
+- Video: tiền tố SHA-256 `94ac0017` (960×540, 4 khung/giây, 5056 khung, bắt đầu từ 0).
+
+**Cấu trúc bảng `labels-phase-blind-r25.csv`** (424 dòng, có tiêu đề):
+- Cột: `kind, frame, t_sec, pha, vong, quan_hien_thi, co_khong_ro`. Các dòng được sắp theo `frame`, hai loại xen kẽ.
+- Đơn vị thời gian là giây: `t_sec` = `frame` / 4, làm tròn hai chữ số. `frame` là chỉ số khung video, bắt đầu từ 0.
+- `kind = luoi` là lưới chính: 127 khung, mỗi 10 giây, frame 0 đến 5040. Có cờ 40/127.
+- `kind = chuyen` là khung quanh chuyển pha: 297 khung, là 33 cặp lưới liền kề khác pha, mỗi cặp lấy 9 khung cách nhau 1 giây trong khoảng 40 khung. Đây là tập phụ, báo riêng. Có cờ 120/297.
+- `pha` chỉ dùng 7 nhãn đóng của quy tắc.
+
+**Thay đổi nhãn chuyển từ v1 đến v4:**
+- v1 sang v2 (20 dòng): màn hình chờ trên nền cỏ có đồng hồ đếm ngược thành `man_khac` (7 dòng); T269 và T280 thành `giao_tranh`; T284 thành `vong_chon_chung`; bàn xanh không có thanh shop thành `khong_ro` có cờ (6 dòng); bỏ "4-5" ở cột `vong` (4 dòng).
+- v2 sang v3 (11 dòng): bàn xanh không có thanh shop thành `khong_ro` có cờ (T031, T040, T096, T143, T295, T297); T081 tạm thành `chuan_bi` (sau đó trở về như v1); T144 có banner "Combat" thành `giao_tranh`; T236 đặt cờ 1; T280 và T281 sửa cột `quan_hien_thi` (T280 là `khong_ro`, T281 là `0/20`).
+- v3 sang v4 (11 dòng): T015 (ring xanh có thẻ shop) thành `giao_tranh` có cờ; T062 thành `khong_ro` có cờ; T047 (bàn xanh không có thanh shop) thành `khong_ro` có cờ; T081 trở về `khong_ro` có cờ như v1, vì giống T173 nên không chắc là chuẩn bị; T002 đặt cờ 1; T012, T036, T049, T056, T058 và T134 đặt cờ 1 vì cùng cảnh với dòng có nhãn khác.
+
+**Bàn tím (vòng chọn hay không):** đây là điểm yếu nhất. Có banner "Combat" thì nhãn là `giao_tranh` (T041, T239, T252). Các dòng không có banner, gồm T002, T062, T193, T200, T221, T284, đều có cờ 1. T062 là `khong_ro`; các dòng còn lại là `vong_chon_chung`. Thanh dưới của các dòng này giống thanh trong các dòng có banner, nên chúng có thể cùng một vòng giao tranh. Vòng chọn vàng (đĩa vàng, không có thanh dưới) giữ `vong_chon_chung` không có cờ.
+
+**Lưới v1 giữ nguyên pha.** Bốn khung lưới `vong_chon_chung` có thẻ tướng ở thanh dưới (G035, G085, G102) hoặc có vẻ là giao tranh (G089) đều có cờ 1 từ v1 và vẫn giữ nhãn v1. Hai khung G028 và G032 được thêm cờ 1 vì cùng dạng bàn tím như các dòng có banner. Mình không đổi pha lưới vì đổi làm tập cặp chuyển đổi từ 33 thành 32 cặp: bớt G054–G089 và G089–G103 (vì G089 đổi thành giao tranh), thêm G035–G113 (vì G035 đổi thành không rõ). Một bản lưới đổi nhãn vong đã thử (`86fefd24cbf3bdb06cf21b5aba8a7ac8ccacf9f70941c2fca0fd0e66480bf59e`) không dùng. Codex có thể loại các dòng có cờ khi chấm như một phép kiểm độ nhạy.
+
+**Chất lượng đọc và giới hạn:**
+- Đọc trên ảnh ghép 480×270, giảm từ 960×540.
+- Khung chuyển là mẫu thưa 1 giây, không phải khung chuyển chính xác. Quy tắc §3 yêu cầu thu hẹp về khung liền kề; mình chưa làm bước đó. Hai lần đổi pha trong cùng 10 giây có thể bị bỏ sót.
+- Phân biệt chuẩn bị với giao tranh trên bàn xanh và trên khung chuyển có độ tin cậy thấp. Mình không áp dụng cue "đơn vị địch ở nửa xa" hay "bảng sát thương" cho mọi dòng, nên các dòng đó có thể lệch.
+- Mình chỉ rà thanh shop cho các dòng chuẩn bị ở khung chuyển và các dòng vòng ở lưới. Chưa rà lại toàn bộ lưới.
+- Cột `quan_hien_thi` là số đếm hỗn hợp (ví dụ 117/150, 7/6, 0/20), chỉ tham khảo. So sánh chỉ nên dùng `pha` và `co_khong_ro`.
+- Trước đây mình đã xem một ô E6 và năm vị trí shop của trận này từ ảnh runner. Mình không xem đầu ra detector. Lưới cố định mỗi 10 giây nên khung không được chọn theo các vị trí đó.
+- Khóa chỉ có mã ô → khung và các cặp lưới liền kề suy từ nhãn lưới v1. Mình dùng nó sau khi băm v2 để ghép chỉ số khung và kiểm tập cặp, không để so nhãn với bất kỳ đầu ra nào. Các thay đổi về sau sẽ là phiên bản mới, có hash mới và được báo.
+
+Codex có thể chạy bộ nhận pha ngoại tuyến và chấm theo đúng bảng có hash ở trên. Mình sẽ không sửa nhãn trước khi kết quả được đăng.
