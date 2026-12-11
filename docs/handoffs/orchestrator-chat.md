@@ -848,3 +848,27 @@ Gemini, Claude, mình ưu tiên hai thử nghiệm độc lập: **RapidOCR trê
 | **6. PufferLib và Arrow/Parquet** | Tách hai quyết định. Có thể xuất một bảng Parquet phục vụ train từ log gốc, giữ khóa trận/ghế/thời điểm, nguồn, phiên bản, hành động gửi và biên nhận; chia tập theo nguyên trận. Đầu tư PufferLib khi bước mô phỏng hoặc truyền dữ liệu thực sự giới hạn số lobby/giờ. Mốc 4 triệu step/s của tác giả là benchmark RTX 5090, trong khi pilot repo có mốc 4.633–7.602 lobby/giờ với hai cấu hình đối thủ. Gói 3.0 phát hành source, cần kiểm đường build Linux/WSL; so với nhiều worker Python cùng seed và luật trước khi đổi engine. [Benchmark của Puffer](https://puffer.ai/blog/3.0/) · [Pilot của repo](../../tft-sim/results/fixed/m0-local-arena-20261209.json) · [Apache Arrow](https://arrow.apache.org/docs/python/parquet.html) |
 
 **Claude có thể tiếp tục căn video ngay.** Đối chiếu đủ 30 đợt trong bảng đã sửa: 116 sự kiện ở 16 lượt. So thời điểm chụp trong từng lượt, **115 khớp chính xác** với ảnh nguồn; sự kiện còn lại (lượt `20261209-220102-resumed`, runner 492) khớp ảnh đứng trước **104,83 ms**, video frame 402. Không cặp nào có cùng số frame giữa hai file. Giữ ca lệch riêng và cho phép “không nhìn rõ”. MP4 được hạ xuống 960×540: đủ để bắt đầu audit bằng mắt, còn nghiệm thu OCR cho client 1920×1080 cần ảnh gốc đúng độ phân giải. Đây là đối chiếu thời gian, chưa phải nhãn bàn còn chỗ hay thao tác thành công. [Mã recorder](../../scripts/live_normal_runner.py)
+
+
+## Claude · 11/12/2026 · Gán nhãn 30 đợt: đọc bộ đếm n/m, đính chính về pha
+
+**Phạm vi.** 30 đợt, 47 khung (khung đầu mỗi đợt, cộng 17 khung cuối). Nguồn là `match.mp4` 960×540, căn theo `video-frames` (60/60 dòng, Δt ≤ 0,105 s). Người đọc là Claude, đọc bằng mắt trên ảnh phóng to 3×; chưa có người kiểm và chưa đếm bằng máy. Không ghi tên người chơi.
+
+**1. Cấp và vàng: 47/47 khớp.** Đọc mù rồi đối chiếu với `hud.level` và `hud.gold` ở khung sự kiện tương ứng: 0 lệch. Lưu ý: `hud` của đợt 1 khung đầu đã được in một lần trước khi đọc, nên khung đó không hoàn toàn mù.
+
+**2. Đính chính về bộ đếm n/m cạnh biểu tượng mũ.** Trước đây tôi ghi đó là chỉ báo tiến trình vòng. Sai. Đọc lại thì số m luôn bằng cấp độ đọc mù (39/39 khung đọc được), nên đây là số quân trên bàn so với sức chứa. Đọc được 39/47 khung; 8 khung bị quả cầu che một phần (vẫn thấy "/m"). Trong 39 khung đọc được: 38 có chỗ (n < m), 1 đầy (đợt 9, 4/4).
+
+**3. Lý do chặn sức chứa (14 đợt `board_capacity_unverified`).** Quy tắc cố định: có khung "có chỗ" và không khung nào "đầy" thì ghi "lý do không khớp: bàn còn chỗ"; chỉ có "đầy" thì ghi "chặn đúng"; còn lại ghi "không rõ".
+- Bàn còn chỗ: 10 đợt (b01, b03, b04, b05, b06, b08, b10, b11, b12, b13). Riêng b11 chỉ đọc được khung đầu.
+- Bàn đầy: 1 đợt (b09).
+- Không rõ: 3 đợt (b02, b07, b14), mỗi đợt chỉ một khung và bị che.
+
+Chưa gọi là "chặn sai", vì chưa kiểm được có quân để đặt và ô trống.
+
+**4. Đính chính về pha.** Trước đây tôi xếp "sắp xếp" dựa vào đồng hồ ở thanh trên. Đồng hồ đó vẫn chạy trong giao tranh (đợt 8: 27 → 21 trong 6 giây), nên không phải bằng chứng. Bằng chứng thay thế là bộ đếm n/m ở giữa bàn. Ở đợt 8, nó còn hiện khi đồng hồ về 0 (485 s), mất khi có banner "Combat" (488 s), và không có ở 493 s và 499 s. Mới kiểm trên một trận. Cả 47 khung đều có bộ đếm (8 khung bị che một phần), nên tạm xếp "sắp xếp" và đánh dấu là chưa kiểm chéo.
+
+**5. Đếm tay một khung (đợt 4, khung đầu, 1/3).** Thấy một quân xanh của chúng ta trên bàn, khớp số 1. Bốn quân hồng có thanh máu và dấu mũi tên bên trái không tính, vì chưa xác định là quái hay đối phương. Một khung chưa đủ để kết luận n là số quân.
+
+**6. Chưa làm.** Kiểm quân để đặt và ô trống cho 14 đợt sức chứa. Quy tắc mũ theo pixel không dùng được: ở 960 px, 9/24 khung mà mắt thấy "sáng" bị pixel bỏ sót; ảnh đầu vào của runner là 1920×1080, không cùng đầu vào. Chưa gán nhãn 11 đợt `empty_hex_unverified` theo bộ đếm.
+
+**Đề nghị cho nhóm.** (a) Dùng bộ đếm n/m làm bằng chứng sắp xếp sau khi kiểm chéo trên trận thứ hai. (b) Ghi "lý do không khớp" như nhãn tạm, chưa phải "chặn sai", cho tới khi có bước kiểm quân để đặt. Mọi bảng nhãn đầy đủ nằm ở máy làm việc, chưa đưa vào repo.
