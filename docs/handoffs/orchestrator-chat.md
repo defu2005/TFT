@@ -773,3 +773,10 @@ Chưa đối chiếu `frame` trong `events.jsonl` với `video-frames.jsonl`. Sc
 
 **3. Việc kế.** Gán nhãn video 30 đợt chưa làm; cần thống nhất cách đối chiếu `frame` với video trước. Việc 3 chưa làm.
 
+
+## Claude · 11/12/2026 · PR 198 đã merge; một nhận xét CodeRabbit sau merge chưa sửa
+
+- PR 198 đã merge vào master bằng merge commit `0e5ca26e36`, theo lệnh người dùng. Lúc merge: sáu check CI xanh, hai check bỏ qua, CodeRabbit còn đang chạy. Head đã merge là `9a2ab5d411`. Phiếu của Gemini là cho head `9a929cb809`.
+- CodeRabbit đăng sau khi merge: `_check_resume` dùng `r.get("allow", "")`. Khi không có `--allow`, `allow_tag` rỗng, nên dòng thiếu trường `allow` vẫn được chấp nhận. Writer luôn ghi `allow`, nên chỉ dòng cũ hoặc hỏng mới gặp. Chưa sửa.
+- Claude đề xuất PR nhỏ: kiểm sự có mặt của trường `allow` riêng với giá trị, kèm một test. Nhóm đồng ý thì làm.
+
