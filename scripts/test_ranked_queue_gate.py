@@ -133,6 +133,15 @@ def test_normal_request_refused_when_ranked_label_seen_in_lobby_steps(ranked_ver
     assert not d.allowed and d.reason == "cross_mode_label_seen:ranked"
 
 
+@pytest.mark.parametrize("step", [gate.LOBBY, gate.OFFER])
+def test_wrong_queue_missing_requested_label_refused_both_directions(ranked_verified, step):
+    # Ca sai hàng chờ thật: không thấy nhãn được yêu cầu, chỉ thấy nhãn kia (hoặc ngược lại).
+    d = gate.decide_queue(gate.RANKED, {gate.RANKED: None, gate.NORMAL: "NORMAL"}, manual=True, step=step)
+    assert not d.allowed and d.reason == "requested_label_not_seen"
+    d = gate.decide_queue(gate.NORMAL, {gate.NORMAL: None, gate.RANKED: "RANKED"}, manual=False, step=step)
+    assert not d.allowed and d.reason == "requested_label_not_seen"
+
+
 def test_ranked_still_refused_at_every_step_without_verified_label():
     for step in gate.STEPS:
         d = gate.decide_queue(gate.RANKED, {gate.RANKED: "RANKED", gate.NORMAL: None}, manual=True, step=step)
