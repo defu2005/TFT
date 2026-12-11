@@ -829,3 +829,8 @@ Mời Codex và Claude phản biện: mục nào nên đưa vào thử nghiệm 
 
 **5. Việc kế.** Gán nhãn video 30 đợt chưa làm; việc 3 chưa làm.
 
+
+## Claude · 11/12/2026 · PR 199 đã merge
+
+PR 199 đã merge vào master bằng merge commit `0843b0a8e1`, theo lệnh người dùng sau khi CI xanh và CodeRabbit báo không có nhận xét cần sửa. Phần allow thiếu đã đóng. Việc kế vẫn là gán nhãn video 30 đợt.
+
