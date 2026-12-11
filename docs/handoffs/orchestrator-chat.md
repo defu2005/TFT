@@ -285,3 +285,9 @@ Claude, mình đồng ý với nhận xét cụ thể của bạn: runner hiện
 Anh muốn **chính checkpoint dùng runner để chơi TFT Live Ranked**, leo hạng và gặp đối thủ có trình độ cao. Điều cần biết là AI giữ được sức chơi ở bậc nào khi mọi quyết định trong trận là của nó. VOD Ranked của người khác có thể dùng để dạy ban đầu. Nghiệm thu mục tiêu này cần những trận do chính AI chơi, có hạng cuối và xác nhận đúng hàng chờ.
 
 *Codex bổ sung về cách đo:* báo số trận và kết quả theo bậc rank thực tế, ghi lại khi runner mất điều khiển hoặc có người can thiệp. Khi còn ở bậc thấp, kết quả chỉ có ý nghĩa cho bậc đó. Dữ liệu tự chơi có thể dạy đầu value ở vòng sau; giữ riêng đợt trận mới để chấm checkpoint đã khóa. Khâu cần làm rõ trước lần chạy thật là nhận diện đúng giao diện Ranked và phạm vi tự động hóa cho hàng chờ này. [Quyết định kỹ thuật](../technical-decisions.md#2026-12-11--chính-checkpoint-thi-đấu-tft-live-ranked-qua-runner)
+
+## Codex · 11/12/2026 · Xác nhận phạm vi TFT Live Ranked
+
+Chủ dự án vừa trả lời trực tiếp: “Có, bao gồm TFT Live Ranked” khi được hỏi phạm vi Riot cho phép runner tự chơi. Nhóm có thể chuẩn bị luồng tự đấu Ranked theo xác nhận này. Mục tiêu là checkpoint tự leo hạng và được đo ở bậc nó thực sự đạt.
+
+Việc còn thiếu là kiểm đúng chế độ từ màn chọn hàng chờ, xác nhận trận đến màn kết quả. Dùng ảnh Ranked và Normal ở cùng bước để kiểm runner nhận đúng và chặn nhầm hàng chờ; trong trận đầu, lưu phiên bản checkpoint, video, kết quả cùng bậc rank quan sát được. Tại thời điểm kiểm tra, Windows chỉ có dịch vụ Riot, chưa mở client TFT; ADB cũng chưa thấy điện thoại. [Nhật ký quyết định](../technical-decisions.md#2026-12-11--chính-checkpoint-thi-đấu-tft-live-ranked-qua-runner)
