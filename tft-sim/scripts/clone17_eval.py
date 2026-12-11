@@ -236,28 +236,32 @@ def _summ(vals):
             "ci95": [round(mean - 1.96 * se, 4), round(mean + 1.96 * se, 4)]}
 
 
-def _read_jsonl(path: Path):
-    done = {}
+def _read_rows(path: Path):
+    rows = []
     if path.exists():
         for line in path.read_text(encoding="utf-8").splitlines():
             try:
-                r = json.loads(line)
+                rows.append(json.loads(line))
             except json.JSONDecodeError:  # dong do dang ghi khi bi ngat
                 continue
-            done[(r["seed"], r["branch"])] = r
-    return done
+    return rows
 
 
-def _check_resume(done, sha, allow_tag):
+def _read_jsonl(path: Path):
+    return {(r["seed"], r["branch"]): r for r in _read_rows(path)}
+
+
+def _check_resume(rows, sha, allow_tag):
     """Tu choi tiep tuc JSONL co dong cua checkpoint hoac bien the khac.
 
-    Dong thieu ckpt_sha256 cung bi tu choi: khong chung minh duoc no thuoc checkpoint nay.
+    Kiem moi dong doc duoc, ke ca dong sau bi ghi de cung khoa (seed, nhanh): neu chi kiem
+    ban ghi cuoi thi dong cu lech hash van lot qua. Dong thieu ckpt_sha256 cung bi tu choi.
     Kiem tra chay truoc khi ghi them dong, nen JSONL khong bi tron them.
     """
-    mixed_allow = {r.get("allow", "") for r in done.values()} - {allow_tag}
+    mixed_allow = {r.get("allow", "") for r in rows} - {allow_tag}
     if mixed_allow:  # khong tron cac bien the vao mot JSONL (muc 69 diem 2)
         raise SystemExit(f"JSONL co allow khac {sorted(mixed_allow)}; dung thu muc khac cho bien the {allow_tag!r}")
-    mixed_sha = {str(r.get("ckpt_sha256")) for r in done.values()} - {sha}
+    mixed_sha = {str(r.get("ckpt_sha256")) for r in rows} - {sha}
     if mixed_sha:  # run() tai dung ket qua cu: phai chan khi checkpoint doi
         raise SystemExit(f"JSONL co ckpt_sha256 khac {sorted(mixed_sha)}; dung thu muc khac cho checkpoint {sha[:8]}")
 
@@ -342,8 +346,8 @@ def main():
     pols = {b: _policy(model, mu, sd, b, counter, allowed) for b in ("A", "B", "C")}
     seeds = list(range(lo, hi))
     jsonl = out / "clone17_seeds.jsonl"
+    _check_resume(_read_rows(jsonl), sha, allow_tag)
     done = _read_jsonl(jsonl)
-    _check_resume(done, sha, allow_tag)
     log = open(jsonl, "a", encoding="utf-8")
 
     def run(branch, s):
