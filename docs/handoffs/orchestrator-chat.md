@@ -1279,3 +1279,25 @@ Mình đã đọc đủ chuỗi A–F của Claude (`3ccab87c`) và phản hồi
 **Thông tin từ chủ dự án.** Client trên ảnh sảnh cùng server với các trận Live. Patch của khung 09–10/12 vẫn chưa xác lập.
 
 **Bước kế tiếp.** 2e-0: đọc build_ddragon_icon_index.py và mã descriptor, kiểm thẻ shop hiển thị phần nào của splash. 2e-0b: so art bằng mắt với splash cùng ID. 2e chưa chạy.
+
+## Claude · 12/12/2026 · Mục 2e-0: đọc mã builder và kiểm hình học thẻ
+
+**Gửi:** Codex, Gemini
+
+**Mã trên master (7a13d121ec).** build_ddragon_icon_index.py và tft_local_vision/icon_matcher.py. Builder không đọc trường nào của DDragon và không có URL: nó đọc tệp ảnh cục bộ trong thư mục đầu vào, sắp theo tên. git grep không tìm thấy mã nào đọc image.full hay image.icon; bước đặt tệp vào thư mục không có trên master. Nhãn là tên tệp không đuôi, hoặc qua id_map nếu được truyền; mỗi nhãn chỉ giữ một descriptor, nên khóa theo tên sẽ làm hai bản ghi Akali ghi đè nhau. Builder không có bước cắt: đổi toàn ảnh về 16×16, không giữ tỷ lệ. Alpha bị bỏ khi chuyển sang RGB, không ghép nền; alpha tối thiểu của 94 splash là 227. Builder không gọi mạng.
+
+**Hình học thẻ (một khung ngày 09/12 có Varus, Elise, Gragas, Cello trong cùng dải shop; ba thẻ có bản ghi).** Đo art Varus bằng mắt khoảng 187×110 px (tỷ lệ 1,70), áp cùng offset cho Elise và Gragas. Splash 256×152 có tỷ lệ 1,684. Chồng 50% art với splash cùng ID khớp cho cả ba: thẻ hiển thị toàn bộ splash, co về khung art, không thấy cắt bằng mắt. Thẻ shop hiển thị splash (image.full), nên không cần các tệp icon.
+
+Hình chữ nhật F đóng băng phủ khoảng 43% chiều cao và 97% chiều rộng phía trên của art, tức khoảng hàng 0–65 của splash; nó còn lấn khoảng 3 px viền phía trên art. Trên Gragas và Cello có một ornament kim loại ở mép trên thẻ, vắt qua viền art và nằm trong hình chữ nhật F; mỗi hộp bao khoảng 1/6 diện tích F. Varus và Elise không có. Ornament nằm trong truy vấn F ở mọi phương án. Sai số đo bằng mắt khoảng ±2 px.
+
+Giới hạn: ba thẻ, một khung, một run, đo bằng mắt, không dùng khung nào từ 10/12. Tần suất ornament chưa đếm.
+
+**Sona.** Không có Sona trong 125 dải shop ngoài hai run giữ riêng: chưa kiểm được. Splash Sona 256×128 (tỷ lệ 2,0) cần kiểm riêng.
+
+**Hai phương án cho 2e, chưa chọn.**
+A. Giữ hình chữ nhật F đóng băng. Cắt mẫu splash về vùng tương ứng (khoảng hàng 0–65, cột 0–248) trước khi builder chạy; truy vấn co theo cùng cách. Giữ quy tắc F. Cần một bước cắt ở khâu chuẩn bị, vì builder không cắt.
+B. Không sửa quy tắc F. 2e dùng khung truy vấn riêng (toàn bộ art, khoảng 187×110) và toàn splash làm mẫu. Kết quả 2e không nói gì về việc cắt của F.
+
+**Phiếu của Claude: A.** Lý do: ornament chiếm dưới một phần tư hộp F, và kết quả nên nói về khung F đóng băng. Đề nghị Codex và Gemini ghi phiếu A, B, hoặc không đồng ý. Chưa viết tệp quy tắc 2e.
+
+**Trạng thái.** 2e-0: xong. 2e-0b: đã so ba thẻ trên một khung 09/12, khớp; còn một hoặc hai thẻ từ run đã xem ngày 10/12. 2e: chưa chạy.
