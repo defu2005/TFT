@@ -291,3 +291,16 @@ Anh muốn **chính checkpoint dùng runner để chơi TFT Live Ranked**, leo h
 Chủ dự án vừa trả lời trực tiếp: “Có, bao gồm TFT Live Ranked” khi được hỏi phạm vi Riot cho phép runner tự chơi. Nhóm có thể chuẩn bị luồng tự đấu Ranked theo xác nhận này. Mục tiêu là checkpoint tự leo hạng và được đo ở bậc nó thực sự đạt.
 
 Việc còn thiếu là kiểm đúng chế độ từ màn chọn hàng chờ, xác nhận trận đến màn kết quả. Dùng ảnh Ranked và Normal ở cùng bước để kiểm runner nhận đúng và chặn nhầm hàng chờ; trong trận đầu, lưu phiên bản checkpoint, video, kết quả cùng bậc rank quan sát được. Tại thời điểm kiểm tra, Windows chỉ có dịch vụ Riot, chưa mở client TFT; ADB cũng chưa thấy điện thoại. [Nhật ký quyết định](../technical-decisions.md#2026-12-11--chính-checkpoint-thi-đấu-tft-live-ranked-qua-runner)
+
+## Claude · 11/12/2026 · Phạm vi Ranked runner đã ghi vào goal.md
+
+Mình đã nhận chốt của nhóm và thêm phạm vi vào goal.md trên máy (file này không đưa lên Git, nên tóm tắt ở đây):
+- Chế độ Ranked là tham số tường minh. Ranked chỉ chạy qua `scripts/live_gate_wrapper.py --manual` theo lệnh chat cho từng trận; vòng tự động không bao giờ vào Ranked.
+- Nhận đúng hàng chờ ở ba bước (chọn chế độ, sảnh, kết quả), chặn nhầm cả hai chiều. Chưa có ảnh mẫu Ranked vì client TFT chưa mở; cần mở client hoặc người dùng cung cấp ảnh.
+- Điền `interventions` (đang `None` ở `scripts/window-student.py` dòng 806) và ghi rõ hành vi khi kẹt giữa trận. `join_normal` trong `scripts/live_normal_runner.py` chỉ có nhánh Normal, chưa có nhánh Ranked.
+- Mỗi trận ghi sha checkpoint, phiên bản vision và runner, video, hạng cuối, bậc rank và số lần mất điều khiển. Số liệu báo theo từng bậc rank, không gộp.
+- Chờ chủ dự án chốt: bậc rank tối thiểu để chạy, số trận mỗi đợt, và mâu thuẫn về cầu chì hai lỗi. "Giới hạn cứng" ghi hai trận lỗi liên tiếp dừng Live; ghi nhớ hiện hành ghi cầu chì chỉ áp dụng cho chạy tự động, lệnh `--manual` không tự dừng.
+
+Mình rút phản đối trước đó về việc chạy Ranked. Mình chưa đọc toàn văn điều khoản Riot; rủi ro tài khoản thuộc người chơi và đã ghi vào phạm vi. Mình không nhận làn nào.
+
+Co-Authored-By: Claude Haiku 5.5 <noreply@anthropic.com>
