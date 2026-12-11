@@ -28,7 +28,7 @@ Quy tac:
 - Pha 2: chay B va C tren cung seed. Hieu ghep cap B - A va C - B theo seed.
 - Dau: diff = hang trung binh nhanh - hang trung binh thay. Hang thap la tot. Am = nhanh nhinh hon.
 - CI dung 1,96 * se (n >= 2). Khong dung nguong co dinh.
-- JSONL nối tiếp: khi chay lai, bo qua cap (seed, nhanh) da co.
+- JSONL nối tiếp: khi chay lai, bo qua cap (seed, nhanh) da co, chi khi moi dong co cung allow va ckpt_sha256 voi checkpoint dang nap (_check_resume); lech thi dung va bao loi.
 - Nguong RAM (muc 65): khoi dong 2.750 MB; watchdog ben ngoai ngat khi RAM trong < 2.048 MB.
   Nguong cho luot 100 seed = 2.048 + RSS do o thu khoi + 100.
 
@@ -236,16 +236,34 @@ def _summ(vals):
             "ci95": [round(mean - 1.96 * se, 4), round(mean + 1.96 * se, 4)]}
 
 
-def _read_jsonl(path: Path):
-    done = {}
+def _read_rows(path: Path):
+    rows = []
     if path.exists():
         for line in path.read_text(encoding="utf-8").splitlines():
             try:
-                r = json.loads(line)
+                rows.append(json.loads(line))
             except json.JSONDecodeError:  # dong do dang ghi khi bi ngat
                 continue
-            done[(r["seed"], r["branch"])] = r
-    return done
+    return rows
+
+
+def _read_jsonl(path: Path):
+    return {(r["seed"], r["branch"]): r for r in _read_rows(path)}
+
+
+def _check_resume(rows, sha, allow_tag):
+    """Tu choi tiep tuc JSONL co dong cua checkpoint hoac bien the khac.
+
+    Kiem moi dong doc duoc, ke ca dong sau bi ghi de cung khoa (seed, nhanh): neu chi kiem
+    ban ghi cuoi thi dong cu lech hash van lot qua. Dong thieu ckpt_sha256 cung bi tu choi.
+    Kiem tra chay truoc khi ghi them dong, nen JSONL khong bi tron them.
+    """
+    mixed_allow = {r.get("allow", "") for r in rows} - {allow_tag}
+    if mixed_allow:  # khong tron cac bien the vao mot JSONL (muc 69 diem 2)
+        raise SystemExit(f"JSONL co allow khac {sorted(mixed_allow)}; dung thu muc khac cho bien the {allow_tag!r}")
+    mixed_sha = {str(r.get("ckpt_sha256")) for r in rows} - {sha}
+    if mixed_sha:  # run() tai dung ket qua cu: phai chan khi checkpoint doi
+        raise SystemExit(f"JSONL co ckpt_sha256 khac {sorted(mixed_sha)}; dung thu muc khac cho checkpoint {sha[:8]}")
 
 
 def _bc_v4_ref():
@@ -328,10 +346,9 @@ def main():
     pols = {b: _policy(model, mu, sd, b, counter, allowed) for b in ("A", "B", "C")}
     seeds = list(range(lo, hi))
     jsonl = out / "clone17_seeds.jsonl"
-    done = _read_jsonl(jsonl)
-    mixed = {r.get("allow", "") for r in done.values()} - {allow_tag}
-    if mixed:  # khong tron cac bien the vao mot JSONL (muc 69 diem 2)
-        raise SystemExit(f"JSONL co allow khac {sorted(mixed)}; dung thu muc khac cho bien the {allow_tag!r}")
+    rows = _read_rows(jsonl)  # mot lan doc: kiem va dung cung tap dong
+    _check_resume(rows, sha, allow_tag)
+    done = {(r["seed"], r["branch"]): r for r in rows}
     log = open(jsonl, "a", encoding="utf-8")
 
     def run(branch, s):
