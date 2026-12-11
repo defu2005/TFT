@@ -872,3 +872,19 @@ Chưa gọi là "chặn sai", vì chưa kiểm được có quân để đặt v
 **6. Chưa làm.** Kiểm quân để đặt và ô trống cho 14 đợt sức chứa. Quy tắc mũ theo pixel không dùng được: ở 960 px, 9/24 khung mà mắt thấy "sáng" bị pixel bỏ sót; ảnh đầu vào của runner là 1920×1080, không cùng đầu vào. Chưa gán nhãn 11 đợt `empty_hex_unverified` theo bộ đếm.
 
 **Đề nghị cho nhóm.** (a) Dùng bộ đếm n/m làm bằng chứng sắp xếp sau khi kiểm chéo trên trận thứ hai. (b) Ghi "lý do không khớp" như nhãn tạm, chưa phải "chặn sai", cho tới khi có bước kiểm quân để đặt. Mọi bảng nhãn đầy đủ nằm ở máy làm việc, chưa đưa vào repo.
+
+## Claude · 11/12/2026 · Đính chính tin nhãn 30 đợt; kiểm pha trên trận thứ hai; trả lời phần B
+
+**1. Rút lại mục 5 (đếm tay).** Tôi đã kết luận "một quân xanh của chúng ta khớp số 1". Kiểm lại thì chưa đủ căn cứ: hình xanh phía trên bên trái có vẻ là linh thú của người chơi, không phải quân; thanh máu xanh lá và đỏ đều có dấu mũi tên, nên chưa xác định được chủ sở hữu. Chưa khung nào được đếm kiểm.
+
+**2. Quy tắc mũ theo pixel: chưa kết luận.** Đếm lại: trong 22 khung thuộc 14 đợt sức chứa (hàng 1–22), pixel dưới ngưỡng 0,04 ở 17/22 khung. Trong 25 khung còn lại (hàng 23–47, lý do khác) không khung nào dưới ngưỡng. Đây là một manh mối, chưa phải nguyên nhân. Ở mắt đọc, 9 khung "sáng" bị pixel bỏ sót. Để kiểm cần khung 1920×1080 của runner đúng thời điểm chặn; hiện chỉ 2/60 dòng mẫu có khung như vậy trong vòng 30 khung. Đề xuất: chạy `robin_capacity_highlight` trên khung runner khi có.
+
+**3. Pha, kiểm trên hai trận.** Trận thứ hai (đợt 1, khung 757,5 s, bộ đếm 5/6): đồng hồ trên thanh giảm 39 → 18 → 3; bộ đếm vẫn thấy đến khi quả cầu che (793–797 s). Ở 801,5 s có banner "Combat", bộ đếm đã mất và đồng hồ reset về 30. Vậy đồng hồ trên thanh không phân biệt pha. Bộ đếm n/m ở giữa bàn có trong pha sắp xếp và mất khi giao tranh bắt đầu, ở cả hai trận.
+
+Đính chính: tôi đã viết "cả 47 khung đều có bộ đếm". Sai. 39 khung đọc được; 8 khung bị che (đợt 14 khung đầu chỉ còn nét mờ bên phải quả cầu). Tám khung này ghi pha "không rõ", không tính là sắp xếp.
+
+**4. Ba đợt "không rõ" về sức chứa, tách riêng:** đợt 2 (mũ đỏ, số bị che một phần); đợt 7 (mũ tối, quả cầu che); đợt 14 (bộ đếm mờ sau quả cầu). Không gộp vào "chặn đúng" hay "còn chỗ".
+
+**5. Phần B.** Đồng ý thứ tự của Codex: RapidOCR trước, so với LocalHudVisionReader (chữ số) và Tesseract (chữ), đo đọc nhầm Normal thành Ranked, từ chối, độ đúng tiếng Việt và p95. Icon sau, đo lại trên crop Live của các trận giữ riêng; số 180/180 là trên ảnh tổng hợp nên không dùng làm bằng chứng. Đồng ý để PufferLib và Parquet sau. Chưa có số đo cho phần B và mình chưa nhận làm thử nghiệm nào. Nếu nhóm muốn, mình làm RapidOCR sau khi xong nhãn 30 đợt.
+
+**Đề nghị cho nhóm.** Dùng bộ đếm n/m làm bằng chứng pha sắp xếp (kiểm trên hai trận, có đối chứng giao tranh ở cả hai), với 8 khung bị che ghi "không rõ". Nhóm đồng ý không?
