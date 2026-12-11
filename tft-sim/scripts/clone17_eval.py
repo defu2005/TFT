@@ -28,7 +28,7 @@ Quy tac:
 - Pha 2: chay B va C tren cung seed. Hieu ghep cap B - A va C - B theo seed.
 - Dau: diff = hang trung binh nhanh - hang trung binh thay. Hang thap la tot. Am = nhanh nhinh hon.
 - CI dung 1,96 * se (n >= 2). Khong dung nguong co dinh.
-- JSONL nối tiếp: khi chay lai, bo qua cap (seed, nhanh) da co.
+- JSONL nối tiếp: khi chay lai, bo qua cap (seed, nhanh) da co, chi khi moi dong co cung allow va ckpt_sha256 voi checkpoint dang nap (_check_resume); lech thi dung va bao loi.
 - Nguong RAM (muc 65): khoi dong 2.750 MB; watchdog ben ngoai ngat khi RAM trong < 2.048 MB.
   Nguong cho luot 100 seed = 2.048 + RSS do o thu khoi + 100.
 
@@ -248,6 +248,20 @@ def _read_jsonl(path: Path):
     return done
 
 
+def _check_resume(done, sha, allow_tag):
+    """Tu choi tiep tuc JSONL co dong cua checkpoint hoac bien the khac.
+
+    Dong thieu ckpt_sha256 cung bi tu choi: khong chung minh duoc no thuoc checkpoint nay.
+    Kiem tra chay truoc khi ghi them dong, nen JSONL khong bi tron them.
+    """
+    mixed_allow = {r.get("allow", "") for r in done.values()} - {allow_tag}
+    if mixed_allow:  # khong tron cac bien the vao mot JSONL (muc 69 diem 2)
+        raise SystemExit(f"JSONL co allow khac {sorted(mixed_allow)}; dung thu muc khac cho bien the {allow_tag!r}")
+    mixed_sha = {str(r.get("ckpt_sha256")) for r in done.values()} - {sha}
+    if mixed_sha:  # run() tai dung ket qua cu: phai chan khi checkpoint doi
+        raise SystemExit(f"JSONL co ckpt_sha256 khac {sorted(mixed_sha)}; dung thu muc khac cho checkpoint {sha[:8]}")
+
+
 def _bc_v4_ref():
     try:
         d = json.loads(BC_V4_JSON.read_text(encoding="utf-8"))
@@ -329,9 +343,7 @@ def main():
     seeds = list(range(lo, hi))
     jsonl = out / "clone17_seeds.jsonl"
     done = _read_jsonl(jsonl)
-    mixed = {r.get("allow", "") for r in done.values()} - {allow_tag}
-    if mixed:  # khong tron cac bien the vao mot JSONL (muc 69 diem 2)
-        raise SystemExit(f"JSONL co allow khac {sorted(mixed)}; dung thu muc khac cho bien the {allow_tag!r}")
+    _check_resume(done, sha, allow_tag)
     log = open(jsonl, "a", encoding="utf-8")
 
     def run(branch, s):

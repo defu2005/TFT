@@ -13,6 +13,7 @@ GUARDED = [
     "aug_engine_dev.py",
     "cem_item.py",
     "collect_v3.py",
+    "clone17_eval.py",
     "collect_v4.py",
     "control_refund.py",
     "distill_macro_pilot.py",
