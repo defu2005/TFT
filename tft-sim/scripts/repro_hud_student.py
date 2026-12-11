@@ -495,50 +495,120 @@ def build_reference_payload(report: dict[str, Any]) -> dict[str, Any]:
     return ref
 
 
+def required_slices_for_run(mode: str, *, has_frames_manifest: bool = False) -> tuple[str, ...]:
+    required: list[str] = []
+    if mode in ("image_hud", "all"):
+        required.append("image_hud")
+    if mode in ("robin_vod", "all"):
+        required.append("robin_vod")
+    if has_frames_manifest:
+        required.append("local_frames")
+    return tuple(required)
+
+
 def compare_against_reference(
     report: dict[str, Any],
     reference: dict[str, Any],
-) -> list[str]:
+    *,
+    required_slices: tuple[str, ...] | None = None,
+) -> tuple[list[str], list[str], int]:
     errors: list[str] = []
-    if reference.get("schema") != SCHEMA_REFERENCE:
-        errors.append(f"Unexpected reference schema: {reference.get('schema')!r}")
-        return errors
+    if not isinstance(reference, dict) or reference.get("schema") != SCHEMA_REFERENCE:
+        errors.append(f"Unexpected reference schema: {reference.get('schema') if isinstance(reference, dict) else type(reference).__name__!r}")
+        return errors, [], 0
     if report["manifestCanonicalSha256"] != reference.get("manifestCanonicalSha256"):
         errors.append(
             f"Manifest canonical SHA-256 mismatch: run={report['manifestCanonicalSha256']}, "
             f"ref={reference.get('manifestCanonicalSha256')}"
         )
-    if reference.get("inferenceCodeSha256s") and report["inferenceCodeSha256s"] != reference["inferenceCodeSha256s"]:
+    ref_code_hashes = reference.get("inferenceCodeSha256s")
+    if not isinstance(ref_code_hashes, dict) or report["inferenceCodeSha256s"] != ref_code_hashes:
         errors.append(
             f"Inference code SHA-256 mismatch: run={report['inferenceCodeSha256s']}, "
-            f"ref={reference['inferenceCodeSha256s']}"
+            f"ref={ref_code_hashes}"
         )
     if report["checkpoint"]["sha256"] != reference.get("checkpointSha256"):
         errors.append(
             f"Checkpoint SHA-256 mismatch: run={report['checkpoint']['sha256']}, "
             f"ref={reference.get('checkpointSha256')}"
         )
+    if "checkpointShapes" in reference and report["checkpoint"]["shapes"] != reference["checkpointShapes"]:
+        errors.append(
+            f"Checkpoint shapes mismatch: run={report['checkpoint']['shapes']}, "
+            f"ref={reference['checkpointShapes']}"
+        )
+    if "sharedOffers" in reference and report["checkpoint"]["sharedOffers"] != reference["sharedOffers"]:
+        errors.append(
+            f"Checkpoint sharedOffers mismatch: run={report['checkpoint']['sharedOffers']}, "
+            f"ref={reference['sharedOffers']}"
+        )
 
     actual_slices = report["slices"]
-    expected_slices = reference.get("slices", {})
+    expected_slices = reference.get("slices")
+    required = tuple(actual_slices.keys()) if required_slices is None else tuple(required_slices)
+    if not required:
+        errors.append("No slices were executed for reference verification")
+    if not isinstance(expected_slices, dict) or not expected_slices:
+        errors.append("Reference 'slices' must be a non-empty object")
+        for slice_name in required:
+            errors.append(f"Missing required slice in reference: {slice_name}")
+        return errors, [], 0
+
+    for slice_name in required:
+        if slice_name not in actual_slices:
+            errors.append(f"Missing required slice in current run: {slice_name}")
+        if slice_name not in expected_slices:
+            errors.append(f"Missing required slice in reference: {slice_name}")
+
+    verified_slices: list[str] = []
+    verified_cases = 0
     for slice_name, expected_slice in expected_slices.items():
         if slice_name not in actual_slices:
             errors.append(f"Missing slice in current run: {slice_name}")
             continue
-        actual_cases = actual_slices[slice_name]["cases"]
-        expected_cases = expected_slice["cases"]
+        if not isinstance(expected_slice, dict):
+            errors.append(f"Slice {slice_name} in reference must be an object")
+            continue
+        actual_slice = actual_slices[slice_name]
+        if expected_slice.get("executionPath") != actual_slice["executionPath"]:
+            errors.append(
+                f"Slice {slice_name}: executionPath mismatch "
+                f"(run={actual_slice['executionPath']!r}, ref={expected_slice.get('executionPath')!r})"
+            )
+        if expected_slice.get("evidenceKind") != actual_slice["evidenceKind"]:
+            errors.append(
+                f"Slice {slice_name}: evidenceKind mismatch "
+                f"(run={actual_slice['evidenceKind']!r}, ref={expected_slice.get('evidenceKind')!r})"
+            )
+        if expected_slice.get("outcomeCounts") != actual_slice["outcomeCounts"]:
+            errors.append(
+                f"Slice {slice_name}: outcomeCounts mismatch "
+                f"(run={actual_slice['outcomeCounts']}, ref={expected_slice.get('outcomeCounts')})"
+            )
+        actual_cases = actual_slice["cases"]
+        expected_cases = expected_slice.get("cases")
+        if not isinstance(expected_cases, list) or not expected_cases:
+            errors.append(f"Slice {slice_name}: reference 'cases' must be a non-empty list")
+            continue
         if len(actual_cases) != len(expected_cases):
             errors.append(
-                f"Slice {slice_name}: length mismatch (run={len(actual_cases)}, ref={len(expected_cases)})"
+                f"Slice {slice_name}: case count mismatch (run={len(actual_cases)}, ref={len(expected_cases)})"
             )
             continue
+        slice_matched = True
         for actual_case, expected_case in zip(actual_cases, expected_cases):
             if actual_case != expected_case:
+                slice_matched = False
                 errors.append(
-                    f"Slice {slice_name} case {expected_case.get('id')}: "
+                    f"Slice {slice_name} case {expected_case.get('id') if isinstance(expected_case, dict) else '?'}: "
                     f"run={actual_case} != ref={expected_case}"
                 )
-    return errors
+        if slice_matched:
+            verified_slices.append(slice_name)
+            verified_cases += len(actual_cases)
+    if verified_cases == 0 and not errors:
+        errors.append("Reference verification compared zero cases")
+    return errors, verified_slices, verified_cases
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -649,10 +719,18 @@ def main(argv: list[str] | None = None) -> int:
     exit_code = 0
     if args.reference is not None:
         reference = json.loads(args.reference.read_text(encoding="utf-8-sig"))
-        diffs = compare_against_reference(report, reference)
+        required = required_slices_for_run(args.mode, has_frames_manifest=args.frames_manifest is not None)
+        diffs, verified_slices, verified_case_count = compare_against_reference(
+            report,
+            reference,
+            required_slices=required,
+        )
         report["referenceVerification"] = {
             "passed": not diffs,
             "referenceSha256": sha256_file(args.reference),
+            "requiredSlices": list(required),
+            "verifiedSlices": verified_slices,
+            "verifiedCaseCount": verified_case_count,
             "mismatchCount": len(diffs),
             "mismatches": diffs,
         }

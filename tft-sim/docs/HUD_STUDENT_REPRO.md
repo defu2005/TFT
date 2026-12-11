@@ -58,7 +58,7 @@ python tft-sim/scripts/repro_hud_student.py \
   --reference tft-sim/docs/hud-student-repro-reference-v1.json
 ```
 
-Lệnh trả mã thoát `0` khi khớp hoàn toàn và mã `2` (kèm danh sách lệch từng ca) nếu khác hash hoặc khác bất kỳ quyết định nào.
+Lệnh trả mã thoát `0` khi khớp hoàn toàn và mã `2` (kèm danh sách lệch từng ca) nếu khác hash, thiếu lát cắt bắt buộc theo `--mode` / `--frames-manifest`, `slices`/`cases` rỗng, lệch số ca, lệch `outcomeCounts` hoặc khác bất kỳ quyết định nào. Báo cáo ghi rõ `requiredSlices`, `verifiedSlices` và `verifiedCaseCount`.
 
 3. **Tùy chọn chạy thêm trên khung Live thật cục bộ ngoài Git (khớp cấu hình `scripts/window-student.py` Live Normal):**
 

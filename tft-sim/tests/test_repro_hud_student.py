@@ -160,6 +160,9 @@ def test_robin_vod_slice_and_reference_roundtrip_cli(tmp_path, capsys):
     verified = json.loads(capsys.readouterr().out)
     assert verified["referenceVerification"]["passed"] is True
     assert verified["referenceVerification"]["mismatchCount"] == 0
+    assert verified["referenceVerification"]["requiredSlices"] == ["image_hud", "robin_vod"]
+    assert verified["referenceVerification"]["verifiedSlices"] == ["image_hud", "robin_vod"]
+    assert verified["referenceVerification"]["verifiedCaseCount"] == 19
 
     # Mutating a weight causes reference verification to fail cleanly with exit code 2.
     alt_w = np.zeros((14, 32), dtype=np.float64)
@@ -174,6 +177,97 @@ def test_robin_vod_slice_and_reference_roundtrip_cli(tmp_path, capsys):
     failed = json.loads(capsys.readouterr().out)
     assert failed["referenceVerification"]["passed"] is False
     assert failed["referenceVerification"]["mismatchCount"] >= 1
+
+
+def test_reference_rejects_empty_or_incomplete_slices_and_metadata_tampering(tmp_path, capsys):
+    ckpt = _save_synthetic_checkpoint(tmp_path / "student.npz")
+    ref_path = tmp_path / "valid_ref.json"
+    assert mod.main([
+        "--checkpoint", str(ckpt),
+        "--allow-unverified-checkpoint",
+        "--write-reference", str(ref_path),
+    ]) == 0
+    capsys.readouterr()
+    base_ref = json.loads(ref_path.read_text(encoding="utf-8"))
+
+    # 1. Same checkpoint/manifest hashes, but slices replaced with {} must fail.
+    empty_slices_ref = tmp_path / "empty_slices_ref.json"
+    empty_slices_ref.write_text(json.dumps({**base_ref, "slices": {}}), encoding="utf-8")
+    rc = mod.main([
+        "--checkpoint", str(ckpt),
+        "--allow-unverified-checkpoint",
+        "--reference", str(empty_slices_ref),
+    ])
+    assert rc == 2
+    out = json.loads(capsys.readouterr().out)["referenceVerification"]
+    assert out["passed"] is False
+    assert out["verifiedCaseCount"] == 0
+    assert any("non-empty object" in msg for msg in out["mismatches"])
+    assert any("Missing required slice in reference: image_hud" in msg for msg in out["mismatches"])
+    assert any("Missing required slice in reference: robin_vod" in msg for msg in out["mismatches"])
+
+    # 2. Missing one required slice (robin_vod dropped under default --mode all) must fail.
+    missing_slice_ref = tmp_path / "missing_vod_ref.json"
+    missing_slice_ref.write_text(
+        json.dumps({**base_ref, "slices": {"image_hud": base_ref["slices"]["image_hud"]}}),
+        encoding="utf-8",
+    )
+    rc = mod.main([
+        "--checkpoint", str(ckpt),
+        "--allow-unverified-checkpoint",
+        "--reference", str(missing_slice_ref),
+    ])
+    assert rc == 2
+    out = json.loads(capsys.readouterr().out)["referenceVerification"]
+    assert out["passed"] is False
+    assert any("Missing required slice in reference: robin_vod" in msg for msg in out["mismatches"])
+
+    # 3. Truncated case list (case count mismatch) must fail.
+    short_cases = json.loads(json.dumps(base_ref))
+    short_cases["slices"]["image_hud"]["cases"] = short_cases["slices"]["image_hud"]["cases"][:-1]
+    short_ref = tmp_path / "short_cases_ref.json"
+    short_ref.write_text(json.dumps(short_cases), encoding="utf-8")
+    rc = mod.main([
+        "--checkpoint", str(ckpt),
+        "--allow-unverified-checkpoint",
+        "--reference", str(short_ref),
+    ])
+    assert rc == 2
+    out = json.loads(capsys.readouterr().out)["referenceVerification"]
+    assert out["passed"] is False
+    assert any("case count mismatch" in msg for msg in out["mismatches"])
+
+    # 4. Empty cases list must fail.
+    empty_cases = json.loads(json.dumps(base_ref))
+    empty_cases["slices"]["robin_vod"]["cases"] = []
+    empty_cases_ref = tmp_path / "empty_cases_ref.json"
+    empty_cases_ref.write_text(json.dumps(empty_cases), encoding="utf-8")
+    rc = mod.main([
+        "--checkpoint", str(ckpt),
+        "--allow-unverified-checkpoint",
+        "--reference", str(empty_cases_ref),
+    ])
+    assert rc == 2
+    out = json.loads(capsys.readouterr().out)["referenceVerification"]
+    assert out["passed"] is False
+    assert any("must be a non-empty list" in msg for msg in out["mismatches"])
+
+    # 5. Tampered outcomeCounts or emptied inferenceCodeSha256s must fail.
+    tampered = json.loads(json.dumps(base_ref))
+    tampered["inferenceCodeSha256s"] = {}
+    tampered["slices"]["robin_vod"]["outcomeCounts"]["proposal_hold"] += 1
+    tampered_ref = tmp_path / "tampered_ref.json"
+    tampered_ref.write_text(json.dumps(tampered), encoding="utf-8")
+    rc = mod.main([
+        "--checkpoint", str(ckpt),
+        "--allow-unverified-checkpoint",
+        "--reference", str(tampered_ref),
+    ])
+    assert rc == 2
+    out = json.loads(capsys.readouterr().out)["referenceVerification"]
+    assert out["passed"] is False
+    assert any("Inference code SHA-256 mismatch" in msg for msg in out["mismatches"])
+    assert any("outcomeCounts mismatch" in msg for msg in out["mismatches"])
 
 
 def test_local_frames_manifest_supports_live_normal_flags_and_union_bench(tmp_path, capsys):
