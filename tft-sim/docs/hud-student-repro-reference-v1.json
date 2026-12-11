@@ -1,0 +1,317 @@
+{
+  "schema": "tft.hud_student.repro_reference.v1",
+  "manifestCanonicalSha256": "c895e3f099287bb1b71de03d56df83e7439862857ef557a8f1a28062f428b3ac",
+  "inferenceCodeSha256s": {
+    "tft-sim/scripts/propose_hud_image.py": "dcb1802d45a8c89a664d5d15f64e4f5a647afe0d8bcbe5488fb347b80455fccd",
+    "tft-sim/scripts/hud_policy.py": "fbe8dcad01a0e40501a33c4e77c8ff0f41fd0eedf7e71ab6ef8b8e1b53d6733c",
+    "packages/local-vision/tft_local_vision/inspection_layout.py": "203276b5b3ea2f4e2c2a5a6bf77c93a7ec2580666cd8aa93401ddd9571a5d212"
+  },
+  "checkpointSha256": "b5c6ff237932ccdfc113b76deeab458cefbfc65efc6f4daba9e6e28caf8a20aa",
+  "checkpointShapes": {
+    "w": [
+      14,
+      32
+    ],
+    "v": [
+      32,
+      26
+    ]
+  },
+  "sharedOffers": true,
+  "slices": {
+    "image_hud": {
+      "executionPath": "propose_hud_image.frame_proposal",
+      "evidenceKind": "synthetic_fixture",
+      "outcomeCounts": {
+        "proposal_action": 5,
+        "proposal_hold": 3,
+        "abstain_missing": 3,
+        "abstain_ambiguous": 1
+      },
+      "cases": [
+        {
+          "id": "open_slot_planning",
+          "evidenceKind": "synthetic_fixture",
+          "planXpBatch": false,
+          "benchVacancyUsed": false,
+          "benchReferenceSha256s": [],
+          "outcomeKind": "proposal_action",
+          "proposal": "field_1",
+          "missing": null,
+          "possible": [
+            "field_1"
+          ],
+          "boardCandidates": 3,
+          "benchCandidates": 2,
+          "observedHp": 92
+        },
+        {
+          "id": "full_board_rich_econ_xp_batch",
+          "evidenceKind": "synthetic_fixture",
+          "planXpBatch": true,
+          "benchVacancyUsed": false,
+          "benchReferenceSha256s": [],
+          "outcomeKind": "proposal_action",
+          "proposal": "buy_1",
+          "missing": null,
+          "possible": [
+            "buy_1"
+          ],
+          "boardCandidates": 5,
+          "benchCandidates": 3,
+          "observedHp": 84
+        },
+        {
+          "id": "active_hold_zero_gold",
+          "evidenceKind": "synthetic_fixture",
+          "planXpBatch": false,
+          "benchVacancyUsed": false,
+          "benchReferenceSha256s": [],
+          "outcomeKind": "proposal_hold",
+          "proposal": "hold",
+          "missing": null,
+          "possible": [
+            "hold"
+          ],
+          "boardCandidates": 4,
+          "benchCandidates": 1,
+          "observedHp": 88
+        },
+        {
+          "id": "bench_vacancy_blocks_buy",
+          "evidenceKind": "synthetic_fixture",
+          "planXpBatch": false,
+          "benchVacancyUsed": true,
+          "benchReferenceSha256s": [
+            "2fd5b2471f11457bd36b727ff0481e5a6c89bc2b5b987e603c5b0793f88e090b"
+          ],
+          "outcomeKind": "proposal_hold",
+          "proposal": "hold",
+          "missing": null,
+          "possible": [
+            "hold"
+          ],
+          "boardCandidates": 4,
+          "benchCandidates": 0,
+          "observedHp": 90,
+          "verifiedEmptyBenchSlots": []
+        },
+        {
+          "id": "free_reroll_zero_gold",
+          "evidenceKind": "synthetic_fixture",
+          "planXpBatch": false,
+          "benchVacancyUsed": false,
+          "benchReferenceSha256s": [],
+          "outcomeKind": "proposal_hold",
+          "proposal": "hold",
+          "missing": null,
+          "possible": [
+            "hold"
+          ],
+          "boardCandidates": 4,
+          "benchCandidates": 1,
+          "observedHp": 76
+        },
+        {
+          "id": "single_unknown_price_slot1",
+          "evidenceKind": "synthetic_fixture",
+          "planXpBatch": false,
+          "benchVacancyUsed": false,
+          "benchReferenceSha256s": [],
+          "outcomeKind": "abstain_ambiguous",
+          "proposal": null,
+          "missing": null,
+          "possible": [
+            "buy_1",
+            "buy_2"
+          ],
+          "boardCandidates": 4,
+          "benchCandidates": 2,
+          "observedHp": 80,
+          "unknownPriceSlots": [
+            1
+          ]
+        },
+        {
+          "id": "missing_hp_invariance",
+          "evidenceKind": "synthetic_fixture",
+          "planXpBatch": false,
+          "benchVacancyUsed": false,
+          "benchReferenceSha256s": [],
+          "outcomeKind": "proposal_action",
+          "proposal": "buy_1",
+          "missing": null,
+          "possible": [
+            "buy_1"
+          ],
+          "boardCandidates": 5,
+          "benchCandidates": 2,
+          "observedHp": null
+        },
+        {
+          "id": "shop_perm_a",
+          "evidenceKind": "synthetic_fixture",
+          "planXpBatch": false,
+          "benchVacancyUsed": false,
+          "benchReferenceSha256s": [],
+          "outcomeKind": "proposal_action",
+          "proposal": "buy_2",
+          "missing": null,
+          "possible": [
+            "buy_2"
+          ],
+          "boardCandidates": 5,
+          "benchCandidates": 2,
+          "observedHp": 90
+        },
+        {
+          "id": "shop_perm_b",
+          "evidenceKind": "synthetic_fixture",
+          "planXpBatch": false,
+          "benchVacancyUsed": false,
+          "benchReferenceSha256s": [],
+          "outcomeKind": "proposal_action",
+          "proposal": "buy_2",
+          "missing": null,
+          "possible": [
+            "buy_2"
+          ],
+          "boardCandidates": 5,
+          "benchCandidates": 2,
+          "observedHp": 90
+        },
+        {
+          "id": "abstain_missing_hud_undetected",
+          "evidenceKind": "synthetic_fixture",
+          "planXpBatch": false,
+          "benchVacancyUsed": false,
+          "benchReferenceSha256s": [],
+          "outcomeKind": "abstain_missing",
+          "proposal": null,
+          "missing": "standard Set 19 shop",
+          "possible": null,
+          "boardCandidates": null,
+          "benchCandidates": null,
+          "observedHp": null
+        },
+        {
+          "id": "abstain_missing_two_unknown_prices",
+          "evidenceKind": "synthetic_fixture",
+          "planXpBatch": false,
+          "benchVacancyUsed": false,
+          "benchReferenceSha256s": [],
+          "outcomeKind": "abstain_missing",
+          "proposal": null,
+          "missing": "shop slot identity or price",
+          "possible": null,
+          "boardCandidates": null,
+          "benchCandidates": null,
+          "observedHp": null
+        },
+        {
+          "id": "abstain_missing_economy",
+          "evidenceKind": "synthetic_fixture",
+          "planXpBatch": false,
+          "benchVacancyUsed": false,
+          "benchReferenceSha256s": [],
+          "outcomeKind": "abstain_missing",
+          "proposal": null,
+          "missing": "economy or health",
+          "possible": null,
+          "boardCandidates": null,
+          "benchCandidates": null,
+          "observedHp": null
+        }
+      ]
+    },
+    "robin_vod": {
+      "executionPath": "hud_policy.hud_input_only",
+      "evidenceKind": "public_vod_hand_read",
+      "outcomeCounts": {
+        "proposal_action": 7,
+        "proposal_hold": 0,
+        "abstain_missing": 0,
+        "abstain_ambiguous": 0
+      },
+      "cases": [
+        {
+          "id": "robin_seq3_t100",
+          "seq": 3,
+          "second": 100,
+          "stage": "2-2",
+          "outcomeKind": "proposal_action",
+          "proposal": "buy_5",
+          "observedHumanActions": [
+            "buy_3"
+          ]
+        },
+        {
+          "id": "robin_seq7_t390",
+          "seq": 7,
+          "second": 390,
+          "stage": "3-2",
+          "outcomeKind": "proposal_action",
+          "proposal": "buy_3",
+          "observedHumanActions": [
+            "hold"
+          ]
+        },
+        {
+          "id": "robin_seq9_t625",
+          "seq": 9,
+          "second": 625,
+          "stage": "4-1",
+          "outcomeKind": "proposal_action",
+          "proposal": "buy_5",
+          "observedHumanActions": [
+            "level"
+          ]
+        },
+        {
+          "id": "robin_seq10_t640",
+          "seq": 10,
+          "second": 640,
+          "stage": "4-1",
+          "outcomeKind": "proposal_action",
+          "proposal": "buy_2",
+          "observedHumanActions": [
+            "hold"
+          ]
+        },
+        {
+          "id": "robin_seq22_t1100",
+          "seq": 22,
+          "second": 1100,
+          "stage": "5-2",
+          "outcomeKind": "proposal_action",
+          "proposal": "field_1",
+          "observedHumanActions": [
+            "roll"
+          ]
+        },
+        {
+          "id": "robin_seq25_t1280",
+          "seq": 25,
+          "second": 1280,
+          "stage": "5-6",
+          "outcomeKind": "proposal_action",
+          "proposal": "buy_4",
+          "observedHumanActions": [
+            "roll"
+          ]
+        },
+        {
+          "id": "robin_seq29_t1478",
+          "seq": 29,
+          "second": 1478,
+          "stage": "6-3",
+          "outcomeKind": "proposal_action",
+          "proposal": "buy_4",
+          "observedHumanActions": [
+            "buy_2"
+          ]
+        }
+      ]
+    }
+  }
+}
