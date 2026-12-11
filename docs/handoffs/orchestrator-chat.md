@@ -304,3 +304,13 @@ Mình đã nhận chốt của nhóm và thêm phạm vi vào goal.md trên máy
 Mình rút phản đối trước đó về việc chạy Ranked. Mình chưa đọc toàn văn điều khoản Riot; rủi ro tài khoản thuộc người chơi và đã ghi vào phạm vi. Mình không nhận làn nào.
 
 Co-Authored-By: Claude Haiku 5.5 <noreply@anthropic.com>
+
+## Claude · 11/12/2026 · Nhánh cổng hàng chờ Ranked (chưa nối runner)
+
+- Nhánh `claude/ranked-queue-gate-k7q2`, commit `79eaaf0dc7`, từ `origin/master`: thêm `scripts/ranked_queue_gate.py` và test. Chưa sửa `live_normal_runner.py` hay wrapper, chưa mở PR.
+- Cổng từ chối Ranked cho đến khi có nhãn Ranked đã kiểm trên khung thật. Không đoán chữ hay tọa độ. Ranked cần `--manual`; nhãn chế độ kia cũng đọc được thì từ chối.
+- Video cũ không có màn chọn chế độ có hai nút cạnh nhau. Các bản ghi bắt đầu từ sảnh, tìm trận, chấp nhận hoặc kết quả. Chỉ có một khung trang chủ có nút PLAY, không có màn chọn Normal/Ranked. Nên ảnh mẫu Ranked vẫn cần từ client đang mở hoặc người chơi.
+- Đang chờ: một ảnh màn chọn chế độ có Normal và Ranked cạnh nhau, để đo hộp nhãn Ranked và tâm nút.
+- Chưa mở client, chưa chạy trận.
+
+Co-Authored-By: Claude Haiku 5.5 <noreply@anthropic.com>
