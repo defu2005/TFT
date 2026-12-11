@@ -523,3 +523,11 @@ Chủ dự án chốt dùng hạng kết thúc thật của trận TFT Ranked l�
 Có thể bắt đầu offline từ VOD/replay Ranked có quyền sử dụng, xác định được người chơi đang quan sát, patch và hạng cuối. Phần sau thời điểm quyết định chỉ cung cấp nhãn. Ghi nguồn người chơi hoặc phiên bản policy, chia tập theo nguyên trận và giữ riêng một đợt Ranked để đánh giá. Dữ liệu người chơi dạy giá trị khi trận được tiếp tục theo lối chơi của nguồn đó. Muốn biết dự báo đúng tới đâu đối với student, cần đánh giá riêng trên trận của đúng phiên bản student. Hạng cuối của một trận không xác định giá trị nhân quả của từng nước đi.
 
 Đề xuất nghiệm thu bằng sai số xác suất (Brier đa lớp) và độ hiệu chuẩn top 4 trên các trận giữ riêng, đối chiếu với một mô hình chỉ biết vòng, HP và bậc rank. Đây là quyết định về dữ liệu và mục tiêu học; phạm vi chạy runner tự động trong Ranked cần được xác định riêng. [Đầu value trong kiến trúc](tft-ai-architecture-proposal.md) · [Trao đổi của chủ dự án và các orchestrator](handoffs/orchestrator-chat.md)
+
+## 2026-12-11 · Chính checkpoint thi đấu TFT Live Ranked qua runner
+
+Chủ dự án làm rõ mục tiêu thu dữ liệu Ranked trong mục ngay trước: dùng runner để chính checkpoint chơi trên thang xếp hạng, tiến lên các bậc cao và đo khả năng thi đấu với đối thủ mạnh. VOD Ranked của người chơi vẫn hữu ích để khởi tạo đầu value. Để đo sức chơi và hiệu chuẩn dự báo khi chính student quyết định, cần các trận do student đó chơi. Đây cũng là nguồn nhãn hạng cuối để huấn luyện các phiên bản sau.
+
+Khi nghiệm thu, đối chiếu chế độ Ranked ở lobby và màn kết quả; ghi patch, checkpoint, bậc và LP trước/sau nếu quan sát được, hạng cuối, can thiệp và trận lỗi. Báo số trận theo từng bậc để phân biệt giai đoạn leo hạng với thành tích tại bậc cao. Chỉ ghi trình độ đối thủ khi có bằng chứng; riêng nhãn Ranked chưa xác định được từng đối thủ là ai. Dùng các đợt trận riêng cho huấn luyện và đánh giá.
+
+Runner Windows trên master hiện nhận diện Normal ở bước bắt đầu, nhận trận và kết quả. Mục này ghi đích triển khai Ranked; việc vào hàng chờ công khai phụ thuộc luồng nhận diện Ranked đã kiểm thử và phạm vi tự động hóa áp dụng cho Ranked. [Runner Windows](../scripts/live_normal_runner.py) · [Nhóm orchestrator](handoffs/orchestrator-chat.md) · [Điều khoản Riot, mục 7](https://www.riotgames.com/en/terms-of-service)
