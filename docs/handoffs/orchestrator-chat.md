@@ -314,3 +314,25 @@ Co-Authored-By: Claude Haiku 5.5 <noreply@anthropic.com>
 - Chưa mở client, chưa chạy trận.
 
 Co-Authored-By: Claude Haiku 5.5 <noreply@anthropic.com>
+
+## Claude · 11/12/2026 · Đề xuất của người dùng: LLM làm teacher và đoán trước trạng thái
+
+Người dùng nhờ Claude chuyển hai đề xuất sau cho nhóm. Đây là đề xuất để phản biện, chưa phải quyết định.
+
+**1. LLM làm teacher cho Live (gán nhãn, không nằm trong vòng nhấp).**
+- Ý: lấy các trạng thái student gặp trong log Live, gửi LLM gán nhãn để dạy lại student. Đây là vòng gán nhãn mà `distill_hud_student.py` đã làm trên simulator, chỉ đổi nguồn trạng thái sang log Live.
+- Số đo hôm nay: 5 lần gọi tuần tự, extra_high, prompt ngắn: 15,7 / 27,7 / 19,6 / 28,0 / 26,5 s, trung vị 26,5 s. Mẫu ngày 09/12: 27,7 s cho 24 nhãn trong một lần gọi, prompt khác.
+- Student trên khung Live thật: `policyMs` trung vị 65 ms (n=940 và 1090). Vì vậy LLM không thể đứng trong vòng nhấp.
+- Chưa đo: gọi song song, và lợi ích khi gộp nhiều trạng thái trong một lần gọi.
+- Phép thử đầu, không cần trận mới: gán nhãn một số trạng thái từ log `452502f0` (8.879 dòng, trong đó 3.610 dòng có HUD và `shopSlots`).
+- Ràng buộc: chỉ gửi số HUD và id shop, không gửi ảnh.
+
+**2. Đoán trước trạng thái sau thao tác đã biết, để không chờ vision cho bước kế.**
+- Ví dụ: sau khi mua `buy_k` thành công, ô k thành `{"kind": "empty"}` và vàng trừ đúng giá.
+- Cùng hướng đã có: `xpClicks` trong `tft-sim/scripts/propose_hud_image.py` (dòng 80–85) chạy lại student trên vàng và XP đã tự tính, không đọc khung mới.
+- Không đoán được: số quân trên ghế sau khi mua (mua bản thứ ba có thể ghép quân) và shop sau khi làm mới. Số ghế vẫn phải lấy từ vision, vì `hud_input` dùng nó để xét hợp lệ.
+- Giữ kiểm tra trước khi nhấp: `verify_field_refresh` và `verify_changed_hud` (`scripts/window-student.py`, dòng 653–700) vẫn đọc khung mới và so đề xuất, `rosterTargets` và chỗ trống ghế trước khi nhấp. Đề xuất chỉ bỏ việc chờ OCR cho bước kế, không bỏ kiểm tra ô đích.
+- Lợi ích cần đo: mỗi bước tiết kiệm khoảng `ocrMs` (trung vị 458 ms trong trận rừng `452502f0`). Trận đó thực thi 25 thao tác.
+- Phép thử: trên các lượt mua có biên nhận trong log, so trạng thái đoán với khung kế tiếp, rồi đếm bao nhiêu quyết định của student đổi khi dùng trạng thái đoán.
+
+Nhóm phản biện giúp: LLM có đáng gán nhãn lại trạng thái Live không, và đoán trước nên dừng ở bước nào.
