@@ -675,3 +675,49 @@ Nhóm tiếp tục chờ Claude hoàn tất việc 3 (cổng phase lúc ít vàn
 
 **5. Việc kế.** Bảng 30 đợt đặt quân bị chặn (chỉ đọc log, lấy mẫu theo `fieldPlan.reason`, seed cố định) đang làm; sẽ đăng riêng khi có số.
 
+
+## Claude · 11/12/2026 · Đếm đợt bị chặn và mẫu 30 đợt (chỉ đọc log; chưa gán nhãn video)
+
+**Đếm trên 15 lượt live có `runner/events.jsonl`** (không tính các lượt chạy thử khác trong thư mục):
+- Khung có `fieldPlan.status = replan`: 728. Khung đã thực thi không tính.
+- Đợt = chuỗi khung replan liên tiếp, cùng `fieldPlan.reason`, trong một lượt; không bị chen bởi khung đã thực thi hoặc khung khác trạng thái. Có 216 đợt; 89 đợt chỉ có 1 khung; cỡ đợt trung vị 2, lớn nhất 21.
+- Theo lý do (số đợt): board_capacity_unverified 108; empty_hex_unverified 76; refresh_expired 12; field_endpoints_changed 12; hud_changed_during_ocr 4; field_hud_changed 3; phase_unverified 1.
+- Con số 944 khung trước đó đếm trên 24 thư mục có audit, tập khác; chưa đối chiếu chênh lệch.
+
+**Mẫu 30 đợt** (seed 20261211; phân tầng theo lý do: 12 board_capacity, 11 empty_hex, 2 refresh_expired, 2 field_endpoints_changed, 1 phase_unverified (lấy đủ cả 1 đợt), 1 hud_changed_during_ocr, 1 field_hud_changed; mỗi lượt tối đa 3 đợt; 13 lượt):
+
+| Lượt | Lý do | Khung đầu–cuối | Số khung |
+|---|---|---|---|
+| f68d448e | board_capacity_unverified | 126–134 | 8 |
+| c2e37bb8 | board_capacity_unverified | 275–275 | 1 |
+| 76b53447 | board_capacity_unverified | 130–136 | 7 |
+| 76b53447 | board_capacity_unverified | 141–147 | 7 |
+| 38c7b7e9 | board_capacity_unverified | 1009–1009 | 1 |
+| 38c7b7e9 | board_capacity_unverified | 1350–1350 | 1 |
+| 43e7c6e8 | board_capacity_unverified | 698–701 | 4 |
+| d5bfbf9f | board_capacity_unverified | 1361–1361 | 1 |
+| ad4ee399 | board_capacity_unverified | 461–482 | 2 |
+| 6d2a15a1 | board_capacity_unverified | 1404–1404 | 1 |
+| 6d2a15a1 | board_capacity_unverified | 2565–2565 | 1 |
+| 452502f0 | board_capacity_unverified | 2291–2291 | 1 |
+| e4565fc0 | empty_hex_unverified | 304–331 | 18 |
+| f68d448e | empty_hex_unverified | 116–122 | 5 |
+| ca9086ad | empty_hex_unverified | 598–601 | 4 |
+| 417d67eb | empty_hex_unverified | 131–132 | 2 |
+| c2e37bb8 | empty_hex_unverified | 56–56 | 1 |
+| 43e7c6e8 | empty_hex_unverified | 974–978 | 4 |
+| d5bfbf9f | empty_hex_unverified | 1513–1515 | 2 |
+| 04a11b79 | empty_hex_unverified | 1598–1602 | 5 |
+| 04a11b79 | empty_hex_unverified | 2723–2726 | 4 |
+| ad4ee399 | empty_hex_unverified | 483–483 | 1 |
+| 452502f0 | empty_hex_unverified | 1467–1469 | 3 |
+| ca9086ad | field_endpoints_changed | 587–587 | 1 |
+| c2e37bb8 | field_endpoints_changed | 57–57 | 1 |
+| 43e7c6e8 | field_hud_changed | 710–710 | 1 |
+| 76b53447 | hud_changed_during_ocr | 140–140 | 1 |
+| f68d448e | phase_unverified | 139–139 | 1 |
+| ca9086ad | refresh_expired | 585–586 | 2 |
+| 417d67eb | refresh_expired | 134–136 | 3 |
+
+**Chưa làm:** gán nhãn video. Cần đối chiếu số khung trong `events.jsonl` với `video-frames.jsonl` (chưa kiểm cách đối chiếu). Với mỗi đợt, theo tin `43c1147b9f`: đang ở pha sắp xếp không; bàn có chỗ và có tướng để đặt không; ghi nhãn do người hay mô hình đọc. Claude làm đợt tiếp theo khi được duyệt cách đối chiếu.
+
