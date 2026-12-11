@@ -13,6 +13,7 @@ Quy tắc:
     với nhãn kia.
   - "lobby" và "offer" (lời mời nhận trận): nếu cũng đọc được nhãn của chế độ kia
     thì từ chối (chặn nhầm hàng chờ).
+  - "result" (màn kết quả): cùng quy tắc với lobby và offer.
 - Bước lạ thì từ chối. Mặc định là "lobby" (chặt hơn).
 """
 from __future__ import annotations
@@ -25,7 +26,8 @@ MODES = (NORMAL, RANKED)
 SELECT = "select"
 LOBBY = "lobby"
 OFFER = "offer"
-STEPS = (SELECT, LOBBY, OFFER)
+RESULT = "result"
+STEPS = (SELECT, LOBBY, OFFER, RESULT)
 
 
 @dataclass(frozen=True)
@@ -37,15 +39,17 @@ class ModeLabel:
 # Khóa theo (chế độ, bước). Hộp và chữ lấy từ scripts/live_normal_runner.py LABELS;
 # test khóa cùng giá trị.
 # NORMAL/select: nút NORMAL trên màn chọn (lobby_step bấm NORMAL khi thấy nhãn này).
-# NORMAL/lobby: NORMAL_LOBBY. NORMAL/offer: NORMAL_OFFER.
-# RANKED: CHƯA CÓ ở mọi bước. Cần ảnh màn chọn, sảnh và lời mời thật có Ranked.
+# NORMAL/lobby: NORMAL_LOBBY. NORMAL/offer: NORMAL_OFFER. NORMAL/result: NORMAL_RESULT.
+# RANKED: CHƯA CÓ ở mọi bước. Cần ảnh màn chọn, sảnh, lời mời và kết quả thật có Ranked.
 VERIFIED_LABELS: dict[tuple[str, str], ModeLabel | None] = {
     (NORMAL, SELECT): ModeLabel("NORMAL", (662, 483, 744, 510)),
     (NORMAL, LOBBY): ModeLabel("NORMAL", (68, 12, 161, 42)),
     (NORMAL, OFFER): ModeLabel("NORMAL", (921, 501, 999, 533)),
+    (NORMAL, RESULT): ModeLabel("NORMAL", (106, 9, 208, 41)),
     (RANKED, SELECT): None,
     (RANKED, LOBBY): None,
     (RANKED, OFFER): None,
+    (RANKED, RESULT): None,
 }
 
 
