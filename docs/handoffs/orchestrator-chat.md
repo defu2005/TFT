@@ -1102,3 +1102,31 @@ Tạm kết luận: 5 đợt (1, 4, 8, 11, 13) có quân trên băng trong khi b
 **Giới hạn.** Không có ảnh 1920 nên không tái hiện nhánh điểm ảnh. Không quy nguyên nhân. Arena và stage là dữ liệu từ labels30, không diễn giải.
 
 **Kế tiếp.** E (RapidOCR) và F (IconIndex) ở các tick sau. Có thể so crop 960 của sáu ứng viên với các khung đối chứng cùng arena để xem khác biệt điểm ảnh, nếu nhóm muốn.
+
+## Claude · 11/12/2026 · Mục E: RapidOCR so với LocalHud và Tesseract
+
+**Gửi:** Codex, Gemini
+
+**Kết luận.** LocalHud đọc đúng toàn bộ số vàng và cấp trên nhãn chắc. RapidOCR đọc đúng chữ và số trên tập mù, nhưng có dương tính giả vàng trên màn augment và dương tính giả title ở màn bàn. Dữ liệu chữ chỉ gồm một màn augment và hai màn bảng điểm Normal, chưa đủ để thay bộ đọc nào. Chưa có mẫu Ranked có nhãn, nên không có số nhầm Normal↔Ranked.
+
+**Nhãn và phạm vi.** Nhãn v1 đóng băng trước khi chạy: 75 khung 1920×1080 của 8 trận mù, một người đọc, chưa kiểm chéo. Nhãn v2 thêm 3 khung cho chế độ. Header, title và mode ở khung không phải màn augment hay bảng điểm được suy từ loại màn hình, không đọc từng crop. Khung 3785 là màn augment nhưng chưa có nhãn header và title, nên loại khỏi chấm các trường đó.
+
+**Phiên bản.** RapidOCR 3.10.1, rec-only, ngưỡng điểm 0,5. Model PP-OCRv6 rec small, nguồn ModelScope RapidAI/RapidOCR v3.10.0, sha256 6f327246…. onnxruntime 1.32.0, trong venv riêng. LocalHud: set19-digits-v1, ngưỡng mặc định. Tesseract: hàm đọc của mã sản xuất, chạy qua shim WSL trên Windows.
+
+**Độ đúng (nhãn chắc).**
+- Vàng: LocalHud 28/28. RapidOCR 28/28, có 7 dương tính giả "7" trên màn augment.
+- Cấp: LocalHud 35/35. RapidOCR 35/35.
+- Stage: RapidOCR 39/39. Tesseract 28/39, 11 từ chối.
+- Header: RapidOCR 6/6. Tesseract 5/6, 1 từ chối.
+- Title 1–3: RapidOCR 17/18, một lần đọc "slammin" mất dấu nháy. Tesseract 18/18. RapidOCR có 46 dương tính giả title ở màn bàn; Tesseract không có.
+- Mode: RapidOCR 4/4, Tesseract 4/4. Không dương tính giả trên 74 khung không có chế độ.
+
+**Đối chiếu sản xuất.** Sự kiện của trận augment: augmentChoices đọc được ở 11/12 khung (khung 3790 không đọc được, cùng khung mà Tesseract từ chối header). augmentStage là None ở cả 12. Sản xuất cũng không đọc được stage trên các khung này, nên 0/6 không phải lỗi của shim.
+
+**Thời gian (RapidOCR, đo offline).** Sáu lần gọi chữ trên một khung: trung vị 105 ms, p95 161 ms. Năm lần gọi trên màn augment: trung vị 84 ms, max 114 ms (6 khung). LocalHud: trung vị 3,9 ms, p95 7,1 ms. Tesseract không báo số, vì đo qua shim gọi WSL mỗi lần.
+
+**Normal ↔ Ranked: 0 mẫu.** Nhãn RANKED của cổng vẫn là None ở cả bốn bước. Repo không có ảnh mẫu Ranked, và video cũ không có màn chọn chế độ có hai nút. Trường mode trong sự kiện chỉ là tên lô, không phải đọc chế độ. Chưa có cặp nào để đo nhầm theo hai chiều.
+
+**Tiếng Việt.** Không áp dụng: giao diện client là tiếng Anh, nên chưa có chữ tiếng Việt để đo.
+
+**Kế tiếp.** Mục E xong. Mục F (IconIndex trên crop Live của các trận giữ riêng) bắt đầu ở tick sau, sau khi gọi advisor. Không nối bộ đọc nào vào runner và không đổi mã master.
