@@ -4,7 +4,6 @@ from pathlib import Path
 import sys
 
 import numpy as np
-from PIL import Image
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
@@ -21,8 +20,8 @@ def _save_synthetic_checkpoint(path: Path, *, w: np.ndarray | None = None, v: np
         v = np.zeros((32, 26), dtype=np.float64)
         v[0, 0] = 0.05   # hold baseline
         v[0, 1] = 0.50   # roll preferred when legal (free reroll)
-        v[1, 2] = 2.00   # level preferred when gold is high
-        v[2, 3] = 3.00   # buy highest-price offer when affordable
+        v[1, 2] = 4.00   # level strongly preferred when gold is high (triggers xpClicks batch)
+        v[2, 3] = 2.00   # buy highest-price offer when affordable
         v[0, 17] = 5.00  # field_1 preferred when board < level
     np.savez(path, w=w, v=v)
     return path
@@ -74,14 +73,17 @@ def test_checkpoint_sha256_verification_is_strict_by_default(tmp_path):
     assert verified_meta["sha256Verified"] is True
 
 
-def test_image_hud_slice_separates_active_hold_and_abstentions(tmp_path):
-    # Craft weights where slot 1 missing price causes ambiguity (price 0..7 changes pick between buy_1 and buy_2).
+def test_image_hud_slice_separates_active_hold_bench_vacancy_xp_batch_and_abstentions(tmp_path):
+    # Craft weights where slot 1 missing price causes ambiguity (price 0..7 changes pick between buy_1 and others),
+    # while high gold picks level (exercising xpClicks) and bench_vacancy blocks buy_1..5 on 1 gold.
     w = np.zeros((14, 32), dtype=np.float64)
     w[0, 0] = 1.0
+    w[1, 2] = 2.0  # gold/50 -> triggers level on rich econ
     w[12, 1] = 2.0  # offer price sensitivity -> price sweep flips buy_1 vs others
     v = np.zeros((32, 26), dtype=np.float64)
     v[0, 0] = 0.01   # hold
     v[0, 1] = 0.20   # roll
+    v[2, 2] = 5.00   # level on high gold
     v[1, 3] = 4.00   # buy highest-priced slot
     v[0, 17] = 6.00  # field_1 when board < level
     ckpt = _save_synthetic_checkpoint(tmp_path / "ambig.npz", w=w, v=v)
@@ -92,13 +94,29 @@ def test_image_hud_slice_separates_active_hold_and_abstentions(tmp_path):
     by_id = {c["id"]: c for c in image_slice["cases"]}
 
     assert image_slice["executionPath"] == "propose_hud_image.frame_proposal"
+    assert image_slice["total"] == 12
     assert by_id["open_slot_planning"]["outcomeKind"] == "proposal_action"
     assert by_id["open_slot_planning"]["proposal"] == "field_1"
+    assert by_id["open_slot_planning"]["planXpBatch"] is False
+    assert by_id["open_slot_planning"]["benchVacancyUsed"] is False
+
+    assert by_id["full_board_rich_econ_xp_batch"]["planXpBatch"] is True
+    assert by_id["full_board_rich_econ_xp_batch"]["proposal"] == "level"
+    assert by_id["full_board_rich_econ_xp_batch"]["xpClicks"] == 3
+
     assert by_id["active_hold_zero_gold"]["outcomeKind"] == "proposal_hold"
     assert by_id["active_hold_zero_gold"]["proposal"] == "hold"
+
+    assert by_id["bench_vacancy_blocks_buy"]["benchVacancyUsed"] is True
+    assert len(by_id["bench_vacancy_blocks_buy"]["benchReferenceSha256s"]) == 1
+    assert by_id["bench_vacancy_blocks_buy"]["verifiedEmptyBenchSlots"] == []
+    assert by_id["bench_vacancy_blocks_buy"]["outcomeKind"] == "proposal_hold"
+    assert by_id["bench_vacancy_blocks_buy"]["proposal"] == "hold"
+
     assert by_id["single_unknown_price_slot1"]["outcomeKind"] == "abstain_ambiguous"
     assert by_id["single_unknown_price_slot1"]["proposal"] is None
     assert by_id["single_unknown_price_slot1"]["missing"] is None
+
     assert by_id["abstain_missing_hud_undetected"]["outcomeKind"] == "abstain_missing"
     assert by_id["abstain_missing_hud_undetected"]["missing"] == "standard Set 19 shop"
     assert by_id["abstain_missing_two_unknown_prices"]["outcomeKind"] == "abstain_missing"
@@ -128,6 +146,7 @@ def test_robin_vod_slice_and_reference_roundtrip_cli(tmp_path, capsys):
     assert report["slices"]["image_hud"]["executionPath"] == "propose_hud_image.frame_proposal"
     assert report["slices"]["robin_vod"]["executionPath"] == "hud_policy.hud_input_only"
     assert report["slices"]["robin_vod"]["total"] == 7
+    assert len(report["inferenceCodeSha256s"]) == 3
     assert len(report["historicalUnreproducibleRecords"]) >= 2
 
     # Reference verification passes on identical checkpoint.
@@ -157,21 +176,27 @@ def test_robin_vod_slice_and_reference_roundtrip_cli(tmp_path, capsys):
     assert failed["referenceVerification"]["mismatchCount"] >= 1
 
 
-def test_local_frames_manifest_enforces_proposal_image_sha256(tmp_path):
+def test_local_frames_manifest_supports_live_normal_flags_and_union_bench(tmp_path, capsys):
     ckpt = _save_synthetic_checkpoint(tmp_path / "student.npz")
-    frame = mod.render_synthetic_robin_frame(board_count=4, bench_slots=[0])
-    img_path = tmp_path / "sample.png"
-    frame.save(img_path)
-    img_sha = hashlib.sha256(img_path.read_bytes()).hexdigest()
 
-    hud_path = tmp_path / "sample.hud.json"
-    hud_path.write_text(
+    empty_ref_a = tmp_path / "empty_bench_a.png"
+    empty_ref_b = tmp_path / "empty_bench_b.png"
+    mod.render_synthetic_robin_frame(board_count=0, bench_slots=[]).save(empty_ref_a)
+    mod.render_synthetic_robin_frame(board_count=0, bench_slots=[]).save(empty_ref_b)
+
+    # Frame 1: occupied bench floors on 1 gold -> BenchVacancy blocks buy and yields active hold.
+    frame_hold = mod.render_synthetic_robin_frame(board_count=4, bench_slots=[], bench_floor_occupied=True)
+    img_hold = tmp_path / "hold.png"
+    frame_hold.save(img_hold)
+    sha_hold = hashlib.sha256(img_hold.read_bytes()).hexdigest()
+    hud_hold = tmp_path / "hold.hud.json"
+    hud_hold.write_text(
         json.dumps({
             "source": "image",
-            "imageSha256": img_sha,
+            "imageSha256": sha_hold,
             "set": 19,
             "hudDetected": True,
-            "gold": 0,
+            "gold": 1,
             "hp": 90,
             "level": 4,
             "xp": {"current": 2, "needed": 10},
@@ -180,16 +205,64 @@ def test_local_frames_manifest_enforces_proposal_image_sha256(tmp_path):
         }),
         encoding="utf-8",
     )
-    frames_manifest = tmp_path / "frames.json"
-    frames_manifest.write_text(
-        json.dumps({"frames": [{"id": "local_hold", "image": "sample.png", "hud": "sample.hud.json"}]}),
+
+    # Frame 2: rich econ with --plan-xp-batch -> emits xpClicks.
+    frame_xp = mod.render_synthetic_robin_frame(board_count=5, bench_slots=[0])
+    img_xp = tmp_path / "xp.png"
+    frame_xp.save(img_xp)
+    sha_xp = hashlib.sha256(img_xp.read_bytes()).hexdigest()
+    hud_xp = tmp_path / "xp.hud.json"
+    hud_xp.write_text(
+        json.dumps({
+            "source": "image",
+            "imageSha256": sha_xp,
+            "set": 19,
+            "hudDetected": True,
+            "gold": 48,
+            "hp": 84,
+            "level": 5,
+            "xp": {"current": 8, "needed": 20},
+            "rerollPrice": 2,
+            "xpPrice": 4,
+            "shopSlots": [{"id": "elise", "price": 1}] * 5,
+        }),
         encoding="utf-8",
     )
 
-    weights, _ = mod.load_and_verify_checkpoint(ckpt, expected_sha256=None, allow_unverified=True)
-    res = mod.run_local_frames_manifest(frames_manifest, weights)
-    assert res["executionPath"] == "propose_hud_image.proposal"
-    assert res["total"] == 1
-    assert res["cases"][0]["outcomeKind"] == "proposal_hold"
-    assert res["cases"][0]["proposal"] == "hold"
-    assert res["cases"][0]["imageSha256"] == img_sha
+    frames_manifest = tmp_path / "frames.json"
+    frames_manifest.write_text(
+        json.dumps({
+            "frames": [
+                {"id": "local_bench_block", "image": "hold.png", "hud": "hold.hud.json"},
+                {"id": "local_xp_batch", "image": "xp.png", "hud": "xp.hud.json"},
+            ]
+        }),
+        encoding="utf-8",
+    )
+
+    rc = mod.main([
+        "--checkpoint", str(ckpt),
+        "--allow-unverified-checkpoint",
+        "--mode", "image_hud",
+        "--frames-manifest", str(frames_manifest),
+        "--plan-xp-batch",
+        "--empty-bench-reference", str(empty_ref_a),
+        "--empty-bench-reference", str(empty_ref_b),
+    ])
+    assert rc == 0
+    report = json.loads(capsys.readouterr().out)
+    local_slice = report["slices"]["local_frames"]
+    assert local_slice["executionPath"] == "propose_hud_image.frame_proposal"
+    assert local_slice["defaultPlanXpBatch"] is True
+    assert len(local_slice["defaultBenchReferenceSha256s"]) == 2
+
+    by_id = {c["id"]: c for c in local_slice["cases"]}
+    assert by_id["local_bench_block"]["benchVacancyUsed"] is True
+    assert by_id["local_bench_block"]["verifiedEmptyBenchSlots"] == []
+    assert by_id["local_bench_block"]["outcomeKind"] == "proposal_hold"
+    assert by_id["local_bench_block"]["proposal"] == "hold"
+
+    assert by_id["local_xp_batch"]["planXpBatch"] is True
+    assert by_id["local_xp_batch"]["proposal"] == "level"
+    assert by_id["local_xp_batch"]["xpClicks"] == 3
+    assert len(by_id["local_xp_batch"]["verifiedEmptyBenchSlots"]) == 8

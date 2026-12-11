@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
 """One-command reproducibility verifier for the Live Set 19 HUD student checkpoint.
 
-Separates two inference paths explicitly:
-  1. image_hud (primary): runs ``propose_hud_image.frame_proposal`` over 1920x1080
-     RGB frames + HUD JSON (including ``robin_inspection_layout`` board/bench counting,
-     unknown-price/HP sweeps, and explicit separation of active ``hold`` vs abstention).
+Separates inference paths explicitly:
+  1. image_hud (primary): runs ``propose_hud_image.frame_proposal`` over deterministic
+     1920x1080 RGB frames + HUD JSON (including ``robin_inspection_layout``, optional
+     ``BenchVacancy``, ``plan_xp_batch``, unknown-price/HP sweeps, and explicit separation
+     of active ``hold`` vs abstention).
   2. robin_vod (secondary): runs ``hud_policy.hud_input`` + ``pick`` directly on the
      public hand-read planning samples in ``manifests/evidence/m1-teacher-robin-rich.json``.
-
-Optionally replays external local ``(image, hud)`` pairs via ``--frames-manifest``
-without committing private screenshots or checkpoint weights to Git.
+  3. local_frames (optional, outside Git): replays local ``(image, hud)`` pairs via
+     ``propose_hud_image.frame_proposal`` with image SHA-256 verification and optional
+     Live Normal runner flags (``--plan-xp-batch``, ``--empty-bench-reference``).
 """
 
 from __future__ import annotations
@@ -28,13 +29,16 @@ from PIL import Image, ImageDraw
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 REPO_ROOT = SCRIPT_DIR.parents[1]
+LOCAL_VISION_DIR = REPO_ROOT / "packages" / "local-vision"
 DEFAULT_MANIFEST = SCRIPT_DIR.parent / "docs" / "hud-student-repro-v1.json"
 
-if str(SCRIPT_DIR) not in sys.path:
-    sys.path.insert(0, str(SCRIPT_DIR))
+for _path in (SCRIPT_DIR, LOCAL_VISION_DIR):
+    if str(_path) not in sys.path:
+        sys.path.insert(0, str(_path))
 
 from hud_policy import action_name, hud_input, pick, uses_shop_pairs  # noqa: E402
-from propose_hud_image import frame_proposal, proposal  # noqa: E402
+from propose_hud_image import frame_proposal  # noqa: E402
+from tft_local_vision.inspection_layout import BenchVacancy  # noqa: E402
 
 SCHEMA_REPORT = "tft.hud_student.repro_report.v1"
 SCHEMA_REFERENCE = "tft.hud_student.repro_reference.v1"
@@ -44,6 +48,21 @@ VALID_OUTCOME_KINDS = (
     "abstain_missing",
     "abstain_ambiguous",
 )
+INFERENCE_CODE_PATHS = (
+    "tft-sim/scripts/propose_hud_image.py",
+    "tft-sim/scripts/hud_policy.py",
+    "packages/local-vision/tft_local_vision/inspection_layout.py",
+)
+
+
+class UnionBenchVacancy:
+    """Empty slots verified by any labelled bench reference (mirrors scripts/window-student.py)."""
+
+    def __init__(self, parts: list[BenchVacancy]) -> None:
+        self.parts = tuple(parts)
+
+    def empty_slots(self, image: Image.Image) -> tuple[int, ...]:
+        return tuple(sorted({slot for part in self.parts for slot in part.empty_slots(image)}))
 
 
 def sha256_file(path: Path) -> str:
@@ -52,6 +71,20 @@ def sha256_file(path: Path) -> str:
         for chunk in iter(lambda: fh.read(1 << 20), b""):
             digest.update(chunk)
     return digest.hexdigest()
+
+
+def sha256_text_lf(path: Path) -> str:
+    normalized = path.read_bytes().replace(b"\r\n", b"\n")
+    return hashlib.sha256(normalized).hexdigest()
+
+
+def canonical_json_sha256(payload: Any) -> str:
+    encoded = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
+
+
+def inference_code_hashes(repo_root: Path = REPO_ROOT) -> dict[str, str]:
+    return {rel: sha256_text_lf(repo_root / rel) for rel in INFERENCE_CODE_PATHS}
 
 
 def current_git_head(repo_root: Path = REPO_ROOT) -> str | None:
@@ -80,7 +113,12 @@ def classify_frame_proposal(result: dict[str, Any]) -> str:
     return "proposal_action"
 
 
-def render_synthetic_robin_frame(board_count: int, bench_slots: list[int]) -> Image.Image:
+def render_synthetic_robin_frame(
+    board_count: int,
+    bench_slots: list[int],
+    *,
+    bench_floor_occupied: bool = False,
+) -> Image.Image:
     """Render a deterministic 1920x1080 RGB frame with green bars matching robin_inspection_layout."""
     if not (0 <= board_count <= 10):
         raise ValueError(f"board_count must be in 0..10, got {board_count}")
@@ -112,7 +150,29 @@ def render_synthetic_robin_frame(board_count: int, bench_slots: list[int]) -> Im
             fill=green,
         )
 
+    if bench_floor_occupied:
+        # Paint non-green high-contrast blocks in all 9 BenchVacancy boxes (y=733..816)
+        # so BenchVacancy sees no vacant slots while robin_inspection_layout sees no green bar.
+        for center in range(409, 1378, 121):
+            draw.rectangle([center - 25, 740, center, 808], fill=(210, 50, 50))
+            draw.rectangle([center + 1, 740, center + 25, 808], fill=(40, 40, 210))
+
     return frame
+
+
+def load_bench_vacancy(paths: list[Path]) -> tuple[Any | None, list[str]]:
+    if not paths:
+        return None, []
+    benches: list[BenchVacancy] = []
+    hashes: list[str] = []
+    for path in paths:
+        if not path.is_file():
+            raise FileNotFoundError(f"Empty bench reference not found: {path}")
+        hashes.append(sha256_file(path))
+        with Image.open(path) as ref:
+            benches.append(BenchVacancy(ref))
+    vacancy: Any = benches[0] if len(benches) == 1 else UnionBenchVacancy(benches)
+    return vacancy, hashes
 
 
 def load_and_verify_checkpoint(
@@ -171,11 +231,22 @@ def load_and_verify_checkpoint(
     return {"w": w, "v": v}, meta
 
 
-def _summarize_case(case_id: str, evidence_kind: str, result: dict[str, Any]) -> dict[str, Any]:
+def _summarize_case(
+    case_id: str,
+    evidence_kind: str,
+    result: dict[str, Any],
+    *,
+    plan_xp_batch: bool,
+    bench_vacancy_used: bool,
+    bench_reference_sha256s: list[str],
+) -> dict[str, Any]:
     outcome_kind = classify_frame_proposal(result)
     entry: dict[str, Any] = {
         "id": case_id,
         "evidenceKind": evidence_kind,
+        "planXpBatch": plan_xp_batch,
+        "benchVacancyUsed": bench_vacancy_used,
+        "benchReferenceSha256s": list(bench_reference_sha256s),
         "outcomeKind": outcome_kind,
         "proposal": result.get("proposal"),
         "missing": result.get("missing"),
@@ -184,6 +255,8 @@ def _summarize_case(case_id: str, evidence_kind: str, result: dict[str, Any]) ->
         "benchCandidates": result.get("benchCandidates"),
         "observedHp": result.get("observedHp"),
     }
+    if "verifiedEmptyBenchSlots" in result:
+        entry["verifiedEmptyBenchSlots"] = result["verifiedEmptyBenchSlots"]
     if "unknownPriceSlots" in result:
         entry["unknownPriceSlots"] = result["unknownPriceSlots"]
     if "xpClicks" in result:
@@ -198,16 +271,34 @@ def run_image_hud_slice(
     cases_out: list[dict[str, Any]] = []
     counts: Counter[str] = Counter()
 
+    synthetic_empty_bench_ref = render_synthetic_robin_frame(0, [])
+    synthetic_bench_vacancy = BenchVacancy(synthetic_empty_bench_ref)
+    synthetic_bench_sha = hashlib.sha256(synthetic_empty_bench_ref.tobytes()).hexdigest()
+
     for case in manifest["imageHudCases"]:
         layout = case["layout"]
-        frame = render_synthetic_robin_frame(layout["boardCount"], layout["benchSlots"])
+        use_plan_xp_batch = bool(case.get("planXpBatch", False))
+        use_bench_vacancy = bool(case.get("benchVacancyUsed", False))
+        frame = render_synthetic_robin_frame(
+            layout["boardCount"],
+            layout["benchSlots"],
+            bench_floor_occupied=bool(layout.get("benchFloorOccupied", False)),
+        )
         result = frame_proposal(
             frame,
             case["hud"],
             weights,
-            plan_xp_batch=bool(case.get("planXpBatch", False)),
+            bench_vacancy=synthetic_bench_vacancy if use_bench_vacancy else None,
+            plan_xp_batch=use_plan_xp_batch,
         )
-        entry = _summarize_case(case["id"], case["evidenceKind"], result)
+        entry = _summarize_case(
+            case["id"],
+            case["evidenceKind"],
+            result,
+            plan_xp_batch=use_plan_xp_batch,
+            bench_vacancy_used=use_bench_vacancy,
+            bench_reference_sha256s=[synthetic_bench_sha] if use_bench_vacancy else [],
+        )
         if entry["outcomeKind"] != "abstain_missing":
             if entry["boardCandidates"] != layout["boardCount"] or entry["benchCandidates"] != len(layout["benchSlots"]):
                 raise RuntimeError(
@@ -237,7 +328,7 @@ def run_robin_vod_slice(
     events_path = repo_root / vod_cfg["eventsPath"]
     windows_path = repo_root / vod_cfg["windowsPath"]
 
-    actual_events_sha = sha256_file(events_path)
+    actual_events_sha = sha256_text_lf(events_path)
     expected_events_sha = vod_cfg.get("eventsSha256")
     if expected_events_sha and actual_events_sha != expected_events_sha:
         raise ValueError(
@@ -308,13 +399,19 @@ def run_robin_vod_slice(
 def run_local_frames_manifest(
     frames_manifest_path: Path,
     weights: dict[str, np.ndarray],
+    *,
+    default_plan_xp_batch: bool = False,
+    default_bench_refs: list[Path] | None = None,
 ) -> dict[str, Any]:
-    """Replay external local (image, hud) pairs through propose_hud_image.proposal()."""
+    """Replay external local (image, hud) pairs through propose_hud_image.frame_proposal()."""
     raw = json.loads(frames_manifest_path.read_text(encoding="utf-8-sig"))
     base_dir = frames_manifest_path.resolve().parent
     items = raw["frames"] if isinstance(raw, dict) and "frames" in raw else raw
     if not isinstance(items, list):
         raise ValueError("frames manifest must be a JSON list or an object with a 'frames' list")
+
+    default_vacancy, default_bench_hashes = load_bench_vacancy(list(default_bench_refs or ()))
+    bench_cache: dict[tuple[Path, ...], tuple[Any | None, list[str]]] = {}
 
     cases_out: list[dict[str, Any]] = []
     counts: Counter[str] = Counter()
@@ -326,16 +423,51 @@ def run_local_frames_manifest(
             image_path = base_dir / image_path
         if not hud_path.is_absolute():
             hud_path = base_dir / hud_path
+
+        image_sha = sha256_file(image_path)
         hud = json.loads(hud_path.read_text(encoding="utf-8-sig"))
-        result = proposal(image_path, hud, weights)
-        entry = _summarize_case(case_id, str(item.get("evidenceKind", "local_real_frame")), result)
-        entry["imageSha256"] = result["imageSha256"]
+        if hud.get("source") != "image" or hud.get("imageSha256") != image_sha:
+            raise ValueError(f"Case {case_id}: OCR and image must refer to the same still frame")
+
+        use_plan_xp_batch = bool(item.get("planXpBatch", default_plan_xp_batch))
+        if "benchReferences" in item:
+            raw_refs = item["benchReferences"] or []
+            resolved_refs = tuple(
+                (Path(p) if Path(p).is_absolute() else (base_dir / p)).resolve()
+                for p in raw_refs
+            )
+            if resolved_refs not in bench_cache:
+                bench_cache[resolved_refs] = load_bench_vacancy(list(resolved_refs))
+            vacancy, bench_hashes = bench_cache[resolved_refs]
+        else:
+            vacancy, bench_hashes = default_vacancy, default_bench_hashes
+
+        with Image.open(image_path) as frame:
+            result = frame_proposal(
+                frame,
+                hud,
+                weights,
+                bench_vacancy=vacancy,
+                plan_xp_batch=use_plan_xp_batch,
+            )
+
+        entry = _summarize_case(
+            case_id,
+            str(item.get("evidenceKind", "local_real_frame")),
+            result,
+            plan_xp_batch=use_plan_xp_batch,
+            bench_vacancy_used=vacancy is not None,
+            bench_reference_sha256s=bench_hashes,
+        )
+        entry["imageSha256"] = image_sha
         counts[entry["outcomeKind"]] += 1
         cases_out.append(entry)
 
     return {
-        "executionPath": "propose_hud_image.proposal",
+        "executionPath": "propose_hud_image.frame_proposal",
         "evidenceKind": "local_external_frames",
+        "defaultPlanXpBatch": default_plan_xp_batch,
+        "defaultBenchReferenceSha256s": default_bench_hashes,
         "total": len(cases_out),
         "outcomeCounts": {k: counts.get(k, 0) for k in VALID_OUTCOME_KINDS},
         "cases": cases_out,
@@ -346,7 +478,8 @@ def build_reference_payload(report: dict[str, Any]) -> dict[str, Any]:
     """Strip volatile metadata so the locked reference can be diffed cleanly across machines."""
     ref: dict[str, Any] = {
         "schema": SCHEMA_REFERENCE,
-        "manifestSha256": report["manifestSha256"],
+        "manifestCanonicalSha256": report["manifestCanonicalSha256"],
+        "inferenceCodeSha256s": report["inferenceCodeSha256s"],
         "checkpointSha256": report["checkpoint"]["sha256"],
         "checkpointShapes": report["checkpoint"]["shapes"],
         "sharedOffers": report["checkpoint"]["sharedOffers"],
@@ -370,9 +503,15 @@ def compare_against_reference(
     if reference.get("schema") != SCHEMA_REFERENCE:
         errors.append(f"Unexpected reference schema: {reference.get('schema')!r}")
         return errors
-    if report["manifestSha256"] != reference.get("manifestSha256"):
+    if report["manifestCanonicalSha256"] != reference.get("manifestCanonicalSha256"):
         errors.append(
-            f"Manifest SHA-256 mismatch: run={report['manifestSha256']}, ref={reference.get('manifestSha256')}"
+            f"Manifest canonical SHA-256 mismatch: run={report['manifestCanonicalSha256']}, "
+            f"ref={reference.get('manifestCanonicalSha256')}"
+        )
+    if reference.get("inferenceCodeSha256s") and report["inferenceCodeSha256s"] != reference["inferenceCodeSha256s"]:
+        errors.append(
+            f"Inference code SHA-256 mismatch: run={report['inferenceCodeSha256s']}, "
+            f"ref={reference['inferenceCodeSha256s']}"
         )
     if report["checkpoint"]["sha256"] != reference.get("checkpointSha256"):
         errors.append(
@@ -428,7 +567,19 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "--frames-manifest",
         type=Path,
         default=None,
-        help="Optional local JSON listing external (image, hud) pairs outside Git to replay via proposal().",
+        help="Optional local JSON listing external (image, hud) pairs outside Git to replay via frame_proposal().",
+    )
+    parser.add_argument(
+        "--plan-xp-batch",
+        action="store_true",
+        help="Enable plan_xp_batch=True by default for --frames-manifest (matches Live Normal runner).",
+    )
+    parser.add_argument(
+        "--empty-bench-reference",
+        type=Path,
+        action="append",
+        default=[],
+        help="Repeatable 1920x1080 empty bench reference PNG for --frames-manifest (matches Live Normal BenchVacancy).",
     )
     parser.add_argument(
         "--reference",
@@ -461,6 +612,7 @@ def main(argv: list[str] | None = None) -> int:
     manifest_path = args.manifest.resolve()
     manifest = json.loads(manifest_path.read_text(encoding="utf-8-sig"))
     manifest_sha = sha256_file(manifest_path)
+    manifest_canonical_sha = canonical_json_sha256(manifest)
 
     target = manifest["targetCheckpoint"]
     weights, ckpt_meta = load_and_verify_checkpoint(
@@ -476,12 +628,19 @@ def main(argv: list[str] | None = None) -> int:
     if args.mode in ("robin_vod", "all"):
         slices["robin_vod"] = run_robin_vod_slice(manifest, weights)
     if args.frames_manifest is not None:
-        slices["local_frames"] = run_local_frames_manifest(args.frames_manifest, weights)
+        slices["local_frames"] = run_local_frames_manifest(
+            args.frames_manifest,
+            weights,
+            default_plan_xp_batch=args.plan_xp_batch,
+            default_bench_refs=args.empty_bench_reference,
+        )
 
     report: dict[str, Any] = {
         "schema": SCHEMA_REPORT,
         "gitHead": current_git_head(),
         "manifestSha256": manifest_sha,
+        "manifestCanonicalSha256": manifest_canonical_sha,
+        "inferenceCodeSha256s": inference_code_hashes(),
         "checkpoint": ckpt_meta,
         "slices": slices,
         "historicalUnreproducibleRecords": manifest.get("historicalUnreproducibleRecords", []),

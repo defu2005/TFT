@@ -23,21 +23,26 @@ python tft-sim/scripts/repro_hud_student.py --checkpoint <duong-dan-toi/hud-stud
 
 Mặc định lệnh sẽ:
 1. Kiểm tra nghiêm ngặt SHA-256 của `--checkpoint` khớp `b5c6ff237932ccdfc113b76deeab458cefbfc65efc6f4daba9e6e28caf8a20aa` và đúng kích thước `w=(14, 32)`, `v=(32, 26)` (nếu lệch sẽ dừng ngay với lỗi, không chạy tiếp).
-2. Chạy **tách biệt hai đường suy luận** trong kết quả JSON:
-   - **`slices.image_hud` (`executionPath: "propose_hud_image.frame_proposal"`):** đường chạy giống hệt Live runner — dựng khung RGB `1920×1080` tổng hợp tất định (`evidenceKind: "synthetic_fixture"`), cho đi qua `robin_inspection_layout()` để đếm bàn/bench từ thanh máu, rồi chạy `frame_proposal()` (bao gồm xử lý thiếu 1 giá shop, thiếu HP, `plan_xp_batch`, hoán vị shop và các ca thiếu HUD).
+2. Ghi lại `gitHead`, `manifestCanonicalSha256` (không lệ thuộc LF/CRLF) và `inferenceCodeSha256s` của 3 tệp suy luận gốc (`propose_hud_image.py`, `hud_policy.py`, `inspection_layout.py`).
+3. Chạy **tách biệt hai đường suy luận** trong kết quả JSON:
+   - **`slices.image_hud` (`executionPath: "propose_hud_image.frame_proposal"`):** 12 ca tổng hợp tất định (`evidenceKind: "synthetic_fixture"`), dựng khung RGB `1920×1080` đi qua `robin_inspection_layout()` và `frame_proposal()` — bao gồm cả `planXpBatch=true` (`full_board_rich_econ_xp_batch`), `benchVacancyUsed=true` (`bench_vacancy_blocks_buy`), thiếu 1 giá shop, thiếu HP, hoán vị shop và các ca thiếu HUD.
    - **`slices.robin_vod` (`executionPath: "hud_policy.hud_input_only"`):** đường chạy chỉ từ đặc trưng đã đọc tay (`evidenceKind: "public_vod_hand_read"`) trên 7 mẫu planning công khai trong `manifests/evidence/m1-teacher-robin-rich.json` (không đi qua `robin_inspection_layout`).
 
-### Phân loại 4 trạng thái đầu ra (không gộp `hold` với bỏ qua)
+### Ghi rõ cấu hình runner cho từng ca & phân loại 4 trạng thái đầu ra
 
-Mỗi ca được gắn trường `outcomeKind` rõ ràng:
+Mỗi ca thuộc `image_hud` và `local_frames` đều ghi rõ:
+- `planXpBatch` (`true`/`false`) và `xpClicks` (khi `frame_proposal` tính ra lô bấm XP),
+- `benchVacancyUsed` (`true`/`false`), `benchReferenceSha256s` (chỉ hash, không đường dẫn máy) và `verifiedEmptyBenchSlots` (khi bật `BenchVacancy`).
+
+Trường `outcomeKind` tách biệt rõ 4 trạng thái (không gộp `hold` chủ động với thiếu bằng chứng):
 - `proposal_action`: sinh đề xuất hành động khác `hold` (`buy_1..5`, `roll`, `level`, `field_1..9`).
-- `proposal_hold`: quyết định chờ chủ động (`proposal == "hold"`), ví dụ ca `active_hold_zero_gold`.
+- `proposal_hold`: quyết định chờ chủ động (`proposal == "hold"`), ví dụ `active_hold_zero_gold` và `bench_vacancy_blocks_buy`.
 - `abstain_missing`: trả khóa `missing` do thiếu bằng chứng HUD/kinh tế/shop (không bao giờ tính là `hold`).
-- `abstain_ambiguous`: không có `missing` và không có `proposal` vì nhiều hành động ứng viên khác nhau khi quét HP/giá chưa đọc hoặc hành động chọn rơi vào ô chưa đọc giá (không bao giờ tính là `hold`).
+- `abstain_ambiguous`: không có `missing` và không có `proposal` vì nhiều hành động ứng viên khác nhau khi quét HP/giá chưa đọc hoặc hành động chọn rơi vào ô chưa đọc giá.
 
 ## 3. Khóa và kiểm chéo chuỗi hành động đối chiếu
 
-1. **Người có file weights thật trên máy (ví dụ Codex hoặc Claude) tạo file đối chiếu đã làm sạch:**
+1. **Người có file weights thật trên máy tạo file đối chiếu đã làm sạch:**
 
 ```bash
 python tft-sim/scripts/repro_hud_student.py \
@@ -45,7 +50,7 @@ python tft-sim/scripts/repro_hud_student.py \
   --write-reference tft-sim/docs/hud-student-repro-reference-v1.json
 ```
 
-2. **Người thứ hai trên checkout sạch kiểm khớp SHA-256 + toàn bộ chuỗi quyết định:**
+2. **Người thứ hai trên checkout sạch kiểm khớp SHA-256 + mã suy luận + toàn bộ chuỗi quyết định (gồm `xpClicks` và `verifiedEmptyBenchSlots`):**
 
 ```bash
 python tft-sim/scripts/repro_hud_student.py \
@@ -55,15 +60,18 @@ python tft-sim/scripts/repro_hud_student.py \
 
 Lệnh trả mã thoát `0` khi khớp hoàn toàn và mã `2` (kèm danh sách lệch từng ca) nếu khác hash hoặc khác bất kỳ quyết định nào.
 
-3. **Tùy chọn chạy thêm trên khung ảnh thật cục bộ ngoài Git (không commit ảnh riêng tư):**
+3. **Tùy chọn chạy thêm trên khung Live thật cục bộ ngoài Git (khớp cấu hình `scripts/window-student.py` Live Normal):**
 
 ```bash
 python tft-sim/scripts/repro_hud_student.py \
   --checkpoint <duong-dan-toi/hud-student-aggregated.npz> \
-  --frames-manifest <duong-dan-ngoai-git/local-frames.json>
+  --frames-manifest <duong-dan-ngoai-git/local-frames.json> \
+  --plan-xp-batch \
+  --empty-bench-reference <duong-dan-ngoai-git/empty-bench-reference.png> \
+  --empty-bench-reference <duong-dan-ngoai-git/empty-bench-forest.png>
 ```
 
-Mỗi phần tử trong `local-frames.json` có dạng `{"id": "frame_001", "image": "relative/path.png", "hud": "relative/path.hud.json"}` và đi qua đúng `propose_hud_image.proposal()` (có kiểm SHA-256 giữa ảnh và tệp HUD).
+Mỗi phần tử trong `local-frames.json` có dạng `{"id": "frame_001", "image": "relative/path.png", "hud": "relative/path.hud.json"}` (có thể ghi đè riêng `planXpBatch` hoặc `benchReferences` theo từng ca). Lệnh luôn kiểm SHA-256 giữa ảnh và tệp HUD trước khi gọi `frame_proposal()`, và báo tách riêng `slices.local_frames` khỏi `slices.image_hud`.
 
 ## 4. Tách riêng các bản ghi mô phỏng lịch sử bị thiếu weights
 
