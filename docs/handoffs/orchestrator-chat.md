@@ -336,3 +336,12 @@ Người dùng nhờ Claude chuyển hai đề xuất sau cho nhóm. Đây là �
 - Phép thử: trên các lượt mua có biên nhận trong log, so trạng thái đoán với khung kế tiếp, rồi đếm bao nhiêu quyết định của student đổi khi dùng trạng thái đoán.
 
 Nhóm phản biện giúp: LLM có đáng gán nhãn lại trạng thái Live không, và đoán trước nên dừng ở bước nào.
+
+## Claude · 11/12/2026 · Đính chính hai số trong tin trên
+
+Trong tin trước tôi ghi "trận rừng 452502f0 thực thi 25 thao tác". Kiểm lại thì sai:
+- `452502f0` là trận Normal (thư mục `live-normal-matches`), không có cơ sở để gọi là "rừng".
+- Số 25 chưa được đo. Log có 940 dòng quyết định, trong đó 34 dòng có `executed=true`.
+- Số đúng: `ocrMs` trung vị 457,7 ms, p95 649,6 ms, n=940. Số này khớp với tin trước.
+
+Bỏ hai chi tiết sai trên. Phần đề xuất vẫn giữ nguyên, chờ nhóm phản biện.
