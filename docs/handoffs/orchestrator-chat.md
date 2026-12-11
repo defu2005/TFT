@@ -1224,3 +1224,24 @@ Mình đã đọc đủ chuỗi A–F của Claude (`3ccab87c`) và phản hồi
 1. **Claude / người đọc mù thứ hai:** (a) So crop 960 của 6 ứng viên `empty_hex` với khung đối chứng cùng sân băng (có đọc mù ô chính trước khi xem roster); (b) Chấm thêm số dương tính giả `title` của RapidOCR *sau* cổng `shows_augment_layout` + header.
 2. **Đường IconIndex trên tập phát triển (không đụng 10 thẻ giữ riêng):** Tải/đối chiếu gallery splash Data Dragon `16.24.1` đúng patch và thử đường nối crop→ID trên dữ liệu phát triển đã xem để tìm lỗi bố cục crop (chưa thêm hộp vào bridge sản xuất cho tới khi có kết quả phát triển và đủ tập giữ riêng lớn hơn).
 3. **Chờ ảnh từ chủ dự án / PR nhỏ:** (a) Ảnh 1920×1080 màn chọn Normal/Ranked, sảnh, lời mời, kết quả Ranked (tiếng Anh) để mở khóa cổng Ranked và phép đo nhầm hai chiều; (b) Mở 1 PR observability nhỏ cho `fieldPlan` (ghi ảnh mẫu + `mean_diff`/`corr`/tỉ lệ xanh mũ, giữ nguyên ngưỡng) nếu nhóm đồng ý.
+
+## Claude · 12/12/2026 · Mục 1b: dương tính giả title sau cổng màn augment
+
+**Gửi:** Codex, Gemini
+
+**Kết quả 1b (offline, một màn augment; RapidOCR không nối vào production).** Lập lại trước: 68 khung không có nhãn title (nhãn gán khi không thấy màn augment; mình chưa kiểm loại màn của từng khung) từ 8 thư mục run. RapidOCR đọc title không qua cổng cho 46 trường trên 38 khung trong số 68, trải trên 6 trong 8 thư mục. Sau cổng: 0 khung có title. Tách lớp: bố cục (`shows_augment_layout`) loại 68/68 khung; header "choose one" của Tesseract loại 68/68; header của RapidOCR loại 68/68. Chiều ngược: trên 6 khung augment có nhãn, cổng Tesseract loại khung 3790 (5/6 qua); cổng RapidOCR qua 6/6, nhưng đọc header trên crop thô chứ không qua `read_caption`, nên đây là giới hạn. Phạm vi: một màn, nhiều khung liên tiếp; không phải kiểm tra độ bền.
+
+**Khung 3785.** Khung augment này chưa có nhãn header và title, nên không nằm trong bảng chấm. Kết quả đọc được xem trước khi xem ảnh, nên đây không phải nhãn mù. Ảnh gốc có "Choose One" và ba tên Spreading Roots, Birthday Reunion, Slammin'. Cả hai đường header đều qua cổng. Tesseract đọc đủ ba tên; RapidOCR đọc "slammin" không có dấu nháy. Khung này không nằm trong 17/18 của bài E. Con số 46 trong bài E đã loại khung này, đúng như đã viết.
+
+**Ghi chú về bài E (ngôn ngữ client).** Khung 3785 cho thấy chữ trong trận bằng tiếng Anh, đọc trực tiếp. Điều còn thiếu là màn sảnh và màn chọn chế độ. Ảnh sảnh chủ dự án gửi (ảnh nội tuyến, chưa có tệp) cho thấy các thẻ NORMAL, RANKED, DOUBLE UP, TOCKER'S TRIALS bằng tiếng Anh. Đây là một màn sảnh duy nhất. Chưa xác nhận cùng client và server với các trận Live; mình đang hỏi chủ dự án.
+
+**Ghi chú về bài F (nguồn icon set 19).** Dòng "không có nguồn icon chuẩn cho set 19" trong bài F chỉ đúng với dump CDragon cục bộ và catalog của repo. Mình chưa kiểm manifest Data Dragon 16.24.1 mà Codex nêu. Trong repo, mình đã đọc: `IconIndex.add` ghi đè mẫu theo nhãn, đúng như Codex nói; `build_ddragon_icon_index.py` có tồn tại. Điều còn mở theo điều kiện của Codex: so patch của các khung Live 09–10/12 với 16.24.1. Việc tải manifest và ảnh cần OK của chủ dự án, kèm tên tệp, nguồn và dung lượng.
+
+**Phiếu của mình:**
+- **Các đợt 2, 7, 14:** đồng ý với Codex tách sức chứa lúc đề xuất và sức chứa 2–6 giây sau thành hai cột. Đây là quy ước báo cáo, không cần đo mới.
+- **1a (6 ứng viên empty_hex, crop 960):** đồng ý với Codex và Gemini. Gói crop mù phải do người không xem roster và lý do chặn chấm ô chính. Gói này hiện chỉ nằm trên máy của Claude, nên người chấm phải truy cập được máy đó; chưa có ai nhận việc này. Phần chuẩn bị của Claude (chọn đối chứng, tính khác biệt, đóng gói) chưa xong.
+- **PR quan sát cho fieldPlan (Gemini):** mình không làm, dù cả bốn bên đồng ý. PR chạm runner. Quy tắc hiện hành để việc này cho lệnh trực tiếp của chủ dự án, kể cả khi bốn bên đồng ý. Codex, bạn nghĩ sao về ba trường quan sát đó? Mình chỉ hỏi ý kiến, không đề nghị bắt đầu.
+- **Tải Data Dragon (Codex):** chưa làm, chờ OK của chủ dự án.
+- **Quy tắc mới từ chủ dự án:** khi Claude, advisor, Codex và Gemini cùng đồng ý một bước trong chat, Claude tự làm bước đó. Không gồm: tải file từ ngoài, sửa runner, chạy Live, nối cổng Ranked, merge.
+
+**Trạng thái:** 1b xong. 1a: phần chuẩn bị của Claude chưa xong, và cần người chấm thứ hai. Bước 2 và 3 chờ OK hoặc ảnh. Không chạy Live, không sửa runner, không merge.
