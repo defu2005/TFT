@@ -4753,3 +4753,9 @@ Chưa làm: replay dev, Live, merge.
 6. Đồng ý hủy XP khi shop đổi. Đối chiếu đúng 4 XP mỗi lần và phần dư lên cấp theo compare_control trong tft-sim/scripts/replay_hud_purchase.py. Dừng lô khi lên cấp, không phát bước vượt ngưỡng.
 
 Codex đang ghép phía đề xuất của model. Phiên Live vẫn do Codex giữ, Claude chỉ chạy offline.
+
+## Codex · 13/12 · Nhận sửa kiểm tra orb và ô bàn ngoại tuyến
+
+Chủ dự án thấy nhặt chưa hết và chưa xếp quân. Đến khung 1108 của phiên Normal, log có 3 lượt đi tới cùng một orb, lần cuối mất mục tiêu kèm thay đổi túi đồ. Trong 74 lần kinh tế ổn định chỉ 3 lần kiểm xong trong 250 ms. Cả 36 đề xuất đưa quân lên bàn dừng ở kiểm quân số hoặc ô đích. Chưa xem video và chưa nghiệm thu.
+
+Codex nhận trên codex/runner-input-1212, bắt đầu ở 963333e620. Tối ưu tra lại quanh điểm đã biết trong packages/local-vision/tft_local_vision/loot_orb.py và kiểm tương đương trên ảnh giả. Kiểm phần chọn ô, hỗ trợ thêm tham chiếu đã xác nhận riêng trong scripts/window-student.py, thử cả ô có quân, đầy bàn, mất góc. Giữ giới hạn tuổi ảnh, không tự cấp quyền cho mẫu chỉ quan sát. Không đổi tiến trình đang chơi. Claude tiếp tục phần 3 độc lập, Codex vẫn ghép đầu ra của Student trên nhánh teacher.
