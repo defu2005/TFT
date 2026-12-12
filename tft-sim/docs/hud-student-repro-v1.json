@@ -1,0 +1,390 @@
+{
+  "schema": "tft.hud_student.repro_manifest.v1",
+  "description": "Public, sanitized reproducibility slice for the Live Set 19 HUD student checkpoint. Contains no private screenshots, player names, credentials, or machine-specific paths.",
+  "targetCheckpoint": {
+    "artifactName": "hud-student-aggregated.npz",
+    "sha256": "b5c6ff237932ccdfc113b76deeab458cefbfc65efc6f4daba9e6e28caf8a20aa",
+    "expectedShapes": {
+      "w": [14, 32],
+      "v": [32, 26]
+    },
+    "sharedOffers": true,
+    "set": 19,
+    "evidenceManifests": [
+      "manifests/evidence/m1-live-normal-checkpoint-pilot.json",
+      "manifests/evidence/m1-live-normal-recovery-pilot.json"
+    ],
+    "trainerScript": "tft-sim/scripts/distill_hud_student.py",
+    "inferenceEntrypoint": "tft-sim/scripts/propose_hud_image.py::frame_proposal",
+    "weightsPolicy": "Weights are kept outside Git. Pass the local file via --checkpoint; SHA-256 is verified strictly by default."
+  },
+  "imageHudCases": [
+    {
+      "id": "open_slot_planning",
+      "description": "Full Set 19 planning HUD with open board slot (board=3 < level=4) and 2 bench units.",
+      "evidenceKind": "synthetic_fixture",
+      "layout": {
+        "boardCount": 3,
+        "benchSlots": [0, 1]
+      },
+      "planXpBatch": false,
+      "benchVacancyUsed": false,
+      "hud": {
+        "set": 19,
+        "hudDetected": true,
+        "gold": 12,
+        "hp": 92,
+        "level": 4,
+        "xp": {"current": 4, "needed": 10},
+        "rerollPrice": 2,
+        "xpPrice": 4,
+        "shopSlots": [
+          {"id": "elise", "price": 1},
+          {"id": "gnar", "price": 1},
+          {"id": "katarina", "price": 1},
+          {"id": "elise", "price": 1},
+          {"id": "kennen", "price": 1}
+        ]
+      }
+    },
+    {
+      "id": "full_board_rich_econ_xp_batch",
+      "description": "Full board (board=5 == level=5) with rich gold and plan_xp_batch=True (matches Live Normal runner xpClicks planning).",
+      "evidenceKind": "synthetic_fixture",
+      "layout": {
+        "boardCount": 5,
+        "benchSlots": [0, 2, 4]
+      },
+      "planXpBatch": true,
+      "benchVacancyUsed": false,
+      "hud": {
+        "set": 19,
+        "hudDetected": true,
+        "gold": 48,
+        "hp": 84,
+        "level": 5,
+        "xp": {"current": 8, "needed": 20},
+        "rerollPrice": 2,
+        "xpPrice": 4,
+        "shopSlots": [
+          {"id": "kayn", "price": 1},
+          {"id": "kobuko", "price": 1},
+          {"id": "varus", "price": 1},
+          {"id": "gragas", "price": 2},
+          {"id": "amumu", "price": 3}
+        ]
+      }
+    },
+    {
+      "id": "active_hold_zero_gold",
+      "description": "Complete HUD with 0 gold, full board, and 2-gold reroll: only active hold is legal (verifies proposal_hold vs abstain).",
+      "evidenceKind": "synthetic_fixture",
+      "layout": {
+        "boardCount": 4,
+        "benchSlots": [0]
+      },
+      "planXpBatch": false,
+      "benchVacancyUsed": false,
+      "hud": {
+        "set": 19,
+        "hudDetected": true,
+        "gold": 0,
+        "hp": 88,
+        "level": 4,
+        "xp": {"current": 2, "needed": 10},
+        "rerollPrice": 2,
+        "xpPrice": 4,
+        "shopSlots": [
+          {"id": "elise", "price": 1},
+          {"id": "gnar", "price": 1},
+          {"id": "katarina", "price": 1},
+          {"id": "kennen", "price": 1},
+          {"id": "kayn", "price": 1}
+        ]
+      }
+    },
+    {
+      "id": "bench_vacancy_blocks_buy",
+      "description": "1 gold and full board with all 9 bench floors occupied against synthetic BenchVacancy reference: buy_1..5 are masked out, forcing active hold with verifiedEmptyBenchSlots=[].",
+      "evidenceKind": "synthetic_fixture",
+      "layout": {
+        "boardCount": 4,
+        "benchSlots": [],
+        "benchFloorOccupied": true
+      },
+      "planXpBatch": false,
+      "benchVacancyUsed": true,
+      "hud": {
+        "set": 19,
+        "hudDetected": true,
+        "gold": 1,
+        "hp": 90,
+        "level": 4,
+        "xp": {"current": 2, "needed": 10},
+        "rerollPrice": 2,
+        "xpPrice": 4,
+        "shopSlots": [
+          {"id": "elise", "price": 1},
+          {"id": "gnar", "price": 1},
+          {"id": "katarina", "price": 1},
+          {"id": "kennen", "price": 1},
+          {"id": "kayn", "price": 1}
+        ]
+      }
+    },
+    {
+      "id": "free_reroll_zero_gold",
+      "description": "Zero gold with visible free reroll (rerollPrice=0) and full board: tests hold vs roll legality.",
+      "evidenceKind": "synthetic_fixture",
+      "layout": {
+        "boardCount": 4,
+        "benchSlots": [0]
+      },
+      "planXpBatch": false,
+      "benchVacancyUsed": false,
+      "hud": {
+        "set": 19,
+        "hudDetected": true,
+        "gold": 0,
+        "hp": 76,
+        "level": 4,
+        "xp": {"current": 2, "needed": 10},
+        "rerollPrice": 0,
+        "xpPrice": 4,
+        "shopSlots": [
+          {"id": "elise", "price": 1},
+          {"id": "gnar", "price": 1},
+          {"id": "katarina", "price": 1},
+          {"id": "kennen", "price": 1},
+          {"id": "kayn", "price": 1}
+        ]
+      }
+    },
+    {
+      "id": "single_unknown_price_slot1",
+      "description": "Slot 1 has unread price (None); exercises 0..7 price sweep and unknownPriceSlots handling.",
+      "evidenceKind": "synthetic_fixture",
+      "layout": {
+        "boardCount": 4,
+        "benchSlots": [0, 1]
+      },
+      "planXpBatch": false,
+      "benchVacancyUsed": false,
+      "hud": {
+        "set": 19,
+        "hudDetected": true,
+        "gold": 14,
+        "hp": 80,
+        "level": 4,
+        "xp": {"current": 2, "needed": 10},
+        "rerollPrice": 2,
+        "xpPrice": 4,
+        "shopSlots": [
+          {"id": "elise", "price": null},
+          {"id": "gnar", "price": 1},
+          {"id": "katarina", "price": 1},
+          {"id": "kennen", "price": 1},
+          {"id": "kayn", "price": 1}
+        ]
+      }
+    },
+    {
+      "id": "missing_hp_invariance",
+      "description": "HP unread (None); exercises 1..100 HP invariance sweep in frame_proposal.",
+      "evidenceKind": "synthetic_fixture",
+      "layout": {
+        "boardCount": 5,
+        "benchSlots": [0, 1]
+      },
+      "planXpBatch": false,
+      "benchVacancyUsed": false,
+      "hud": {
+        "set": 19,
+        "hudDetected": true,
+        "gold": 32,
+        "hp": null,
+        "level": 5,
+        "xp": {"current": 4, "needed": 20},
+        "rerollPrice": 2,
+        "xpPrice": 4,
+        "shopSlots": [
+          {"id": "elise", "price": 1},
+          {"id": "gnar", "price": 1},
+          {"id": "varus", "price": 1},
+          {"id": "gragas", "price": 2},
+          {"kind": "empty"}
+        ]
+      }
+    },
+    {
+      "id": "shop_perm_a",
+      "description": "Shop permutation A (same offers as shop_perm_b) to verify shared-offer determinism.",
+      "evidenceKind": "synthetic_fixture",
+      "layout": {
+        "boardCount": 5,
+        "benchSlots": [0, 1]
+      },
+      "planXpBatch": false,
+      "benchVacancyUsed": false,
+      "hud": {
+        "set": 19,
+        "hudDetected": true,
+        "gold": 10,
+        "hp": 90,
+        "level": 5,
+        "xp": {"current": 0, "needed": 20},
+        "rerollPrice": 2,
+        "xpPrice": 4,
+        "shopSlots": [
+          {"id": "viego", "price": 4},
+          {"id": "elise", "price": 1},
+          {"id": "amumu", "price": 3},
+          {"id": "elise", "price": 1},
+          {"kind": "empty"}
+        ]
+      }
+    },
+    {
+      "id": "shop_perm_b",
+      "description": "Shop permutation B (same offers as shop_perm_a in reversed order).",
+      "evidenceKind": "synthetic_fixture",
+      "layout": {
+        "boardCount": 5,
+        "benchSlots": [0, 1]
+      },
+      "planXpBatch": false,
+      "benchVacancyUsed": false,
+      "hud": {
+        "set": 19,
+        "hudDetected": true,
+        "gold": 10,
+        "hp": 90,
+        "level": 5,
+        "xp": {"current": 0, "needed": 20},
+        "rerollPrice": 2,
+        "xpPrice": 4,
+        "shopSlots": [
+          {"kind": "empty"},
+          {"id": "elise", "price": 1},
+          {"id": "amumu", "price": 3},
+          {"id": "elise", "price": 1},
+          {"id": "viego", "price": 4}
+        ]
+      }
+    },
+    {
+      "id": "abstain_missing_hud_undetected",
+      "description": "HUD not detected: MUST abstain with missing='standard Set 19 shop' (never active hold).",
+      "evidenceKind": "synthetic_fixture",
+      "layout": {
+        "boardCount": 4,
+        "benchSlots": [0]
+      },
+      "planXpBatch": false,
+      "benchVacancyUsed": false,
+      "hud": {
+        "set": 19,
+        "hudDetected": false,
+        "gold": 20,
+        "hp": 80,
+        "level": 4,
+        "xp": {"current": 2, "needed": 10},
+        "rerollPrice": 2,
+        "shopSlots": [
+          {"id": "elise", "price": 1},
+          {"id": "gnar", "price": 1},
+          {"id": "katarina", "price": 1},
+          {"id": "kennen", "price": 1},
+          {"id": "kayn", "price": 1}
+        ]
+      }
+    },
+    {
+      "id": "abstain_missing_two_unknown_prices",
+      "description": "Two shop slots have missing prices: MUST abstain with missing='shop slot identity or price'.",
+      "evidenceKind": "synthetic_fixture",
+      "layout": {
+        "boardCount": 4,
+        "benchSlots": [0]
+      },
+      "planXpBatch": false,
+      "benchVacancyUsed": false,
+      "hud": {
+        "set": 19,
+        "hudDetected": true,
+        "gold": 20,
+        "hp": 80,
+        "level": 4,
+        "xp": {"current": 2, "needed": 10},
+        "rerollPrice": 2,
+        "shopSlots": [
+          {"id": "elise", "price": null},
+          {"id": "gnar", "price": null},
+          {"id": "katarina", "price": 1},
+          {"id": "kennen", "price": 1},
+          {"id": "kayn", "price": 1}
+        ]
+      }
+    },
+    {
+      "id": "abstain_missing_economy",
+      "description": "Gold unread (None): MUST abstain with missing='economy or health'.",
+      "evidenceKind": "synthetic_fixture",
+      "layout": {
+        "boardCount": 4,
+        "benchSlots": [0]
+      },
+      "planXpBatch": false,
+      "benchVacancyUsed": false,
+      "hud": {
+        "set": 19,
+        "hudDetected": true,
+        "gold": null,
+        "hp": 80,
+        "level": 4,
+        "xp": {"current": 2, "needed": 10},
+        "rerollPrice": 2,
+        "shopSlots": [
+          {"id": "elise", "price": 1},
+          {"id": "gnar", "price": 1},
+          {"id": "katarina", "price": 1},
+          {"id": "kennen", "price": 1},
+          {"id": "kayn", "price": 1}
+        ]
+      }
+    }
+  ],
+  "publicVodSlice": {
+    "description": "Features-only (hud_input + pick) replay over the 7 public planning samples in m1-teacher-robin-rich.json. Does NOT exercise robin_inspection_layout.",
+    "evidenceKind": "public_vod_hand_read",
+    "eventsPath": "manifests/evidence/m1-teacher-robin-rich.json",
+    "eventsSha256": "65a740caa0a8f57459e76961adb9b6bbf973fa21b90feac6f33fe6ac06a2e6e6",
+    "windowsPath": "manifests/evidence/m1-robin-action-windows.json"
+  },
+  "historicalUnreproducibleRecords": [
+    {
+      "record": "tft-sim/results/fixed/real/play_v4_clone_v4.json",
+      "missingArtifact": "clone_v4_seed0.pt",
+      "producerScript": "tft-sim/scripts/bc_v4.py",
+      "set": 17,
+      "status": "historical_only_missing_weights",
+      "note": "Tracked JSON is the only surviving record; weights file was not found on the dev machine and is not in Git."
+    },
+    {
+      "record": "tft-sim/results/fixed/real/play_v4_clone_scr.json",
+      "missingArtifact": "clone_v4_seed0.pt",
+      "producerScript": "tft-sim/scripts/bc_v4.py",
+      "set": 17,
+      "status": "historical_only_missing_weights",
+      "note": "Same missing clone_v4_seed0.pt weights as play_v4_clone_v4.json."
+    },
+    {
+      "record": "M4 local round-2 clone-43 rows (seeds 420000-420099)",
+      "missingArtifact": "clone43_ep40_seed0.pt (sha256 3dc6141c74e604739341686ba7488699f1bb7ef5349db14b6cb0979a7579a0a4)",
+      "producerScript": "tft-sim/scripts/clone17_eval.py",
+      "set": 17,
+      "status": "local_only_not_live_hud",
+      "note": "Separate Set 17 simulator checkpoint (not the Set 19 Live HUD student); weights and w6 training shards are local-only."
+    }
+  ]
+}
