@@ -65,12 +65,16 @@ def check_invariants(state, decisions):
         if entry["status"] == "issue":
             assert not waiting, "issued while a step was still waiting"
             waiting = True
-        elif entry["status"] in ("confirmed", "done", "cancel"):
+        elif entry["status"] in ("confirmed", "done", "cancel", "stop"):
             waiting = False
     assert len(trace_hash(state)) == 64
 
 
+TEST_RECEIPT_TIMEOUT_MS = 1500  # các ca cũ viết cho hạn 1500 ms; hạn mặc định hiện là 3000
+
+
 def checked(intent, plan, frames, receipts=None, **kw):
+    kw.setdefault("receipt_timeout_ms", TEST_RECEIPT_TIMEOUT_MS)
     state, decisions = run(intent, plan, frames, receipts, **kw)
     check_invariants(state, decisions)
     return state, decisions
@@ -411,6 +415,120 @@ def test_bench_runs_out_at_third_buy():
                                {1: [rc(0, "buy_1", 250, slot=1)], 3: [rc(1, "buy_2", 450, slot=2)]})
     assert state.closed == "bench_full"
     assert state.issued == (0, 1)
+
+
+# ---- rà của Codex (25e13e085d, e9b669f608): XP đúng +4, phần dư, slot, hạn 3000 ms ----------
+
+def test_xp_buy_that_gains_one_xp_instead_of_four_cancels():
+    frames = [fr(200, world(20)), fr(300, world(16, xp=(3, 10)))]
+    state, decisions = checked(xp_intent(1), fr(100, world(20)), frames,
+                               {1: [rc(0, "level", 250, intent="x1")]})
+    assert decisions[1].reason == "hud_wrong_change"
+    assert state.closed == "hud_wrong_change"
+
+
+def test_gold_down_eight_with_xp_up_eight_cancels():
+    # Dấu hiệu gửi lặp hai lần: vàng giảm 8 trong khi một lượt mua giá 4.
+    frames = [fr(200, world(20)), fr(300, world(12, xp=(10, 10)))]
+    state, decisions = checked(xp_intent(1), fr(100, world(20)), frames,
+                               {1: [rc(0, "level", 250, intent="x1")]})
+    assert decisions[1].reason == "hud_wrong_change"
+
+
+def test_xp_level_up_with_wrong_remainder_cancels():
+    frames = [fr(200, world(20, xp=(9, 10))), fr(300, world(16, xp=(0, 10), level=6))]
+    state, decisions = checked(xp_intent(1), fr(100, world(20, xp=(9, 10))), frames,
+                               {1: [rc(0, "level", 250, intent="x1")]})
+    assert decisions[1].reason == "hud_wrong_change"
+    assert state.closed == "hud_wrong_change"
+
+
+def test_xp_total_exactly_needed_levels_up_with_zero_remainder():
+    frames = [fr(200, world(20, xp=(6, 10))), fr(300, world(16, xp=(0, 10), level=6))]
+    state, decisions = checked(xp_intent(1), fr(100, world(20, xp=(6, 10))), frames,
+                               {1: [rc(0, "level", 250, intent="x1")]})
+    assert statuses(decisions) == ["issue", "stop"]
+    assert state.closed == "level_up"
+    assert state.issued == (0,)
+
+
+def test_needed_changed_without_level_change_cancels():
+    frames = [fr(200, world(20)), fr(300, world(16, xp=(6, 12)))]
+    state, decisions = checked(xp_intent(1), fr(100, world(20)), frames,
+                               {1: [rc(0, "level", 250, intent="x1")]})
+    assert decisions[1].reason == "hud_wrong_change"
+
+
+def test_level_up_stops_the_xp_batch_before_the_next_buy():
+    frames = [
+        fr(200, world(20, xp=(9, 10), level=5)),
+        fr(300, world(16, xp=(3, 10), level=6)),
+        fr(400, world(16, xp=(3, 10), level=6)),
+    ]
+    state, decisions = checked(xp_intent(3, cap=9), fr(100, world(20, xp=(9, 10), level=5)),
+                               frames, {1: [rc(0, "level", 250, intent="x1")]})
+    assert statuses(decisions) == ["issue", "stop", "closed"]
+    assert state.closed == "level_up"
+    assert state.issued == (0,)
+    assert state.next_index == 1 and state.pending is None
+
+
+def test_xp_step_with_offer_id_or_other_price_is_rejected():
+    with pytest.raises(ValueError):
+        new_state(Intent("x2", ROUND, (Step("level", 4, "Q"),), 9), fr(100, world(20)))
+    with pytest.raises(ValueError):
+        new_state(Intent("x3", ROUND, (Step("level", 5),), 9), fr(100, world(20)))
+
+
+def test_buy_receipt_without_slot_cancels():
+    frames = [fr(200, world(10)), fr(300, world(8, sold=(0,)))]
+    state, _ = checked(buy_intent((1,)), fr(100, world(10)), frames, {1: [rc(0, "buy_1", 250)]})
+    assert state.closed == "receipt_wrong_step"
+    assert state.issued == (0,)
+
+
+def test_xp_receipt_with_a_slot_cancels():
+    frames = [fr(200, world(20)), fr(300, world(16, xp=(6, 10)))]
+    state, _ = checked(xp_intent(1), fr(100, world(20)), frames,
+                       {1: [rc(0, "level", 250, slot=1, intent="x1")]})
+    assert state.closed == "receipt_wrong_step"
+
+
+def test_receipt_after_deadline_does_not_confirm_even_if_hud_matches():
+    frames = [fr(200, world(10)), fr(1800, world(8, sold=(0,)))]
+    state, decisions = checked(buy_intent((1,)), fr(100, world(10)), frames,
+                               {1: [rc(0, "buy_1", 1750, slot=1)]})
+    assert "confirmed" not in statuses(decisions)
+    assert state.closed == "receipt_missing"
+    assert state.trace[-1]["rx"] == ["late_ok"]
+    assert state.pending is not None and state.pending.step == 0
+
+
+def test_hud_change_captured_at_the_deadline_is_not_accepted():
+    frames = [fr(200, world(10)), fr(1700, world(8, sold=(0,)))]
+    state, decisions = checked(buy_intent((1,)), fr(100, world(10)), frames,
+                               {1: [rc(0, "buy_1", 250, slot=1)]})
+    assert "confirmed" not in statuses(decisions)
+    assert state.closed == "hud_unchanged"
+
+
+def test_default_receipt_timeout_is_3000_ms():
+    frames = [fr(200, world(10)), fr(1700, world(10)), fr(3199, world(10))]
+    state, decisions = run(buy_intent((1,)), fr(100, world(10)), frames)
+    check_invariants(state, decisions)
+    assert statuses(decisions) == ["issue", "await_receipt", "await_receipt"]
+    assert state.closed is None
+    state, decisions = run(buy_intent((1,)), fr(100, world(10)), frames + [fr(3200, world(10))])
+    check_invariants(state, decisions)
+    assert state.closed == "receipt_missing"
+
+
+def test_default_timeout_accepts_a_receipt_at_2998_ms():
+    frames = [fr(200, world(10)), fr(3199, world(8, sold=(0,)))]
+    state, decisions = run(buy_intent((1,)), fr(100, world(10)), frames,
+                           {1: [rc(0, "buy_1", 3198, slot=1)]})
+    check_invariants(state, decisions)
+    assert state.closed == "done"
 
 
 # ---- determinism and import scan --------------------------------------------------------
