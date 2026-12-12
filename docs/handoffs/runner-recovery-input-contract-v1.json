@@ -1,0 +1,21 @@
+{
+  "schema": "tft.runner.recovery_input.v1",
+  "metrics_v3_sha256_lf": "20e643cc1d5e207b9624e06ee3b0ab9563a1de98585647f642248c04a303d465",
+  "scope": "Synthetic verification only. This contract grants no permission to run real replays.",
+  "dev_replay": {
+    "row": "Positive integer argument or the same positive integer on every event. Reject mixed, partial or conflicting rows.",
+    "frame_map": "Explicit per row. Only the map authorizes a match. If frameKey is also present it must be valid and agree with the mapped value."
+  },
+  "keys": {
+    "row_line_fullmatch_ascii": "([1-9][0-9]*):(0|[1-9][0-9]*)",
+    "sources": ["eye_labels", "frame_to_label_key values", "frameKey"],
+    "trim_whitespace": false,
+    "cross_row_single_stream": "reject even without an explicit synthetic row",
+    "synthetic": "Allow nonempty simple fixture IDs without a colon or surrounding whitespace. Structured row:line keys are always canonical.",
+    "multi_row": "Validate each map in its own row, including mappings for rows without events."
+  },
+  "receipt": {
+    "sources": ["liveReceipt", "pbeReceipt"],
+    "actionFrame": "Absent or null never matches. If present and non-null require a nonnegative integer excluding bool on every receipt."
+  }
+}

@@ -532,3 +532,94 @@ def test_v3_strict_confirmed_manifest_sha_clock_and_privacy(tmp_path):
     dumped = json.dumps(dev_rep)
     assert "C:\\\\" not in dumped and "/home/" not in dumped and "Users" not in dumped
     assert classify_event_blocking({"frame": 0, "planningBlocked": "custom_block"}) == "other_planning_blocked"
+
+
+@pytest.fixture
+def fake_replay(tmp_path):
+    manifest = tmp_path / "synthetic.json"
+    manifest.write_bytes(b'{"synthetic":true}\n')
+    return dict(dataset_kind="dev_replay", manifest_path=manifest,
+                expected_manifest_sha256=sha256_lf_file(manifest))
+
+
+def _input_event(frame=1, **more):
+    return dict(frame=frame, captureMonotonicSeconds=float(frame), **more)
+
+
+def test_source_row_required_even_with_consistent_label_keys(fake_replay):
+    options = dict(**fake_replay, eye_labels={"900:0": "khong_ro"}, frame_to_label_key={1: "900:0"})
+    with pytest.raises(ValueError, match="source row"):
+        evaluate_recovery_stream([_input_event()], **options)
+    with pytest.raises(ValueError, match="Mixed events"):
+        evaluate_recovery_stream([_input_event(row=900), _input_event(2)], row=900, **options)
+    with pytest.raises(ValueError, match="disagrees"):
+        evaluate_recovery_stream([_input_event(row=901)], row=900, **options)
+    for row, event in ((900, _input_event()), (None, _input_event(row=900, frameKey="900:0"))):
+        report = evaluate_recovery_stream([event], row=row, **options)
+        assert report["row"] == 900
+        assert report["key_alignment"]["matched_events"] == 1
+        assert report["eye_accounting"]["eye_unverified_total"] == 1
+        assert report["eye_accounting"]["eye_verified_frames"] == 0
+
+
+@pytest.mark.parametrize("key", ["900:01", "0900:1", "0:1", "900:١", "900:1\n", " 900:1", "900:1 "])
+@pytest.mark.parametrize("source", ["label", "map", "event", "event_with_map", "wrapper", "unused_row"])
+def test_reject_noncanonical_key_at_every_source(fake_replay, key, source):
+    if source in ("wrapper", "unused_row"):
+        with pytest.raises(ValueError, match="row|padded"):
+            evaluate_recovery_rows(
+                [], eye_labels={key: "chuan_bi"} if source == "wrapper" else {},
+                frame_to_label_key_by_row={900: {1: key}} if source == "unused_row" else {},
+                **fake_replay,
+            )
+        return
+    event = _input_event(row=900)
+    if source.startswith("event"):
+        event["frameKey"] = key
+    options = dict(**fake_replay, frame_to_label_key={1: key if source == "map" else "900:1"})
+    if source == "event":
+        options = {}  # synthetic path without a map
+    with pytest.raises(ValueError, match="row|padded"):
+        evaluate_recovery_stream(
+            [event], eye_labels={key if source == "label" else "900:1": "chuan_bi"}, **options,
+        )
+
+
+@pytest.mark.parametrize("key", ["901:1", "900:2"])
+def test_frame_key_cannot_be_hidden_by_map(fake_replay, key):
+    with pytest.raises(ValueError, match="row|conflicts"):
+        evaluate_recovery_stream([_input_event(frameKey=key)], row=900,
+                                 frame_to_label_key={1: "900:1"}, **fake_replay)
+
+
+def test_implicit_row_cannot_mix_sources():
+    with pytest.raises(ValueError, match="Cross-row"):
+        evaluate_recovery_stream([_input_event()], eye_labels={"901:1": "chuan_bi"},
+                                 frame_to_label_key={1: "900:1"})
+    with pytest.raises(ValueError, match="Cross-row"):
+        evaluate_recovery_stream([_input_event(frameKey="901:1")], eye_labels={"900:1": "chuan_bi"})
+
+
+@pytest.mark.parametrize("field", ["liveReceipt", "pbeReceipt"])
+@pytest.mark.parametrize("bad", [True, False, 1.0, "1", -1])
+def test_reject_bad_action_even_without_dispatch(field, bad):
+    with pytest.raises(ValueError, match="actionFrame"):
+        evaluate_recovery_stream([_input_event(**{field: {"confirmed": True, "actionFrame": bad}})])
+
+
+def test_input_hash_per_row_and_null_action(fake_replay):
+    events = [_input_event(row=900, liveReceipt={"actionFrame": None}, pbeReceipt={}),
+              _input_event(row=901, pbeReceipt={"actionFrame": 0})]
+    report = evaluate_recovery_rows(events, frame_to_label_key_by_row={
+        900: {1: "900:0"}, 901: {1: "901:0"}}, **fake_replay)
+    assert report["rows_evaluated"] == 2
+    for item in [report, *report["by_row"].values()]:
+        assert item["input_contract_sha256"] == "86fd4ce6a965e8ca37fe99c409988d0b726b12598263e0c4abf670d97af9e8f4"
+        assert item["metrics_spec_sha256"] == sha256_lf_file(METRICS_SPEC_V3_PATH)
+
+
+def test_unmapped_valid_key_does_not_supply_a_match(fake_replay):
+    result = evaluate_recovery_stream([_input_event(row=900, frameKey="900:0")],
+                                      eye_labels={"900:0": "chuan_bi"}, frame_to_label_key={}, **fake_replay)
+    assert result["key_alignment"]["unmatched_events"] == 1
+    assert result["eye_accounting"]["eye_verified_frames"] == 0

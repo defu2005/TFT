@@ -86,7 +86,9 @@ VALID_AUGMENT_SOURCES = frozenset({
     "augment_visible_fallback",
 })
 AUGMENT_TARGET_RE = re.compile(r"^augment:[123]$")
-DEV_LABEL_KEY_RE = re.compile(r"^(\d+):(\d+)$")
+INPUT_CONTRACT = METRICS_SPEC_V3_PATH.with_name("runner-recovery-input-contract-v1.json")
+INPUT_CONTRACT_SHA256 = "86fd4ce6a965e8ca37fe99c409988d0b726b12598263e0c4abf670d97af9e8f4"
+DEV_LABEL_KEY_RE = re.compile(r"([1-9][0-9]*):(0|[1-9][0-9]*)", re.ASCII)
 SHA256_HEX_RE = re.compile(r"^[0-9a-f]{64}$")
 AUGMENT_RESOLVED_STATUSES = frozenset({"panel_resolved", "matches_proposal"})
 
@@ -95,6 +97,16 @@ def sha256_lf_file(path: Path | str) -> str:
     """Return lowercase hex SHA-256 of a file after CRLF -> LF normalization."""
     raw = Path(path).read_bytes().replace(b"\r\n", b"\n")
     return hashlib.sha256(raw).hexdigest()
+
+
+def _input_contract_hash() -> str:
+    raw = INPUT_CONTRACT.read_bytes().replace(b"\r\n", b"\n")
+    digest = hashlib.sha256(raw).hexdigest()
+    if digest != INPUT_CONTRACT_SHA256:
+        raise ValueError("Recovery input contract SHA-256 mismatch")
+    if json.loads(raw)["keys"]["row_line_fullmatch_ascii"] != DEV_LABEL_KEY_RE.pattern:
+        raise ValueError("Input contract and label key parser disagree")
+    return digest
 
 
 def load_metrics_spec(path: Path | str | None = None) -> tuple[dict[str, Any], str]:
@@ -142,6 +154,9 @@ def _validate_positive_row(value: Any, *, context: str) -> int:
 
 
 def _validate_confirmed(receipt: Mapping[str, Any], index: int) -> bool | None:
+    action = receipt.get("actionFrame")
+    if action is not None and (type(action) is not int or action < 0):
+        raise ValueError(f"Event[{index}] receipt actionFrame must be a nonnegative integer or null")
     if "confirmed" not in receipt or receipt["confirmed"] is None:
         return None
     val = receipt["confirmed"]
@@ -260,7 +275,8 @@ def _matching_receipt(event: Mapping[str, Any], dispatched_frame: int | None) ->
         return None
     for key in ("liveReceipt", "pbeReceipt"):
         rec = event.get(key)
-        if isinstance(rec, Mapping) and rec.get("actionFrame") == dispatched_frame:
+        if (isinstance(rec, Mapping) and type(rec.get("actionFrame")) is int
+                and rec["actionFrame"] == dispatched_frame):
             return rec
     return None
 
@@ -378,8 +394,10 @@ def _parse_frame_key_int(raw_key: int | str) -> int:
 
 
 def _check_label_key_row_match(label_key: str, stream_row: int | None, *, require_row_line: bool) -> None:
-    m = DEV_LABEL_KEY_RE.match(label_key)
-    if require_row_line and not m:
+    if not isinstance(label_key, str) or not label_key or label_key.strip() != label_key:
+        raise ValueError("Invalid or padded label key")
+    m = DEV_LABEL_KEY_RE.fullmatch(label_key)
+    if (require_row_line or ":" in label_key) and not m:
         raise ValueError(f"Label key must match '<row>:<line>', got {label_key!r}")
     if m and stream_row is not None and int(m.group(1)) != stream_row:
         raise ValueError(
@@ -399,7 +417,7 @@ def _normalize_frame_to_label_map(
         frame_int = _parse_frame_key_int(rk)
         if type(lk) is not str or not lk.strip():
             raise ValueError(f"Invalid label key target for frame {frame_int}: {lk!r}")
-        lk_str = lk.strip()
+        lk_str = lk
         _check_label_key_row_match(lk_str, stream_row, require_row_line=require_row_line)
         if frame_int in normalized:
             raise ValueError(f"Duplicate frame key {frame_int} in frame_to_label_key")
@@ -412,7 +430,11 @@ def _normalize_frame_to_label_map(
     return normalized
 
 
-def _resolve_stream_row(events: Sequence[Mapping[str, Any]], explicit_row: int | None) -> int | None:
+def _resolve_stream_row(
+    events: Sequence[Mapping[str, Any]], explicit_row: int | None, *,
+    require_row: bool, labels: Mapping[str, str] | None,
+    frame_map: Mapping[int | str, str] | None,
+) -> int | None:
     validated_explicit = (
         _validate_positive_row(explicit_row, context="row")
         if explicit_row is not None
@@ -440,7 +462,22 @@ def _resolve_stream_row(events: Sequence[Mapping[str, Any]], explicit_row: int |
                 f"Explicit row={validated_explicit} disagrees with event row={single_event_row}"
             )
         return single_event_row
-    return validated_explicit
+    if validated_explicit is not None:
+        return validated_explicit
+    if require_row:
+        raise ValueError("dev_replay requires an explicit positive source row")
+    # A synthetic single-row fixture can omit its row, but all structured
+    # keys across the three input channels must refer to one row.
+    inferred = None
+    for keys in (labels or {}, (frame_map or {}).values(), (e.get("frameKey") for e in events)):
+        for key in keys:
+            match = DEV_LABEL_KEY_RE.fullmatch(key) if isinstance(key, str) else None
+            if match:
+                prefix = int(match.group(1))
+                if inferred is not None and inferred != prefix:
+                    raise ValueError("Cross-row label key in a synthetic stream")
+                inferred = prefix
+    return inferred
 
 
 def _eye_status_for_decision(eye: str | None) -> str:
@@ -501,8 +538,12 @@ def evaluate_recovery_stream(
             "dev_replay requires explicit frame_to_label_key separating runner frame from row:line label key"
         )
 
-    stream_row = _resolve_stream_row(events, row)
+    stream_row = _resolve_stream_row(
+        events, row, require_row=dataset_kind == "dev_replay",
+        labels=eye_labels, frame_map=frame_to_label_key,
+    )
     _, spec_sha256 = load_metrics_spec(spec_path)
+    input_contract_sha256 = _input_contract_hash()
     require_row_line = dataset_kind == "dev_replay"
 
     labels: dict[str, str] = {}
@@ -590,17 +631,15 @@ def evaluate_recovery_stream(
         seen_runner_frames.add(frame_id)
 
         # Resolve explicit label key (no index fallback, no many-to-one key reuse).
+        raw_fk = event.get("frameKey")
+        if raw_fk is not None:
+            _check_label_key_row_match(raw_fk, stream_row, require_row_line=require_row_line)
         if normalized_frame_map is not None:
             lkey = normalized_frame_map.get(frame_id)
+            if raw_fk is not None and lkey is not None and raw_fk != lkey:
+                raise ValueError(f"Event[{idx}] frameKey conflicts with explicit map")
         else:
-            raw_fk = event.get("frameKey")
-            if raw_fk is not None:
-                if type(raw_fk) is not str or not raw_fk.strip():
-                    raise ValueError(f"Event[{idx}] has invalid frameKey: {raw_fk!r}")
-                lkey = raw_fk.strip()
-                _check_label_key_row_match(lkey, stream_row, require_row_line=require_row_line)
-            else:
-                lkey = str(frame_id)
+            lkey = raw_fk if raw_fk is not None else str(frame_id)
 
         if lkey is not None:
             if lkey in used_label_keys:
@@ -905,6 +944,7 @@ def evaluate_recovery_stream(
     return {
         "schema": "tft.runner.recovery_report.v3",
         "metrics_spec_sha256": spec_sha256,
+        "input_contract_sha256": input_contract_sha256,
         "dataset_kind": dataset_kind,
         "row": stream_row,
         "manifest_sha256": verified_manifest_sha,
@@ -982,6 +1022,7 @@ def evaluate_recovery_rows(
         dataset_kind, manifest_path, expected_manifest_sha256
     )
     _, spec_sha256 = load_metrics_spec(spec_path)
+    input_contract_sha256 = _input_contract_hash()
 
     # Group events strictly by explicit positive int row (preserving order within each row).
     grouped_events: dict[int, list[Mapping[str, Any]]] = {}
@@ -1006,7 +1047,9 @@ def evaluate_recovery_rows(
                 raise ValueError(
                     f"frame_to_label_key_by_row[{r_id}] must be a per-row mapping, not flat {type(inner).__name__}"
                 )
-            per_row_maps[r_id] = inner
+            per_row_maps[r_id] = _normalize_frame_to_label_map(
+                inner, stream_row=r_id, require_row_line=True,
+            )
     elif dataset_kind == "dev_replay":
         raise ValueError("dev_replay requires explicit per-row frame_to_label_key_by_row")
 
@@ -1015,7 +1058,7 @@ def evaluate_recovery_rows(
     if eye_labels is not None:
         for k, v in eye_labels.items():
             key_str = str(k)
-            m = DEV_LABEL_KEY_RE.match(key_str)
+            m = DEV_LABEL_KEY_RE.fullmatch(key_str)
             if not m:
                 raise ValueError(
                     f"Multi-row eye_labels key must match '<row>:<line>', got {key_str!r}"
@@ -1051,6 +1094,7 @@ def evaluate_recovery_rows(
     return {
         "schema": "tft.runner.recovery_rows_report.v3",
         "metrics_spec_sha256": spec_sha256,
+        "input_contract_sha256": input_contract_sha256,
         "dataset_kind": dataset_kind,
         "manifest_sha256": verified_manifest_sha,
         "row_order": row_order,
