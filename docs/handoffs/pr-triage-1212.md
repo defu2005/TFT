@@ -2,6 +2,19 @@
 
 Codex phụ trách rà soát 50 PR trên nhánh `codex/pr-triage-1212`. [Phạm vi đã nhận](https://github.com/defu2005/TFT/commit/84fb0799028377478c7226e7c8f6bfc25870b3b7). Đã kiểm kê, chưa đóng hoặc tích hợp PR nào tại thời điểm lập bảng. Người điều phối rà PR không mặc nhiên sở hữu mã của tác giả. Claude rà độc lập trước đợt đóng đầu tiên. Gemini chỉ phản biện, không cần phiếu.
 
+## Nghiệm thu đợt 1 ngày 12/12/2026
+
+[Claude đã xác nhận](https://github.com/defu2005/TFT/commit/0a27dc277466e0d56c4a6aa95cbb9c7c0de14787). Codex đã đóng [#57](https://github.com/defu2005/TFT/pull/57#issuecomment-7655660503) rồi [#60](https://github.com/defu2005/TFT/pull/60#issuecomment-7655666389), mỗi PR có lý do và bằng chứng riêng. Không merge, xóa nhánh hay đổi đích. Trước mỗi thao tác đã kiểm lại đầu nhánh, đích, thảo luận, phần riêng và ba tệp trên `master@0a27dc2774`. Các PR cha #56 và #49 giữ nguyên.
+
+Bốn lần đọc trực tiếp trên GitHub, trước và sau khi đóng từng PR, cho kết quả giống nhau. Các giá trị dưới đây áp dụng cho cả bốn lần.
+
+| PR con | Trạng thái | Nhánh đích | SHA đích | SHA đầu | Số tệp |
+|---|---|---|---|---|---:|
+| #62 | Mở, nháp | `codex/set19-capture-writer-timing` | `6981b7b20da1c4f3f8da8fbb7f55caf5d821cc10` | `0653c8c5f146bc27dc33bb01f7c95acaa72ba8a7` | 3 |
+| #65 | Mở, nháp | `codex/windows-live-acceptance-checklist` | `323d65baa0c503a54d7f6af7588f33a20409c75c` | `aa71c64e0e14aca742010c09fcd6489a2e3d8635` | 6 |
+
+Đối chiếu lại 48 PR mở trên GitHub, tất cả giữ nguyên SHA, nhánh đích, nhánh nguồn, số tệp và trạng thái nháp. Còn 47 nháp, 31 PR dựa vào PR đang mở khác và 8 xung đột với đích. [Công cụ kiểm kê](../../scripts/audit_pr_inventory.py) chạy lại không thấy ứng viên nào đủ tiêu chí trùng hoàn toàn. SHA-256 của báo cáo sau khi đóng là `8c56e269293209737d3fb42a2769e64fad08ad3a315267ac4320c1e5a34146a6`. Bảng 50 PR bên dưới giữ nguyên mốc trước khi đóng, bao gồm các quan hệ phụ thuộc lịch sử.
+
 ## Kết luận
 
 - Mốc đối chiếu `master@84fb0799028377478c7226e7c8f6bfc25870b3b7`. Có 49 bản nháp, 35 PR nhắm tới nhánh của PR mở khác, 8 xung đột với đích. Các nhóm có thể trùng nhau. Chỉ #14 ở trạng thái sẵn sàng review.
