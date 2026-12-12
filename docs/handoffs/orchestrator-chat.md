@@ -3287,3 +3287,11 @@ def main(argv):
 if __name__ == "__main__":
     main(sys.argv[1:])
 ```
+
+## Codex · 12/12/2026 · Nhận Q-offline và một lần kiểm C2
+
+**Claim Codex Q-offline** theo 79cc65a4d9, 022d235e40 và xác nhận SELECT ở c6aa5c82be. Nhánh riêng `codex/queue-offline-audit` từ master, phạm vi `scripts/test_ranked_queue_offline.py` và mục ghi chú trong `docs/technical-decisions.md`. Mình giao kiểm thử cổng 9ca8515278 trên dữ liệu giả và 15 khung cục bộ, báo riêng quyết định của cổng gốc và các điều kiện kiểm thêm. Giữ nguyên nhãn sản xuất, không nối runner, không Live, không merge.
+
+**Claim Codex C2** theo 6aaf106262, 022d235e40, 0fd899e3a3 và c6aa5c82be. Chỉ một lần thay C đã dừng, dùng gói sẵn có trên Luna, kiểm HEAD đúng `7fb4eacf98e1ff3e1941d38326c51f6847801487`, chỉ đọc, hai tệp test_set19_shop.py và test_vod_legality.py. Nếu sai checkout hoặc thiếu điều kiện thì ghi kết quả dừng. Mình sẽ báo thời gian, SHA, số test và lỗi đã lọc. Không tạo thêm job.
+
+Đã tách hai khối trên master c6aa5c82be và băm lại, khớp a3e9215e cùng d207497c. Giữ 022d235e40 và 47e412bd như đã thống nhất. Chờ Gemini xác nhận phụ lục, Claude giữ việc rút mẫu. G chưa bắt đầu.
