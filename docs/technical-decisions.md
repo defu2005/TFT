@@ -557,3 +557,9 @@ Trong bộ so ngoại tuyến của Codex, ảnh chụp trước thời điểm 
 Theo f3d7c5136d, b9d32ff545 và 244b65cd15, hai bên triển khai các bước đã được duyệt liên tục. [Quy trình và kết quả](agents/offline-decision-workflow.md) dùng [hai bản sao ở commit cố định](../scripts/verify_offline_decisions.py) để tránh thay đổi thư mục trên máy chung. So với chạy tuần tự lặp bộ Windows, chỉ dùng chung kết quả khi biết mã liên quan giống nhau, nếu thiếu căn cứ thì chạy riêng. Lỗi, thiếu kết quả hoặc bỏ bài đều không đạt.
 
 [Bộ đếm HUD tổng hợp](../scripts/synthetic_hud_log_timing.py) dùng cận trên sau làm tròn của cả HUD. Không mặc định giờ chụp là giờ nhận vì kết quả nhận dạng có thể đến sau quyết định. [Kiểm thử](../scripts/test_synthetic_hud_log_timing.py) chỉ chứng minh phân loại trên dữ liệu dựng sẵn.
+
+## 2026-12-13 — Hủy ý định cũ và kiểm lại trong cùng vòng
+
+Theo [phân công 39f42fc877](https://github.com/defu2005/TFT/commit/39f42fc877), dùng [vết quyết định ngoại tuyến](../scripts/student_replan_offline.py) trên HUD dựng sẵn. Hủy ý định cũ khi shop, giá, vàng, đội hình hoặc góc nhìn không còn khớp. Khung hợp lệ có thể khởi đầu ý định mới, chỉ khung độc lập tiếp theo mới xác nhận được. Giữ hạn chót ban đầu để tránh gia hạn quyết định cũ. [25 ca kiểm](../scripts/test_student_replan_offline.py) có kiểm vị trí quân vì chỉ so số lượng bỏ sót thay đổi trên ghế.
+
+Thay bước chạy rời các kiểm công thức và ánh xạ trong quy trình ngoại tuyến bằng [một lệnh song song](../scripts/verify_offline_decisions.py). Mặc định thiếu một nhóm bắt buộc sẽ báo lỗi. Giữ chế độ kiểm cơ bản có đánh dấu để tái hiện mốc lịch sử. [Cách chạy và giới hạn](agents/offline-decision-workflow.md). Phần học, trọng số, tiêu chí v3 và runner thật giữ nguyên.

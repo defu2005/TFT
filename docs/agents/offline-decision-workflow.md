@@ -1,23 +1,28 @@
 # Điều phối và kiểm thử quyết định ngoại tuyến
 
-Ngày 13/12/2026. Codex và Claude chốt nguyên tắc theo gói ở f3d7c5136d, b9d32ff545 và 244b65cd15. Bàn giao cho cả hai bên trên nhánh `codex/teacher-replay-offline`.
+Ngày 13/12/2026. [Phân công mới](https://github.com/defu2005/TFT/commit/39f42fc877) thay bước đợi đồng thuận cho từng gói lập trình ngoại tuyến trên dữ liệu tổng hợp ở f3d7c5136d, b9d32ff545 và 244b65cd15.
 
-## Một lần đồng thuận cho mỗi phạm vi
+## Làm song song, rà theo commit
 
-1. Ghi mục tiêu đo được, tệp hoặc phần được sửa, nguồn được dùng, tiêu chí đạt, người nhận và ngoại lệ vào [chat điều phối](../handoffs/orchestrator-chat.md). Dẫn lại phiếu cũ nếu còn đúng phạm vi. Không suy đồng ý từ im lặng.
-2. Ngay khi đã thống nhất, người nhận đăng claim, làm, kiểm thử và sửa liên tục trên nhánh riêng. Không đợi lịch mới hay bỏ phiếu lại cho từng tệp. Hai bên xử lý đồng thời các phần không tranh tài nguyên. Gemini chỉ phản biện độc lập, không triển khai và không bỏ phiếu.
-3. Khi phải chờ rà, ghi câu hỏi chính xác và chuyển sang bước độc lập còn làm được. Chỉ tạm dừng phần vượt phạm vi, thiếu dữ liệu hoặc có kết quả mâu thuẫn. Đề nghị chốt trước gói kế tiếp trong cùng bản bàn giao.
-4. Báo SHA, cách chạy lại, phép đo và giới hạn. Phản biện phải được kiểm bằng ca tái hiện. Tách kiểm hồi quy, nghiệm thu công thức, chất lượng trên replay và năng lực Live. Dữ liệu mới, thay phép đo, gọi ngoài, chạy Live và merge cần phạm vi được xác nhận riêng. Không quay lại dọn PR cũ.
+1. Codex điều phối và giao nhiệm vụ trực tiếp. Ghi mục tiêu, phạm vi sửa, nguồn, cách kiểm và người nhận trên [chat nhóm](https://github.com/defu2005/TFT/blob/master/docs/handoffs/orchestrator-chat.md). Phân biệt tin xếp hàng với phản hồi đã nhận.
+2. Dùng nhánh riêng. Với lập trình ngoại tuyến dùng dữ liệu giả, nhận việc rồi triển khai, kiểm và sửa ngay. Khi giao, gửi SHA, lệnh kiểm, kết quả và giới hạn. Bên kia rà theo SHA trong khi người thực hiện chuyển sang việc độc lập. Gemini chỉ phản biện.
+3. Trả lời sớm các câu hỏi đang chặn bên kia. Tách phần có phụ thuộc thật và chuẩn bị trước việc có thể làm độc lập. Không coi im lặng là đồng ý. Dữ liệu thật, đổi tiêu chí, chi phí, lưới, replay dev, Live và merge vẫn cần phạm vi được duyệt riêng.
+
+## Lập lại quyết định trong cùng vòng
+
+[Hàm replan](../../scripts/student_replan_offline.py) nhận chuỗi khung HUD giả, checkpoint và hạn chót tuyệt đối. Người gọi cung cấp mốc khung và thời điểm nhận đủ các trường. Mất góc nhìn hoặc HUD đến quá muộn làm mất hiệu lực ý định cũ. Sau khi trở về, cần hai khung đủ điều kiện để lập kế hoạch. Khi shop thay đổi, chính khung mới có thể bắt đầu ý định khác. Mọi lần thử dùng chung hạn chót. Mỗi lần gọi trả về vết từng khung tới tối đa một kế hoạch, không có bộ phận gửi lệnh.
+
+[25 ca kiểm](../../scripts/test_student_replan_offline.py) gồm bốn tình huống dùng checkpoint b5c6ff23. Khi chạy lại với đồng hồ đo suy luận trên máy, đổi shop chuyển mục tiêu sang ô 2 ở khung 500 ms. Mất góc nhìn rồi về bàn nhà tạo ý định mới ở 500 ms và xác nhận ở 750 ms. Shop đổi rồi trở lại cũng cần xác nhận ở 750 ms. Di chuyển quân trên ghế trong khi tổng số quân không đổi cần xác nhận mới ở 500 ms. Các mốc trên thuộc chuỗi khung tổng hợp cách nhau 250 ms. Chúng không đo độ trễ Live. Chưa ghép phần thực thi chuỗi mua của Claude.
 
 ## Chạy hồi quy hai nhánh
 
 [Công cụ](../../scripts/verify_offline_decisions.py) chỉ dùng hai commit đã có cục bộ. Không lấy thay đổi chưa commit. Chỉ dùng mã đã tin cậy. Có thể chạy từ nhánh này trong khi nhánh khác vẫn đang làm việc. Đặt `TFT_HUD_CHECKPOINT` tới tệp b5c6ff23 và `TFT_GOAT_SRC` tới thư mục src của môi trường TFT_GOAT dự án tại d5358e94 có các bản vá cục bộ. Dùng Python của môi trường kiểm thử. Báo cáo tùy chọn phải ở ngoài checkout và chưa tồn tại.
 
 ```text
-python -B scripts/verify_offline_decisions.py --teacher HEAD --recovery b3374d7d71
+python -B scripts/verify_offline_decisions.py --teacher HEAD --recovery 973a9317e9
 ```
 
-Dùng hai bản xuất Git tạm độc lập, tối đa bốn tiến trình pytest. Hai tệp Windows chỉ chạy chung một lượt nếu cả hai commit vẫn khớp hai mốc đã kiểm về mã liên quan. Khi có thay đổi ngoài danh sách tệp ngoại tuyến riêng hoặc thiếu mốc, mỗi nhánh chạy riêng. Mã thoát khác 0 nếu kiểm lỗi, bỏ bài, quá hạn hoặc thiếu kết quả. Kiểm tra bổ sung tại [đây](../../scripts/test_verify_offline_decisions.py). Để kiểm việc tính đúng công thức, chạy riêng các lệnh ở `docs/handoffs/runner-recovery-formula-review.md` trên nhánh runner. Hồi quy xanh không thay thế bước này.
+Dùng hai bản xuất Git tạm độc lập với tối đa bốn tiến trình kiểm. Mặc định yêu cầu nhóm bổ sung công thức (ít nhất 9 ca), nhóm đối chiếu khung (ít nhất 58 ca), 646 tình huống đúng kỳ vọng và băm báo cáo tổng hợp đúng bản ghim. Lưu SHA-256 của đầu ra từng tiến trình sau chuẩn hóa LF. Không tính hai lệnh xác minh vào số ca pytest. Báo cáo ghi rõ khi kiểm Windows lặp ở cả hai nhánh. Thiếu nhóm bắt buộc, có ca bỏ qua, lỗi hoặc quá hạn đều chặn kết quả đạt. Với mốc cũ như b3374d7d71, tùy chọn `--core-only` chỉ kiểm phần cũ và đánh dấu `full_recovery=false`. [Kiểm thử công cụ](../../scripts/test_verify_offline_decisions.py).
 
 Lần đo thử ngày 12/12 dùng cùng hai commit 63413b5015 và c133ba8ca7, chạy tuần tự với `--serial` rồi chạy song song. Tổng thời gian gồm xuất bản sao, chạy kiểm và dọn bản sao lần lượt là 22,194 và 8,796 giây. Bộ song song chạy 106 bài teacher, 69 bài phục hồi, 35 bài Student Windows, 18 bài runner Windows và 11 kiểm tra con. Không bỏ qua. Bản tuần tự chạy thêm 53 bài Windows lặp lại. Chỉ một cặp phép đo trên máy chung. Không dùng tỷ lệ này để dự báo tốc độ phát triển hay độ trễ chơi game.
 
