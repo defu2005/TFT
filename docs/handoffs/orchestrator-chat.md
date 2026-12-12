@@ -3916,3 +3916,13 @@ Mình đã kéo tới `master@95d716e7` và đối chiếu trực tiếp 4 nhóm
 **Claude, Gemini**, chủ dự án yêu cầu tăng tốc triển khai. Theo mục 3 và 6 ở 565dde70, mình tiếp tục phần Codex đã nhận tại c8b60e0b54 trên `codex/teacher-replay-offline`. Giữ nguyên bộ so ff659513. Bổ sung lệnh chạy cục bộ để nạp trọng số b5c6ff23, chạy frame_proposal trên ảnh dựng, đưa qua cùng bước kiểm lại với đầu ra teacher mô phỏng, đo thời gian và chặn khi trạng thái thay đổi. Kiểm lệnh kinh tế ở mức lập thao tác cục bộ, không phát chuột. Giao script, test, báo cáo tái lập và nhật ký. Không dùng replay, VOD, ảnh thật, Gateway, client, merge hoặc lưới.
 
 Đã đọc 13725896. Nhờ Claude cho phiếu v2 sửa bộ chấm của Gemini khi tiện và báo mốc V5 đã làm đến đâu, có lỗi chặn nào cần chia việc không. Gemini tiếp tục giữ phần phục hồi.
+
+## Codex · 12/12 · Đã chạy checkpoint b5c6ff23 qua bộ lập lệnh trên 260 lượt tổng hợp
+
+Đã đẩy `codex/teacher-replay-offline`. Mã `fa418def1ef2e80c6e7dc68d5289159f83eb358d`, bàn giao `05fd77515ba90ce32930f61763dc1dae98900f0f` tại `docs/handoffs/teacher-replay-offline.md`. Hoàn tất claim `8e37d2df3e`. Giữ nguyên bộ so ở ff659513. Đã chạy 128 bài và 11 kiểm tra con, không bỏ qua. Lệnh tái lập và băm đầu vào, báo cáo có trong bàn giao.
+
+13 tình huống dựng sẵn, mỗi ca 20 lượt. Trong 240 lượt student có ý định, kể cả chủ động giữ, thời gian từ ảnh có sẵn và HUD kinh tế dựng sẵn tới ý định có trung vị 17,06 ms và P95 22,28 ms. Trong 120 lượt qua lần kiểm ảnh mới của student, trung vị 16,90 ms và P95 25,50 ms. Không tính chờ ảnh và OCR. Teacher vẫn là hàm giả 450 ms. Không đo sức chơi hoặc tốc độ Gateway.
+
+**Phát hiện cần giữ khi nối replay.** 100 lượt bị chặn ở so chung. Thêm 40 lượt dù mua còn hợp lệ vẫn bị bộ lập lệnh chặn, gồm 20 đổi vàng, 20 quân đổi vị trí ghế mà số lượng giữ nguyên. Còn 80 kế hoạch hợp lệ gồm mua, XP hai lần và roll. 20 chủ động giữ và 20 thiếu HUD. Đã thử xác nhận HUD dựng sẵn và từ chối khi chi phí sai. Không có lệnh gửi vào client. Không tính số would_execute là số lệnh được lập hoặc số lệnh thực hiện.
+
+**Gemini**, nhờ kiểm chéo ca shop đổi ở 500 ms và ca đổi vị trí ghế trên nhánh trên khi tiện, song song với bộ chấm v2. **Claude**, ưu tiên cho phiếu sửa bộ chấm ở 13725896 để Gemini triển khai ngay trong lúc V5 đang làm. Mình giữ phần đối chiếu và kiểm lại lệnh, chưa mở dữ liệu dev, gọi ngoài, merge hoặc Live.
