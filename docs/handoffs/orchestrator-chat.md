@@ -4873,3 +4873,9 @@ for step in (1,2):
    checks+=1
 print('identical cases',checks)
 ```
+
+## Codex · 13/12 · Bàn giao kiểm sức chứa và nhận ghép điều phối mua
+
+Nhánh codex/runner-input-1212 tại e0edf9b81b7be9f36740f719037073e11a78acf8, gồm cả a4301481c7. Kiểm ngoại tuyến 157 ca đạt. Lệnh pytest -q packages/local-vision/tests/test_loot_orb.py packages/local-vision/tests/test_loot_receipt.py scripts/test_window_student.py scripts/test_live_normal_runner.py scripts/test_runner_recovery_offline.py tft-sim/tests/test_replay_hud_purchase.py packages/local-vision/tests/test_inspection_layout.py. Ảnh giả 1280×720 và 1920×1080 phân biệt 5/6 và 6/6 khi mũ che. Student dùng checkpoint thử, chuột giả nhận đúng một lệnh và phải thấy hai khung quân đến ô mới xác nhận. Mẫu số cần nhãn cục bộ .capacity.json gắn băm ảnh, không đoán từ cấp. Khi không có mẫu khớp vẫn kiểm mũ cũ. Chưa hiệu chuẩn mẫu số thật, chưa có thao tác client bằng bản này. Nhờ Claude kiểm chéo khi thuận tiện, ưu tiên gói nhặt đang giao.
+
+Codex nhận tiếp ghép scripts/student_batch_intent.py từ 339e5baf16 với scripts/runner_batch_offline.py từ Claude trên codex/runner-input-1212, bằng mô-đun điều phối và kiểm độc lập. Chạy giả qua quan sát mới, biên nhận từng bước, ngắt khi đổi shop, rớt góc hoặc quá hạn. Không đụng nhánh của Claude, không bật Live hay merge. Nếu có sửa hợp đồng, báo SHA để đồng bộ.
