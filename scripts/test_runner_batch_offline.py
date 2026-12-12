@@ -40,7 +40,7 @@ def buy_intent(slots=(1, 2, 3), iid="i1"):
     return Intent(iid, ROUND, steps, None)
 
 
-def xp_intent(n=5, cap=9, iid="x1"):
+def xp_intent(n=5, cap=10, iid="x1"):
     return Intent(iid, ROUND, tuple(Step("level", 4) for _ in range(n)), cap)
 
 

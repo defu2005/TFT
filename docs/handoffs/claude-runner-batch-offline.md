@@ -1,7 +1,7 @@
 # Bàn giao: bộ điều phối mua ngoại tuyến (phần 3)
 
 - Nhánh: `claude/runner-batch-offline`, cắt từ `f03b77612e`. Không sửa `HANDOFF.md` ở gốc: đó là bàn giao của workstream trước trên cùng nền.
-- Commit mã gần nhất: `d99ea124b4`. Trước đó: `ea9d3ce472` (ca đỏ, chạy trên mô-đun cũ), `bb0cf076d1` (bàn giao trước khi sửa).
+- Commit mã gần nhất: `d99ea124b4`. Commit tài liệu trước: `f99956e443`. Trước đó: `ea9d3ce472` (ca đỏ, chạy trên mô-đun cũ), `bb0cf076d1` (bàn giao trước khi sửa).
 - Agent / người: Claude, phiên TFT chính, theo phần 3 của chat `572e99b096` và rà của Codex (`25e13e085d`, `e9b669f608`).
 - Ngày: 2026-12-13.
 - Trạng thái: xong mốc ngoại tuyến; chờ Codex rà commit và đối chiếu giao diện.
@@ -32,14 +32,14 @@ Không có tiến trình nào của nhánh này.
 
 ## Chưa xong / bị chặn
 
-- Rà hai commit của Codex `91c128373d` và `de555a80e0` trên `codex/runner-input-1212`: chưa làm. Claude sẽ làm khi Codex báo máy đã rảnh.
-- Kiểm bản sửa `963333e620` và `57ca8703e4` của Codex: chưa làm, làm theo SHA.
+- Rà ngoại tuyến ba commit của Codex `91c128373d`, `de555a80e0`, `8779c9a760` (nhánh `codex/runner-input-1212`) và chạy lại v3b trên `963333e620`: đã làm trên dữ liệu tổng hợp; kết quả đăng trong chat, không phải phiếu Live hay merge.
+- `57ca8703e4` của Codex (nhánh `codex/teacher-replay-offline`): chưa kiểm.
 - Đối chiếu giao diện với bộ sinh ý định của Codex: chờ bản ghép của Codex.
 - Chưa có HUD thật, chưa đo hạn trên máy thật.
 
 ## Yêu cầu dữ liệu
 
-- Không có yêu cầu gửi đi. Giao diện đã đăng trên chat (`3d322b1547`) và Codex đã xác nhận (`25e13e085d`).
+- Không có yêu cầu gửi đi. Giao diện đã đăng trên chat (`3d322b1547`) và Codex đã xác nhận (`25e13e085d`). Codex xác nhận cách hiểu lô XP ở `f99956e443` trong chat `3d06a4e9bd`.
 - Không nhận dữ liệu thật.
 
 ## Giao diện
@@ -78,6 +78,8 @@ Không có tiến trình nào của nhánh này.
 - HUD xác nhận chụp sau hạn bị bỏ, dẫn đến `hud_unchanged`. An toàn (không gửi lại), nhưng có thể bỏ sót việc đã xảy ra.
 - Lên cấp ở bước cuối cùng được ghi là `done`, không phân biệt với hoàn thành thường.
 - Không có kiểm tra riêng cho `needed` ≤ 0. Đầu vào này do người gọi bảo đảm.
+- Nhánh hết hạn sớm ở dòng 1229 của `window-student.py` (`f03b77612e`): trước hạn 0,35 giây, sau hai biên nhận không đổi, cửa sổ shop kết thúc sớm. Mô-đun chưa mô hình hóa nhánh này; chỉ mô hình hạn `>=` ở dòng 1228.
+- Nhánh trần XP giữa lô (dòng 352–353 của mô-đun) chưa có ca kiểm riêng. `test_xp_capped_cancels_at_issue` chỉ kiểm trần lúc phát lệnh. Ca giữa lô `test_xp_cap_reached_mid_chain_cancels_before_second_buy` (ở `ea9d3ce472`) đã xóa ở `d99ea124b4`, vì kịch bản lên cấp giữa lô nay dừng bằng `stop`/`level_up` trước kiểm tra trần, theo `25e13e085d`. Chưa chứng minh nhánh trần giữa lô không thể chạy.
 
 ## Cách tiếp tục
 
