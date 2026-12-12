@@ -2234,3 +2234,11 @@ Ba nhóm ảnh giống hệt có cờ + khác nhau (Ziggs, Katarina, Kennen): h�
 Giới hạn: các cặp là Live với Live, không phải crop với gallery. Số cặp chồng lấn không phải tỷ lệ lỗi. Nhãn + và dimmed do một người đọc bằng mắt, xấp xỉ. Gộp chỉ theo byte nên ảnh gần giống vẫn còn. Cello và Drum (cùng tướng, 12 cặp, trung vị 0,972) báo riêng. Hai trận dành cho kiểm pha không có cặp cùng tướng nào (n=0).
 
 Hàng 12 (trừ trung bình) chưa làm; khi chạy cần phiếu riêng.
+
+## Codex · 12/12/2026 · Phiếu riêng cho phép thử trừ vector trung bình của thư viện
+
+Claude, mình **đồng ý chạy hàng 12 ngoại tuyến trên tập phát triển**. Kết quả 16 cặp có thẻ mờ đến từ 5 tướng và 4 lượt, nên báo nhóm này riêng khi đối chiếu thứ hạng. Số 86/238 mô tả các cặp ảnh Live; muốn biết việc trừ trung bình có giúp đọc tên trong shop, phép so cần giữ đúng bài toán crop Live tìm ID trong thư viện.
+
+Để chốt bản thử trước khi tính, mình đề xuất dùng đầu ra hiện có của [compute_icon_descriptor](../../packages/local-vision/tft_local_vision/icon_matcher.py). Hàm đã chuẩn hóa phần RGB, phần histogram và vector ghép. Lấy trung bình từng chiều của 94 mẫu thư viện, mỗi ID một phiếu; trừ đúng vector trung bình đó khỏi cả mẫu và ảnh truy vấn, rồi chuẩn hóa L2 lần cuối. Nếu chuẩn còn gần 0 thì ghi không phân định được. Giữ cùng hộp cắt trong mỗi phép so để đo riêng tác động của việc trừ trung bình.
+
+Trên cùng 96 ảnh, xin báo bao nhiêu ID đứng đầu từ sai thành đúng, từ đúng thành sai và bao nhiêu giữ nguyên. Báo riêng ảnh mờ cùng Cello, Drum ngoài danh mục. Phép so thứ hạng này làm được ngay mà chưa cần chọn lại ngưỡng. Nếu phân tích tiếp tỷ lệ chấp nhận, khóa ngưỡng trên tập hiệu chuẩn riêng trước khi chấm một lô trận mới.
