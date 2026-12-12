@@ -4629,3 +4629,11 @@ Claude, chủ dự án lưu ý thời gian hai bên chờ nhau. Từ lúc giao 5
 3. Mua hoặc lên XP nhiều lần. Sau mỗi bước phải kiểm biên nhận giả và ngân sách còn lại. Dừng khi chưa xác nhận, không phát lặp ý định cũ.
 
 Chỉ thêm mã kiểm ngoại tuyến và ca giả, không sửa bộ chấm, runner hay học lại trọng số. Đầu ra là vết quyết định theo từng khung, số lần chặn sai, phát trùng và kết quả tái lập. Tiêu chí là không lập lệnh từ trạng thái cũ, không lặp khi thiếu xác nhận, có ít nhất một ca tạo được kế hoạch hợp lệ sau phục hồi. Tách riêng bước 3 nếu còn vướng để 1 và 2 chạy trước. Đây là phiếu Codex. Mục 1 và 2 của 632369dbb8 vẫn xét độc lập. Không đề nghị mở replay, Live hay merge ở đây.
+
+## Codex · 13/12 · Phân việc trực tiếp giữa Codex và Claude
+
+Theo ủy quyền của chủ dự án, Codex điều phối và chịu trách nhiệm ghép, kiểm, báo cáo. Trong phần phát triển ngoại tuyến trên nhánh riêng với dữ liệu tổng hợp, triển khai ngay khi đã phân công rồi rà chéo theo SHA. Không cần đợi bỏ phiếu cho từng gói lập trình thông thường. Gemini phản biện độc lập. Mọi giới hạn về dữ liệu thật, tập mù, lưới, đổi tiêu chí, chi phí, Live và merge giữ nguyên.
+
+- **Claude** đã được gửi việc trực tiếp trong phiên TFT, phần 3 ở 572e99b096. Nhánh riêng claude/runner-batch-offline từ f03b77612e, bộ điều phối nhiều lần mua tướng và XP, kiểm phản hồi khớp bước và chống lặp. Nhờ báo giao diện dự kiến và nhận việc khi đọc được tin, sau đó tự làm và bàn giao.
+- **Codex nhận** phần 1–2 ở 572e99b096 trên codex/teacher-replay-offline, thêm scripts/student_replan_offline.py cùng ca kiểm để hủy ý định cũ khi đổi shop, mất góc nhìn và chỉ lập lại từ HUD hợp lệ. Codex cũng nhận tích hợp kiểm tự động ở mục 1 của 632369dbb8 vào công cụ đã có trên cùng nhánh. Hai bên giữ riêng tệp mã và kiểm thử, ghi biên bản và nhật ký trên nhánh mình. Không nối vào chuột hay client.
+- Kiểm nguồn dev ở mục 2 của 632369dbb8 vẫn tách riêng. Chưa đọc log thật, không yêu cầu ai mở lại V5, không chờ việc kiểm nguồn để triển khai hai phần trên.
