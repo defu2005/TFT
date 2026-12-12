@@ -535,3 +535,7 @@ Runner Windows trên master hiện nhận diện Normal ở bước bắt đầu
 ## 2026-12-12 — Kiểm đầu vào bộ chấm phục hồi ngoại tuyến
 
 Codex tiếp quản theo [phân công của chủ dự án](https://github.com/defu2005/TFT/commit/f367237a40ba45448f1dc49770c2e8548f863c3c). Chọn [hợp đồng có mã băm riêng](handoffs/runner-recovery-input-contract-v1.json) để so sánh được với ba đặc tả đã công bố. Sửa trực tiếp v3 sẽ làm đổi mốc đối chiếu. Tự cắt khoảng trắng, suy hàng từ nhãn replay hoặc coi True bằng 1 có thể gán nhầm bằng chứng. [Bộ chấm](../scripts/runner_recovery_metrics.py) kiểm cả nguồn khóa phụ khi có bản đồ tường minh và chỉ ghi nhận biên nhận bằng số nguyên hợp lệ. [Ca hồi quy](../scripts/test_runner_recovery_offline.py) và [bàn giao kết quả tổng hợp](handoffs/runner-input-1212.md).
+
+## 2026-12-13 — Tách kiểm hồi quy khỏi nghiệm thu công thức v3
+
+Giữ nguyên bộ chấm ở c133ba8ca7. [Phép kiểm tái lập](../scripts/verify_recovery_synthetic.py) phát hiện thay đổi so với mốc đã băm. Dùng thêm [bảng kiểm độc lập](../scripts/verify_recovery_formulas.py) vì khớp kết quả trước chưa chứng minh công thức đúng. [Biên bản](handoffs/runner-recovery-formula-review.md) ghi bốn trường hợp bỏ sót dấu hiệu chuyển bàn và 18 trường hợp phụ thuộc cách hiểu vòng mất điều khiển. Chờ chốt phạm vi xử lý trước khi thay đổi phép đo.
