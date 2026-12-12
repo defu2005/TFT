@@ -40,15 +40,53 @@ class BenchVacancy:
         return tuple(slots)
 
 
+def _robin_highlight_mask(image, bounds):
+    box = tuple(round(n * image.width / 1280) for n in bounds)
+    tile = image.crop(box).convert("RGB")
+    r, g, b = np.asarray(tile, dtype=np.int16).transpose(2, 0, 1)
+    return (g > 170) & (b > 220) & (b-r > 50) & (g-r > 10)
+
+
 def robin_capacity_highlight(image):
     """Detect the blue helmet highlight on the Robin 16:9 planning HUD."""
     if image.width * 9 != image.height * 16:
         return False
-    box = tuple(round(n * image.width / 1280) for n in (500, 146, 585, 206))
-    tile = image.crop(box).convert("RGB")
-    r, g, b = np.asarray(tile, dtype=np.int16).transpose(2, 0, 1)
-    highlight = (g > 170) & (b > 220) & (b-r > 50) & (g-r > 10)
-    return float(highlight.mean()) >= .04
+    return float(_robin_highlight_mask(image, (500, 146, 585, 206)).mean()) >= .04
+
+
+class RobinCapacitySample:
+    """One labelled open fraction. Never extrapolate a new count from partial digits."""
+
+    @staticmethod
+    def _parts(image):
+        return tuple(_robin_highlight_mask(image, (left, 146, right, 212))
+                     for left, right in ((596, 650), (650, 697), (697, 756)))
+
+    def __init__(self, reference, used, limit):
+        if (reference.width * 9 != reference.height * 16 or reference.width < 1280
+                or type(used) is not int or type(limit) is not int or not 0 <= used < limit <= 9):
+            raise ValueError("Invalid open capacity label for a single-digit Robin HUD")
+        self.size = reference.size
+        self.used, self.limit = used, limit
+        self.parts = self._parts(reference)
+        if any(not .035 <= part.mean() <= .70 for part in self.parts):
+            raise ValueError("Missing or obscured capacity glyph")
+        # A visible slash must run from bottom left to top right.
+        y, x = np.nonzero(self.parts[1])
+        if (np.ptp(y) < .45 * self.parts[1].shape[0] or np.ptp(x) < .20 * self.parts[1].shape[1]
+                or np.corrcoef(x, y)[0, 1] > -.75):
+            raise ValueError("Invalid capacity separator")
+        targets = robin_inspection_layout(reference)["targets"]
+        if sum(key.startswith("hex:") for key in targets) != used:
+            raise ValueError("Reference roster disagrees with capacity label")
+
+    def matches(self, image):
+        if image.size != self.size:
+            return False
+        # Check each glyph independently. An unchanged slash and limit must not
+        # hide a tiny 5 -> 6 stroke, nor may a dim full-board outline match.
+        return all(np.count_nonzero(a & b) >= .97 * np.count_nonzero(a | b)
+                   for a, b in zip(self.parts, self._parts(image)))
 
 
 def robin_inspection_layout(image):

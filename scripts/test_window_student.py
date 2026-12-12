@@ -1037,3 +1037,154 @@ def test_normal_first_purchase_receipt_arms_history_without_another_roster_frame
     assert guard.observe(empty) is None
     guard.receipt({"status": "matches_proposal", "proposedTarget": "shop:1"})
     assert guard.observe(empty) == "roster_disappeared"
+
+
+def _capacity_scene(tmp_path):
+    import hashlib
+    import json
+    from tft_local_vision.inspection_layout import robin_inspection_layout
+
+    frame = Image.new("RGB", (1280, 720))
+    draw = ImageDraw.Draw(frame)
+    for point in ((20, 20), (40, 40), (500, 350)):
+        draw.point(point, fill="gray")
+    draw.rectangle((898, 480, 938, 482), fill="lime")
+    for x in (310, 410, 510, 610, 710):
+        draw.rectangle((x-20, 290, x+20, 292), fill="lime")
+    draw.line([(642, 159), (610, 159), (610, 177), (642, 177), (642, 199), (610, 199)],
+              fill="cyan", width=6)
+    draw.line([(687, 156), (661, 204)], fill="cyan", width=6)
+    draw.line([(737, 159), (705, 159), (705, 199), (737, 199), (737, 177), (705, 177)],
+              fill="cyan", width=6)
+    ref = tmp_path/"sample.png"
+    frame.save(ref)
+    label = ref.with_suffix(".capacity.json")
+    data = dict(version=1, referenceSha256=hashlib.sha256(ref.read_bytes()).hexdigest(), used=5, limit=6)
+    label.write_text(json.dumps(data))
+    args = module.student_parser().parse_args([
+        "--planning-reference", str(ref), "--view-box", "18", "18", "23", "23",
+        "--phase-box", "38", "38", "43", "43", "--empty-hex-box", "480", "330", "520", "370",
+        "--live-normal-recover"])
+    decision = dict(proposal="field_1", boardCandidates=5, benchCandidates=1,
+                    rosterTargets=sorted(robin_inspection_layout(frame)["targets"]))
+    return frame, label, data, args, decision
+
+
+def test_capacity_fraction_requires_all_glyphs_roster_and_fresh_agreement(tmp_path):
+    import json
+    from tft_local_vision.inspection_layout import robin_inspection_layout
+
+    frame, label, data, args, decision = _capacity_scene(tmp_path)
+    anchors, choices = module.planning_targets(args)
+    assert anchors.calibrations[0]["openCapacity"] == [5, 6]
+    label.unlink()  # Already pinned before entering the lobby.
+    destination, plan = module.select_field_destination(choices, frame, decision)
+    assert plan["status"] == "planned" and plan["gesture"]["executed"] is False
+    assert plan["capacityEvidence"] == {"source": "fraction", "used": 5, "limit": 6}
+    profile = json.loads(module.PROFILE.read_text())
+    def verify(fresh):
+        return module.verify_field_refresh(fresh, frame, plan, destination, decision, profile, anchors.check)
+
+    assert verify(frame.copy())["status"] == "planned"
+    for box in [(607, 179, 613, 199), (701, 177, 708, 198), (650, 145, 697, 210),
+                (598, 145, 755, 210), (18, 18, 22, 22), (38, 38, 42, 42), (480, 330, 520, 370)]:
+        changed = frame.copy()
+        # Complete 6/6, change the limit, hide slash or fraction, lose view, phase or cell.
+        ImageDraw.Draw(changed).rectangle(box, fill="cyan" if box[0] == 607 else "black")
+        assert verify(changed)["status"] == "replan", box
+    fewer = frame.copy()
+    ImageDraw.Draw(fewer).rectangle((280, 280, 340, 300), fill="black")
+    stale = dict(decision, boardCandidates=4, rosterTargets=sorted(robin_inspection_layout(fewer)["targets"]))
+    assert destination.plan(fewer, stale)["status"] == "replan"
+    assert destination.plan(frame, dict(decision, boardCandidates=4))["status"] == "replan"
+    assert verify(fewer)["status"] == "replan"
+    switched = frame.copy()
+    ImageDraw.Draw(switched).rectangle((500, 146, 585, 206), fill="cyan")
+    ImageDraw.Draw(switched).rectangle((598, 145, 755, 210), fill="black")
+    assert verify(switched)["reason"] == "field_capacity_changed"
+    _, unlabelled = module.planning_targets(args)
+    assert unlabelled[0].plan(frame, decision)["reason"] == "board_capacity_unverified"
+
+
+def test_capacity_labels_reject_full_malformed_and_mismatched_references(tmp_path):
+    import hashlib
+    import json
+    import pytest
+
+    frame, label, data, args, decision = _capacity_scene(tmp_path)
+    for change in (dict(used=True), dict(limit=6.0), dict(version=True), dict(used=4),
+                   dict(used=6), dict(limit=5), dict(referenceSha256="f"*64)):
+        label.write_text(json.dumps({**data, **change}))
+        with pytest.raises(ValueError, match="capacity"):
+            module.planning_targets(args)
+    ImageDraw.Draw(frame).rectangle((598, 145, 755, 210), fill="cyan")
+    frame.save(args.planning_reference)
+    data["referenceSha256"] = hashlib.sha256(args.planning_reference.read_bytes()).hexdigest()
+    label.write_text(json.dumps(data))
+    with pytest.raises(ValueError, match="capacity"):
+        module.planning_targets(args)
+    args.live_normal_recover = False
+    assert module.planning_targets(args)[1][0].plan(frame, decision)["status"] == "replan"
+
+
+def test_student_normal_fraction_dispatch_once_then_require_two_landings(tmp_path, monkeypatch, capsys):
+    """Exercise the real proposal and receipt loop with pixels, a toy checkpoint and a fake mouse."""
+    import json
+    import numpy as np
+    import pbe_mouse
+    from contextlib import nullcontext
+
+    frame, label, data, args, _ = _capacity_scene(tmp_path)
+    transit = frame.copy()
+    ImageDraw.Draw(transit).rectangle((898, 480, 938, 482), fill="black")
+    landed = transit.copy()
+    draw = ImageDraw.Draw(landed)
+    draw.rectangle((480, 315, 520, 317), fill="lime")
+    draw.rectangle((598, 145, 755, 210), fill="black")
+    sent = []
+    post = iter([transit, landed, landed])
+    capture = SimpleNamespace(hwnd=1, pid=2, lost=False, same_window=lambda: True,
+                              read=lambda: next(post, landed) if sent else frame)
+    monkeypatch.setattr(module.runpy, "run_path", lambda _: {"WindowCapture": lambda *_: capture})
+    monkeypatch.setattr(pbe_mouse, "PbeMouse", lambda *_a, **_kw: SimpleNamespace(
+        dispatch=lambda plan, size: sent.append(plan)))
+    checkpoint = tmp_path/"student.npz"
+    w, v = np.zeros((15, 32)), np.zeros((32, 26))
+    w[0, 0] = v[0, 17] = 1
+    np.savez(checkpoint, w=w, v=v)
+    hud = dict(set=19, hudDetected=True, rerollPrice=2, gold=0, level=6, xp={"current": 0},
+               hp=100, shopSlots=[{"id": "yunara", "price": 1}]*5)
+    monkeypatch.setattr(module, "open_reader", lambda _: nullcontext(lambda _, **kw: hud.copy()))
+    module.main(argv=["--window-handle", "1", "--checkpoint", str(checkpoint), "--samples", "7",
+                      "--self-planning", "--planning-reference", str(args.planning_reference),
+                      "--view-box", "18", "18", "23", "23", "--phase-box", "38", "38", "43", "43",
+                      "--empty-hex-box", "480", "330", "520", "370", "--live-normal-recover",
+                      "--live-normal-single-action", "--evidence-dir", str(tmp_path/"events")])
+    rows = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    assert len(sent) == 1, [(r.get("decision"), r.get("fieldPlan"), r.get("missing")) for r in rows]
+    assert sent[0]["capacityEvidence"] == dict(source="fraction", used=5, limit=6)
+    assert sent[0]["gesture"]["events"][-1]["at"] == [500, 350]
+    assert [r["decisionSource"] for r in rows if r.get("executed")] == ["checkpoint"]
+    assert [r["fieldOutcome"]["status"] for r in rows if "fieldOutcome" in r] == [
+        "waiting", "waiting", "matches_proposal"]
+    assert [r["liveReceipt"]["confirmed"] for r in rows if "liveReceipt" in r] == [True]
+
+
+def test_capacity_reference_does_not_rescale_or_match_an_altered_glyph(tmp_path):
+    from tft_local_vision.inspection_layout import RobinCapacitySample
+    import pytest
+    frame = _capacity_scene(tmp_path)[0]
+    large = frame.resize((1920, 1080), Image.Resampling.NEAREST)
+    sample = RobinCapacitySample(large, 5, 6)
+    assert sample.matches(large)
+    assert not sample.matches(frame)
+    assert not sample.matches(large.point(lambda v: v//3))
+    overlay = large.copy()
+    ImageDraw.Draw(overlay).rectangle((750, 220, 878, 310), fill="white")
+    assert sample.matches(overlay)
+    ImageDraw.Draw(overlay).rectangle((910, 269, 920, 299), fill="cyan")
+    assert not sample.matches(overlay)
+    ImageDraw.Draw(large).rectangle((975, 219, 1045, 317), fill="black")
+    ImageDraw.Draw(large).line([(990, 231), (1030, 302)], fill="cyan", width=8)
+    with pytest.raises(ValueError, match="separator"):
+        RobinCapacitySample(large, 5, 6)

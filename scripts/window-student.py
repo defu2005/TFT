@@ -300,7 +300,8 @@ class UnionBenchVacancy:
 class FieldDestination:
     """One operator-labeled empty board cell in the planning reference."""
 
-    def __init__(self, reference, box, capacity_box=None, *, allow_lighting_shift=False, anchors=None):
+    def __init__(self, reference, box, capacity_box=None, *, allow_lighting_shift=False, anchors=None,
+                 capacity_samples=()):
         x, y, right, bottom = box
         if not (0 <= x < right <= reference.width and 0 <= y < bottom <= reference.height):
             raise ValueError("Field destination outside reference")
@@ -308,6 +309,7 @@ class FieldDestination:
         self.box = box
         self.point = [(x+right)//2, (y+bottom)//2]
         self.capacity_box = capacity_box
+        self.capacity_samples = capacity_samples
         self.anchors = anchors
         self.allow_lighting_shift = allow_lighting_shift
         self.capacity_cue = None
@@ -327,15 +329,23 @@ class FieldDestination:
         from tft_local_vision.inspection_layout import robin_capacity_highlight, robin_inspection_layout
         if self.anchors is not None and self.anchors.check(image):
             return {"status": "replan", "reason": "empty_hex_unverified"}
-        if self.capacity_cue is None:
-            has_capacity = robin_capacity_highlight(image)
-        else:
+        if self.capacity_cue is not None:
             # Match colored pixels, including brightness, so a dark full-board
             # helmet cannot validate a reference with the same silhouette.
             has_capacity = (image.size == self.size and not ImageChops.difference(
                 self.capacity_cue, image.crop(self.capacity_box).convert("RGB")).getbbox())
-        if not has_capacity:
-            return {"status": "replan", "reason": "board_capacity_unverified"}
+            if not has_capacity:
+                return {"status": "replan", "reason": "board_capacity_unverified"}
+            evidence = {"source": "exact_crop"}
+        else:
+            readings = {(s.used, s.limit) for s in self.capacity_samples if s.matches(image)}
+            if len(readings) == 1:
+                used, limit = readings.pop()
+                evidence = {"source": "fraction", "used": used, "limit": limit}
+            elif not readings and robin_capacity_highlight(image):
+                evidence = {"source": "helmet"}
+            else:
+                return {"status": "replan", "reason": "board_capacity_unverified"}
         if image.size != self.size:
             return {"status": "replan", "reason": "empty_hex_unverified"}
         current = image.crop(self.box).convert("RGB")
@@ -354,12 +364,17 @@ class FieldDestination:
             return {"status": "replan", "reason": "empty_hex_unverified"}
         if sorted(targets) != decision.get("rosterTargets"):
             return {"status": "replan", "reason": "field_roster_changed"}
+        if evidence["source"] == "fraction":
+            count = sum(k.startswith("hex:") for k in targets)
+            if count != evidence["used"] or decision.get("boardCandidates") != count:
+                return {"status": "replan", "reason": "board_capacity_unverified"}
         bench = sorted((k for k in targets if k.startswith("bench:")), key=lambda k: int(k.split(":")[1]))
         index = int(decision["proposal"].removeprefix("field_")) - 1
         if not 0 <= index < len(bench):
             return {"status": "replan", "reason": "field_source_missing"}
         targets["hex:destination"] = self.point
-        return {"status": "planned", "gesture": plan_gesture(layout,"position",bench[index],"hex:destination")}
+        return {"status": "planned", "capacityEvidence": evidence,
+                "gesture": plan_gesture(layout,"position",bench[index],"hex:destination")}
 
 
 
@@ -382,7 +397,7 @@ def local_hex_labels(reference_path, digest):
 
 def planning_targets(args):
     """Load only explicitly labelled cells. A planning frame is not a blank board."""
-    from tft_local_vision.inspection_layout import robin_inspection_layout
+    from tft_local_vision.inspection_layout import RobinCapacitySample, robin_inspection_layout
 
     paths = [args.planning_reference, *args.additional_planning_reference]
     primary = ([args.empty_hex_box] if args.empty_hex_box else []) + args.additional_empty_hex_box
@@ -392,6 +407,7 @@ def planning_targets(args):
             raise ValueError("Unknown planning reference for empty hex")
         labels[index].append(box)
     references, destinations, calibrations = [], [], []
+    samples = []
     for index, path in enumerate(paths):
         data = path.read_bytes()
         digest = hashlib.sha256(data).hexdigest()
@@ -401,6 +417,16 @@ def planning_targets(args):
             anchors = PlanningAnchors(image, args.view_box, args.phase_box, args.anchor_correlation)
             references.append(anchors)
             prior = []
+            calibration = dict(index=index, sha256=digest, emptyHexes=prior)
+            label = path.with_suffix(".capacity.json")
+            if args.live_normal_recover and args.field_capacity_box is None and label.is_file():
+                spec = json.loads(label.read_text(encoding="utf-8-sig"))
+                if (not isinstance(spec, dict) or type(spec.get("version")) is not int
+                        or spec["version"] != 1 or spec.get("referenceSha256") != digest):
+                    raise ValueError("Field capacity version or reference digest mismatch")
+                sample = RobinCapacitySample(image, spec.get("used"), spec.get("limit"))
+                samples.append(sample)
+                calibration["openCapacity"] = [sample.used, sample.limit]
             if labels[index]:
                 occupied = robin_inspection_layout(image)["targets"].values()
             for box, explicit in ([(b, False) for b in primary if index == 0] +
@@ -419,7 +445,11 @@ def planning_targets(args):
                 destinations.append(FieldDestination(
                     image, box, args.field_capacity_box, allow_lighting_shift=args.live_normal_recover,
                     anchors=anchors if explicit else None))
-            calibrations.append(dict(index=index, sha256=digest, emptyHexes=prior))
+            calibrations.append(calibration)
+    # Same HUD coordinates across arenas. Seal the complete bank before queueing.
+    bank = tuple(samples)
+    for destination in destinations:
+        destination.capacity_samples = bank
     return PlanningReferences(references, calibrations=calibrations), destinations
 
 
@@ -745,6 +775,8 @@ def verify_field_refresh(fresh, checked, field, destination, decision, profile, 
     latest = destination.plan(fresh, decision)
     if latest.get("status") != "planned":
         return latest
+    if latest.get("capacityEvidence") != field.get("capacityEvidence"):
+        return {"status": "replan", "reason": "field_capacity_changed"}
     before, after = field["gesture"], latest["gesture"]
     same_endpoints = (before["target"] == after["target"]
                       and before["events"][-1]["at"] == after["events"][-1]["at"]
