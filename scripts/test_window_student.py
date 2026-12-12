@@ -913,3 +913,46 @@ def test_labeled_empty_hex_needs_matching_planning_reference_and_free_capacity(t
         args.labeled_empty_hex = labels
         with pytest.raises(ValueError):
             module.planning_targets(args)
+
+
+def test_local_calibration_follows_only_the_identical_extra_reference(tmp_path):
+    import hashlib
+    import json
+    import pytest
+
+    ref = Image.new("RGB", (1280, 720))
+    for point in [(4, 4), (18, 3), (600, 350)]:
+        ref.putpixel(point, (255, 255, 255))
+    first, forest, other = (tmp_path/name for name in ["base.png", "forest.png", "other.png"])
+    for path in [first, forest, other]:
+        ref.save(path)
+    cli = ["--planning-reference", str(first), "--view-box", "0", "0", "10", "10",
+           "--phase-box", "15", "0", "25", "10", "--live-normal-recover",
+           "--additional-planning-reference", str(other), "--additional-planning-reference", str(forest)]
+    args = module.student_parser().parse_args(cli)
+    assert not module.planning_targets(args)[1]
+    box = [580, 330, 620, 370]
+    digest = hashlib.sha256(forest.read_bytes()).hexdigest()
+    data = dict(version=1, referenceSha256=digest, emptyHexes=[box])
+    labels = forest.with_suffix(".empty-hexes.json")
+    labels.write_text(json.dumps(data))
+    anchors, cells = module.planning_targets(args)
+    assert len(cells) == 1 and cells[0].box == box
+    assert cells[0].anchors is anchors.references[2]
+    assert anchors.calibrations[2] == dict(index=2, sha256=digest, emptyHexes=[box])
+    assert not anchors.calibrations[1]["emptyHexes"]
+    args.live_normal_recover = False
+    assert not module.planning_targets(args)[1]
+    args.live_normal_recover = True
+    for update in [dict(version=True), dict(referenceSha256="a"*64), dict(emptyHexes=[]),
+                   dict(emptyHexes=[[True, 330, 620, 370]]), dict(emptyHexes=[box, box]),
+                   dict(emptyHexes=[box[:3]]), dict(emptyHexes=[box]*29)]:
+        labels.write_text(json.dumps({**data, **update}))
+        with pytest.raises(ValueError):
+            module.planning_targets(args)
+    labels.write_text(json.dumps(data))
+    ref.putpixel((700, 350), (255, 255, 255))
+    ref.save(forest)
+    with pytest.raises(ValueError, match="calibration"):
+        module.planning_targets(args)
+    assert cells[0].empty.getpixel((20, 20)) == (255, 255, 255)

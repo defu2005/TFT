@@ -250,8 +250,9 @@ class PlanningAnchors:
 class PlanningReferences:
     """Both cues must match the same labeled image."""
 
-    def __init__(self, references):
+    def __init__(self, references, *, calibrations=()):
         self.references = references
+        self.calibrations = tuple(calibrations)
 
     def check(self, frame):
         failure = "context_resolution_changed"
@@ -340,6 +341,23 @@ class FieldDestination:
 
 
 
+def local_hex_labels(reference_path, digest):
+    """An optional local label file is valid for only one exact planning screenshot."""
+    label_path = reference_path.with_suffix(".empty-hexes.json")
+    if not label_path.is_file():
+        return []
+    spec = json.loads(label_path.read_text(encoding="utf-8-sig"))
+    if (not isinstance(spec, dict) or type(spec.get("version")) is not int
+            or spec["version"] != 1 or spec.get("referenceSha256") != digest):
+        raise ValueError("Field calibration version or reference digest mismatch")
+    boxes = spec.get("emptyHexes")
+    if (not isinstance(boxes, list) or not 1 <= len(boxes) <= 28
+            or any(not isinstance(box, list) or len(box) != 4
+                   or any(type(n) is not int for n in box) for box in boxes)):
+        raise ValueError("Invalid field calibration boxes")
+    return boxes
+
+
 def planning_targets(args):
     """Load only explicitly labelled cells. A planning frame is not a blank board."""
     from tft_local_vision.inspection_layout import robin_inspection_layout
@@ -351,9 +369,13 @@ def planning_targets(args):
         if not 0 <= index < len(paths):
             raise ValueError("Unknown planning reference for empty hex")
         labels[index].append(box)
-    references, destinations = [], []
+    references, destinations, calibrations = [], [], []
     for index, path in enumerate(paths):
-        with Image.open(path) as image:
+        data = path.read_bytes()
+        digest = hashlib.sha256(data).hexdigest()
+        if index and args.live_normal_recover:
+            labels[index].extend(local_hex_labels(path, digest))
+        with Image.open(io.BytesIO(data)) as image:
             anchors = PlanningAnchors(image, args.view_box, args.phase_box, args.anchor_correlation)
             references.append(anchors)
             prior = []
@@ -375,7 +397,8 @@ def planning_targets(args):
                 destinations.append(FieldDestination(
                     image, box, args.field_capacity_box, allow_lighting_shift=args.live_normal_recover,
                     anchors=anchors if explicit else None))
-    return PlanningReferences(references), destinations
+            calibrations.append(dict(index=index, sha256=digest, emptyHexes=prior))
+    return PlanningReferences(references, calibrations=calibrations), destinations
 
 
 def select_field_destination(destinations, image, decision):
@@ -936,7 +959,8 @@ def student_parser():
     return p
 
 
-def main(*, local_canvas=None, argv=None, frame_sink=None, stop_requested=None, recovery_seed=None):
+def main(*, local_canvas=None, argv=None, frame_sink=None, stop_requested=None, recovery_seed=None,
+         planning_calibration=None):
     p = student_parser()
     args = p.parse_args(argv)
     live_normal = args.live_normal_single_action or args.live_normal_max_actions is not None
@@ -961,8 +985,8 @@ def main(*, local_canvas=None, argv=None, frame_sink=None, stop_requested=None, 
     if args.pbe_max_actions and (local_canvas is not None or not args.evidence_dir or args.samples < 3):
         p.error("A PBE pilot requires a new evidence directory and at least three samples")
     try:
-        anchors, destinations = planning_targets(args)
-    except ValueError as error:
+        anchors, destinations = planning_targets(args) if planning_calibration is None else planning_calibration
+    except (OSError, ValueError) as error:
         p.error(str(error))
     result_references = []
     if args.result_reference:

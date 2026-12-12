@@ -671,15 +671,16 @@ def main():
                              "--loot-search-box", *map(str, args.loot_search_box)))
     student_module = runpy.run_path(str(ROOT / "scripts/window-student.py"))
     student = student_module["main"]
-    if args.labeled_empty_hex:
-        # Validate optional calibration before entering matchmaking.
-        try:
-            student_module["planning_targets"](student_module["student_parser"]().parse_args(student_args))
-        except (OSError, ValueError) as error:
-            parser.error(str(error))
+    # Load once before matchmaking. A file change during queueing must not replace a verified cell.
+    try:
+        calibration = student_module["planning_targets"](student_module["student_parser"]().parse_args(student_args))
+    except (OSError, ValueError) as error:
+        parser.error(str(error))
     failure = None
     try:
         with (output / "lobby.jsonl").open("x", encoding="utf-8") as lobby, record_match(output, ffmpeg) as submit:
+            for item in calibration[0].calibrations:
+                emit(lobby, event="planning_reference_loaded", **item)
             if empty_bench.is_file():
                 emit(lobby, event="bench_reference_loaded", sha256=hashlib.sha256(empty_bench.read_bytes()).hexdigest())
                 for extra in extra_bench_references(args.planning_reference):
@@ -693,7 +694,8 @@ def main():
                 return
             emit(lobby, event="checkpoint_runner_started")
             with (output / "runner-console.log").open("x", encoding="utf-8") as console, redirect_stdout(console):
-                student(argv=student_args, frame_sink=submit, stop_requested=stop_requested, recovery_seed=recovery_seed)
+                student(argv=student_args, frame_sink=submit, stop_requested=stop_requested,
+                        recovery_seed=recovery_seed, planning_calibration=calibration)
             emit(lobby, event="checkpoint_runner_finished")
         if not (output / "runner" / "summary.json").is_file():
             raise RuntimeError("Runner did not produce a summary; inspect runner-console.log")
