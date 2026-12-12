@@ -321,8 +321,12 @@ def audit_payload(summary, events):
                     actions[event["frame"]]["walkPoint"] = gesture["events"][0]["at"]
                 if gesture["action"] in {"buy-xp", "reroll"}:
                     actions[event["frame"]]["observedBefore"] = audit_economy(event.get("hud"))
-                if "repeats" in gesture:
-                    actions[event["frame"]]["xpClicksRequested"] = gesture["repeats"]
+                if "repeats" in gesture or "xpClicksRequested" in plan:
+                    actions[event["frame"]].update(
+                        xpClicksRequested=plan.get("xpClicksRequested", gesture.get("repeats")),
+                        xpClicksSent=gesture.get("repeats", 1))
+                if sequence := event.get("shopSequence"):
+                    actions[event["frame"]].update(sequenceId=sequence["id"], sequenceStep=sequence["step"])
                 break
         if (receipt := event.get("liveReceipt")) and receipt["actionFrame"] in actions:
             observed = (event.get("unresolvedPlan") or (event.get("shopPlan") or {}).get("observedOutcome")
@@ -337,6 +341,12 @@ def audit_payload(summary, events):
             }
             if "inventorySlotAdded" in observed:
                 actions[receipt["actionFrame"]]["receipt"]["inventorySlotAdded"] = observed["inventorySlotAdded"]
+            detail = actions[receipt["actionFrame"]]["receipt"]
+            if bench := observed.get("benchEvidence"):
+                detail["benchTransition"] = bench.get("status")
+            if (sequence := event.get("shopSequence")) and sequence.get("frame") == receipt["actionFrame"]:
+                detail.update(stepHudVerified=sequence.get("hudVerified") is True,
+                              stepStopReason=sequence.get("reason"))
             if "observedPoint" in observed:
                 actions[receipt["actionFrame"]]["receipt"].update(
                     observedPoint=observed["observedPoint"], unitIdentityVerified=observed.get("unitIdentityVerified"))
@@ -344,11 +354,14 @@ def audit_payload(summary, events):
                 actions[receipt["actionFrame"]]["receipt"]["observedAfter"] = audit_economy(event.get("hud"))
     ordered = sorted(actions.values(), key=lambda action: action["frame"])
     unconfirmed = [item for item in ordered if not item.get("receipt", {}).get("confirmed")]
+    unverified_steps = [item for item in ordered if "sequenceId" in item
+                        and not item.get("receipt", {}).get("stepHudVerified")]
     counts = Counter(f"{item['source']}:{item['action']}" for item in ordered)
     if len(ordered) <= 36:
         selected = ordered
     else:
-        selected_frames = {item["frame"] for item in ordered[:12] + ordered[-12:] + unconfirmed[:12]}
+        review = list(dict.fromkeys(item["frame"] for item in unconfirmed + unverified_steps))
+        selected_frames = {item["frame"] for item in ordered[:12] + ordered[-12:]} | set(review[:12])
         selected = [action for action in ordered if action["frame"] in selected_frames]
     for kind, start in gap_starts.items():
         longest_gap[kind] = max(longest_gap[kind], last_capture-start)
@@ -369,8 +382,8 @@ def audit_payload(summary, events):
             "controlCoverage": coverage,
             "totalActions": len(ordered), "unconfirmedActions": len(unconfirmed),
             "confirmedActions": len(ordered) - len(unconfirmed), "omittedActions": len(ordered) - len(selected),
-            "actions": selected, "requiresLocalReview": bool(
-                unconfirmed or summary.get("placement") is None or summary.get("dispatchStoppedReason")
+            "actions": selected, "unverifiedShopSteps": len(unverified_steps), "requiresLocalReview": bool(
+                unconfirmed or unverified_steps or summary.get("placement") is None or summary.get("dispatchStoppedReason")
                 or not ordered or summary.get("interventions") is None)}
 
 

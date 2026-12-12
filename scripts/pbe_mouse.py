@@ -20,6 +20,7 @@ class PbeMouse:
         import win32con
 
         self.capture = capture
+        self.live_normal = live_normal
         self.api = win32api
         self.flags = win32con
         try:
@@ -40,6 +41,8 @@ class PbeMouse:
         capture, api, flags = self.capture, self.api, self.flags
         action = gesture.get("action")
         repeats = gesture.get("repeats", 1)
+        if self.live_normal and repeats != 1:
+            raise DispatchRefused("Live Normal requires one gesture per HUD receipt")
         if (type(repeats) is not int or not 1 <= repeats <= 8
                 or (repeats != 1 and (action != "buy-xp" or sequence != ("down", "up")))):
             raise DispatchRefused("Only Buy XP supports a bounded repeated click")

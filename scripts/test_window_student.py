@@ -575,6 +575,7 @@ def test_pbe_mouse_rejects_focus_and_occlusion_and_releases_partial_drag(monkeyp
     monkeypatch.setattr(pbe_mouse.time, "sleep", lambda _: None)
     hwnd = 42
     mouse = object.__new__(pbe_mouse.PbeMouse)
+    mouse.live_normal = False
     state = SimpleNamespace(focus=hwnd, occluded=False, cursor=None, sent=[])
     mouse.process = SimpleNamespace(is_running=lambda: True)
     gui = SimpleNamespace(
@@ -633,6 +634,13 @@ def test_pbe_mouse_rejects_focus_and_occlusion_and_releases_partial_drag(monkeyp
     multi_xp = {**xp, "executed": False, "repeats": 3}
     mouse.dispatch({"gesture": multi_xp}, (100, 100))
     assert state.sent[-6:] == [2, 4, 2, 4, 2, 4] and multi_xp["cursorParked"]
+    mouse.live_normal = True
+    count = len(state.sent)
+    with pytest.raises(pbe_mouse.DispatchRefused, match="one"):
+        mouse.dispatch({"gesture": {**multi_xp, "executed": False}}, (100, 100))
+    assert len(state.sent) == count
+    mouse.dispatch({"gesture": {**xp, "executed": False}}, (100, 100))
+    assert state.sent[count:] == [2, 4]
     timings.clear()
     choose = {"action": "choose", "executed": False, "events": [
         {"event": event, "at": (20, 20)} for event in ("down", "up")]}

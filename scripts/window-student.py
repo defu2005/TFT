@@ -1101,6 +1101,8 @@ def main(*, local_canvas=None, argv=None, frame_sink=None, stop_requested=None, 
     sys.path.insert(0, str(ROOT/"tft-sim/scripts"))
     from propose_hud_image import frame_proposal
     from replay_hud_purchase import ShopObserver
+    from normal_shop_steps import NormalShopSteps, receipt_can_score, round_token
+    from tft_local_vision.inspection_layout import robin_inspection_layout
     profile = json.loads(PROFILE.read_text())
     observer = ShopObserver(profile["shop"])
     from augment_teacher_cache import AugmentTeacherCache
@@ -1156,6 +1158,7 @@ def main(*, local_canvas=None, argv=None, frame_sink=None, stop_requested=None, 
     checkpoint_hash = hashlib.sha256(model_bytes).hexdigest()
     with np.load(io.BytesIO(model_bytes), allow_pickle=False) as saved, live_reader(args.wsl_distro, args.live_normal_recover) as read:
         model = {k: saved[k] for k in ("w","v")}
+        shop_steps = NormalShopSteps(model) if live_normal else None
         pending_field = None
         last_field_no_effect = None
         pending_loot = None
@@ -1355,8 +1358,9 @@ def main(*, local_canvas=None, argv=None, frame_sink=None, stop_requested=None, 
                         observer.previous = None
                     else:
                         observer = ShopObserver(observer.boxes)
-                elif shop_deadline is not None and (captured >= shop_deadline or (
-                        live_normal and observer.unchanged_receipts >= 2 and captured >= shop_deadline - .35)):
+                # Two unchanged reads do not rule out a delayed visible purchase.
+                # Keep the full deadline shared with the step dispatcher.
+                elif shop_deadline is not None and captured >= shop_deadline:
                     record["unresolvedPlan"] = observer.finish("shop_feedback_timeout", allow_no_effect=(
                         live_normal and last_shop_receipt_frame_at is not None and captured-last_shop_receipt_frame_at <= 1))
                 elif live_normal and shop_deadline is not None and observer.pending is not None:
@@ -1365,8 +1369,17 @@ def main(*, local_canvas=None, argv=None, frame_sink=None, stop_requested=None, 
                     receipt_hud = read(image, deadline=shop_deadline)
                     last_shop_receipt_frame_at = captured
                     receipt_hud["resolution"] = list(image.size)
+                    receipt_decision = {}
+                    if not reason and capture.same_window():
+                        if shop_steps.session is not None and receipt_can_score(receipt_hud):
+                            receipt_decision = propose(image, receipt_hud, model)
+                        elif observer.pending[1].startswith("shop:"):
+                            receipt_decision = dict(rosterTargets=sorted(robin_inspection_layout(image)["targets"]))
                     record.update(hud=receipt_hud, shopPlan=observer.feed(
-                        index, receipt_hud, {}, wait_for_incomplete=True, receipt_only=True))
+                        index, receipt_hud, receipt_decision, wait_for_incomplete=True, receipt_only=True))
+                    if observed := record["shopPlan"].get("observedOutcome"):
+                        shop_steps.observe(record, observer, observed, round_token(loot_round_crop(image)),
+                                           captured, receipt_decision)
                 elif pending_loot is not None:
                     state, _ = loot_orb.observe(image, near=pending_loot.point, allow_multiple=args.live_normal_recover,
                                                 expected=pending_loot.kind)
@@ -1468,6 +1481,11 @@ def main(*, local_canvas=None, argv=None, frame_sink=None, stop_requested=None, 
                     record.update(hud=hud, decision=decision, shopPlan=plan, ocrMs=round((recognized-captured)*1000,2),
                                   policyMs=round((policy_end-recognized)*1000,2),
                                   planMs=round((time.perf_counter()-policy_end)*1000,2))
+                    if shop_steps is not None and plan["status"] == "planned":
+                        checked = dispatch_refresh[1] if dispatch_refresh else None
+                        stage = round_token(loot_round_crop(image))
+                        latest_stage = round_token(loot_round_crop(dispatch_refresh[0])) if dispatch_refresh else None
+                        shop_steps.prepare(record, observer, captured, checked, stage, latest_stage)
                 if recovery is not None and "missing" in record and image is not None and "hud" not in record:
                     if record["missing"] in {"view_unverified", "phase_unverified", "foreground_unavailable"}:
                         hud = read(image)
@@ -1476,6 +1494,8 @@ def main(*, local_canvas=None, argv=None, frame_sink=None, stop_requested=None, 
                 feedback = record.get("unresolvedPlan") or record.get("shopPlan", {}).get("observedOutcome")
                 if roster_history is not None and feedback:
                     roster_history.receipt(feedback)
+                if shop_steps is not None and ("unresolvedPlan" in record or "missing" in record):
+                    shop_steps.reset()
                 shop_failed = False
                 if shop_deadline is not None and (feedback or "missing" in record):
                     shop_deadline = None
@@ -1640,7 +1660,10 @@ def main(*, local_canvas=None, argv=None, frame_sink=None, stop_requested=None, 
                                 if action is record.get("fieldPlan"):
                                     pending_field.started = time.perf_counter()
                                 elif action is record.get("shopPlan"):
-                                    shop_deadline = time.perf_counter() + args.shop_feedback_ms/1000
+                                    dispatched_at = time.perf_counter()
+                                    if shop_steps is not None:
+                                        shop_steps.dispatched(record, dispatched_at)
+                                    shop_deadline = dispatched_at + args.shop_feedback_ms/1000
                                     last_shop_receipt_frame_at = None
                                 elif action is record.get("lootPlan"):
                                     attempt = round_crop = existing_coin = None
@@ -1673,6 +1696,8 @@ def main(*, local_canvas=None, argv=None, frame_sink=None, stop_requested=None, 
                     evidence.observe(image, record, captured, dispatch_refresh=dispatch_refresh)
                 print(json.dumps(record), flush=True)
                 if shop_failed or pilot_finished or dispatch_failed:
+                    if shop_steps is not None:
+                        shop_steps.reset()
                     can_recover = (recovery is not None and not capture.lost
                                    and confirmed_pbe_actions < args.pbe_max_actions
                                    and stop_reason != "pbe_dispatch_unconfirmed")
