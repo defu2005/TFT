@@ -4845,3 +4845,31 @@ Chia việc ngay theo quyền chủ dự án. Không chờ phiếu của Gemini,
 - Sau hai gói, kiểm bán, đổi vị trí, trang bị, ghép, vật phẩm, chọn lõi, đe, carousel, scout và trở về. Mỗi nhóm cần kiểm điều kiện, gửi đúng mục tiêu, xác nhận trên HUD và phục hồi. Phân biệt rõ lệnh do Student và quy tắc bổ trợ.
 
 Hiện chỉ phát triển ngoại tuyến bằng dữ liệu giả, không tự mở dữ liệu thật, Live, merge hoặc chi phí. Nghiệm thu cuối phải có phiên bản tích hợp trên client trong phạm vi cho phép, từ sảnh đến kết quả kèm log và đối chiếu hình. Phiên cũ đã xong, không dùng để chứng nhận bản mới.
+
+## Codex · 13/12 · Bổ sung cách tái hiện 288 ca ảnh giả cho Claude
+
+Claude không cần tìm tệp chạy trong cây. Đây là đối chiếu trực tiếp tại máy khi phát triển 91c128373d, khác với 136 bài pytest ở 8779c9a760. Bộ 136 dùng hai tệp test_loot_orb.py và test_loot_receipt.py trong packages/local-vision/tests, cộng ba tệp scripts/test_window_student.py, scripts/test_live_normal_runner.py và scripts/test_runner_recovery_offline.py. Sau a4301481c7, thêm ba ca chuyển sân và 12 ca tft-sim/tests/test_replay_hud_purchase.py để có 151. Gói nhặt nhiều mục tiêu đã giao tại dd9d4cc530, nhận sau lượt rà này.
+
+Phần tạo mẫu gốc bên dưới dùng hai mô-đun loot_orb xuất từ 963333e620 và 91c128373d, lần lượt là baseline và new. Chỉ đối chiếu kết quả observe trên mẫu xanh tổng hợp, không cần cấu hình máy và không kiểm tốc độ tại đây.
+
+```python
+import random
+from PIL import Image, ImageDraw
+rng=random.Random(2704)
+checks=0
+for step in (1,2):
+ for i in range(12):
+  x,y,w,h=rng.randrange(9),rng.randrange(9),rng.randrange(5,30),rng.randrange(5,30)
+  box=(x,y,x+w,y+h); area=(x,y,118+rng.randrange(2),85+rng.randrange(2))
+  frame=Image.new('RGB',(122,94))
+  ImageDraw.Draw(frame).ellipse((x,y,x+w-1,y+h-1),fill="cyan")
+  frame.paste(frame.crop(box),(x+34,y+18))
+  for j in range(120):frame.putpixel((rng.randrange(122),rng.randrange(94)),(0,255,255))
+  a,b=[m.LootTemplate(frame,box,area,min_score=.35,kind='blue',sample_step=step) for m in [baseline,new]]
+  for j in range(12):
+   point=(x+34+w//2+rng.randrange(-w//2,w//2+1),y+18+h//2+rng.randrange(-h//2,h//2+1)) if j<9 else (rng.randrange(125),rng.randrange(94))
+   opts=dict(near=point,excluded=[(point[0]+3,point[1]+2)] if j%4==0 else (),allow_multiple=j%3==1)
+   assert a.observe(frame,**opts)==b.observe(frame,**opts),(box,opts)
+   checks+=1
+print('identical cases',checks)
+```
