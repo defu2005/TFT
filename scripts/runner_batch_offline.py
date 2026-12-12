@@ -2,13 +2,15 @@
 
 Thuần và chỉ dùng thư viện chuẩn. Không phát lệnh thật, không gọi client, không đọc tệp,
 không nối chuột. Mọi đầu vào là khung HUD và biên nhận dựng sẵn. Tên hành động, trường HUD
-và biên nhận lấy từ nhánh gốc f03b77612e.
+và biên nhận lấy từ nhánh gốc f03b77612e và bài giao diện của Claude trên chat.
 
 Quy tắc chính:
 - Một bước chờ tại một thời điểm. Mỗi (ý định, bước) chỉ phát một lần.
 - Bước được xác nhận khi có biên nhận ok và khung HUD mới hơn biên nhận cho thấy đúng thay đổi.
-- Lỗi dừng (view, pha, vàng, chỗ trống, ô shop, vòng, trần cấp) hủy ý định. Lỗi tạm (HUD thiếu,
-  chưa xác minh chỗ trống hay quân) chỉ chờ khung mới. Không bao giờ phát lại lệnh.
+- Lỗi dừng (view, pha, vòng, vàng, chỗ trống, ô shop, giá, trần cấp) hủy ý định và giữ bước
+  chưa giải quyết để biên nhận trễ được ghi lại. Lỗi tạm (HUD thiếu, chưa xác minh chỗ trống
+  hay quân) chỉ chờ khung mới; không có hạn riêng, chỉ đổi vòng mới kết thúc.
+- Không bao giờ phát lại lệnh.
 """
 
 from __future__ import annotations
@@ -22,6 +24,7 @@ PHASE_OK = "chuan_bi"
 RECEIPT_TIMEOUT_MS = 1500
 BUY_ACTIONS = tuple(f"buy_{n}" for n in range(1, SHOP_SLOTS + 1))
 XP_ACTION = "level"
+RECEIPT_STATUSES = ("ok", "failed")
 
 
 @dataclass(frozen=True, slots=True)
@@ -53,6 +56,7 @@ class Frame:
 @dataclass(frozen=True, slots=True)
 class Receipt:
     intent_id: str
+    round_id: str
     step: int
     action: str
     slot: int | None
@@ -99,20 +103,25 @@ def _check_intent(intent: Intent) -> None:
         raise ValueError("round_id")
     if not isinstance(intent.steps, tuple) or not intent.steps:
         raise ValueError("steps")
+    kinds = set()
     used_slots = set()
     for s in intent.steps:
         if type(s) is not Step or type(s.price) is not int or s.price <= 0:
             raise ValueError("step")
         if s.action in BUY_ACTIONS:
+            kinds.add("buy")
             slot = BUY_ACTIONS.index(s.action)
             if not isinstance(s.offer_id, str) or slot in used_slots:
                 raise ValueError("buy_step")
             used_slots.add(slot)
         elif s.action == XP_ACTION:
+            kinds.add("xp")
             if type(intent.level_cap) is not int or intent.level_cap < 0:
                 raise ValueError("level_cap")
         else:
             raise ValueError("action")
+    if len(kinds) > 1:
+        raise ValueError("mixed_steps")
 
 
 def _shop_view(hud: dict) -> tuple | None:
@@ -155,48 +164,66 @@ def new_state(intent: Intent, plan_frame: Frame) -> State:
                  last_ms=plan_frame.capture_ms)
 
 
+def _valid_receipt(r) -> bool:
+    return (type(r) is Receipt and isinstance(r.intent_id, str) and isinstance(r.round_id, str)
+            and type(r.step) is int and isinstance(r.action, str)
+            and (r.slot is None or type(r.slot) is int)
+            and r.status in RECEIPT_STATUSES and type(r.received_ms) is int)
+
+
 def _finish(state: State, frame: Frame, status: str, reason: str, *, action=None,
             step=None, outcomes=()) -> tuple:
-    entry = {"t": frame.capture_ms, "status": status, "reason": reason,
-             "action": action, "step": step, "rx": list(outcomes)}
+    entry = {"capture_ms": frame.capture_ms, "status": status, "reason": reason,
+             "action": action, "step": step, "rx": list(outcomes), "executed": False}
     return replace(state, trace=state.trace + (entry,)), Decision(status, action, step, reason)
 
 
 def _cancel(state: State, frame: Frame, reason: str, outcomes=()) -> tuple:
-    new = replace(state, pending=None, closed=reason, last_ms=frame.capture_ms)
-    return _finish(new, frame, "cancel", reason, outcomes=outcomes)
+    """Close the intent. An unresolved step stays in state.pending so late receipts can be traced."""
+    step = state.pending.step if state.pending is not None else None
+    new = replace(state, closed=reason, last_ms=frame.capture_ms)
+    return _finish(new, frame, "cancel", reason, step=step, outcomes=outcomes)
+
+
+def _late_outcomes(state: State, receipts) -> list:
+    out = []
+    for r in receipts:
+        p = state.pending
+        if (p is not None and _valid_receipt(r) and r.intent_id == state.intent.intent_id
+                and r.step == p.step):
+            out.append(f"late_{r.status}")
+        else:
+            out.append("ignored")
+    return out
 
 
 def _apply_receipts(state: State, receipts) -> tuple:
-    """Return (state, cancel_reason, outcomes). Receipts are applied in time order."""
+    """Return (state, cancel_reason, outcomes). Receipts are validated, then applied in time order."""
+    if not all(_valid_receipt(r) for r in receipts):
+        return state, "receipt_wrong_step", ["malformed"]
     outcomes = []
     pending = state.pending
     steps = state.intent.steps
-    for r in sorted(receipts, key=lambda x: (x.received_ms, x.step, str(x.action))):
-        if type(r) is not Receipt or r.intent_id != state.intent.intent_id:
+    ordered = sorted(receipts, key=lambda x: (x.received_ms, x.step, x.action))
+    for r in ordered:
+        if r.intent_id != state.intent.intent_id or r.round_id != state.intent.round_id:
             outcomes.append("wrong_intent")
-            return state, "receipt_wrong_step", outcomes
-        if type(r.step) is not int or type(r.received_ms) is not int:
-            outcomes.append("malformed")
-            return state, "receipt_wrong_step", outcomes
+            return replace(state, pending=pending), "receipt_wrong_step", outcomes
         if 0 <= r.step < state.next_index:
             outcomes.append("duplicate")
             continue
         if pending is None or r.step != pending.step:
             outcomes.append("wrong_step")
-            return state, "receipt_wrong_step", outcomes
+            return replace(state, pending=pending), "receipt_wrong_step", outcomes
         expected = steps[pending.step]
         slot_ok = r.slot is None or (expected.action in BUY_ACTIONS
                                      and r.slot == BUY_ACTIONS.index(expected.action) + 1)
         if r.action != expected.action or not slot_ok or r.received_ms < pending.issued_ms:
             outcomes.append("wrong_step")
-            return state, "receipt_wrong_step", outcomes
+            return replace(state, pending=pending), "receipt_wrong_step", outcomes
         if r.status == "failed":
             outcomes.append("failed")
-            return state, "receipt_failed", outcomes
-        if r.status != "ok":
-            outcomes.append("malformed")
-            return state, "receipt_wrong_step", outcomes
+            return replace(state, pending=pending), "receipt_failed", outcomes
         if pending.receipt_ok:
             outcomes.append("duplicate")
             continue
@@ -205,14 +232,18 @@ def _apply_receipts(state: State, receipts) -> tuple:
     return replace(state, pending=pending), None, outcomes
 
 
-def _verdict(pending: Pending, step: Step, hud: dict, shop_before: tuple) -> str:
+def _verdict(pending: Pending, step: Step, hud: dict) -> str:
     shop = _shop_view(hud)
+    shop_before = pending.shop_before
     gold, xp, level = hud["gold"], hud["xp"]["current"], hud["level"]
     if step.action in BUY_ACTIONS:
         idx = BUY_ACTIONS.index(step.action)
         if any(shop[j] != shop_before[j] for j in range(SHOP_SLOTS) if j != idx):
             return "shop_changed"
-        sold = shop[idx] == ("empty",)
+        target = shop[idx]
+        if target not in (shop_before[idx], ("empty",)):
+            return "shop_changed"
+        sold = target == ("empty",)
         if gold == pending.gold_before and not sold:
             return "unchanged"
         if gold == pending.gold_before - step.price and sold:
@@ -241,18 +272,19 @@ def advance(state: State, frame: Frame, receipts=(), *,
     receipts = tuple(receipts)
     if state.closed is not None:
         return _finish(state, frame, "closed", state.closed,
-                       outcomes=["ignored"] * len(receipts))
+                       outcomes=_late_outcomes(state, receipts))
     if state.last_ms is not None and frame.capture_ms <= state.last_ms:
         return _finish(state, frame, "stale_frame", "stale_frame",
-                       outcomes=["deferred"] * len(receipts))
+                       outcomes=["dropped"] * len(receipts))
 
     steps = state.intent.steps
+    not_applied = ["not_applied"] * len(receipts)
     if frame.round_id != state.intent.round_id:
-        return _cancel(state, frame, "round_changed")
+        return _cancel(state, frame, "round_changed", not_applied)
     if frame.home is not True:
-        return _cancel(state, frame, "view_unverified")
+        return _cancel(state, frame, "view_unverified", not_applied)
     if frame.phase != PHASE_OK:
-        return _cancel(state, frame, "phase_blocked")
+        return _cancel(state, frame, "phase_blocked", not_applied)
 
     state, cancel, outcomes = _apply_receipts(state, receipts)
     if cancel is not None:
@@ -302,16 +334,14 @@ def advance(state: State, frame: Frame, receipts=(), *,
     # A step is waiting for confirmation: nothing new may be issued.
     pending = state.pending
     step = steps[pending.step]
-    verdict = "unchanged" if problem is not None else _verdict(pending, step, frame.hud,
-                                                              pending.shop_before)
+    verdict = "unchanged" if problem is not None else _verdict(pending, step, frame.hud)
     if verdict == "shop_changed":
         return _cancel(state, frame, "shop_changed", outcomes)
     if verdict == "wrong_change":
         return _cancel(state, frame, "hud_wrong_change", outcomes)
     if verdict == "confirmed" and pending.receipt_ok and frame.capture_ms > pending.receipt_ms:
-        shop_now = _shop_view(frame.hud)
-        new = replace(state, pending=None, next_index=state.next_index + 1, shop=shop_now,
-                      last_ms=frame.capture_ms)
+        new = replace(state, pending=None, next_index=state.next_index + 1,
+                      shop=_shop_view(frame.hud), last_ms=frame.capture_ms)
         if new.next_index == len(steps):
             new = replace(new, closed="done")
             return _finish(new, frame, "done", "done", step=pending.step, outcomes=outcomes)
