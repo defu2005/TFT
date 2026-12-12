@@ -78,7 +78,7 @@ def _simulate_action_evs(
     tier_odds = shop[target_cost - 1] if target_cost is not None else 0.0
     base_pool = POOL_SIZE_BY_COST[target_cost] if target_cost is not None else 0
     total_pools = max(1, base_pool * 12)
-    uncertain_holders = unknown_stars + stale_count + (unscouted_count if target_cost is not None else 0)
+    uncertain_holders = unknown_stars + stale_count + unscouted_count if target_cost is not None else 0
     urgent = hp <= 25
     safe = hp >= 60
     reserve = 0 if urgent else min(10, gold)
@@ -138,11 +138,15 @@ def evaluate_macro_actions(
     *,
     self_player: str = "self",
     now_s: float = 0.0,
+    max_staleness_s: float | None = None,
     seed: int = 42,
     rollouts: int = 64,
     evidence_kind: str = "synthetic",
 ) -> dict[str, Any]:
-    """Estimate four high-level TFT macro actions with seeded belief-state rollouts."""
+    """Estimate macro actions. A scout is fresh through the configured age, inclusive.
+
+    An explicit age limit overrides the tracker's default (otherwise 120 seconds).
+    """
     if not isinstance(state, Mapping):
         raise TypeError("state must be a mapping")
     if evidence_kind not in VALID_EVIDENCE_KINDS:
@@ -155,6 +159,11 @@ def evaluate_macro_actions(
         raise ValueError("now_s must be a finite number")
     if not isinstance(self_player, str) or not self_player.strip():
         raise ValueError("self_player must be a non-empty string")
+    if max_staleness_s is None:
+        max_staleness_s = getattr(tracker, "default_max_staleness_s", 120.0)
+    if (isinstance(max_staleness_s, bool) or not isinstance(max_staleness_s, (int, float))
+            or not math.isfinite(max_staleness_s) or max_staleness_s < 0):
+        raise ValueError("max_staleness_s must be a finite non-negative number")
 
     missing: list[str] = []
     if not _valid_int(state.get("gold"), min_value=0):
@@ -206,29 +215,30 @@ def evaluate_macro_actions(
         if has_target:
             contested = tracker.get_contested_counts(
                 str(target), now_s=float(now_s), include_self=False, self_player=self_player,
+                max_staleness_s=max_staleness_s,
             )
         pressure = tracker.summarize_lobby_pressure(
-            self_player, traits, targets, now_s=float(now_s),
+            self_player, traits, targets, now_s=float(now_s), max_staleness_s=max_staleness_s,
         )
 
     known = int((contested or {}).get("known_copies") or 0)
     minimum = int((contested or {}).get("min_total_copies") or 0)
     unknown_stars = int((contested or {}).get("star_unknown_count") or 0)
-    stale = int((contested or {}).get("stale_excluded") or 0)
     risk = str(pressure.get("contested_risk") or "low")
 
-    unscouted = 0
-    if tracker is not None and hasattr(tracker, "players"):
-        now_val = float(now_s)
+    # Tracker stale_excluded includes never-seen players. Keep its public summary
+    # intact, but charge each living opponent to at most one uncertainty group.
+    stale = unscouted = 0
+    if tracker is not None:
         self_key = self_player.strip().casefold()
-        unscouted = sum(
-            1
-            for key, row in tracker.players.items()
-            if key != self_key
-            and not row.get("is_self")
-            and not row.get("eliminated")
-            and (row.get("last_scouted_s") is None or now_val - float(row["last_scouted_s"]) > 120.0)
-        )
+        for key, row in tracker.players.items():
+            if key == self_key or row.get("is_self") or row.get("eliminated"):
+                continue
+            seen = row.get("last_scouted_s")
+            if seen is None:
+                unscouted += 1
+            elif float(now_s) - float(seen) > max_staleness_s:
+                stale += 1
 
     action_values = _simulate_action_evs(
         gold=gold,
