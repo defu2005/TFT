@@ -773,3 +773,264 @@ def test_partial_budget_blocking_and_rejected_actions_reported_by_group():
     assert rej_summary["A"]["rejected_action_count"] == 1
     assert rej_summary["A"]["rejected_actions_by_seat"] == {"player_0": [(0, 3)]}
     assert rej_summary["B"]["rejected_action_count"] == 0
+
+
+def test_max_staleness_s_inclusive_boundary_and_validation():
+    """Exact boundary age == max_staleness_s stays fresh; age > max_staleness_s expires."""
+    from tft_sim.scout_env import ConfiguredOpponentTracker
+
+    def run_boundary(max_staleness_s: float) -> tuple[dict[str, Any], dict[str, Any]]:
+        captured: list[ScoutObservation] = []
+
+        def policy(obs: ScoutObservation, memory: dict[str, Any], rng) -> int | ScoutRequest:
+            if obs.round_index == 0 and not memory.get("scouted"):
+                memory["scouted"] = True
+                return ScoutRequest("player_1")
+            if obs.round_index == 1:
+                captured.append(obs)
+            return PASS_ACTION
+
+        groups = {"player_0": "A", "player_1": "B", "player_2": "B"}
+        env = _FakeTftEnv(_three_seat_players("SecretOpp1Carry"), _base_champions(), max_rounds=2)
+        # Snapshot taken at t=1.0s; round 1 starts at t=11.0s -> exact age = 10.0s.
+        cfg = ScoutBudgetConfig(
+            planning_budget_s=10.0,
+            scout_go_cost_s=1.0,
+            scout_return_cost_s=1.0,
+            round_duration_s=11.0,
+            max_staleness_s=max_staleness_s,
+        )
+        play_scout_lobby(
+            env,
+            seed=29,
+            factory_a=stateless_scout_factory(policy),
+            factory_b=stateless_scout_factory(lambda obs, mem, rng: PASS_ACTION),
+            policy_seed=29,
+            config_a=cfg,
+            config_b=cfg,
+            groups=groups,
+        )
+        obs = captured[0]
+        assert obs.staleness_s("player_1") == pytest.approx(10.0)
+        tracker = obs.to_opponent_tracker()
+        contested = tracker.get_contested_counts("SecretOpp1Carry", now_s=obs.now_s, self_player="player_0")
+        pressure = tracker.summarize_lobby_pressure(
+            "player_0", ["SecretTrait1"], ["SecretOpp1Carry"], now_s=obs.now_s
+        )
+        return contested, pressure
+
+    # Exact equality (age == 10.0 == max_staleness_s): still fresh.
+    contested_eq, pressure_eq = run_boundary(10.0)
+    assert contested_eq["known_copies"] == 3
+    assert "player_1" not in contested_eq["stale_players"]
+    assert pressure_eq["contested_risk"] == "medium"
+    assert pressure_eq["trait_overlap"] == [{"player": "player_1", "traits": ["secrettrait1"]}]
+
+    # Strictly above threshold (age == 10.0 > 9.999): expired.
+    contested_over, pressure_over = run_boundary(9.999)
+    assert contested_over["known_copies"] == 0
+    assert "player_1" in contested_over["stale_players"]
+    assert pressure_over["contested_risk"] == "low"
+    assert pressure_over["trait_overlap"] == []
+
+    # Invalid thresholds and round scout caps fail closed.
+    for invalid in (True, -1.0, "5", float("nan"), float("inf")):
+        with pytest.raises(ValueError, match="max_staleness_s"):
+            ScoutBudgetConfig(max_staleness_s=invalid)  # type: ignore[arg-type]
+        with pytest.raises(ValueError, match="default_max_staleness_s"):
+            ConfiguredOpponentTracker(default_max_staleness_s=invalid)  # type: ignore[arg-type]
+    for bad_cap in (0, -1, True):
+        with pytest.raises(ValueError, match="max_scouts_per_round"):
+            ScoutBudgetConfig(max_scouts_per_round=bad_cap)  # type: ignore[arg-type]
+
+
+def test_branch_b_concealed_scout_spends_time_preserves_prior_snapshot_and_hides_flag():
+    """Branch B spends round-trip time, hides new snapshots, preserves old ones, and leaks no mode flag."""
+    from tft_sim.scout_env import ScoutBoundarySession, ScoutedUnit
+
+    # Part 1: Fresh lobby with conceal_scout_snapshots=True and max_scouts_per_round=1.
+    seen_b: list[ScoutObservation] = []
+
+    def policy_b(obs: ScoutObservation, memory: dict[str, Any], rng) -> int | ScoutRequest:
+        seen_b.append(obs)
+        if obs.legal_scout_targets:
+            return ScoutRequest(obs.legal_scout_targets[0])
+        return PASS_ACTION
+
+    groups = {"player_0": "A", "player_1": "B", "player_2": "B"}
+    cfg_b = ScoutBudgetConfig(
+        planning_budget_s=6.0,
+        scout_go_cost_s=1.25,
+        scout_return_cost_s=0.75,
+        allow_scouting=True,
+        conceal_scout_snapshots=True,
+        max_scouts_per_round=1,
+    )
+    env = _FakeTftEnv(_three_seat_players("SecretOpp1Carry"), _base_champions())
+    res = play_scout_lobby(
+        env,
+        seed=31,
+        factory_a=stateless_scout_factory(policy_b),
+        factory_b=stateless_scout_factory(lambda obs, mem, rng: PASS_ACTION),
+        policy_seed=31,
+        config_a=cfg_b,
+        config_b=ScoutBudgetConfig(allow_scouting=False),
+        groups=groups,
+    )
+    assert res.completed is True
+    assert len(seen_b) == 2
+    after = seen_b[1]
+    assert after.remaining_budget_s == pytest.approx(4.0)
+    assert after.now_s == pytest.approx(2.0)
+    assert after.scouted_boards == ()
+    assert after.legal_scout_targets == ()  # max_scouts_per_round=1 exhausted
+    assert not hasattr(after, "conceal_scout_snapshots")
+    strings_after, _ = _collect_object_graph_strings_and_types(after)
+    assert "SecretOpp1Carry" not in strings_after
+    assert "SecretOpp2Carry" not in strings_after
+
+    summary = res.group_summary()
+    assert summary["A"]["scouts_performed"] == 1
+    assert summary["A"]["concealed_scouts_performed"] == 1
+    assert summary["A"]["scout_time_spent_s"] == pytest.approx(2.0)
+
+    # Part 2: Concealed scout preserves an earlier snapshot without leaking later board mutations.
+    captured_obs: list[ScoutObservation] = []
+
+    def scout_once_then_pass(obs: ScoutObservation, memory: dict[str, Any], rng) -> int | ScoutRequest:
+        captured_obs.append(obs)
+        if not memory.get("did_scout") and "player_1" in obs.legal_scout_targets:
+            memory["did_scout"] = True
+            return ScoutRequest("player_1")
+        return PASS_ACTION
+
+    env_prior = _FakeTftEnv(_three_seat_players("SecretOpp1Later"), _base_champions())
+    _, infos = env_prior.reset(seed=32)
+    session = ScoutBoundarySession(
+        stateless_scout_factory(scout_once_then_pass),
+        stateless_scout_factory(lambda obs, mem, rng: PASS_ACTION),
+        groups=groups,
+        policy_seed=32,
+        config_a=cfg_b,
+        config_b=ScoutBudgetConfig(allow_scouting=False),
+    )
+    prior_snap = ScoutedBoardSnapshot(
+        seat="player_1",
+        scouted_round=0,
+        scouted_at_s=0.0,
+        board=(ScoutedUnit("SecretOpp1Carry", star=2, items=0, item_apis=()),),
+        bench=(),
+        traits=("SecretTrait1",),
+    )
+    session._runtime("player_0").snapshots["player_1"] = prior_snap
+    act = session.decide_engine_action(env_prior._state, "player_0", infos["player_0"]["action_mask"])
+    assert act == PASS_ACTION
+    assert len(captured_obs) == 2
+    assert captured_obs[1].remaining_budget_s == pytest.approx(4.0)
+    assert captured_obs[1].scouted_boards == (prior_snap,)
+    strings_prior, _ = _collect_object_graph_strings_and_types(captured_obs[1])
+    assert "SecretOpp1Carry" in strings_prior
+    assert "SecretOpp1Later" not in strings_prior
+
+
+def test_three_arm_abc_paired_control_action_switch_and_neutral_hold():
+    """Paired A/B/C control separates time cost (B-A) from information effect (C-B) plus neutral hold."""
+
+    def contest_aware_buyer(obs: ScoutObservation, memory: dict[str, Any], rng) -> int | ScoutRequest:
+        # Target is chosen strictly BEFORE inspecting any board.
+        if obs.legal_scout_targets and not memory.get("scout_attempted"):
+            memory["scout_attempted"] = True
+            return ScoutRequest("player_1")
+        tracker = obs.to_opponent_tracker()
+        contested = tracker.get_contested_counts("ShopUnitA", now_s=obs.now_s, self_player=obs.seat)
+        # If scout reveals ShopUnitA is contested (>=3 copies), pivot priority to ShopUnitB (slot 2 -> action 4).
+        order = (4, 5, 3) if contested["known_copies"] >= 3 else (3, 4, 5)
+        for act in order:
+            if act in obs.legal_engine_actions:
+                return act
+        return PASS_ACTION
+
+    def run_three_arms(opponent_board_unit: str) -> dict[str, tuple[ScoutLobbyResult, list[int], list[str]]]:
+        groups = {"player_0": "A", "player_1": "B", "player_2": "B"}
+        arms_cfg = {
+            "A_no_scout": ScoutBudgetConfig(
+                planning_budget_s=4.0,
+                engine_action_cost_s=1.0,
+                scout_go_cost_s=1.0,
+                scout_return_cost_s=1.0,
+                allow_scouting=False,
+                max_scouts_per_round=1,
+            ),
+            "B_concealed_scout": ScoutBudgetConfig(
+                planning_budget_s=4.0,
+                engine_action_cost_s=1.0,
+                scout_go_cost_s=1.0,
+                scout_return_cost_s=1.0,
+                allow_scouting=True,
+                conceal_scout_snapshots=True,
+                max_scouts_per_round=1,
+            ),
+            "C_revealed_scout": ScoutBudgetConfig(
+                planning_budget_s=4.0,
+                engine_action_cost_s=1.0,
+                scout_go_cost_s=1.0,
+                scout_return_cost_s=1.0,
+                allow_scouting=True,
+                conceal_scout_snapshots=False,
+                max_scouts_per_round=1,
+            ),
+        }
+        out: dict[str, tuple[ScoutLobbyResult, list[int], list[str]]] = {}
+        for name, cfg in arms_cfg.items():
+            env = _FakeTftEnv(_three_seat_players(opponent_board_unit), _base_champions())
+            res = play_scout_lobby(
+                env,
+                seed=77,
+                factory_a=stateless_scout_factory(contest_aware_buyer),
+                factory_b=stateless_scout_factory(lambda obs, mem, rng: PASS_ACTION),
+                policy_seed=777,
+                config_a=cfg,
+                config_b=ScoutBudgetConfig(allow_scouting=False),
+                groups=groups,
+            )
+            p0_actions = [step_acts["player_0"] for step_acts in env.action_log if "player_0" in step_acts]
+            p0_bought = [u.champion_api for u in env._state.players["player_0"].bench]
+            out[name] = (res, p0_actions, p0_bought)
+        return out
+
+    # Case 1: Contested target (player_1 holds 2-star ShopUnitA = 3 copies).
+    contested_arms = run_three_arms("ShopUnitA")
+    res_a, acts_a, bought_a = contested_arms["A_no_scout"]
+    res_b, acts_b, bought_b = contested_arms["B_concealed_scout"]
+    res_c, acts_c, bought_c = contested_arms["C_revealed_scout"]
+
+    # Arm A: no scout -> buys all 3 slots in default order, zero budget blocks.
+    assert acts_a == [3, 4, 5, PASS_ACTION]
+    assert bought_a == ["ShopUnitA", "ShopUnitB", "ShopUnitC"]
+    assert res_a.group_summary()["A"]["budget_blocked_steps"] == 0
+
+    # Arm B (time-cost control): spends 2.0s scouting, sees nothing -> keeps default priority, misses 3rd buy.
+    assert acts_b == [3, 4, PASS_ACTION]
+    assert bought_b == ["ShopUnitA", "ShopUnitB"]
+    assert res_b.group_summary()["A"]["scouts_performed"] == 1
+    assert res_b.group_summary()["A"]["concealed_scouts_performed"] == 1
+    assert res_b.group_summary()["A"]["budget_blocked_steps"] == 1
+
+    # Arm C (revealed scout): identical 2.0s scout time and 1 budget block as Arm B,
+    # but switches first purchase from ShopUnitA (3) to ShopUnitB (4) and buys ShopUnitC (5).
+    assert acts_c == [4, 5, PASS_ACTION]
+    assert bought_c == ["ShopUnitB", "ShopUnitC"]
+    assert acts_c != acts_b
+    assert res_c.group_summary()["A"]["scouts_performed"] == 1
+    assert res_c.group_summary()["A"]["concealed_scouts_performed"] == 0
+    assert res_c.group_summary()["A"]["scout_time_spent_s"] == pytest.approx(
+        res_b.group_summary()["A"]["scout_time_spent_s"]
+    )
+    assert res_c.group_summary()["A"]["budget_blocked_steps"] == 1
+
+    # Case 2: Neutral control (player_1 holds unrelated SecretOpp1Carry).
+    neutral_arms = run_three_arms("SecretOpp1Carry")
+    _, neutral_acts_b, neutral_bought_b = neutral_arms["B_concealed_scout"]
+    _, neutral_acts_c, neutral_bought_c = neutral_arms["C_revealed_scout"]
+    assert neutral_acts_c == neutral_acts_b == [3, 4, PASS_ACTION]
+    assert neutral_bought_c == neutral_bought_b == ["ShopUnitA", "ShopUnitB"]

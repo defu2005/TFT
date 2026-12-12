@@ -19,6 +19,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from functools import partial
+import math
 from random import Random
 from typing import Any, Callable, Mapping
 
@@ -82,9 +83,11 @@ class ScoutBudgetConfig:
     scout_return_cost_s: float = 1.0
     round_duration_s: float = 45.0
     allow_scouting: bool = True
+    conceal_scout_snapshots: bool = False
     action_type_costs_s: tuple[tuple[str, float], ...] = ()
     forced_choice_cost_s: float = 0.0
     max_scouts_per_step: int = 8
+    max_scouts_per_round: int | None = None
     max_staleness_s: float = 120.0
     simulator_set: str = DEFAULT_SIMULATOR_SET
 
@@ -99,10 +102,21 @@ class ScoutBudgetConfig:
             raise ValueError("round_duration_s must be >= planning_budget_s")
         if self.forced_choice_cost_s < 0:
             raise ValueError("forced_choice_cost_s must be non-negative")
-        if self.max_scouts_per_step < 1:
-            raise ValueError("max_scouts_per_step must be >= 1")
-        if self.max_staleness_s < 0:
-            raise ValueError("max_staleness_s must be non-negative")
+        if isinstance(self.max_scouts_per_step, bool) or not isinstance(self.max_scouts_per_step, int) or self.max_scouts_per_step < 1:
+            raise ValueError("max_scouts_per_step must be an integer >= 1")
+        if self.max_scouts_per_round is not None and (
+            isinstance(self.max_scouts_per_round, bool)
+            or not isinstance(self.max_scouts_per_round, int)
+            or self.max_scouts_per_round < 1
+        ):
+            raise ValueError("max_scouts_per_round must be None or an integer >= 1")
+        if (
+            isinstance(self.max_staleness_s, bool)
+            or not isinstance(self.max_staleness_s, (int, float))
+            or not math.isfinite(self.max_staleness_s)
+            or self.max_staleness_s < 0
+        ):
+            raise ValueError("max_staleness_s must be a finite non-negative number")
         for name, cost in self.action_type_costs_s:
             if cost < 0:
                 raise ValueError(f"Negative cost for action type {name!r}: {cost}")
@@ -128,8 +142,13 @@ class ConfiguredOpponentTracker(OpponentTracker):
 
     def __init__(self, *, default_max_staleness_s: float = 120.0) -> None:
         super().__init__()
-        if default_max_staleness_s < 0:
-            raise ValueError("default_max_staleness_s must be non-negative")
+        if (
+            isinstance(default_max_staleness_s, bool)
+            or not isinstance(default_max_staleness_s, (int, float))
+            or not math.isfinite(default_max_staleness_s)
+            or default_max_staleness_s < 0
+        ):
+            raise ValueError("default_max_staleness_s must be a finite non-negative number")
         self.default_max_staleness_s = float(default_max_staleness_s)
 
     def get_contested_counts(
@@ -240,6 +259,7 @@ class SeatScoutStats:
     seat: str
     group: str
     scouts_performed: int = 0
+    concealed_scouts_performed: int = 0
     scout_targets_visited: list[str] = field(default_factory=list)
     scout_time_spent_s: float = 0.0
     engine_actions_taken: int = 0
@@ -271,6 +291,7 @@ class ScoutLobbyResult:
             summary[group] = {
                 "seats": len(seats),
                 "scouts_performed": sum(st.scouts_performed for st in seats),
+                "concealed_scouts_performed": sum(st.concealed_scouts_performed for st in seats),
                 "scout_time_spent_s": sum(st.scout_time_spent_s for st in seats),
                 "engine_actions_taken": sum(st.engine_actions_taken for st in seats),
                 "action_time_spent_s": sum(st.action_time_spent_s for st in seats),
@@ -374,8 +395,12 @@ def _legal_scout_targets(
     public_lobby: tuple[PublicLobbyPlayer, ...],
     remaining_budget_s: float,
     config: ScoutBudgetConfig,
+    *,
+    scouts_this_round: int = 0,
 ) -> tuple[str, ...]:
     if not config.allow_scouting or self_obs.passed or _is_forced_choice(self_obs):
+        return ()
+    if config.max_scouts_per_round is not None and scouts_this_round >= config.max_scouts_per_round:
         return ()
     if remaining_budget_s + 1e-9 < config.scout_round_trip_cost_s:
         return ()
@@ -397,12 +422,14 @@ class _SeatRuntime:
     last_round_index: int | None = None
     remaining_budget_s: float = 0.0
     now_s: float = 0.0
+    scouts_this_round: int = 0
 
     def sync_round(self, round_index: int) -> None:
         if self.last_round_index != round_index:
             self.last_round_index = round_index
             self.remaining_budget_s = float(self.config.planning_budget_s)
             self.now_s = float(round_index) * float(self.config.round_duration_s)
+            self.scouts_this_round = 0
 
 
 class ScoutBoundarySession:
@@ -461,7 +488,11 @@ class ScoutBoundarySession:
         )
         public_lobby = _extract_public_lobby(state, seat)
         legal_scouts = _legal_scout_targets(
-            self_obs, public_lobby, rt.remaining_budget_s, rt.config
+            self_obs,
+            public_lobby,
+            rt.remaining_budget_s,
+            rt.config,
+            scouts_this_round=rt.scouts_this_round,
         )
         scouted_boards = tuple(rt.snapshots[k] for k in sorted(rt.snapshots))
         obs = ScoutObservation(
@@ -501,17 +532,21 @@ class ScoutBoundarySession:
                     raise ValueError(
                         f"Seat {seat} exceeded max_scouts_per_step={rt.config.max_scouts_per_step}"
                     )
-                # Travel to target board -> capture frozen snapshot -> return to own board.
+                # Travel to target board -> capture (or conceal in Branch B) -> return to own board.
                 inspect_t = rt.now_s + rt.config.scout_go_cost_s
-                rt.snapshots[choice.target_seat] = _capture_opponent_snapshot(
-                    state, choice.target_seat, now_s=inspect_t
-                )
+                if rt.config.conceal_scout_snapshots:
+                    rt.stats.concealed_scouts_performed += 1
+                else:
+                    rt.snapshots[choice.target_seat] = _capture_opponent_snapshot(
+                        state, choice.target_seat, now_s=inspect_t
+                    )
                 trip_cost = rt.config.scout_round_trip_cost_s
                 rt.now_s += trip_cost
                 rt.remaining_budget_s = max(0.0, rt.remaining_budget_s - trip_cost)
                 rt.stats.scouts_performed += 1
                 rt.stats.scout_targets_visited.append(choice.target_seat)
                 rt.stats.scout_time_spent_s += trip_cost
+                rt.scouts_this_round += 1
                 scouts_this_step += 1
                 continue
 

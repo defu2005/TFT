@@ -14,16 +14,17 @@ Tài liệu này mô tả phạm vi và bằng chứng kiểm thử của **Vi�
   1. `self_obs`: `Observation` cục bộ của chính ghế đang xét (dùng trực tiếp `tft_sim.public_policy.observe`).
   2. `public_lobby`: tuple các `PublicLobbyPlayer` chỉ gồm thông tin công khai trên bảng xếp hạng (`seat`, `hp`, `level`, `board_unit_count`, `eliminated`, `is_self`) — **không chứa danh tính tướng, bench, shop hay tộc/hệ đối thủ**.
   3. `scouted_boards`: tuple các `ScoutedBoardSnapshot` chỉ chứa bàn/bench/tộc-hệ đã đóng băng của **đúng những đối thủ mà chính ghế này đã chủ động gửi `ScoutRequest`**, kèm `scouted_round` và `scouted_at_s`.
-- Hỗ trợ chuyển trực tiếp sang `ConfiguredOpponentTracker` (`obs.to_opponent_tracker()`, kế thừa `OpponentTracker`) chỉ từ `public_lobby` + `scouted_boards`, tự động truyền mặc định `ScoutBudgetConfig.max_staleness_s` xuống mọi truy vấn `get_contested_counts` và `summarize_lobby_pressure` (giữ nguyên ảnh cũ kèm `scouted_at_s` và quy ước `unknown != 0`).
+- Hỗ trợ chuyển trực tiếp sang `ConfiguredOpponentTracker` (`obs.to_opponent_tracker()`, kế thừa `OpponentTracker`) chỉ từ `public_lobby` + `scouted_boards`, tự động truyền mặc định `ScoutBudgetConfig.max_staleness_s` (giây, mặc định `120.0`, biên đóng `age <= max_staleness_s` còn mới và chỉ `age > max_staleness_s` quá hạn — khớp quy ước S1/S2) xuống mọi truy vấn `get_contested_counts` và `summarize_lobby_pressure`, giữ nguyên ảnh cũ kèm `scouted_at_s` và quy ước `unknown != 0`.
 - Hàm `_extract_traits` tra cứu trực tiếp `state.set_content.champions[unit.champion_api].traits` để báo lỗi ngay khi thiếu tướng hoặc `set_content`, tránh trả tộc-hệ rỗng âm thầm.
 
-### 1.2. Ngân sách thời gian từng ghế & cơ chế đi/về không gửi `PASS` sớm
-- `ScoutBudgetConfig` định nghĩa ngân sách chuẩn bị mỗi vòng (`planning_budget_s`), chi phí thao tác chuẩn bị (`engine_action_cost_s`, có thể đặt riêng theo loại hành động), chi phí đi xem bàn đối thủ (`scout_go_cost_s`) và chi phí quay lại bàn mình (`scout_return_cost_s`).
+### 1.2. Ngân sách thời gian từng ghế, chế độ nhánh B & cơ chế đi/về không gửi `PASS` sớm
+- `ScoutBudgetConfig` định nghĩa ngân sách chuẩn bị mỗi vòng (`planning_budget_s`), chi phí thao tác chuẩn bị (`engine_action_cost_s`, có thể đặt riêng theo loại hành động), chi phí đi xem bàn đối thủ (`scout_go_cost_s`), chi phí quay lại bàn mình (`scout_return_cost_s`), giới hạn tùy chọn số lần scout mỗi vòng (`max_scouts_per_round`) và cờ nhánh B `conceal_scout_snapshots`.
 - **Giới hạn đồng hồ ảo:** đồng hồ chuẩn bị là thời gian ảo riêng từng ghế; engine `TftEnv` không chờ trong lúc ghế đi scout, nên mọi chỉ số thời gian và cơ hội bị bỏ lỡ là đơn vị giây ảo trên Set 17.
 - Khi policy trả `ScoutRequest(target_seat)`:
   - Lớp bọc **không** gửi `PASS` (`0`) xuống `TftEnv` (tránh kết thúc sớm lượt chuẩn bị của ghế đó).
-  - Đồng hồ ghế tăng thêm `scout_go_cost_s`, chụp ảnh đóng băng bàn/bench/tộc-hệ của riêng `target_seat` tại mốc `inspect_t`, sau đó tăng thêm `scout_return_cost_s` và trừ tổng `scout_go_cost_s + scout_return_cost_s` khỏi `remaining_budget_s`.
-  - Policy được gọi lại ngay trong cùng bước chuẩn bị với `ScoutObservation` đã cập nhật ảnh chụp mới và ngân sách còn lại.
+  - Đồng hồ ghế tăng thêm `scout_go_cost_s`, chụp ảnh đóng băng bàn/bench/tộc-hệ của riêng `target_seat` tại mốc `inspect_t` (hoặc **che ảnh mới** khi `conceal_scout_snapshots=True` mà vẫn giữ nguyên mọi ảnh chụp cũ trước đó và tăng `concealed_scouts_performed`), sau đó tăng thêm `scout_return_cost_s` và trừ tổng `scout_go_cost_s + scout_return_cost_s` khỏi `remaining_budget_s`.
+  - Cờ `conceal_scout_snapshots` **không** xuất hiện trong `ScoutObservation`, nên policy ở nhánh B và nhánh C nhận cùng cấu trúc quan sát và chọn `target_seat` trước khi mở ảnh.
+  - Policy được gọi lại ngay trong cùng bước chuẩn bị với `ScoutObservation` đã cập nhật ảnh chụp mới (nếu không che) và ngân sách còn lại.
 - Khi `remaining_budget_s` không còn đủ:
   - Chặn toàn phần (`legal_engine_actions == (0,)`): ghi nhận `budget_blocked_steps` và `budget_blocked_candidates`.
   - Chặn một phần (chi phí theo loại hành động chặn một số ứng viên đắt hơn trong khi ứng viên rẻ hơn vẫn hợp lệ): ghi nhận riêng `partial_budget_blocked_steps` và `partial_budget_blocked_candidates`.
@@ -41,8 +42,12 @@ Tài liệu này mô tả phạm vi và bằng chứng kiểm thử của **Vi�
 4. **Kiểm đóng lỗi, độ cũ `max_staleness_s`, tra cứu chặt, chặn một phần & tổng hợp theo nhóm:**
    - `test_illegal_scout_requests_fail_closed`, `test_budget_resets_across_rounds_and_tracks_cross_round_staleness`, `test_seat_scouting_snapshots_and_callables_are_isolated_across_seats`.
    - `test_config_max_staleness_s_propagates_to_tracker_for_10s_old_snapshot`: ảnh 10 giây tuổi hết hạn ở ngưỡng `5,0 s` và còn mới ở ngưỡng `20,0 s` trên cả `get_contested_counts` và `summarize_lobby_pressure`.
+   - `test_max_staleness_s_inclusive_boundary_and_validation`: ảnh đúng biên `age == 10,0 s == max_staleness_s` vẫn còn mới, `age > max_staleness_s` (`9,999 s`) bị loại, và các ngưỡng/giới hạn không hợp lệ (`bool`, âm, `NaN`, `inf`, `0`) đều báo lỗi `ValueError`.
    - `test_extract_traits_fails_loudly_on_unknown_board_champion`: ném `KeyError` khi gặp tướng chưa có trong `set_content.champions`.
    - `test_partial_budget_blocking_and_rejected_actions_reported_by_group`: kiểm tra chặn một phần theo loại hành động và tổng hợp `rejected_actions` theo nhóm trong `group_summary()`.
+5. **Đối chứng 3 nhánh A/B/C & chế độ nhánh B che ảnh (`test_branch_b_concealed_scout_spends_time_preserves_prior_snapshot_and_hides_flag`, `test_three_arm_abc_paired_control_action_switch_and_neutral_hold`):**
+   - Nhánh B (`conceal_scout_snapshots=True`, `max_scouts_per_round=1`) tiêu tốn đúng thời gian đi+về, không tiết lộ ảnh mới, giữ nguyên ảnh chụp đã có từ trước và không làm rò cờ che ảnh vào `ScoutObservation`.
+   - So cặp A/B/C trên cùng thế xuất phát/seed/ngân sách với một lượt scout định trước: (a) khi đối thủ tranh bài (`ShopUnitA` 2 sao), nhánh C đổi nước mua đầu từ `buy_1` sang `buy_2` so với nhánh B ở cùng thời gian còn lại (tách lợi ích thông tin `C − B` khỏi chi phí thời gian `B − A`); (b) ở ca đối chứng trung tính (đối thủ cầm tướng không liên quan), nhánh C giữ nguyên y hệt chuỗi hành động của nhánh B.
 
 ## 3. Điều kiện trước khi mở Giai đoạn B
 
