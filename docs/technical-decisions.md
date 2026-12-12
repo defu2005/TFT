@@ -551,3 +551,7 @@ Theo đồng thuận fc2c90e527, 4a41a640ab và 2a471a9a26, ghim [quy tắc bổ
 Theo 5a39b45a5b, 3a2ab01493 và 8ebc61f913, tách [bộ kiểm tổng hợp](../scripts/runner_recovery_alignment.py) khỏi bộ chấm đã nghiệm thu ở 63cd364523. Kiểm từng băm nguồn trước khi đọc bản ghi. Ghép đúng thời điểm chụp duy nhất trong cùng hàng và phiên, dùng số dòng vật lý của video. Bỏ cách nối theo số khung, giờ ghi và thời điểm gần nhất vì video có khung giữ hình, bỏ ảnh và ảnh lobby. Nếu có lỗi ở bất kỳ hàng nào, giữ chẩn đoán và không xuất ánh xạ từng phần.
 
 Tách thiếu nhãn khỏi thiếu khung. Chỉ phân loại nguyên nhân đã biết trong ca giả. Giữ riêng bộ đếm hàng đợi từ video_finished vì các đường rơi khác không làm tăng nó. [Biên bản và kết quả kiểm](handoffs/runner-recovery-alignment.md) cùng [ca kiểm](../scripts/test_runner_recovery_alignment.py) chỉ áp dụng cho dữ liệu tổng hợp.
+
+## 2026-12-13 — Không ghép khi các cách đếm dòng video bất đồng
+
+Bổ sung cho quyết định ghép theo giờ chụp. [Bộ kiểm](../scripts/runner_recovery_alignment.py) nhận diện các dấu ngắt dòng thô còn lại sau chuẩn hóa CRLF, trước khi giải mã JSON. Chặn cả gói thay vì dịch chỉ số vì có thể ghép nhãn đúng cú pháp vào ảnh khác. Không loại chuỗi escape hợp lệ. [Bốn ca tái hiện và đối chứng](../scripts/test_runner_recovery_alignment.py) cùng [biên bản](handoffs/runner-recovery-alignment.md) chỉ dùng dữ liệu tổng hợp.

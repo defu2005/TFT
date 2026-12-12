@@ -236,3 +236,27 @@ def test_recorder_counter_must_be_unambiguous_and_comes_only_from_terminal():
                     [terminal | {"droppedFrames": True}]):
         assert not check(bundle(video=[pic(4, 7.25), *trailer]))["ok"]
     assert not check(bundle(gaps={"droppedFrames": 22}))["ok"]
+
+
+
+@pytest.mark.parametrize("sep", ["\r\r\n", "\u0085", "\u2028", "\u2029"])
+def test_do_not_authorize_a_wrong_frame_when_indexers_disagree(sep):
+    sample = bundle(events=[ev(i, i) for i in range(3)], video=[pic(i, i) for i in range(3)],
+                    labels={"12:2": "chuan_bi"})
+    src = sample[2]["video-frames.jsonl"]
+    if sep.startswith("\r"):
+        src = src.replace(b"\n", sep.encode(), 1)
+    else:
+        src = src.replace(b'{"frame"', ('{"note":"x' + sep + 'y","frame"').encode(), 1)
+    assert json.loads(src.decode().splitlines()[2])["frame"] == 1
+    assert json.loads(src.split(b"\n")[2])["frame"] == 2
+    sample[2]["video-frames.jsonl"] = src
+    result = check(sample)
+    assert not result["ok"] and result["frame_to_label_key_by_row"] == {}
+    assert result["by_row"][12]["errors"]["ambiguous_line_break"] == 1
+
+
+def test_json_escaped_line_breaks_do_not_change_physical_index():
+    sample = bundle(video=[pic(0, 1, note="\u2028\u0085\n\r"), pic(4, 7.25)],
+                    labels={"12:1": "chuan_bi"})
+    assert check(sample)["frame_to_label_key_by_row"] == {12: {22: "12:1"}}

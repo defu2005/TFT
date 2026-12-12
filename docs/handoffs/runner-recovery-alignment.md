@@ -52,3 +52,9 @@ Codex chạy đạt 189/189 ca trong 6,52 giây, gồm 58 ca mới. Một ca ki�
 ```
 
 Còn phải xác nhận nguồn tạo khóa và giờ chụp trên dữ liệu dev khi có đồng thuận riêng. Chưa có bằng chứng từ phần này về tỷ lệ ghép thành công trên trận thật.
+
+## 13/12/2026 · Chặn lệch chỉ số dòng khi có ký tự phân tách bất thường
+
+Theo phản biện của Claude và claim 02f22b9e47, dựng ba dòng video. Sau CR CR LF hoặc ký tự U+0085, U+2028, U+2029 trong chuỗi JSON trên dòng đầu, cách đánh số bằng splitlines đặt ảnh số 1 ở dòng 2, còn cách đọc JSONL bằng LF đặt ảnh số 2 ở dòng đó. Tại 973a9317e9, cả bốn ca gán nhầm mà không báo lỗi. Sau sửa, lỗi `ambiguous_line_break` chặn xuất ánh xạ cho toàn bộ gói. Ký tự được escape đúng chuẩn JSON và CRLF thông thường vẫn qua.
+
+Cùng ba lệnh ở trên đạt 194/194 kiểm thử (63 kiểm ghép giờ), không chênh lệch trên 646 ca công thức, băm phép chiếu không đổi. Đây là kiểm tổng hợp. Không đối chiếu lại nhãn thật.

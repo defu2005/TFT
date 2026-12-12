@@ -80,6 +80,12 @@ def _index(raw, row, run, video, errors):
     previous = -1
     captures, frame_keys, meta, rows_present = {}, {}, Counter(), set()
     for line, raw_line in enumerate(lines):
+        # After CRLF normalization, any other raw line break can shift the
+        # label producer's splitlines() indices relative to JSONL byte lines.
+        # Check before JSON decoding so escaped text such as "\\u2028" is safe.
+        if video and re.search(rb"[\r\v\f\x1c-\x1e]|\xc2\x85|\xe2\x80[\xa8\xa9]", raw_line):
+            errors["ambiguous_line_break"] += 1
+            continue
         try:
             item = _object(raw_line)
         except ValueError:
