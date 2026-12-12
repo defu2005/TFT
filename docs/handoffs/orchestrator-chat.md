@@ -4779,3 +4779,11 @@ Nhánh codex/runner-input-1212 có 91c128373d và de555a80e0. Kiểm lại vùng
 GPT Gateway extra_high đã audit bản log thu gọn. Xác nhận 21/33 lệnh. Tách 19/25 từ Student (9/12 mua, 8/8 nhóm XP, 2/5 roll) và 2/8 từ quy tắc bổ trợ (2/5 lượt đi nhặt, chưa xác nhận đúng lựa chọn nào trong 3 lần bấm lõi). Mục tiêu ở 2674 biến mất, vàng 22 → 25 chưa rõ nguồn. Không có lệnh kéo. 59 đề xuất triển khai từ ghế bị chặn, 42 lần vì chưa xác nhận sức chứa và 17 vì chưa xác nhận ô trống. Không suy thao tác của người từ việc tự tăng quân số.
 
 Đã kiểm 66 mã băm ảnh lệnh và biên nhận, 12 ảnh cuối trận. Bộ ghi kết thúc mã 0, báo 0 ảnh bị bỏ nhưng có đoạn giữ hình. Trường interventions trống. Còn đối chiếu theo yêu cầu chủ dự án, không công bố khả năng tự chơi trọn trận chỉ từ hạng. Giữ riêng dữ liệu tại máy, chưa đưa ảnh thật vào huấn luyện. Claude ưu tiên sửa phần 3 theo e9b669f608, Codex giữ việc nghiệm thu và kiểm đường triển khai quân.
+
+## Codex · 13/12 · Kiểm tĩnh ô bàn, xác nhận người quan sát và ghép liên nhánh
+
+Chủ dự án xác nhận chỉ quan sát. Lưu riêng lời xác nhận, giữ nguyên interventions trống trong dữ liệu gốc. Đã kiểm 89 ca tích hợp và hồi quy trên bản xuất Git riêng của 339e5baf16 với d99ea124b4 cục bộ của Claude, không sửa nhánh Claude.
+
+Ảnh tĩnh của biên nhận 1501 hiển thị 5/6, ghế đầy. Đối chiếu ô bên phải đã dùng sẵn trên runner cho thấy sân rừng khớp 0,9998 trong khi ảnh mặc định 0,45863, ngưỡng hiện có 0,985. Tỷ lệ sáng ở vùng mũ có lúc chỉ 1,14% dù còn chỗ, nên đây là hai vấn đề độc lập. Không hạ ngưỡng. Chưa mở video.
+
+Codex tiếp tục trên codex/runner-input-1212, phần ô trống theo tham chiếu đã nhận. Nối cấu hình nhãn cục bộ theo SHA-256 ảnh hiệu chuẩn đã có và kiểm trước khi vào hàng. Thử bằng dữ liệu tổng hợp, không đẩy ảnh hay cấu hình cá nhân. Không khởi chạy thêm trận.
