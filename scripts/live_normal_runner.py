@@ -569,6 +569,8 @@ def main():
     parser.add_argument("--checkpoint", type=Path)
     parser.add_argument("--planning-reference", type=Path)
     parser.add_argument("--additional-planning-reference", type=Path, action="append", default=[])
+    parser.add_argument("--labeled-empty-hex", type=int, nargs=5, action="append", default=[],
+                        help="planning reference index (0 is primary) and confirmed empty cell L T R B")
     parser.add_argument("--loot-manifest", type=Path)
     parser.add_argument("--loot-reference", type=Path)
     parser.add_argument("--loot-reference-box", type=int, nargs=4)
@@ -648,6 +650,8 @@ def main():
                "--anchor-correlation", ".85", "--wsl-distro", args.wsl_distro]
     for reference in args.additional_planning_reference:
         student_args.extend(("--additional-planning-reference", str(reference.resolve())))
+    for label in args.labeled_empty_hex:
+        student_args.extend(("--labeled-empty-hex", *map(str, label)))
     empty_bench = args.planning_reference.with_name("empty-bench-reference.png")
     if empty_bench.is_file():
         student_args.extend(("--empty-bench-reference", str(empty_bench)))
@@ -665,7 +669,14 @@ def main():
         student_args.extend(("--pbe-pickup-loot", "--loot-reference", str(args.loot_reference.resolve()),
                              "--loot-reference-box", *map(str, args.loot_reference_box),
                              "--loot-search-box", *map(str, args.loot_search_box)))
-    student = runpy.run_path(str(ROOT / "scripts/window-student.py"))["main"]
+    student_module = runpy.run_path(str(ROOT / "scripts/window-student.py"))
+    student = student_module["main"]
+    if args.labeled_empty_hex:
+        # Validate optional calibration before entering matchmaking.
+        try:
+            student_module["planning_targets"](student_module["student_parser"]().parse_args(student_args))
+        except (OSError, ValueError) as error:
+            parser.error(str(error))
     failure = None
     try:
         with (output / "lobby.jsonl").open("x", encoding="utf-8") as lobby, record_match(output, ffmpeg) as submit:

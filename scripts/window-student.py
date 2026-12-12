@@ -277,7 +277,7 @@ class UnionBenchVacancy:
 class FieldDestination:
     """One operator-labeled empty board cell in the planning reference."""
 
-    def __init__(self, reference, box, capacity_box=None, *, allow_lighting_shift=False):
+    def __init__(self, reference, box, capacity_box=None, *, allow_lighting_shift=False, anchors=None):
         x, y, right, bottom = box
         if not (0 <= x < right <= reference.width and 0 <= y < bottom <= reference.height):
             raise ValueError("Field destination outside reference")
@@ -285,6 +285,7 @@ class FieldDestination:
         self.box = box
         self.point = [(x+right)//2, (y+bottom)//2]
         self.capacity_box = capacity_box
+        self.anchors = anchors
         self.allow_lighting_shift = allow_lighting_shift
         self.capacity_cue = None
         if capacity_box is not None:
@@ -301,6 +302,8 @@ class FieldDestination:
     def plan(self, image, decision):
         from client_gesture import plan_gesture
         from tft_local_vision.inspection_layout import robin_capacity_highlight, robin_inspection_layout
+        if self.anchors is not None and self.anchors.check(image):
+            return {"status": "replan", "reason": "empty_hex_unverified"}
         if self.capacity_cue is None:
             has_capacity = robin_capacity_highlight(image)
         else:
@@ -335,6 +338,44 @@ class FieldDestination:
         targets["hex:destination"] = self.point
         return {"status": "planned", "gesture": plan_gesture(layout,"position",bench[index],"hex:destination")}
 
+
+
+def planning_targets(args):
+    """Load only explicitly labelled cells. A planning frame is not a blank board."""
+    from tft_local_vision.inspection_layout import robin_inspection_layout
+
+    paths = [args.planning_reference, *args.additional_planning_reference]
+    primary = ([args.empty_hex_box] if args.empty_hex_box else []) + args.additional_empty_hex_box
+    labels = [[] for _ in paths]
+    for index, *box in args.labeled_empty_hex:
+        if not 0 <= index < len(paths):
+            raise ValueError("Unknown planning reference for empty hex")
+        labels[index].append(box)
+    references, destinations = [], []
+    for index, path in enumerate(paths):
+        with Image.open(path) as image:
+            anchors = PlanningAnchors(image, args.view_box, args.phase_box, args.anchor_correlation)
+            references.append(anchors)
+            prior = []
+            if labels[index]:
+                occupied = robin_inspection_layout(image)["targets"].values()
+            for box, explicit in ([(b, False) for b in primary if index == 0] +
+                                  [(b, True) for b in labels[index]]):
+                x1, y1, x2, y2 = box
+                if any(max(x1, a) < min(x2, c) and max(y1, b) < min(y2, d) for a, b, c, d in prior):
+                    raise ValueError("Field reference boxes must not overlap")
+                if explicit:
+                    # Keep alternate drops inside the inspected own-board band, away from the bench.
+                    if not (235 <= x1*1280/image.width < x2*1280/image.width <= 971
+                            and 270 <= y1*720/image.height < y2*720/image.height <= 453):
+                        raise ValueError("Label outside own board")
+                    if any(x1 <= x < x2 and y1 <= y < y2 for x, y in occupied):
+                        raise ValueError("Occupied hex in planning reference")
+                prior.append(box)
+                destinations.append(FieldDestination(
+                    image, box, args.field_capacity_box, allow_lighting_shift=args.live_normal_recover,
+                    anchors=anchors if explicit else None))
+    return PlanningReferences(references), destinations
 
 
 def select_field_destination(destinations, image, decision):
@@ -832,7 +873,7 @@ def dispatch_local(canvas, capture, plan):
     gesture["executed"] = True
 
 
-def main(*, local_canvas=None, argv=None, frame_sink=None, stop_requested=None, recovery_seed=None):
+def student_parser():
     p = argparse.ArgumentParser(description=__doc__)
     pbe = p.add_mutually_exclusive_group()
     pbe.add_argument("--pbe-single-action", dest="pbe_max_actions", action="store_const", const=1,
@@ -869,6 +910,8 @@ def main(*, local_canvas=None, argv=None, frame_sink=None, stop_requested=None, 
                    help="labeled highlighted capacity cue L T R B on the same planning reference")
     p.add_argument("--additional-empty-hex-box", action="append", type=int, nargs=4, default=[],
                    help="additional labeled empty cell in the same reference, tried in argument order")
+    p.add_argument("--labeled-empty-hex", action="append", type=int, nargs=5, default=[],
+                   help="planning reference index (0 is primary) and confirmed empty cell L T R B")
     p.add_argument("--field-feedback-ms", type=float, default=1500,
                    help="maximum time to associate observed movement with a dry-run drag plan")
     p.add_argument("--evidence-dir", type=Path, help="new directory for events and sampled final window frames")
@@ -890,6 +933,11 @@ def main(*, local_canvas=None, argv=None, frame_sink=None, stop_requested=None, 
     p.add_argument("--anchor-correlation", type=float, help="opt in to normalized grayscale matching (0,1]")
     p.add_argument("--shop-feedback-ms", type=float, default=3000,
                    help="maximum wait for captured feedback after a local fixture shop gesture")
+    return p
+
+
+def main(*, local_canvas=None, argv=None, frame_sink=None, stop_requested=None, recovery_seed=None):
+    p = student_parser()
     args = p.parse_args(argv)
     live_normal = args.live_normal_single_action or args.live_normal_max_actions is not None
     if (args.live_normal_observe_after_stop or args.live_normal_observe_only or args.live_normal_recover) and not live_normal:
@@ -912,24 +960,10 @@ def main(*, local_canvas=None, argv=None, frame_sink=None, stop_requested=None, 
         p.error("--pbe-max-actions must be positive")
     if args.pbe_max_actions and (local_canvas is not None or not args.evidence_dir or args.samples < 3):
         p.error("A PBE pilot requires a new evidence directory and at least three samples")
-    with Image.open(args.planning_reference) as reference:
-        references = [PlanningAnchors(reference, args.view_box, args.phase_box, args.anchor_correlation)]
-        boxes = ([args.empty_hex_box] if args.empty_hex_box else []) + args.additional_empty_hex_box
-        destinations = []
-        for box in boxes:
-            x1, y1, x2, y2 = box
-            if any(max(x1, prior.box[0]) < min(x2, prior.box[2]) and
-                   max(y1, prior.box[1]) < min(y2, prior.box[3]) for prior in destinations):
-                p.error("Field reference boxes must not overlap")
-            try:
-                destinations.append(FieldDestination(reference, box, args.field_capacity_box,
-                                                         allow_lighting_shift=args.live_normal_recover))
-            except ValueError as error:
-                p.error(str(error))
-    for path in args.additional_planning_reference:
-        with Image.open(path) as reference:
-            references.append(PlanningAnchors(reference, args.view_box, args.phase_box, args.anchor_correlation))
-    anchors = PlanningReferences(references)
+    try:
+        anchors, destinations = planning_targets(args)
+    except ValueError as error:
+        p.error(str(error))
     result_references = []
     if args.result_reference:
         if not args.result_title_box or not args.result_rank_box or not args.evidence_dir:

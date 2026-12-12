@@ -862,3 +862,54 @@ def test_union_bench_vacancy_merges_each_arenas_empty_slots():
     union = module.UnionBenchVacancy([Template((0, 1)), Template((1, 5))])
     assert union.empty_slots(None) == (0, 1, 5)
     assert module.UnionBenchVacancy([Template(()), Template(())]).empty_slots(None) == ()
+
+
+def test_labeled_empty_hex_needs_matching_planning_reference_and_free_capacity(tmp_path):
+    from tft_local_vision.inspection_layout import robin_inspection_layout
+
+    frame = Image.new("RGB", (1280, 720))
+    draw = ImageDraw.Draw(frame)
+    draw.point((2, 2), fill="white")
+    draw.point((18, 3), fill="white")
+    draw.rectangle((511, 158, 570, 192), outline="cyan", width=2)
+    draw.rectangle((898, 480, 938, 482), fill="lime")
+    draw.point((500, 350), fill="gray")
+    draw.point((600, 350), fill="white")
+    primary = frame.copy()
+    ImageDraw.Draw(primary).rectangle((482, 335, 509, 365), fill="red")
+    primary_path, second_path = tmp_path/"main.png", tmp_path/"second.png"
+    primary.save(primary_path)
+    frame.save(second_path)
+    cli = ["--planning-reference", str(primary_path), "--additional-planning-reference", str(second_path),
+           "--view-box", "0", "0", "10", "10", "--phase-box", "15", "0", "25", "10",
+           "--empty-hex-box", "480", "330", "520", "370", "--live-normal-recover"]
+    args = module.student_parser().parse_args(cli)
+    decision = dict(proposal="field_1", rosterTargets=sorted(robin_inspection_layout(frame)["targets"]))
+    _, old = module.planning_targets(args)
+    assert module.select_field_destination(old, frame, decision)[1]["reason"] == "empty_hex_unverified"
+    args = module.student_parser().parse_args(cli + ["--labeled-empty-hex", "1", "580", "330", "620", "370"])
+    _, choices = module.planning_targets(args)
+    destination, action = module.select_field_destination(choices, frame, decision)
+    assert destination is choices[1] and action["gesture"]["events"][-1]["at"] == [600, 350]
+    assert action["gesture"]["executed"] is False
+    for point in [(2, 2), (18, 3), (600, 350)]:
+        changed = frame.copy()
+        changed.putpixel(point, (0, 0, 0))
+        assert destination.plan(changed, decision)["status"] == "replan"
+    full = frame.copy()
+    ImageDraw.Draw(full).rectangle((500, 146, 585, 206), fill="black")
+    assert module.select_field_destination(choices, full, decision)[1]["reason"] == "board_capacity_unverified"
+    occupied = frame.copy()
+    ImageDraw.Draw(occupied).rectangle((580, 315, 620, 317), fill="lime")
+    assert destination.plan(occupied, decision)["reason"] == "empty_hex_unverified"
+    import pytest
+    occupied.save(second_path)
+    with pytest.raises(ValueError, match="Occupied hex"):
+        module.planning_targets(args)
+    frame.save(second_path)
+    for labels in ([[2, 580, 330, 620, 370]], [[-1, 580, 330, 620, 370]],
+                   [[0, 480, 330, 520, 370]], [[1, 570, 310, 630, 370], [1, 580, 330, 620, 370]],
+                   [[1, 899, 500, 940, 530]], [[1, 899, 800, 940, 830]]):
+        args.labeled_empty_hex = labels
+        with pytest.raises(ValueError):
+            module.planning_targets(args)
