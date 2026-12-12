@@ -1,0 +1,80 @@
+{
+  "schema": "tft.runner.recovery_metrics.v1",
+  "status": "synthetic_and_definition_only",
+  "clock": {
+    "field": "captureMonotonicSeconds",
+    "unit": "seconds",
+    "strict_monotonic_non_decreasing": true,
+    "reject_non_finite_or_negative": true
+  },
+  "dataset_separation": {
+    "allowed_kinds": [
+      "synthetic",
+      "dev_replay"
+    ],
+    "dev_replay_requires_locked_manifest_sha256": true,
+    "dev_replay_allowed_source_list_sha256_prefix": "16075dca",
+    "forbid_blind_or_holdout_matches": true
+  },
+  "eye_labels": {
+    "allowed_labels": [
+      "chuan_bi",
+      "bang_loi",
+      "giao_tranh",
+      "vong_chon_chung",
+      "da_loai",
+      "man_khac",
+      "khong_ro"
+    ],
+    "planning_label": "chuan_bi",
+    "non_planning_labels": [
+      "bang_loi",
+      "giao_tranh",
+      "vong_chon_chung",
+      "da_loai",
+      "man_khac"
+    ],
+    "unclear_label": "khong_ro",
+    "unlabeled_frame_policy": "report_as_eye_unverified_never_phase_error"
+  },
+  "blocking_categories": {
+    "voluntary_hold": "No missing flag; valid non-advisory decision with proposal in {hold, abstain}.",
+    "view_unverified": "missing or planningBlocked is view_unverified or context_resolution_changed.",
+    "phase_unverified": "missing or planningBlocked is phase_unverified.",
+    "capture_blocked": "missing in {foreground_unavailable, capture_timeout, capture_unavailable, window_lost}.",
+    "recovery_waiting": "missing is recovery_waiting or recovery.status is waiting.",
+    "augment_choice_screen": "missing is augment_choice_screen.",
+    "observation_only": "missing is observation_only.",
+    "other_missing": "Any other non-empty missing flag."
+  },
+  "post_augment_recovery": {
+    "anchor_statuses": [
+      "panel_resolved",
+      "matches_proposal"
+    ],
+    "home_planning_start": "First frame at or after anchor with home-board planning verified (runner non-missing & non-augment, or eye-labeled chuan_bi without view/capture block).",
+    "milestones": [
+      "t_from_anchor_to_home_planning_s",
+      "t_to_valid_decision_s",
+      "t_to_first_dispatch_s",
+      "t_to_first_receipt_s"
+    ],
+    "rounds_lost_control": "Distinct planning rounds (by explicit roundId or episode index) with home-board planning/recovery block and zero valid decisions; excludes voluntary_hold rounds."
+  },
+  "false_openings": {
+    "phase_false_open": "Eye label in non_planning_labels AND runner emits actionable decision (proposal not in {hold, abstain}) or executed=true.",
+    "phase_false_block": "Eye label is chuan_bi AND runner blocks with phase_unverified.",
+    "forbidden_frame_dispatch": "Runner sets executed=true on any frame with missing flag, recovery.status==waiting, or forbidden non-actionable state (checked even without eye labels)."
+  },
+  "diagnostic_slices": {
+    "low_gold": "hudDetected=true AND gold < 2 AND rerollPrice != 0",
+    "free_reroll": "hudDetected=true AND rerollPrice == 0",
+    "board_switch": "view_unverified or context_resolution_changed",
+    "forbidden_frames": "missing present OR recovery.status == waiting"
+  },
+  "privacy": {
+    "forbid_machine_paths": true,
+    "forbid_account_names": true,
+    "forbid_raw_frames_in_repo": true
+  }
+}

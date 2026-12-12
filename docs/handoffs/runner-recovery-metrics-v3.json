@@ -1,0 +1,153 @@
+{
+  "schema": "tft.runner.recovery_metrics.v3",
+  "supersedes_spec_sha256_lf": "eb4ff186b5bdc78c4923446d21b98e387cdda2cc79434d2093d0f11761ce1587",
+  "baseline_v1_spec_sha256_lf": "99532fca37fb52c1986bb11f48163bf61cd24eceefb0b60044b27f6470a7c3a3",
+  "status": "synthetic_and_definition_only",
+  "clock": {
+    "field": "captureMonotonicSeconds",
+    "unit": "seconds",
+    "strict_monotonic_non_decreasing": true,
+    "reject_non_finite_or_negative": true
+  },
+  "frame_and_row_contract": {
+    "explicit_non_negative_int_frame_required": true,
+    "forbid_index_fallback_for_missing_frame": true,
+    "unique_frame_per_run_row": true,
+    "forbid_multi_row_mixing_in_single_stream": true,
+    "multi_row_requires_per_row_split_and_per_row_mapping": true,
+    "forbid_cross_row_label_key_mapping": true,
+    "forbid_many_events_to_one_label_key": true,
+    "key_alignment_partition_invariant": "matched_events + unmatched_events == event_count even when eye_labels is empty",
+    "report_matched_events_and_unique_label_keys_separately": true
+  },
+  "dataset_separation": {
+    "allowed_kinds": [
+      "synthetic",
+      "dev_replay"
+    ],
+    "dev_replay_requires_manifest_file_and_verified_sha256": true,
+    "dev_replay_requires_explicit_frame_to_label_key_map": true,
+    "dev_replay_label_key_pattern": "^\\d+:\\d+$",
+    "dev_replay_allowed_source_list_sha256_prefix": "16075dca",
+    "forbid_blind_or_holdout_matches": true,
+    "report_unmatched_events_and_label_keys": true
+  },
+  "eye_labels": {
+    "allowed_labels": [
+      "chuan_bi",
+      "bang_loi",
+      "giao_tranh",
+      "vong_chon_chung",
+      "da_loai",
+      "man_khac",
+      "khong_ro"
+    ],
+    "planning_label": "chuan_bi",
+    "augment_label": "bang_loi",
+    "non_planning_labels": [
+      "bang_loi",
+      "giao_tranh",
+      "vong_chon_chung",
+      "da_loai",
+      "man_khac"
+    ],
+    "non_augment_non_planning_labels": [
+      "giao_tranh",
+      "vong_chon_chung",
+      "da_loai",
+      "man_khac"
+    ],
+    "unclear_label": "khong_ro",
+    "unverified_group_includes": [
+      "unlabeled",
+      "khong_ro"
+    ],
+    "khong_ro_policy": "treated_as_eye_unverified_never_false_open_or_forbidden_or_phase_error_or_verified_planning",
+    "unlabeled_frame_policy": "report_as_eye_unverified_never_phase_error"
+  },
+  "blocking_categories": {
+    "open_planning": "No missing flag, recovery.status != waiting, no planningBlocked flag, and actionable non-hold/non-abstain or planning-ready frame.",
+    "voluntary_hold": "No missing flag, recovery.status != waiting, no planningBlocked flag, valid decision with proposal == hold only (never abstain).",
+    "abstain": "No missing flag, recovery.status != waiting, no planningBlocked flag, decision with proposal == abstain or empty proposal; does not clear lost control.",
+    "view_unverified": "missing or planningBlocked in {view_unverified, context_resolution_changed}.",
+    "phase_unverified": "missing or planningBlocked == phase_unverified.",
+    "other_planning_blocked": "Any other non-empty planningBlocked flag without missing or recovery_waiting.",
+    "capture_blocked": "missing in {foreground_unavailable, capture_timeout, capture_unavailable, window_lost}.",
+    "recovery_waiting": "missing == recovery_waiting or recovery.status == waiting.",
+    "augment_choice_screen": "missing == augment_choice_screen (and recovery.status != waiting).",
+    "observation_only": "missing == observation_only.",
+    "other_missing": "Any other non-empty missing flag."
+  },
+  "runner_open_predicate": {
+    "shared_across_milestones_rounds_and_forbidden_dispatch": true,
+    "requires_no_missing": true,
+    "requires_not_recovery_waiting": true,
+    "requires_no_planning_blocked": true,
+    "receipt_only_frames_with_planning_blocked_still_match_prior_dispatch_receipt": true,
+    "eye_verified_home_planning_remains_separate_from_runner_open": true
+  },
+  "dispatch_classification": {
+    "valid_augment_dispatch": "executed == true with missing == augment_choice_screen, recovery.status != waiting, no planningBlocked, augmentPlan.status == planned, gesture.action == choose, gesture.target matching ^augment:[123]$, decisionSource in {augment_teacher_cache, augment_visible_fallback}, no conflicting planned shop/field/loot plan, and eye label not in non_augment_non_planning_labels and not chuan_bi.",
+    "forbidden_frame_dispatch": "executed == true on any frame where runner_open is false (missing present, recovery.status == waiting, or planningBlocked present), EXCEPT valid_augment_dispatch.",
+    "phase_false_open_decision": "Eye label in non_planning_labels (never khong_ro or unlabeled) AND runner_open actionable decision (proposal not in {hold, abstain}).",
+    "phase_false_open_dispatch": "Eye label in non_planning_labels (never khong_ro or unlabeled) AND executed == true, EXCEPT valid_augment_dispatch when eye label == bang_loi.",
+    "phase_false_block": "Eye label == chuan_bi AND runner blocks with phase_unverified."
+  },
+  "post_augment_recovery": {
+    "anchor_statuses": [
+      "panel_resolved",
+      "matches_proposal"
+    ],
+    "separate_runner_and_verified_milestones": true,
+    "separate_received_receipt_from_confirmed_receipt": true,
+    "runner_milestones": [
+      "runner.home_planning_t_s",
+      "runner.first_decision_t_s",
+      "runner.first_dispatch_t_s",
+      "runner.first_receipt_t_s",
+      "runner.first_receipt_confirmed"
+    ],
+    "verified_milestones": [
+      "verified.home_planning_t_s",
+      "verified.valid_decision_t_s",
+      "verified.first_dispatch_t_s",
+      "verified.first_receipt_t_s",
+      "verified.first_receipt_confirmed"
+    ],
+    "recovery_exclusion_rules": [
+      "Never count a decision on a frame with missing, recovery.status == waiting, or planningBlocked as recovered.",
+      "Never count proposal == abstain as a valid decision or voluntary hold.",
+      "Never count a decision on a non-planning eye-labeled frame (e.g. giao_tranh) as verified.valid_decision_t_s.",
+      "Never count khong_ro or unlabeled frames as verified.valid_decision_t_s; report separately under coverage."
+    ],
+    "rounds_lost_control": {
+      "denominator": "Distinct explicit roundId values with verified planning opportunity (at least one frame eye-labeled chuan_bi).",
+      "definition": "Verified planning-opportunity rounds with at least one runner block or abstain and zero verified valid decisions (hold or actionable on runner_open chuan_bi frames).",
+      "never_conflate_episodes_with_rounds": true,
+      "pure_non_planning_rounds_excluded": true,
+      "missing_round_id_is_not_evidence_of_no_lost_rounds": true,
+      "missing_round_id_reported_in_coverage": true,
+      "unverified_blocked_rounds_reported_in_coverage": true
+    }
+  },
+  "receipt_contract": {
+    "confirmed_allowed_types": [
+      "bool",
+      "null"
+    ],
+    "missing_confirmed_is_null": true,
+    "reject_non_bool_confirmed": true,
+    "separate_received_vs_confirmed_counts": true
+  },
+  "diagnostic_slices": {
+    "low_gold": "hudDetected == true AND gold < 2 AND rerollPrice != 0",
+    "free_reroll": "hudDetected == true AND rerollPrice == 0",
+    "board_switch": "view_unverified or context_resolution_changed (via missing or planningBlocked)",
+    "forbidden_frames": "runner_open is false (missing present, recovery.status == waiting, or planningBlocked present)"
+  },
+  "privacy": {
+    "forbid_machine_paths": true,
+    "forbid_account_names": true,
+    "forbid_raw_frames_in_repo": true
+  }
+}
