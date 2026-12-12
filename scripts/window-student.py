@@ -702,17 +702,24 @@ def bounded_capture(read, deadline):
         raise CaptureTimeout("Desktop capture exceeded its deadline") from error
 
 
-def verify_planning_frame(capture, original, decision, *, recheck=None, context=None, read_frame=None):
+def verify_planning_frame(capture, original, decision, *, recheck=None, context=None, read_frame=None,
+                          bench_vacancy=None):
     fresh = (read_frame or capture.read)()
-    return verify_captured_frame(fresh, original, decision, recheck=recheck, context=context)
+    return verify_captured_frame(fresh, original, decision, recheck=recheck, context=context,
+                                 bench_vacancy=bench_vacancy)
 
 
-def verify_captured_frame(fresh, original, decision, *, recheck=None, context=None):
+def verify_captured_frame(fresh, original, decision, *, recheck=None, context=None, bench_vacancy=None):
     from tft_local_vision.inspection_layout import robin_inspection_layout
     if fresh is None or fresh.size != original.size:
         return "capture_changed_during_ocr"
     if context and (reason := context(fresh)):
         return reason
+    # An occupied bench floor can appear before its health bar. It is above
+    # the economy strip and may change without triggering the OCR retry.
+    if (bench_vacancy is not None and decision.get("proposal", "").startswith("buy_")
+            and not set(decision.get("verifiedEmptyBenchSlots", ())).intersection(bench_vacancy.empty_slots(fresh))):
+        return "bench_vacancy_changed"
     width, height = fresh.size
     # Recheck shop cards, economy controls and the expanded player HP sidebar.
     for box in ((.17,.80,.81,1), (.92,.08,1,.78)):
@@ -760,18 +767,13 @@ def verify_shop_text_after_ocr(fresh, checked, decision, profile, context, *, be
     if reason := context(fresh):
         return reason
     proposal = decision["proposal"]
-    boxes = economy_boxes(profile)
-    if proposal.startswith("buy_"):
-        slot = int(proposal.removeprefix("buy_")) - 1
-        boxes.extend((profile["shop"][slot], profile["shop_price"][slot]))
-        if bench_vacancy is not None and not set(decision["verifiedEmptyBenchSlots"]).intersection(
-                bench_vacancy.empty_slots(fresh)):
-            return "bench_vacancy_changed"
-    elif proposal in ("roll", "level"):
-        y = 691 if proposal == "roll" else 640
-        boxes.append((249/1280, y/720, 270/1280, (y+20)/720))
-        if proposal == "roll":
-            boxes.extend(profile["shop"])
+    # The shared policy scores the whole shop, including alternatives to XP
+    # and roll. Only compare text bands, not animated champion portraits.
+    boxes = economy_boxes(profile) + profile["shop"] + profile["shop_price"]
+    boxes.extend((249/1280, y/720, 270/1280, (y+20)/720) for y in (640, 691))
+    if (proposal.startswith("buy_") and bench_vacancy is not None
+            and not set(decision.get("verifiedEmptyBenchSlots", ())).intersection(bench_vacancy.empty_slots(fresh))):
+        return "bench_vacancy_changed"
     if not hud_text_unchanged(fresh, checked, boxes):
         return "shop_text_changed_after_ocr"
     targets = robin_inspection_layout(fresh)["targets"]
@@ -807,7 +809,7 @@ def verify_changed_hud(fresh, original_hud, decision, read, model, *, bench_vaca
     from propose_hud_image import frame_proposal
     hud = read(fresh)
     if any(hud.get(key) != original_hud.get(key) for key in
-           ("set", "hudDetected", "shopSlots", "gold", "level", "xp", "rerollPrice", "xpPrice")):
+           ("set", "hudDetected", "shopSlots", "gold", "level", "xp", "hp", "rerollPrice", "xpPrice")):
         return "hud_changed_during_ocr"
     latest = (frame_proposal(fresh, hud, model, bench_vacancy=bench_vacancy, plan_xp_batch="xpClicks" in decision)
               if bench_vacancy is not None or "xpClicks" in decision
@@ -1428,7 +1430,8 @@ def main(*, local_canvas=None, argv=None, frame_sink=None, stop_requested=None, 
                                 return "window_lost"
                             return reason
                         reason = verify_planning_frame(capture, image, decision, recheck=recheck,
-                                                       context=anchors.check, read_frame=refresh_for_dispatch)
+                                                       context=anchors.check, read_frame=refresh_for_dispatch,
+                                                       bench_vacancy=bench_vacancy)
                         age_ms = (time.perf_counter()-refreshed_at)*1000
                         if reason is None and age_ms > args.max_refresh_age_ms and dispatch_refresh is not None:
                             checked, _ = dispatch_refresh

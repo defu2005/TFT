@@ -775,8 +775,9 @@ def test_final_xp_check_ignores_shop_art_but_rejects_a_changed_control_price():
     checked = Image.new("RGB", (1280, 720))
     fresh = checked.copy()
     decision = {"proposal": "level", "rosterTargets": []}
-    x1, y1, x2, y2 = profile["shop"][0]
-    ImageDraw.Draw(fresh).rectangle((x1 * 1280, y1 * 720, x2 * 1280, y2 * 720), fill="white")
+    x1, _, x2, _ = profile["shop"][0]
+    # Portrait band. The profile's shop boxes are the text BELOW the portrait.
+    ImageDraw.Draw(fresh).rectangle((x1 * 1280, 640, x2 * 1280, 680), fill="white")
     context = lambda _: None
     assert module.verify_shop_text_after_ocr(fresh, checked, decision, profile, context) is None
     ImageDraw.Draw(fresh).rectangle((251, 645, 260, 650), fill="white")
@@ -1293,3 +1294,81 @@ def test_field_uncertainty_band_includes_bottom_and_corners_but_ignores_bench():
                 assert not module.occupied_or_uncertain(box, {"bench:1": [x, y]}, width)
         for x, y in ((500, 330-margin-1), (500, 370+margin), (480-margin-1, 350), (520+margin, 350)):
             assert not module.occupied_or_uncertain(box, {"hex:unit": [x, y]}, width)
+
+
+def test_last_shop_frame_rechecks_every_offer_and_control_for_all_purchase_decisions():
+    import json
+    profile = json.loads(module.PROFILE.read_text())
+    checked = Image.new("RGB", (1280, 720))
+    for action in ("buy_2", "roll", "level"):
+        decision = dict(proposal=action, rosterTargets=[])
+        for x1, y1, x2, y2 in profile["shop"] + profile["shop_price"]:
+            fresh = checked.copy()
+            fresh.putpixel((round(640*(x1+x2)), round(360*(y1+y2))), (255, 255, 255))
+            assert module.verify_shop_text_after_ocr(
+                fresh, checked, decision, profile, lambda _: None) == "shop_text_changed_after_ocr", action
+        for y in (645, 695):
+            fresh = checked.copy()
+            fresh.putpixel((255, y), (255, 255, 255))
+            assert module.verify_shop_text_after_ocr(
+                fresh, checked, decision, profile, lambda _: None) == "shop_text_changed_after_ocr", action
+
+
+def test_fast_purchase_refresh_checks_empty_bench_even_with_no_new_bar():
+    from repro_hud_student import render_synthetic_robin_frame
+    from tft_local_vision.inspection_layout import BenchVacancy, robin_inspection_layout
+    before = render_synthetic_robin_frame(4, [])
+    fresh = render_synthetic_robin_frame(4, [], bench_floor_occupied=True)
+    bench = BenchVacancy(before)
+    targets = sorted(robin_inspection_layout(before)["targets"])
+    assert targets == sorted(robin_inspection_layout(fresh)["targets"])
+    decision = dict(proposal="buy_1", boardCandidates=4, benchCandidates=0,
+                    verifiedEmptyBenchSlots=list(range(9)), rosterTargets=targets)
+    assert module.verify_captured_frame(before, before, decision, bench_vacancy=bench) is None
+    assert module.verify_captured_frame(fresh, before, decision, bench_vacancy=bench) == "bench_vacancy_changed"
+
+
+def test_roll_paid_or_free_uses_checkpoint_once_and_waits_for_new_cards(tmp_path, monkeypatch, capsys):
+    from contextlib import nullcontext
+    import json
+    import numpy as np
+    import pbe_mouse
+
+    image = Image.new("RGB", (1280, 720))
+    draw = ImageDraw.Draw(image)
+    draw.point((20, 20), fill="white")
+    draw.point((40, 40), fill="white")
+    reference, checkpoint = tmp_path/"ref.png", tmp_path/"student.npz"
+    image.save(reference)
+    w, v = np.zeros((14, 32)), np.zeros((32, 26))
+    w[0, 0] = v[0, 1] = 1
+    np.savez(checkpoint, w=w, v=v)
+    capture = SimpleNamespace(hwnd=1, pid=2, read=lambda: image, same_window=lambda: True, lost=False)
+    monkeypatch.setattr(module.runpy, "run_path", lambda _: {"WindowCapture": lambda *_: capture})
+    for name, cost, gold, spend, success in [
+            ("paid", 2, 2, 2, True), ("free", 0, 1, 0, True),
+            ("wrong", 2, 3, 1, False), ("short", 2, 1, 0, False)]:
+        sent = []
+        monkeypatch.setattr(pbe_mouse, "PbeMouse", lambda *_a, **_kw: SimpleNamespace(
+            dispatch=lambda plan, size: sent.append(plan)))
+        reads_after = []
+        def read(_image, **kw):
+            if sent:
+                reads_after.append(1)
+            changed = len(reads_after) >= 2
+            return dict(set=19, hudDetected=True, hp=80, rerollPrice=cost, xpPrice=4,
+                        gold=gold-spend if changed else gold, level=4, xp={"current": 2, "needed": 10},
+                        shopSlots=[{"id": letter, "price": 3} for letter in ("klmno" if changed else "abcde")])
+        monkeypatch.setattr(module, "open_reader", lambda _: nullcontext(read))
+        module.main(argv=["--window-handle", "1", "--checkpoint", str(checkpoint), "--samples", "5",
+                          "--self-planning", "--planning-reference", str(reference), "--view-box",
+                          "18", "18", "23", "23", "--phase-box", "38", "38", "43", "43",
+                          "--live-normal-single-action", "--evidence-dir", str(tmp_path/name)])
+        rows = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+        if name == "short":
+            assert not sent and all(not row.get("executed") for row in rows)
+            continue
+        assert len(sent) == 1 and sent[0]["gesture"]["action"] == "reroll"
+        assert rows[1]["decisionSource"] == "checkpoint" and rows[1]["shopPlan"]["price"] == cost
+        assert not rows[2]["executed"] and "liveReceipt" not in rows[2]
+        assert rows[3]["liveReceipt"] == {"actionFrame": 1, "confirmed": success}
