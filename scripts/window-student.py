@@ -297,6 +297,19 @@ class UnionBenchVacancy:
         return tuple(sorted({slot for part in self.parts for slot in part.empty_slots(image)}))
 
 
+def field_position_tolerance(width):
+    """Maximum per-axis movement considered the same observed landing."""
+    return int(width * .006)
+
+
+def occupied_or_uncertain(box, targets, width):
+    """Veto a drop when even ordinary bar jitter could move a unit into the cell."""
+    left, top, right, bottom = box
+    margin = field_position_tolerance(width)
+    return any(left-margin <= x < right+margin and top-margin <= y < bottom+margin
+               for key, (x, y) in targets.items() if key.startswith("hex:"))
+
+
 class FieldDestination:
     """One operator-labeled empty board cell in the planning reference."""
 
@@ -359,8 +372,7 @@ class FieldDestination:
                 return {"status": "replan", "reason": "empty_hex_unverified"}
         layout = robin_inspection_layout(image)
         targets = layout["targets"]
-        x1, y1, x2, y2 = self.box
-        if any(x1 <= x < x2 and y1 <= y < y2 for key, (x, y) in targets.items() if key.startswith("hex:")):
+        if occupied_or_uncertain(self.box, targets, image.width):
             return {"status": "replan", "reason": "empty_hex_unverified"}
         if sorted(targets) != decision.get("rosterTargets"):
             return {"status": "replan", "reason": "field_roster_changed"}
@@ -427,8 +439,9 @@ def planning_targets(args):
                 sample = RobinCapacitySample(image, spec.get("used"), spec.get("limit"))
                 samples.append(sample)
                 calibration["openCapacity"] = [sample.used, sample.limit]
-            if labels[index]:
-                occupied = robin_inspection_layout(image)["targets"].values()
+            occupied = {}
+            if labels[index] or (index == 0 and primary and args.live_normal_recover):
+                occupied = robin_inspection_layout(image)["targets"]
             for box, explicit in ([(b, False) for b in primary if index == 0] +
                                   [(b, True) for b in labels[index]]):
                 x1, y1, x2, y2 = box
@@ -439,12 +452,12 @@ def planning_targets(args):
                     if not (235 <= x1*1280/image.width < x2*1280/image.width <= 971
                             and 270 <= y1*720/image.height < y2*720/image.height <= 453):
                         raise ValueError("Label outside own board")
-                    if any(x1 <= x < x2 and y1 <= y < y2 for x, y in occupied):
-                        raise ValueError("Occupied hex in planning reference")
+                if (explicit or args.live_normal_recover) and occupied_or_uncertain(box, occupied, image.width):
+                    raise ValueError("Occupied hex or uncertain edge in planning reference")
                 prior.append(box)
                 destinations.append(FieldDestination(
                     image, box, args.field_capacity_box, allow_lighting_shift=args.live_normal_recover,
-                    anchors=anchors if explicit else None))
+                    anchors=anchors if explicit or args.live_normal_recover else None))
             calibrations.append(calibration)
     # Same HUD coordinates across arenas. Seal the complete bank before queueing.
     bank = tuple(samples)
@@ -512,7 +525,8 @@ class PendingField:
             if outcome["status"] == "matches_proposal":
                 point = outcome["observedPoint"]
                 previous, self.previous_landing = self.previous_landing, point
-                if previous is None or any(abs(a - b) > image.width * .006 for a, b in zip(previous, point)):
+                if previous is None or any(abs(a - b) > field_position_tolerance(image.width)
+                                           for a, b in zip(previous, point)):
                     outcome = {"status": "waiting", "observation": "landing_needs_corroboration"}
             else:
                 self.previous_landing = None

@@ -1049,8 +1049,9 @@ def _capacity_scene(tmp_path):
     for point in ((20, 20), (40, 40), (500, 350)):
         draw.point(point, fill="gray")
     draw.rectangle((898, 480, 938, 482), fill="lime")
+    # Keep this positive fixture clear of the destination's uncertainty band.
     for x in (310, 410, 510, 610, 710):
-        draw.rectangle((x-20, 290, x+20, 292), fill="lime")
+        draw.rectangle((x-20, 280, x+20, 282), fill="lime")
     draw.line([(642, 159), (610, 159), (610, 177), (642, 177), (642, 199), (610, 199)],
               fill="cyan", width=6)
     draw.line([(687, 156), (661, 204)], fill="cyan", width=6)
@@ -1188,3 +1189,107 @@ def test_capacity_reference_does_not_rescale_or_match_an_altered_glyph(tmp_path)
     ImageDraw.Draw(large).line([(990, 231), (1030, 302)], fill="cyan", width=8)
     with pytest.raises(ValueError, match="separator"):
         RobinCapacitySample(large, 5, 6)
+
+
+def test_field_near_edge_avoids_ambiguous_target_without_widening_receipts():
+    from tft_local_vision.inspection_layout import robin_inspection_layout
+
+    for width in (1280, 1920):
+        scale = width/1280
+        def scaled(values):
+            return tuple(round(n*scale) for n in values)
+        frame = Image.new("RGB", scaled((1280, 720)))
+        draw = ImageDraw.Draw(frame)
+        draw.rectangle(scaled((511, 158, 570, 192)), fill="cyan")
+        bench = scaled((898, 480, 938, 482))
+        draw.rectangle(bench, fill="lime")
+        for x in (500, 600):
+            draw.point(scaled((x, 350)), fill="gray")
+        box = scaled((480, 330, 520, 370))
+        first = module.FieldDestination(frame, box, allow_lighting_shift=True)
+        other = module.FieldDestination(frame, scaled((580, 330, 620, 370)))
+        tolerance = int(width*.006)
+        for gap in (1, tolerance, tolerance+1):
+            for x, y in ((round(500*scale), box[1]-gap), (box[0]-gap, round(350*scale)),
+                         (box[2]-1+gap, round(350*scale))):
+                sample = frame.copy()
+                w, top = round(20*scale), y-round(35*scale)
+                ImageDraw.Draw(sample).rectangle((x-w, top, x+w, top+round(3*scale)), fill="lime")
+                targets = robin_inspection_layout(sample)["targets"]
+                assert [x, y] in targets.values() and sample.crop(box).tobytes() == frame.crop(box).tobytes()
+                decision = dict(proposal="field_1", rosterTargets=sorted(targets))
+                destination, plan = module.select_field_destination([first, other], sample, decision)
+                assert destination is (other if gap <= tolerance else first), (width, gap, x, y)
+                assert plan["gesture"]["executed"] is False
+                ImageDraw.Draw(sample).rectangle(bench, fill="black")
+                assert module.field_outcome(sample, ["bench:8"], "bench:8", first)["status"] == "unknown"
+
+
+def test_field_guard_rejects_nearby_bar_in_label_and_on_final_refresh(tmp_path):
+    import json
+    import pytest
+    from tft_local_vision.inspection_layout import robin_inspection_layout
+
+    frame = Image.new("RGB", (1280, 720))
+    draw = ImageDraw.Draw(frame)
+    for x, y in ((20, 20), (40, 40), (500, 350)):
+        draw.point((x, y), fill="white")
+    draw.rectangle((511, 158, 570, 192), fill="cyan")
+    draw.rectangle((898, 480, 938, 482), fill="lime")
+    path = tmp_path/"reference.png"
+    frame.save(path)
+    args = module.student_parser().parse_args([
+        "--planning-reference", str(path), "--view-box", "18", "18", "23", "23",
+        "--phase-box", "38", "38", "43", "43", "--labeled-empty-hex", "0", "480", "330",
+        "520", "370", "--live-normal-recover"])
+    anchors, destinations = module.planning_targets(args)
+    decision = dict(proposal="field_1", rosterTargets=sorted(robin_inspection_layout(frame)["targets"]))
+    first, plan = module.select_field_destination(destinations, frame, decision)
+    assert first is not None
+    fresh = frame.copy()
+    ImageDraw.Draw(fresh).rectangle((480, 294, 520, 296), fill="lime")
+    rejected = module.verify_field_refresh(fresh, frame, plan, first, decision,
+                                           json.loads(module.PROFILE.read_text()), anchors.check)
+    assert rejected["reason"] == "empty_hex_unverified"
+    fresh.save(path)
+    with pytest.raises(ValueError, match="Occupied hex"):
+        module.planning_targets(args)
+
+
+def test_primary_normal_hex_cannot_borrow_another_arena_or_nearby_unit(tmp_path):
+    import pytest
+    from tft_local_vision.inspection_layout import robin_inspection_layout
+    frame, label, _, args, decision = _capacity_scene(tmp_path)
+    label.unlink()
+    ImageDraw.Draw(frame).rectangle((511, 158, 570, 192), fill="cyan")
+    frame.save(args.planning_reference)
+    other = frame.copy()
+    other.putpixel((20, 20), (0, 0, 0))
+    other.putpixel((18, 19), (255, 255, 255))
+    alt = tmp_path/"other.png"
+    other.save(alt)
+    args.additional_planning_reference = [alt]
+    anchors, choices = module.planning_targets(args)
+    assert anchors.check(other) is None
+    assert choices[0].plan(frame, decision)["status"] == "planned"
+    assert choices[0].plan(other, decision)["reason"] == "empty_hex_unverified"
+    # The old fixture had one unit at (510, 325), only 5 px above the label.
+    draw = ImageDraw.Draw(frame)
+    draw.rectangle((490, 280, 530, 282), fill="black")
+    draw.rectangle((490, 290, 530, 292), fill="lime")
+    assert [510, 325] in robin_inspection_layout(frame)["targets"].values()
+    frame.save(args.planning_reference)
+    with pytest.raises(ValueError, match="Occupied hex"):
+        module.planning_targets(args)
+
+
+def test_field_uncertainty_band_includes_bottom_and_corners_but_ignores_bench():
+    for width in (1280, 1920):
+        box = (480, 330, 520, 370)
+        margin = int(width*.006)
+        for x in (480-margin, 519+margin):
+            for y in (330-margin, 369+margin):
+                assert module.occupied_or_uncertain(box, {"hex:unit": [x, y]}, width)
+                assert not module.occupied_or_uncertain(box, {"bench:1": [x, y]}, width)
+        for x, y in ((500, 330-margin-1), (500, 370+margin), (480-margin-1, 350), (520+margin, 350)):
+            assert not module.occupied_or_uncertain(box, {"hex:unit": [x, y]}, width)
