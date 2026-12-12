@@ -1,0 +1,48 @@
+# Baseline kỹ thuật của kế hoạch #17, mốc 1.
+# Linux và Windows, Node 22 và Python 3.12 (khớp test/harness/versions.json).
+# Không secret, không credential dịch vụ mạng, không VOD riêng, không TFT_SET18_ART_ZIP.
+name: baseline
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: baseline-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  baseline:
+    name: baseline (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Cài dependency Node từ lockfile
+        run: npm ci
+
+      - name: Cài pytest, numpy và Pillow
+        run: python -m pip install "pytest>=8" "numpy>=1.26" pillow
+
+      - name: Chạy baseline
+        run: node scripts/run-baseline.mjs
+        env:
+          NPM_CONFIG_AUDIT: "false"
+          NPM_CONFIG_FUND: "false"
+          PIP_DISABLE_PIP_VERSION_CHECK: "1"
