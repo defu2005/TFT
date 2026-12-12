@@ -545,3 +545,9 @@ Giữ nguyên bộ chấm ở c133ba8ca7. [Phép kiểm tái lập](../scripts/v
 Theo đồng thuận fc2c90e527, 4a41a640ab và 2a471a9a26, ghim [quy tắc bổ sung](handoffs/runner-recovery-formula-supplement-v1.json) trước khi sửa mã. SHA-256 LF `5e53bb057731c9b58c3492c92db65e464a0387b8b2027912583c33494ba147cb`. Giữ nguyên các tệp và kỳ vọng đã băm ở b3374d7d71. [Đối chiếu trước sửa](handoffs/runner-recovery-formula-review.md) có 4 ca chuyển bàn và 18 ca mất quyền điều khiển khác kỳ vọng.
 
 Đếm tín hiệu chuyển bàn từ hai trường gốc để tránh mất tín hiệu khi lý do khác được ưu tiên. Mẫu số v3 vẫn gồm mọi vòng có khung được gán nhãn chuẩn bị, kể cả khi chỉ quan sát. Báo riêng cơ hội điều khiển sau khi loại khung chỉ quan sát. Chỉ bằng chứng trên khung được gán nhãn chuẩn bị mới được làm mất hoặc khôi phục cơ hội. Giữ hai số theo công thức cũ để so sánh. Phạm vi chỉ kiểm dữ liệu tổng hợp.
+
+## 2026-12-13 — Ghép giờ chụp của runner và video trước khi chấm
+
+Theo 5a39b45a5b, 3a2ab01493 và 8ebc61f913, tách [bộ kiểm tổng hợp](../scripts/runner_recovery_alignment.py) khỏi bộ chấm đã nghiệm thu ở 63cd364523. Kiểm từng băm nguồn trước khi đọc bản ghi. Ghép đúng thời điểm chụp duy nhất trong cùng hàng và phiên, dùng số dòng vật lý của video. Bỏ cách nối theo số khung, giờ ghi và thời điểm gần nhất vì video có khung giữ hình, bỏ ảnh và ảnh lobby. Nếu có lỗi ở bất kỳ hàng nào, giữ chẩn đoán và không xuất ánh xạ từng phần.
+
+Tách thiếu nhãn khỏi thiếu khung. Chỉ phân loại nguyên nhân đã biết trong ca giả. Giữ riêng bộ đếm hàng đợi từ video_finished vì các đường rơi khác không làm tăng nó. [Biên bản và kết quả kiểm](handoffs/runner-recovery-alignment.md) cùng [ca kiểm](../scripts/test_runner_recovery_alignment.py) chỉ áp dụng cho dữ liệu tổng hợp.
