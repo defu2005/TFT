@@ -132,7 +132,7 @@ def run(name, side, tests, tmp, env):
     root = tmp / side
     if name == "teacher":
         additions = ("scripts/test_synthetic_hud_log_timing.py", "scripts/test_verify_offline_decisions.py",
-                     "scripts/test_student_replan_offline.py")
+                     "scripts/test_student_replan_offline.py", "scripts/test_student_batch_intent.py")
         tests = (*tests, *(test for test in additions if (root / test).exists()))
     missing = [test for test in tests if not (root / test).is_file()]
     if missing:
