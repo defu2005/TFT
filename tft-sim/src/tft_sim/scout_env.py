@@ -101,6 +101,8 @@ class ScoutBudgetConfig:
             raise ValueError("forced_choice_cost_s must be non-negative")
         if self.max_scouts_per_step < 1:
             raise ValueError("max_scouts_per_step must be >= 1")
+        if self.max_staleness_s < 0:
+            raise ValueError("max_staleness_s must be non-negative")
         for name, cost in self.action_type_costs_s:
             if cost < 0:
                 raise ValueError(f"Negative cost for action type {name!r}: {cost}")
@@ -121,6 +123,52 @@ class ScoutBudgetConfig:
         return self.engine_action_cost_s
 
 
+class ConfiguredOpponentTracker(OpponentTracker):
+    """OpponentTracker bound to ScoutBudgetConfig.max_staleness_s by default."""
+
+    def __init__(self, *, default_max_staleness_s: float = 120.0) -> None:
+        super().__init__()
+        if default_max_staleness_s < 0:
+            raise ValueError("default_max_staleness_s must be non-negative")
+        self.default_max_staleness_s = float(default_max_staleness_s)
+
+    def get_contested_counts(
+        self,
+        champion_id: str,
+        *,
+        now_s: float,
+        max_staleness_s: float | None = None,
+        include_self: bool = False,
+        self_player: str | None = None,
+    ) -> dict[str, Any]:
+        threshold = self.default_max_staleness_s if max_staleness_s is None else max_staleness_s
+        return super().get_contested_counts(
+            champion_id,
+            now_s=now_s,
+            max_staleness_s=threshold,
+            include_self=include_self,
+            self_player=self_player,
+        )
+
+    def summarize_lobby_pressure(
+        self,
+        self_player: str,
+        self_traits: Any,
+        self_targets: Any,
+        *,
+        now_s: float,
+        max_staleness_s: float | None = None,
+    ) -> dict[str, Any]:
+        threshold = self.default_max_staleness_s if max_staleness_s is None else max_staleness_s
+        return super().summarize_lobby_pressure(
+            self_player,
+            self_traits,
+            self_targets,
+            now_s=now_s,
+            max_staleness_s=threshold,
+        )
+
+
 @dataclass(frozen=True, slots=True)
 class ScoutObservation:
     """Exact immutable observation passed to measured policies (no env reference)."""
@@ -137,6 +185,7 @@ class ScoutObservation:
     scouted_boards: tuple[ScoutedBoardSnapshot, ...]
     legal_engine_actions: tuple[int, ...]
     legal_scout_targets: tuple[str, ...]
+    max_staleness_s: float = 120.0
 
     def scouted_map(self) -> dict[str, ScoutedBoardSnapshot]:
         return {snap.seat: snap for snap in self.scouted_boards}
@@ -147,9 +196,9 @@ class ScoutObservation:
             return None
         return max(0.0, self.now_s - snap.scouted_at_s)
 
-    def to_opponent_tracker(self) -> OpponentTracker:
+    def to_opponent_tracker(self) -> ConfiguredOpponentTracker:
         """Build a fresh OpponentTracker from strictly permitted HUD + scout fields."""
-        tracker = OpponentTracker()
+        tracker = ConfiguredOpponentTracker(default_max_staleness_s=self.max_staleness_s)
         tracker.ingest_lobby_hp(
             [
                 {"player": p.seat, "hp": p.hp, "is_self": p.is_self}
@@ -197,6 +246,8 @@ class SeatScoutStats:
     action_time_spent_s: float = 0.0
     budget_blocked_steps: int = 0
     budget_blocked_candidates: int = 0
+    partial_budget_blocked_steps: int = 0
+    partial_budget_blocked_candidates: int = 0
     rejected_actions: list[tuple[int, int]] = field(default_factory=list)
 
 
@@ -211,6 +262,28 @@ class ScoutLobbyResult:
     completed: bool = False
     steps: int = 0
     seat_stats: dict[str, SeatScoutStats] = field(default_factory=dict)
+
+    def group_summary(self) -> dict[str, dict[str, Any]]:
+        """Aggregate scouting, budget-blocking, and mask-rejection stats by group."""
+        summary: dict[str, dict[str, Any]] = {}
+        for group in ("A", "B"):
+            seats = [st for st in self.seat_stats.values() if st.group == group]
+            summary[group] = {
+                "seats": len(seats),
+                "scouts_performed": sum(st.scouts_performed for st in seats),
+                "scout_time_spent_s": sum(st.scout_time_spent_s for st in seats),
+                "engine_actions_taken": sum(st.engine_actions_taken for st in seats),
+                "action_time_spent_s": sum(st.action_time_spent_s for st in seats),
+                "budget_blocked_steps": sum(st.budget_blocked_steps for st in seats),
+                "budget_blocked_candidates": sum(st.budget_blocked_candidates for st in seats),
+                "partial_budget_blocked_steps": sum(st.partial_budget_blocked_steps for st in seats),
+                "partial_budget_blocked_candidates": sum(st.partial_budget_blocked_candidates for st in seats),
+                "rejected_action_count": sum(len(st.rejected_actions) for st in seats),
+                "rejected_actions_by_seat": {
+                    st.seat: list(st.rejected_actions) for st in seats if st.rejected_actions
+                },
+            }
+        return summary
 
 
 ScoutPolicy = Callable[[ScoutObservation, dict[str, Any], Random], int | ScoutRequest]
@@ -248,13 +321,12 @@ def _extract_unit_tuple(group: Any) -> tuple[ScoutedUnit, ...]:
 
 
 def _extract_traits(state: Any, player: Any) -> tuple[str, ...]:
-    champions = getattr(getattr(state, "set_content", None), "champions", {})
+    champions = state.set_content.champions
     found: set[str] = set()
     for unit in player.board:
-        champ = champions.get(unit.champion_api)
-        if champ is not None:
-            for trait in getattr(champ, "traits", ()):
-                found.add(str(trait))
+        champ = champions[unit.champion_api]
+        for trait in champ.traits:
+            found.add(str(trait))
     return tuple(sorted(found))
 
 
@@ -405,6 +477,7 @@ class ScoutBoundarySession:
             scouted_boards=scouted_boards,
             legal_engine_actions=legal_engine,
             legal_scout_targets=legal_scouts,
+            max_staleness_s=rt.config.max_staleness_s,
         )
         return obs, blocked_non_pass
 
@@ -448,9 +521,13 @@ class ScoutBoundarySession:
                     f"{obs.legal_engine_actions!r}"
                 )
 
-            if blocked_non_pass > 0 and choice == PASS_ACTION and len(obs.legal_engine_actions) == 1:
-                rt.stats.budget_blocked_steps += 1
-                rt.stats.budget_blocked_candidates += blocked_non_pass
+            if blocked_non_pass > 0:
+                if choice == PASS_ACTION and len(obs.legal_engine_actions) == 1:
+                    rt.stats.budget_blocked_steps += 1
+                    rt.stats.budget_blocked_candidates += blocked_non_pass
+                elif len(obs.legal_engine_actions) > 1:
+                    rt.stats.partial_budget_blocked_steps += 1
+                    rt.stats.partial_budget_blocked_candidates += blocked_non_pass
 
             if not mask[choice]:
                 rt.stats.rejected_actions.append((obs.round_index, choice))

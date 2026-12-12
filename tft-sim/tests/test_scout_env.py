@@ -628,3 +628,148 @@ def test_seat_scouting_snapshots_and_callables_are_isolated_across_seats():
             policy_seed=99,
             groups=groups,
         )
+
+
+def test_config_max_staleness_s_propagates_to_tracker_for_10s_old_snapshot():
+    """A 10s-old snapshot is expired at max_staleness_s=5.0 and fresh at max_staleness_s=20.0."""
+    from tft_sim.opponent_tracker import OpponentTracker
+
+    def run_with_threshold(max_staleness_s: float) -> tuple[ScoutObservation, dict[str, Any], dict[str, Any]]:
+        captured: list[ScoutObservation] = []
+
+        def policy(obs: ScoutObservation, memory: dict[str, Any], rng) -> int | ScoutRequest:
+            if obs.round_index == 0 and not memory.get("scouted"):
+                memory["scouted"] = True
+                return ScoutRequest("player_1")
+            if obs.round_index == 1:
+                captured.append(obs)
+            return PASS_ACTION
+
+        groups = {"player_0": "A", "player_1": "B", "player_2": "B"}
+        env = _FakeTftEnv(_three_seat_players("SecretOpp1Carry"), _base_champions(), max_rounds=2)
+        # Round 0 scout_go_cost_s=1.0 -> snapshot at t=1.0s; round_duration_s=11.0 -> round 1 starts at t=11.0s (age=10.0s).
+        cfg = ScoutBudgetConfig(
+            planning_budget_s=10.0,
+            scout_go_cost_s=1.0,
+            scout_return_cost_s=1.0,
+            round_duration_s=11.0,
+            max_staleness_s=max_staleness_s,
+        )
+        play_scout_lobby(
+            env,
+            seed=17,
+            factory_a=stateless_scout_factory(policy),
+            factory_b=stateless_scout_factory(lambda obs, mem, rng: PASS_ACTION),
+            policy_seed=17,
+            config_a=cfg,
+            config_b=cfg,
+            groups=groups,
+        )
+        assert len(captured) == 1
+        obs = captured[0]
+        assert obs.staleness_s("player_1") == pytest.approx(10.0)
+        assert obs.max_staleness_s == pytest.approx(max_staleness_s)
+        tracker = obs.to_opponent_tracker()
+        assert isinstance(tracker, OpponentTracker)
+        # Call without explicit max_staleness_s: must honor ScoutBudgetConfig.max_staleness_s.
+        contested = tracker.get_contested_counts(
+            "SecretOpp1Carry", now_s=obs.now_s, self_player="player_0"
+        )
+        pressure = tracker.summarize_lobby_pressure(
+            "player_0", ["SecretTrait1"], ["SecretOpp1Carry"], now_s=obs.now_s
+        )
+        return obs, contested, pressure
+
+    _, contested_strict, pressure_strict = run_with_threshold(5.0)
+    assert contested_strict["known_copies"] == 0
+    assert "player_1" in contested_strict["stale_players"]
+    assert pressure_strict["contested_risk"] == "low"
+    assert pressure_strict["trait_overlap"] == []
+
+    _, contested_lenient, pressure_lenient = run_with_threshold(20.0)
+    assert contested_lenient["known_copies"] == 3  # 2-star SecretOpp1Carry
+    assert "player_1" not in contested_lenient["stale_players"]
+    assert "player_2" in contested_lenient["stale_players"]
+    assert pressure_lenient["contested_risk"] == "medium"
+    assert pressure_lenient["trait_overlap"] == [{"player": "player_1", "traits": ["secrettrait1"]}]
+
+
+def test_extract_traits_fails_loudly_on_unknown_board_champion():
+    """Scouting an opponent whose board contains an unregistered champion raises KeyError."""
+    def bad_players(_seed: int) -> dict[str, _FakePlayer]:
+        players = _three_seat_players()(0)
+        players["player_1"].board = [_FakeUnit("UnregisteredChampion", star=1)]
+        return players
+
+    groups = {"player_0": "A", "player_1": "B", "player_2": "B"}
+    env = _FakeTftEnv(bad_players, _base_champions())
+    with pytest.raises(KeyError, match="UnregisteredChampion"):
+        play_scout_lobby(
+            env,
+            seed=3,
+            factory_a=stateless_scout_factory(lambda obs, mem, rng: ScoutRequest("player_1")),
+            factory_b=stateless_scout_factory(lambda obs, mem, rng: PASS_ACTION),
+            policy_seed=3,
+            groups=groups,
+        )
+
+
+def test_partial_budget_blocking_and_rejected_actions_reported_by_group():
+    """Per-action-type partial budget blocking and engine mask rejections are tracked per group."""
+    groups = {"player_0": "A", "player_1": "B", "player_2": "B"}
+
+    # 1. Partial budget blocking: budget=2.0s; BUY_XP costs 3.0s (blocked), BUY_SHOP costs 1.0s (legal).
+    cfg = ScoutBudgetConfig(
+        planning_budget_s=2.0,
+        engine_action_cost_s=1.0,
+        action_type_costs_s=(("BUY_XP", 3.0),),
+        allow_scouting=False,
+    )
+
+    def buy_one_then_pass(obs: ScoutObservation, memory: dict[str, Any], rng) -> int:
+        assert 2 not in obs.legal_engine_actions  # BUY_XP blocked by 3.0s cost
+        if not memory.get("bought") and 3 in obs.legal_engine_actions:
+            memory["bought"] = True
+            return 3
+        return PASS_ACTION
+
+    env = _FakeTftEnv(_three_seat_players(), _base_champions())
+    res = play_scout_lobby(
+        env,
+        seed=21,
+        factory_a=stateless_scout_factory(buy_one_then_pass),
+        factory_b=stateless_scout_factory(lambda obs, mem, rng: PASS_ACTION),
+        policy_seed=21,
+        config_a=cfg,
+        config_b=cfg,
+        groups=groups,
+    )
+    summary = res.group_summary()
+    assert summary["A"]["engine_actions_taken"] == 1
+    assert summary["A"]["partial_budget_blocked_steps"] >= 1
+    assert summary["A"]["partial_budget_blocked_candidates"] >= 1
+    assert summary["A"]["rejected_action_count"] == 0
+
+    # 2. Mask rejection fallback to PASS is recorded and exposed in group_summary().
+    class _RejectBuyEnv(_FakeTftEnv):
+        def _mask_for(self, seat: str) -> list[bool]:
+            mask = super()._mask_for(seat)
+            if seat == "player_0":
+                mask[3] = False  # Reject buy_1 even though public candidates allow it
+            return mask
+
+    env_rej = _RejectBuyEnv(_three_seat_players(), _base_champions())
+    res_rej = play_scout_lobby(
+        env_rej,
+        seed=22,
+        factory_a=stateless_scout_factory(lambda obs, mem, rng: 3 if 3 in obs.legal_engine_actions else PASS_ACTION),
+        factory_b=stateless_scout_factory(lambda obs, mem, rng: PASS_ACTION),
+        policy_seed=22,
+        config_a=ScoutBudgetConfig(allow_scouting=False),
+        config_b=ScoutBudgetConfig(allow_scouting=False),
+        groups=groups,
+    )
+    rej_summary = res_rej.group_summary()
+    assert rej_summary["A"]["rejected_action_count"] == 1
+    assert rej_summary["A"]["rejected_actions_by_seat"] == {"player_0": [(0, 3)]}
+    assert rej_summary["B"]["rejected_action_count"] == 0

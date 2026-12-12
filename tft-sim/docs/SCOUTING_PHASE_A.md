@@ -14,16 +14,21 @@ Tài liệu này mô tả phạm vi và bằng chứng kiểm thử của **Vi�
   1. `self_obs`: `Observation` cục bộ của chính ghế đang xét (dùng trực tiếp `tft_sim.public_policy.observe`).
   2. `public_lobby`: tuple các `PublicLobbyPlayer` chỉ gồm thông tin công khai trên bảng xếp hạng (`seat`, `hp`, `level`, `board_unit_count`, `eliminated`, `is_self`) — **không chứa danh tính tướng, bench, shop hay tộc/hệ đối thủ**.
   3. `scouted_boards`: tuple các `ScoutedBoardSnapshot` chỉ chứa bàn/bench/tộc-hệ đã đóng băng của **đúng những đối thủ mà chính ghế này đã chủ động gửi `ScoutRequest`**, kèm `scouted_round` và `scouted_at_s`.
-- Hỗ trợ chuyển trực tiếp sang `OpponentTracker` (`obs.to_opponent_tracker()`) chỉ từ `public_lobby` + `scouted_boards`, giữ nguyên quy ước độ cũ (`max_staleness_s`) và `unknown != 0`.
+- Hỗ trợ chuyển trực tiếp sang `ConfiguredOpponentTracker` (`obs.to_opponent_tracker()`, kế thừa `OpponentTracker`) chỉ từ `public_lobby` + `scouted_boards`, tự động truyền mặc định `ScoutBudgetConfig.max_staleness_s` xuống mọi truy vấn `get_contested_counts` và `summarize_lobby_pressure` (giữ nguyên ảnh cũ kèm `scouted_at_s` và quy ước `unknown != 0`).
+- Hàm `_extract_traits` tra cứu trực tiếp `state.set_content.champions[unit.champion_api].traits` để báo lỗi ngay khi thiếu tướng hoặc `set_content`, tránh trả tộc-hệ rỗng âm thầm.
 
 ### 1.2. Ngân sách thời gian từng ghế & cơ chế đi/về không gửi `PASS` sớm
 - `ScoutBudgetConfig` định nghĩa ngân sách chuẩn bị mỗi vòng (`planning_budget_s`), chi phí thao tác chuẩn bị (`engine_action_cost_s`, có thể đặt riêng theo loại hành động), chi phí đi xem bàn đối thủ (`scout_go_cost_s`) và chi phí quay lại bàn mình (`scout_return_cost_s`).
+- **Giới hạn đồng hồ ảo:** đồng hồ chuẩn bị là thời gian ảo riêng từng ghế; engine `TftEnv` không chờ trong lúc ghế đi scout, nên mọi chỉ số thời gian và cơ hội bị bỏ lỡ là đơn vị giây ảo trên Set 17.
 - Khi policy trả `ScoutRequest(target_seat)`:
   - Lớp bọc **không** gửi `PASS` (`0`) xuống `TftEnv` (tránh kết thúc sớm lượt chuẩn bị của ghế đó).
   - Đồng hồ ghế tăng thêm `scout_go_cost_s`, chụp ảnh đóng băng bàn/bench/tộc-hệ của riêng `target_seat` tại mốc `inspect_t`, sau đó tăng thêm `scout_return_cost_s` và trừ tổng `scout_go_cost_s + scout_return_cost_s` khỏi `remaining_budget_s`.
   - Policy được gọi lại ngay trong cùng bước chuẩn bị với `ScoutObservation` đã cập nhật ảnh chụp mới và ngân sách còn lại.
-- Khi `remaining_budget_s` không còn đủ cho các thao tác chuẩn bị khác `PASS`, `legal_engine_actions` chỉ còn `(0,)` (`PASS`) và bộ đếm ghi nhận `budget_blocked_steps` cùng `budget_blocked_candidates` (số ứng viên chuẩn bị vốn hợp lệ ở `public_policy.candidates(self_obs)` nhưng bị chặn do cạn ngân sách thời gian).
-- Các lựa chọn bắt buộc của engine (`PICK_AUGMENT`, `PICK_GOD`, `REROLL_AUGMENT`) dùng `forced_choice_cost_s` (mặc định `0.0`) để không làm kẹt vòng lặp engine.
+- Khi `remaining_budget_s` không còn đủ:
+  - Chặn toàn phần (`legal_engine_actions == (0,)`): ghi nhận `budget_blocked_steps` và `budget_blocked_candidates`.
+  - Chặn một phần (chi phí theo loại hành động chặn một số ứng viên đắt hơn trong khi ứng viên rẻ hơn vẫn hợp lệ): ghi nhận riêng `partial_budget_blocked_steps` và `partial_budget_blocked_candidates`.
+- Các lựa chọn bắt buộc của engine (`PICK_AUGMENT`, `PICK_GOD`, `REROLL_AUGMENT`) dùng `forced_choice_cost_s` (mặc định `0.0`) để không làm kẹt vòng lặp engine; cần nêu rõ giả định này trong bản khai báo Giai đoạn B.
+- Khi mask của engine từ chối một ứng viên công khai, lớp bọc ghi nhận vào `rejected_actions` và trả `PASS` (kế thừa từ `factory_bridge`); `ScoutLobbyResult.group_summary()` tổng hợp sẵn số lượng và danh sách `rejected_actions` cùng các bộ đếm ngân sách theo từng nhóm A/B.
 
 ## 2. Ba bài kiểm thử tiền đề (`tft-sim/tests/test_scout_env.py`)
 
@@ -33,8 +38,11 @@ Tài liệu này mô tả phạm vi và bằng chứng kiểm thử của **Vi�
    - Khi `player_0` gửi `ScoutRequest("player_1")`: chỉ lộ đúng ảnh chụp đóng băng của `player_1` tại thời điểm `scouted_at_s` (tích hợp khớp với `OpponentTracker`), `player_2` vẫn ẩn hoàn toàn, không gửi `PASS` sớm xuống engine, và khi `player_1` đổi bài ở bước sau mà chưa scout lại thì ảnh chụp vẫn giữ nguyên trạng thái cũ kèm độ cũ tăng dần.
 3. **Tiền đề 3 (`test_precondition_3_exhausting_budget_on_scouting_genuinely_misses_actions`):**
    - So cặp cùng seed, cùng shop/vàng và cùng `planning_budget_s = 4,0 s` (mỗi lần mua tốn `1,0 s`): bản tắt scout mua đủ **3/3** tướng và chủ động `PASS` khi còn `1,0 s` (`budget_blocked_steps = 0`); bản bật scout với chi phí đi+về `2,0 s` chỉ còn đủ thời gian mua **2/3** tướng (bỏ lỡ `ShopUnitC`, `budget_blocked_steps = 1`), và tăng chi phí đi+về lên `3,0 s` giảm tiếp xuống **1/3** tướng (bỏ lỡ `ShopUnitB` và `ShopUnitC`).
-4. **Kiểm đóng lỗi, qua vòng & cô lập ghế (`test_illegal_scout_requests_fail_closed`, `test_budget_resets_across_rounds_and_tracks_cross_round_staleness`, `test_seat_scouting_snapshots_and_callables_are_isolated_across_seats`):**
-   - Từ chối (raise `ValueError`) khi scout lúc bị tắt, tự scout mình, vượt ngân sách hoặc dùng chung callable giữa các ghế; nạp lại `planning_budget_s` khi sang vòng mới và tăng `staleness_s` chính xác qua vòng; ảnh chụp scout của ghế A không bao giờ rò sang ghế B.
+4. **Kiểm đóng lỗi, độ cũ `max_staleness_s`, tra cứu chặt, chặn một phần & tổng hợp theo nhóm:**
+   - `test_illegal_scout_requests_fail_closed`, `test_budget_resets_across_rounds_and_tracks_cross_round_staleness`, `test_seat_scouting_snapshots_and_callables_are_isolated_across_seats`.
+   - `test_config_max_staleness_s_propagates_to_tracker_for_10s_old_snapshot`: ảnh 10 giây tuổi hết hạn ở ngưỡng `5,0 s` và còn mới ở ngưỡng `20,0 s` trên cả `get_contested_counts` và `summarize_lobby_pressure`.
+   - `test_extract_traits_fails_loudly_on_unknown_board_champion`: ném `KeyError` khi gặp tướng chưa có trong `set_content.champions`.
+   - `test_partial_budget_blocking_and_rejected_actions_reported_by_group`: kiểm tra chặn một phần theo loại hành động và tổng hợp `rejected_actions` theo nhóm trong `group_summary()`.
 
 ## 3. Điều kiện trước khi mở Giai đoạn B
 
