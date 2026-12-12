@@ -1,0 +1,941 @@
+{
+  "schema": "tft.evidence.manifest.v1",
+  "split": "holdout-sealed",
+  "evidence_kind": "real",
+  "pilot_id": "chatgpt-holdout-pilot-01",
+  "batch_status": "partial",
+  "label_status": "candidate",
+  "promotion_eligible": false,
+  "skill_version": "0.3.1",
+  "reference_git_blobs": {
+    "SKILL.md": "9a42ec6ca976033a57b33fdde3e82babd13b5a90",
+    "set19-lexicon.json": "0bf4fc2a63bd1f4809091d29cf6df493ae9983a0",
+    "canonicalize_vod_output.py": "8d2e7cee15a43cdf7c1f28d6c1a399086c152cf6",
+    "calibration.manifest.json": "50f0fbffdc31bf7df40d3868e1806f328e744743",
+    "ocr-crops.manifest.json": "8b89eee475a8e282743de4806aceb8fd8c3ca944"
+  },
+  "drive_folder_id": "1-zOJ8sCtD57-RXk9YZkghXFGc23zyHKS",
+  "drive_evidence_folder_id": "1U4FO6pzLNhfynlmsQRStzUxS-bRBhzof",
+  "sources": [
+    {
+      "video_id": "3RyUVtr2ZOQ",
+      "file_name": "youtube-3RyUVtr2ZOQ.mp4",
+      "drive_file_id": "1vCqfbAgehjYiLsuMKTiJAakzNeYevlSm",
+      "sha256": "b8913f2a76d76a70cca2ff07b7122d2fcad61fc758bde2c1356ae0e1cfd4e564",
+      "size_bytes": 59818041,
+      "width": 1920,
+      "height": 1080,
+      "fps": 30,
+      "video_frames": 33488,
+      "duration_sec": 1116.266667,
+      "reviewed_frames": 40,
+      "accepted_hud_frames": 6,
+      "rejected_control_frames": 0,
+      "source_class": "tutorial_with_gameplay_intro",
+      "split": "holdout-sealed",
+      "evidence_kind": "real",
+      "video_sha256": "b8913f2a76d76a70cca2ff07b7122d2fcad61fc758bde2c1356ae0e1cfd4e564",
+      "dedup": {
+        "calibration": {
+          "video_id_matches": 0,
+          "sha256_matches": 0
+        },
+        "ocr-crops": {
+          "video_id_matches": 0,
+          "sha256_matches": 0
+        }
+      },
+      "canonical_url": "https://www.youtube.com/watch?v=3RyUVtr2ZOQ"
+    },
+    {
+      "video_id": "TXEgXmQ2RXY",
+      "file_name": "youtube-TXEgXmQ2RXY.mp4",
+      "drive_file_id": "1udNrz2S1hmnCi_Y2u2BJyKTOLdBjTgdO",
+      "sha256": "2e09ca7a1c0f0abaf1e16a4756d2b2a085b7a6966519ebbbd93aa20ab335a330",
+      "size_bytes": 124459390,
+      "width": 1920,
+      "height": 1080,
+      "fps": 60,
+      "video_frames": 55482,
+      "duration_sec": 924.7,
+      "reviewed_frames": 109,
+      "accepted_hud_frames": 0,
+      "rejected_control_frames": 5,
+      "source_class": "planner_tutorial_at_all_sampled_times",
+      "split": "holdout-sealed",
+      "evidence_kind": "real",
+      "video_sha256": "2e09ca7a1c0f0abaf1e16a4756d2b2a085b7a6966519ebbbd93aa20ab335a330",
+      "dedup": {
+        "calibration": {
+          "video_id_matches": 0,
+          "sha256_matches": 0
+        },
+        "ocr-crops": {
+          "video_id_matches": 0,
+          "sha256_matches": 0
+        }
+      },
+      "canonical_url": "https://www.youtube.com/watch?v=TXEgXmQ2RXY"
+    }
+  ],
+  "coverage": {
+    "source_count": 2,
+    "source_frames": 88970,
+    "sampled_frames": 149,
+    "native_frame_scan_completed": false,
+    "semantic_scope": "sampled HUD snapshots only; no event or boundary reconstruction",
+    "selected_hud_samples": 6,
+    "rejected_planner_controls": 5,
+    "minimum_requested_hud_samples_per_source": 5,
+    "hud_quota_met_for_sources": 1,
+    "applicable_telemetry_observed": 102,
+    "unknown_fields_in_accepted_samples": 0,
+    "not_applicable_nulls_in_accepted_samples": 12,
+    "unknown_fields_in_rejected_controls": 95,
+    "events_reviewed": false,
+    "boundaries_reviewed": false,
+    "accuracy_measured": false,
+    "fields": {
+      "gold": {
+        "status": "observed",
+        "sample_count": 6
+      },
+      "level": {
+        "status": "observed",
+        "sample_count": 6
+      },
+      "hp": {
+        "status": "observed",
+        "sample_count": 6
+      },
+      "stage": {
+        "status": "observed",
+        "sample_count": 6
+      },
+      "shop": {
+        "status": "observed",
+        "sample_count": 6
+      }
+    },
+    "probe_extraction_seconds": 27.808442151,
+    "evidence_build_seconds": 5.245863678,
+    "notes": [
+      "6 selected frames are from the same combat; not independent shop states",
+      "source2 planner at 109 sampled times; unsampled intervals not exhaustively classified",
+      "packet PTS sorted and count equals stream nb_frames, unique constant increments; selected decoder showinfo PTS matched exact packet PTS",
+      "event arrays empty because event reconstruction not in scope, not because no events occurred"
+    ]
+  },
+  "strict": {
+    "command": "canonicalize_vod_output.py --require-complete --strict",
+    "exit_code": 0,
+    "unknown_champions": [],
+    "ambiguous_champions": [],
+    "invariant_errors": [],
+    "invalid_enums": [],
+    "missing_keys": [],
+    "valid": true,
+    "canonicalization_meta": {}
+  },
+  "artifacts": [
+    {
+      "file_name": "pass1_canonical.json",
+      "sha256": "1145e0fc55fa1e546ae0ebe29c9348c771e3a27beb0334c9c8f22c4acdfa87b5",
+      "drive_file_id": "1aJ_NlICuRZaGjljBD6kxDvwp3an0eQkQ",
+      "size_bytes": 22363
+    },
+    {
+      "file_name": "pass1_raw.json",
+      "sha256": "18080194c9d77837b25d099d267248c43c0f9f5d197ddb6dc168c041176bba3a",
+      "drive_file_id": "1yIk3boNyTy7ZY6jDryd84C63SBN9vvNw",
+      "size_bytes": 22175
+    },
+    {
+      "file_name": "strict_result.json",
+      "sha256": "7cf53e0c1c2b7d0456ab5ec6cebd2bcc3b2954ca3ac6f0fdf7589ad4f612f5fe",
+      "drive_file_id": "1jEgwhLK6Qc_bDyuAkfkcBHy2vlMe1wyd",
+      "size_bytes": 178
+    },
+    {
+      "file_name": "evidence_index.json",
+      "sha256": "0aa1a363aa5699405abd466fdb80e19c76c42230c69a88f1cfcbf6c529cf7fff",
+      "drive_file_id": "1OaygMDBOlBEjnc1upO9cTkIfMFjs3bUK",
+      "size_bytes": 4376
+    }
+  ],
+  "entries": [
+    {
+      "video_id": "3RyUVtr2ZOQ",
+      "pts": 0,
+      "time_base": "1/15360",
+      "pts_sec": 0,
+      "pts_ns": 0,
+      "view_mode": "combat",
+      "crop_xyxy": [
+        320,
+        0,
+        1920,
+        1080
+      ],
+      "evidence_path": "evidence/3RyUVtr2ZOQ_f000000_combat.png",
+      "sha256": "86efe0adf8acc9e40e9ed8e85216f0385cb3fec33e5a5bd358624d5691f1f04b",
+      "split": "holdout-sealed",
+      "evidence_kind": "real",
+      "video_sha256": "b8913f2a76d76a70cca2ff07b7122d2fcad61fc758bde2c1356ae0e1cfd4e564",
+      "source_drive_file_id": "1vCqfbAgehjYiLsuMKTiJAakzNeYevlSm",
+      "label_status": "candidate",
+      "status": "observed",
+      "gold": 52,
+      "level": 8,
+      "hp": 38,
+      "stage": "5-3",
+      "shop": [
+        {
+          "slot": 1,
+          "champion_id": null,
+          "price": null,
+          "slot_state": "empty",
+          "null_reason": "not_applicable_observed_empty_slot"
+        },
+        {
+          "slot": 2,
+          "champion_id": "ekko",
+          "price": 3,
+          "slot_state": "available"
+        },
+        {
+          "slot": 3,
+          "champion_id": "xayah",
+          "price": 4,
+          "slot_state": "available"
+        },
+        {
+          "slot": 4,
+          "champion_id": "yuumi",
+          "price": 4,
+          "slot_state": "available"
+        },
+        {
+          "slot": 5,
+          "champion_id": "neeko",
+          "price": 1,
+          "slot_state": "available"
+        }
+      ],
+      "eligible_for_telemetry": true,
+      "unknown_field_count": 0,
+      "not_applicable_field_count": 2,
+      "frame": 0,
+      "file_name": "3RyUVtr2ZOQ_f000000_combat.png",
+      "size_bytes": 1718771,
+      "drive_file_id": "1dDbmL3tK4IDeOLnXBfnKJoggyqRCMhBL",
+      "source_sha256": "b8913f2a76d76a70cca2ff07b7122d2fcad61fc758bde2c1356ae0e1cfd4e564",
+      "source": "https://www.youtube.com/watch?v=3RyUVtr2ZOQ",
+      "canonical_url": "https://www.youtube.com/watch?v=3RyUVtr2ZOQ",
+      "frame_index": 0,
+      "patch": "19.x"
+    },
+    {
+      "video_id": "3RyUVtr2ZOQ",
+      "pts": 30720,
+      "time_base": "1/15360",
+      "pts_sec": 2,
+      "pts_ns": 2000000000,
+      "view_mode": "combat",
+      "crop_xyxy": [
+        320,
+        0,
+        1920,
+        1080
+      ],
+      "evidence_path": "evidence/3RyUVtr2ZOQ_f000060_combat.png",
+      "sha256": "9f31575a5dfa0d0aa0b29446932167a2ca91b802be6425d7779521fd2911e9d7",
+      "split": "holdout-sealed",
+      "evidence_kind": "real",
+      "video_sha256": "b8913f2a76d76a70cca2ff07b7122d2fcad61fc758bde2c1356ae0e1cfd4e564",
+      "source_drive_file_id": "1vCqfbAgehjYiLsuMKTiJAakzNeYevlSm",
+      "label_status": "candidate",
+      "status": "observed",
+      "gold": 52,
+      "level": 8,
+      "hp": 38,
+      "stage": "5-3",
+      "shop": [
+        {
+          "slot": 1,
+          "champion_id": null,
+          "price": null,
+          "slot_state": "empty",
+          "null_reason": "not_applicable_observed_empty_slot"
+        },
+        {
+          "slot": 2,
+          "champion_id": "ekko",
+          "price": 3,
+          "slot_state": "available"
+        },
+        {
+          "slot": 3,
+          "champion_id": "xayah",
+          "price": 4,
+          "slot_state": "available"
+        },
+        {
+          "slot": 4,
+          "champion_id": "yuumi",
+          "price": 4,
+          "slot_state": "available"
+        },
+        {
+          "slot": 5,
+          "champion_id": "neeko",
+          "price": 1,
+          "slot_state": "available"
+        }
+      ],
+      "eligible_for_telemetry": true,
+      "unknown_field_count": 0,
+      "not_applicable_field_count": 2,
+      "frame": 60,
+      "file_name": "3RyUVtr2ZOQ_f000060_combat.png",
+      "size_bytes": 1759935,
+      "drive_file_id": "11BEfy0o4_ZGBkkyIBEAFd4Lzofln0o9N",
+      "source_sha256": "b8913f2a76d76a70cca2ff07b7122d2fcad61fc758bde2c1356ae0e1cfd4e564",
+      "source": "https://www.youtube.com/watch?v=3RyUVtr2ZOQ",
+      "canonical_url": "https://www.youtube.com/watch?v=3RyUVtr2ZOQ",
+      "frame_index": 60,
+      "patch": "19.x"
+    },
+    {
+      "video_id": "3RyUVtr2ZOQ",
+      "pts": 61440,
+      "time_base": "1/15360",
+      "pts_sec": 4,
+      "pts_ns": 4000000000,
+      "view_mode": "combat",
+      "crop_xyxy": [
+        320,
+        0,
+        1920,
+        1080
+      ],
+      "evidence_path": "evidence/3RyUVtr2ZOQ_f000120_combat.png",
+      "sha256": "697e1e42675c2cef5f8374aef3f23da1f88d091089f62062e697d1820015cd39",
+      "split": "holdout-sealed",
+      "evidence_kind": "real",
+      "video_sha256": "b8913f2a76d76a70cca2ff07b7122d2fcad61fc758bde2c1356ae0e1cfd4e564",
+      "source_drive_file_id": "1vCqfbAgehjYiLsuMKTiJAakzNeYevlSm",
+      "label_status": "candidate",
+      "status": "observed",
+      "gold": 52,
+      "level": 8,
+      "hp": 38,
+      "stage": "5-3",
+      "shop": [
+        {
+          "slot": 1,
+          "champion_id": null,
+          "price": null,
+          "slot_state": "empty",
+          "null_reason": "not_applicable_observed_empty_slot"
+        },
+        {
+          "slot": 2,
+          "champion_id": "ekko",
+          "price": 3,
+          "slot_state": "available"
+        },
+        {
+          "slot": 3,
+          "champion_id": "xayah",
+          "price": 4,
+          "slot_state": "available"
+        },
+        {
+          "slot": 4,
+          "champion_id": "yuumi",
+          "price": 4,
+          "slot_state": "available"
+        },
+        {
+          "slot": 5,
+          "champion_id": "neeko",
+          "price": 1,
+          "slot_state": "available"
+        }
+      ],
+      "eligible_for_telemetry": true,
+      "unknown_field_count": 0,
+      "not_applicable_field_count": 2,
+      "frame": 120,
+      "file_name": "3RyUVtr2ZOQ_f000120_combat.png",
+      "size_bytes": 1757667,
+      "drive_file_id": "1b7Gj6XzxSUYGwl5KMChRGVxuLLF6Ajlu",
+      "source_sha256": "b8913f2a76d76a70cca2ff07b7122d2fcad61fc758bde2c1356ae0e1cfd4e564",
+      "source": "https://www.youtube.com/watch?v=3RyUVtr2ZOQ",
+      "canonical_url": "https://www.youtube.com/watch?v=3RyUVtr2ZOQ",
+      "frame_index": 120,
+      "patch": "19.x"
+    },
+    {
+      "video_id": "3RyUVtr2ZOQ",
+      "pts": 92160,
+      "time_base": "1/15360",
+      "pts_sec": 6,
+      "pts_ns": 6000000000,
+      "view_mode": "combat",
+      "crop_xyxy": [
+        320,
+        0,
+        1920,
+        1080
+      ],
+      "evidence_path": "evidence/3RyUVtr2ZOQ_f000180_combat.png",
+      "sha256": "af441a2882a674d9de130bb86fc2b0ac553e0730d078e7005504cbbf537c1807",
+      "split": "holdout-sealed",
+      "evidence_kind": "real",
+      "video_sha256": "b8913f2a76d76a70cca2ff07b7122d2fcad61fc758bde2c1356ae0e1cfd4e564",
+      "source_drive_file_id": "1vCqfbAgehjYiLsuMKTiJAakzNeYevlSm",
+      "label_status": "candidate",
+      "status": "observed",
+      "gold": 52,
+      "level": 8,
+      "hp": 38,
+      "stage": "5-3",
+      "shop": [
+        {
+          "slot": 1,
+          "champion_id": null,
+          "price": null,
+          "slot_state": "empty",
+          "null_reason": "not_applicable_observed_empty_slot"
+        },
+        {
+          "slot": 2,
+          "champion_id": "ekko",
+          "price": 3,
+          "slot_state": "available"
+        },
+        {
+          "slot": 3,
+          "champion_id": "xayah",
+          "price": 4,
+          "slot_state": "available"
+        },
+        {
+          "slot": 4,
+          "champion_id": "yuumi",
+          "price": 4,
+          "slot_state": "available"
+        },
+        {
+          "slot": 5,
+          "champion_id": "neeko",
+          "price": 1,
+          "slot_state": "available"
+        }
+      ],
+      "eligible_for_telemetry": true,
+      "unknown_field_count": 0,
+      "not_applicable_field_count": 2,
+      "frame": 180,
+      "file_name": "3RyUVtr2ZOQ_f000180_combat.png",
+      "size_bytes": 1694887,
+      "drive_file_id": "1hiZrGjBVDY5Go_x9vWEbsdg4q0OOXL53",
+      "source_sha256": "b8913f2a76d76a70cca2ff07b7122d2fcad61fc758bde2c1356ae0e1cfd4e564",
+      "source": "https://www.youtube.com/watch?v=3RyUVtr2ZOQ",
+      "canonical_url": "https://www.youtube.com/watch?v=3RyUVtr2ZOQ",
+      "frame_index": 180,
+      "patch": "19.x"
+    },
+    {
+      "video_id": "3RyUVtr2ZOQ",
+      "pts": 122880,
+      "time_base": "1/15360",
+      "pts_sec": 8,
+      "pts_ns": 8000000000,
+      "view_mode": "combat",
+      "crop_xyxy": [
+        320,
+        0,
+        1920,
+        1080
+      ],
+      "evidence_path": "evidence/3RyUVtr2ZOQ_f000240_combat.png",
+      "sha256": "3cec5a9578cc18731cfe56e516637d2d39d467fb4a9dadc5efa2344989d4eb98",
+      "split": "holdout-sealed",
+      "evidence_kind": "real",
+      "video_sha256": "b8913f2a76d76a70cca2ff07b7122d2fcad61fc758bde2c1356ae0e1cfd4e564",
+      "source_drive_file_id": "1vCqfbAgehjYiLsuMKTiJAakzNeYevlSm",
+      "label_status": "candidate",
+      "status": "observed",
+      "gold": 52,
+      "level": 8,
+      "hp": 38,
+      "stage": "5-3",
+      "shop": [
+        {
+          "slot": 1,
+          "champion_id": null,
+          "price": null,
+          "slot_state": "empty",
+          "null_reason": "not_applicable_observed_empty_slot"
+        },
+        {
+          "slot": 2,
+          "champion_id": "ekko",
+          "price": 3,
+          "slot_state": "available"
+        },
+        {
+          "slot": 3,
+          "champion_id": "xayah",
+          "price": 4,
+          "slot_state": "available"
+        },
+        {
+          "slot": 4,
+          "champion_id": "yuumi",
+          "price": 4,
+          "slot_state": "available"
+        },
+        {
+          "slot": 5,
+          "champion_id": "neeko",
+          "price": 1,
+          "slot_state": "available"
+        }
+      ],
+      "eligible_for_telemetry": true,
+      "unknown_field_count": 0,
+      "not_applicable_field_count": 2,
+      "frame": 240,
+      "file_name": "3RyUVtr2ZOQ_f000240_combat.png",
+      "size_bytes": 1677301,
+      "drive_file_id": "191BgBhZwc3Z9jYVa2eMNgJlMfm5fgZtR",
+      "source_sha256": "b8913f2a76d76a70cca2ff07b7122d2fcad61fc758bde2c1356ae0e1cfd4e564",
+      "source": "https://www.youtube.com/watch?v=3RyUVtr2ZOQ",
+      "canonical_url": "https://www.youtube.com/watch?v=3RyUVtr2ZOQ",
+      "frame_index": 240,
+      "patch": "19.x"
+    },
+    {
+      "video_id": "3RyUVtr2ZOQ",
+      "pts": 184320,
+      "time_base": "1/15360",
+      "pts_sec": 12,
+      "pts_ns": 12000000000,
+      "view_mode": "combat",
+      "crop_xyxy": [
+        320,
+        0,
+        1920,
+        1080
+      ],
+      "evidence_path": "evidence/3RyUVtr2ZOQ_f000360_combat.png",
+      "sha256": "ce1a6f9c3ed435b69e72b777ac5c296cf47bd2b28104990c2bf2fcd16c99e4c8",
+      "split": "holdout-sealed",
+      "evidence_kind": "real",
+      "video_sha256": "b8913f2a76d76a70cca2ff07b7122d2fcad61fc758bde2c1356ae0e1cfd4e564",
+      "source_drive_file_id": "1vCqfbAgehjYiLsuMKTiJAakzNeYevlSm",
+      "label_status": "candidate",
+      "status": "observed",
+      "gold": 52,
+      "level": 8,
+      "hp": 38,
+      "stage": "5-3",
+      "shop": [
+        {
+          "slot": 1,
+          "champion_id": null,
+          "price": null,
+          "slot_state": "empty",
+          "null_reason": "not_applicable_observed_empty_slot"
+        },
+        {
+          "slot": 2,
+          "champion_id": "ekko",
+          "price": 3,
+          "slot_state": "available"
+        },
+        {
+          "slot": 3,
+          "champion_id": "xayah",
+          "price": 4,
+          "slot_state": "available"
+        },
+        {
+          "slot": 4,
+          "champion_id": "yuumi",
+          "price": 4,
+          "slot_state": "available"
+        },
+        {
+          "slot": 5,
+          "champion_id": "neeko",
+          "price": 1,
+          "slot_state": "available"
+        }
+      ],
+      "eligible_for_telemetry": true,
+      "unknown_field_count": 0,
+      "not_applicable_field_count": 2,
+      "frame": 360,
+      "file_name": "3RyUVtr2ZOQ_f000360_combat.png",
+      "size_bytes": 1611017,
+      "drive_file_id": "17Z4HEK9PufXvrQxy0gKHIguqtdDrJu7M",
+      "source_sha256": "b8913f2a76d76a70cca2ff07b7122d2fcad61fc758bde2c1356ae0e1cfd4e564",
+      "source": "https://www.youtube.com/watch?v=3RyUVtr2ZOQ",
+      "canonical_url": "https://www.youtube.com/watch?v=3RyUVtr2ZOQ",
+      "frame_index": 360,
+      "patch": "19.x"
+    }
+  ],
+  "rejected_frames": [
+    {
+      "video_id": "TXEgXmQ2RXY",
+      "frame_index": 0,
+      "pts": 0,
+      "time_base": "1/15360",
+      "pts_sec": 0,
+      "pts_ns": 0,
+      "view_mode": "planner",
+      "crop_xyxy": [
+        0,
+        0,
+        1570,
+        1080
+      ],
+      "evidence_path": "evidence/TXEgXmQ2RXY_f000000_planner.png",
+      "sha256": "18c314178c7fe66fce237f6cbf5dc8244d15fb3e1025e38737643939597372cd",
+      "split": "holdout-sealed",
+      "evidence_kind": "real",
+      "video_sha256": "2e09ca7a1c0f0abaf1e16a4756d2b2a085b7a6966519ebbbd93aa20ab335a330",
+      "source_drive_file_id": "1udNrz2S1hmnCi_Y2u2BJyKTOLdBjTgdO",
+      "label_status": "candidate",
+      "status": "untested",
+      "gold": null,
+      "level": null,
+      "hp": null,
+      "stage": null,
+      "shop": [
+        {
+          "slot": 1,
+          "champion_id": null,
+          "price": null,
+          "slot_state": null
+        },
+        {
+          "slot": 2,
+          "champion_id": null,
+          "price": null,
+          "slot_state": null
+        },
+        {
+          "slot": 3,
+          "champion_id": null,
+          "price": null,
+          "slot_state": null
+        },
+        {
+          "slot": 4,
+          "champion_id": null,
+          "price": null,
+          "slot_state": null
+        },
+        {
+          "slot": 5,
+          "champion_id": null,
+          "price": null,
+          "slot_state": null
+        }
+      ],
+      "eligible_for_telemetry": false,
+      "rejection_reason": "planner_not_gameplay_hud",
+      "unknown_field_count": 19,
+      "file_name": "TXEgXmQ2RXY_f000000_planner.png",
+      "size_bytes": 1054256,
+      "drive_file_id": "1hF2AUAJXE6NNnUxTolIZF1TrocCl7qwf",
+      "source_sha256": "2e09ca7a1c0f0abaf1e16a4756d2b2a085b7a6966519ebbbd93aa20ab335a330",
+      "source": "https://www.youtube.com/watch?v=TXEgXmQ2RXY",
+      "canonical_url": "https://www.youtube.com/watch?v=TXEgXmQ2RXY",
+      "patch": "19.x"
+    },
+    {
+      "video_id": "TXEgXmQ2RXY",
+      "frame_index": 14100,
+      "pts": 3609600,
+      "time_base": "1/15360",
+      "pts_sec": 235,
+      "pts_ns": 235000000000,
+      "view_mode": "planner",
+      "crop_xyxy": [
+        0,
+        0,
+        1570,
+        1080
+      ],
+      "evidence_path": "evidence/TXEgXmQ2RXY_f014100_planner.png",
+      "sha256": "bae85d2d513fa8993de5ee910eb3b9d634c16942ec24ccbe12aa489d6da56a98",
+      "split": "holdout-sealed",
+      "evidence_kind": "real",
+      "video_sha256": "2e09ca7a1c0f0abaf1e16a4756d2b2a085b7a6966519ebbbd93aa20ab335a330",
+      "source_drive_file_id": "1udNrz2S1hmnCi_Y2u2BJyKTOLdBjTgdO",
+      "label_status": "candidate",
+      "status": "untested",
+      "gold": null,
+      "level": null,
+      "hp": null,
+      "stage": null,
+      "shop": [
+        {
+          "slot": 1,
+          "champion_id": null,
+          "price": null,
+          "slot_state": null
+        },
+        {
+          "slot": 2,
+          "champion_id": null,
+          "price": null,
+          "slot_state": null
+        },
+        {
+          "slot": 3,
+          "champion_id": null,
+          "price": null,
+          "slot_state": null
+        },
+        {
+          "slot": 4,
+          "champion_id": null,
+          "price": null,
+          "slot_state": null
+        },
+        {
+          "slot": 5,
+          "champion_id": null,
+          "price": null,
+          "slot_state": null
+        }
+      ],
+      "eligible_for_telemetry": false,
+      "rejection_reason": "planner_not_gameplay_hud",
+      "unknown_field_count": 19,
+      "file_name": "TXEgXmQ2RXY_f014100_planner.png",
+      "size_bytes": 959428,
+      "drive_file_id": "1XoyaQIDgiKwJiEmt9z7n9bpUFEyCLeSn",
+      "source_sha256": "2e09ca7a1c0f0abaf1e16a4756d2b2a085b7a6966519ebbbd93aa20ab335a330",
+      "source": "https://www.youtube.com/watch?v=TXEgXmQ2RXY",
+      "canonical_url": "https://www.youtube.com/watch?v=TXEgXmQ2RXY",
+      "patch": "19.x"
+    },
+    {
+      "video_id": "TXEgXmQ2RXY",
+      "frame_index": 24300,
+      "pts": 6220800,
+      "time_base": "1/15360",
+      "pts_sec": 405,
+      "pts_ns": 405000000000,
+      "view_mode": "planner",
+      "crop_xyxy": [
+        0,
+        0,
+        1570,
+        1080
+      ],
+      "evidence_path": "evidence/TXEgXmQ2RXY_f024300_planner.png",
+      "sha256": "994b6634f91178f4099c59d9a56fd696ac8c07cc32e998e01de39fa0b3e1c319",
+      "split": "holdout-sealed",
+      "evidence_kind": "real",
+      "video_sha256": "2e09ca7a1c0f0abaf1e16a4756d2b2a085b7a6966519ebbbd93aa20ab335a330",
+      "source_drive_file_id": "1udNrz2S1hmnCi_Y2u2BJyKTOLdBjTgdO",
+      "label_status": "candidate",
+      "status": "untested",
+      "gold": null,
+      "level": null,
+      "hp": null,
+      "stage": null,
+      "shop": [
+        {
+          "slot": 1,
+          "champion_id": null,
+          "price": null,
+          "slot_state": null
+        },
+        {
+          "slot": 2,
+          "champion_id": null,
+          "price": null,
+          "slot_state": null
+        },
+        {
+          "slot": 3,
+          "champion_id": null,
+          "price": null,
+          "slot_state": null
+        },
+        {
+          "slot": 4,
+          "champion_id": null,
+          "price": null,
+          "slot_state": null
+        },
+        {
+          "slot": 5,
+          "champion_id": null,
+          "price": null,
+          "slot_state": null
+        }
+      ],
+      "eligible_for_telemetry": false,
+      "rejection_reason": "planner_not_gameplay_hud",
+      "unknown_field_count": 19,
+      "file_name": "TXEgXmQ2RXY_f024300_planner.png",
+      "size_bytes": 930104,
+      "drive_file_id": "14HldiRiLWMSmg6p6zqmkes5Cy8K37DKY",
+      "source_sha256": "2e09ca7a1c0f0abaf1e16a4756d2b2a085b7a6966519ebbbd93aa20ab335a330",
+      "source": "https://www.youtube.com/watch?v=TXEgXmQ2RXY",
+      "canonical_url": "https://www.youtube.com/watch?v=TXEgXmQ2RXY",
+      "patch": "19.x"
+    },
+    {
+      "video_id": "TXEgXmQ2RXY",
+      "frame_index": 38100,
+      "pts": 9753600,
+      "time_base": "1/15360",
+      "pts_sec": 635,
+      "pts_ns": 635000000000,
+      "view_mode": "planner",
+      "crop_xyxy": [
+        0,
+        0,
+        1570,
+        1080
+      ],
+      "evidence_path": "evidence/TXEgXmQ2RXY_f038100_planner.png",
+      "sha256": "4bcbdfed35330ab9e38a8e21d550173c4b5f4b7378e78c0d15ad8c72cffc2f72",
+      "split": "holdout-sealed",
+      "evidence_kind": "real",
+      "video_sha256": "2e09ca7a1c0f0abaf1e16a4756d2b2a085b7a6966519ebbbd93aa20ab335a330",
+      "source_drive_file_id": "1udNrz2S1hmnCi_Y2u2BJyKTOLdBjTgdO",
+      "label_status": "candidate",
+      "status": "untested",
+      "gold": null,
+      "level": null,
+      "hp": null,
+      "stage": null,
+      "shop": [
+        {
+          "slot": 1,
+          "champion_id": null,
+          "price": null,
+          "slot_state": null
+        },
+        {
+          "slot": 2,
+          "champion_id": null,
+          "price": null,
+          "slot_state": null
+        },
+        {
+          "slot": 3,
+          "champion_id": null,
+          "price": null,
+          "slot_state": null
+        },
+        {
+          "slot": 4,
+          "champion_id": null,
+          "price": null,
+          "slot_state": null
+        },
+        {
+          "slot": 5,
+          "champion_id": null,
+          "price": null,
+          "slot_state": null
+        }
+      ],
+      "eligible_for_telemetry": false,
+      "rejection_reason": "planner_not_gameplay_hud",
+      "unknown_field_count": 19,
+      "file_name": "TXEgXmQ2RXY_f038100_planner.png",
+      "size_bytes": 825635,
+      "drive_file_id": "1FpDXGjt7Q-TWQjZR8OBoUWDTtkZJ0etV",
+      "source_sha256": "2e09ca7a1c0f0abaf1e16a4756d2b2a085b7a6966519ebbbd93aa20ab335a330",
+      "source": "https://www.youtube.com/watch?v=TXEgXmQ2RXY",
+      "canonical_url": "https://www.youtube.com/watch?v=TXEgXmQ2RXY",
+      "patch": "19.x"
+    },
+    {
+      "video_id": "TXEgXmQ2RXY",
+      "frame_index": 55200,
+      "pts": 14131200,
+      "time_base": "1/15360",
+      "pts_sec": 920,
+      "pts_ns": 920000000000,
+      "view_mode": "planner",
+      "crop_xyxy": [
+        0,
+        0,
+        1570,
+        1080
+      ],
+      "evidence_path": "evidence/TXEgXmQ2RXY_f055200_planner.png",
+      "sha256": "98c3b8c7860e806ccf92f4974d0f997194f361846859ee1961264659b35edb80",
+      "split": "holdout-sealed",
+      "evidence_kind": "real",
+      "video_sha256": "2e09ca7a1c0f0abaf1e16a4756d2b2a085b7a6966519ebbbd93aa20ab335a330",
+      "source_drive_file_id": "1udNrz2S1hmnCi_Y2u2BJyKTOLdBjTgdO",
+      "label_status": "candidate",
+      "status": "untested",
+      "gold": null,
+      "level": null,
+      "hp": null,
+      "stage": null,
+      "shop": [
+        {
+          "slot": 1,
+          "champion_id": null,
+          "price": null,
+          "slot_state": null
+        },
+        {
+          "slot": 2,
+          "champion_id": null,
+          "price": null,
+          "slot_state": null
+        },
+        {
+          "slot": 3,
+          "champion_id": null,
+          "price": null,
+          "slot_state": null
+        },
+        {
+          "slot": 4,
+          "champion_id": null,
+          "price": null,
+          "slot_state": null
+        },
+        {
+          "slot": 5,
+          "champion_id": null,
+          "price": null,
+          "slot_state": null
+        }
+      ],
+      "eligible_for_telemetry": false,
+      "rejection_reason": "planner_not_gameplay_hud",
+      "unknown_field_count": 19,
+      "file_name": "TXEgXmQ2RXY_f055200_planner.png",
+      "size_bytes": 834525,
+      "drive_file_id": "1KRdJLWn978NrlJisL3YFsLfenVbctGv5",
+      "source_sha256": "2e09ca7a1c0f0abaf1e16a4756d2b2a085b7a6966519ebbbd93aa20ab335a330",
+      "source": "https://www.youtube.com/watch?v=TXEgXmQ2RXY",
+      "canonical_url": "https://www.youtube.com/watch?v=TXEgXmQ2RXY",
+      "patch": "19.x"
+    }
+  ]
+}
