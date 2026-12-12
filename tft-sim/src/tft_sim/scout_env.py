@@ -21,6 +21,7 @@ from dataclasses import dataclass, field
 from functools import partial
 import math
 from random import Random
+from types import MappingProxyType
 from typing import Any, Callable, Mapping
 
 from tft_sim.opponent_tracker import OpponentTracker
@@ -73,6 +74,17 @@ class ScoutedBoardSnapshot:
     traits: tuple[str, ...]
 
 
+def _validate_finite_non_negative(name: str, value: Any) -> float:
+    if (
+        isinstance(value, bool)
+        or not isinstance(value, (int, float))
+        or not math.isfinite(value)
+        or value < 0
+    ):
+        raise ValueError(f"{name} must be a finite non-negative number")
+    return float(value)
+
+
 @dataclass(frozen=True, slots=True)
 class ScoutBudgetConfig:
     """Per-seat planning time budget and action/scouting time costs (in seconds)."""
@@ -92,16 +104,14 @@ class ScoutBudgetConfig:
     simulator_set: str = DEFAULT_SIMULATOR_SET
 
     def __post_init__(self) -> None:
-        if self.planning_budget_s < 0:
-            raise ValueError("planning_budget_s must be non-negative")
-        if self.engine_action_cost_s < 0:
-            raise ValueError("engine_action_cost_s must be non-negative")
-        if self.scout_go_cost_s < 0 or self.scout_return_cost_s < 0:
-            raise ValueError("scout travel/return costs must be non-negative")
+        _validate_finite_non_negative("planning_budget_s", self.planning_budget_s)
+        _validate_finite_non_negative("engine_action_cost_s", self.engine_action_cost_s)
+        _validate_finite_non_negative("scout_go_cost_s", self.scout_go_cost_s)
+        _validate_finite_non_negative("scout_return_cost_s", self.scout_return_cost_s)
+        _validate_finite_non_negative("round_duration_s", self.round_duration_s)
         if self.round_duration_s < self.planning_budget_s:
             raise ValueError("round_duration_s must be >= planning_budget_s")
-        if self.forced_choice_cost_s < 0:
-            raise ValueError("forced_choice_cost_s must be non-negative")
+        _validate_finite_non_negative("forced_choice_cost_s", self.forced_choice_cost_s)
         if isinstance(self.max_scouts_per_step, bool) or not isinstance(self.max_scouts_per_step, int) or self.max_scouts_per_step < 1:
             raise ValueError("max_scouts_per_step must be an integer >= 1")
         if self.max_scouts_per_round is not None and (
@@ -110,16 +120,9 @@ class ScoutBudgetConfig:
             or self.max_scouts_per_round < 1
         ):
             raise ValueError("max_scouts_per_round must be None or an integer >= 1")
-        if (
-            isinstance(self.max_staleness_s, bool)
-            or not isinstance(self.max_staleness_s, (int, float))
-            or not math.isfinite(self.max_staleness_s)
-            or self.max_staleness_s < 0
-        ):
-            raise ValueError("max_staleness_s must be a finite non-negative number")
+        _validate_finite_non_negative("max_staleness_s", self.max_staleness_s)
         for name, cost in self.action_type_costs_s:
-            if cost < 0:
-                raise ValueError(f"Negative cost for action type {name!r}: {cost}")
+            _validate_finite_non_negative(f"action_type_costs_s[{name!r}]", cost)
 
     @property
     def scout_round_trip_cost_s(self) -> float:
@@ -590,6 +593,7 @@ def play_scout_lobby(
     config_b: ScoutBudgetConfig | None = None,
     groups: Mapping[str, str] | None = None,
     max_steps: int = MAX_STEPS,
+    action_observer: Callable[[int, Mapping[str, int]], None] | None = None,
 ) -> ScoutLobbyResult:
     """Run one 8-seat lobby enforcing partial observability and per-seat planning budgets.
 
@@ -616,6 +620,9 @@ def play_scout_lobby(
         for seat in list(env.agents):
             mask = infos[seat]["action_mask"]
             actions[seat] = session.decide_engine_action(env._state, seat, mask)
+        if action_observer is not None:
+            # The evaluator sees final choices only. No mutable state crosses this API.
+            action_observer(step, MappingProxyType(dict(actions)))
         _, _, _, _, infos = env.step(actions)
         step += 1
 

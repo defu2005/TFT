@@ -1,0 +1,144 @@
+{
+  "schema": "tft.scout.phase_b.proposal.v3",
+  "status": "preparation_only",
+  "set": "TFTSet17",
+  "engine": {
+    "repo": "TFT_GOAT",
+    "commit": "d5358e9402569f745bea81b61c5aed0500c57d66",
+    "patches": [
+      "inventory",
+      "shop-tier"
+    ],
+    "patched_python_sha256": "cb55faacd5b10258081b1e75f54305c267bb814377effb3b4f446cff18b0b880",
+    "resolver": "EngineResolver",
+    "equip_guard": true,
+    "cdragon_sha256": "caed07e9b1602557b8bce09ed2c80a29d67a1d3fa83c676d85592a52b11c3a9e",
+    "pool_size": 67,
+    "public_costs_sha256": "0da452cb04cf185c98d537e15ec4577b791ce165288491ee2cb10e5e9da0d754"
+  },
+  "approved_smoke": {
+    "seed": 499999,
+    "arms": [
+      "B",
+      "C"
+    ],
+    "cost_s": 2,
+    "attempts": 1,
+    "interpretation": "technical_only"
+  },
+  "proposed_grid": {
+    "approved": false,
+    "start_seed": 500000,
+    "last_seed": 500119,
+    "lobbies": 120,
+    "measured_seat": "player_{lobby_seed % 8}",
+    "per_seat": 15,
+    "opponents": 7,
+    "opponent_policy": "tempo_public",
+    "opponent_scouts": 0
+  },
+  "arms": {
+    "A": "no_scout",
+    "B": "concealed_scout",
+    "C": "revealed_scout"
+  },
+  "timing": {
+    "planning_budget_s": 12,
+    "round_duration_s": 45,
+    "engine_action_cost_s": 1,
+    "forced_choice_cost_s": 0,
+    "max_staleness_s": 120,
+    "trip_costs_s": [
+      {
+        "go": 0.5,
+        "back": 0.5
+      },
+      {
+        "go": 1,
+        "back": 1
+      },
+      {
+        "go": 2,
+        "back": 2
+      }
+    ]
+  },
+  "eligibility": {
+    "one_per_match": true,
+    "minimum_round": 10,
+    "minimum_gold": 16,
+    "minimum_budget_s": 4,
+    "exclude": [
+      "passed",
+      "augment_offer",
+      "god_offer",
+      "no_living_opponent",
+      "no_purchasable_owned_unit"
+    ],
+    "champion": "own board + bench, pool only, cost desc, star desc, API asc",
+    "opponent": "living public opponents only, hp desc, level desc, seat asc"
+  },
+  "policy": {
+    "name": "scout_macro_policy_v1",
+    "base": "tempo_public",
+    "macro_once_per_round": true,
+    "hold_below": 50,
+    "level_from": 14,
+    "roll_from": 20,
+    "rollouts": 64,
+    "policy_seed": 20261212,
+    "seed_inputs": [
+      "policy_seed",
+      "lobby_seed",
+      "seat",
+      "round_index",
+      "engine_step_index"
+    ],
+    "seed_digest": "first 16 hex of SHA256 compact UTF-8 JSON array as integer",
+    "rt_rng_draws": 0,
+    "disable_target_in_pivot_fallback": true
+  },
+  "evaluation": {
+    "primary_cost_s": 2,
+    "score": "-placement",
+    "primary": "C-A",
+    "secondary": [
+      "C-B",
+      "B-A"
+    ],
+    "joint_bootstrap": {
+      "unit": "lobby_seed",
+      "preserve_all_arms_and_costs": true,
+      "resamples": 2000,
+      "seed": 0,
+      "confidence": 0.95
+    },
+    "change_window": "r..r+2, executed action paths including length, first action separately",
+    "min_path_changes_at_primary_cost": 12,
+    "below_minimum": "descriptive_only",
+    "hard_after_close": {
+      "hp_at_most": 50,
+      "or_enemy_copies_at_least": 3,
+      "missing": null
+    },
+    "report": [
+      "all_lobbies",
+      "eligible",
+      "trips",
+      "only_pass_after_trip",
+      "changed_first_action",
+      "changed_action_path",
+      "window_length_changed",
+      "bottom_two",
+      "bottom_two_hard",
+      "rejected_actions",
+      "budget_blocked_steps",
+      "budget_blocked_candidates",
+      "partial_budget_blocked_steps",
+      "partial_budget_blocked_candidates",
+      "spent_seconds",
+      "out_of_pool_units"
+    ],
+    "tune_on_grid": false
+  }
+}

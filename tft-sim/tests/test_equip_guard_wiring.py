@@ -31,6 +31,7 @@ GUARDED = [
     "pos_probe.py",
     "public_policy_pilot.py",
     "roll_tool_skill.py",
+    "scout_phase_b_pair.py",
     "sieve_v4_engine.py",
     "combined_tool_student.py",
     "distill_hud_student.py",
