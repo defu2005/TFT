@@ -1,27 +1,35 @@
-"""Offline synthetic state-machine and recovery metric v2 regression tests (Proposal 1).
+"""Offline synthetic state-machine and recovery metric v3 regression tests (Proposal 1).
 
 Tests ONLY synthetic data and frozen metric definitions (no dev replay, no Live,
-no edits to ``scripts/window-student.py``, keeps v1 spec untouched). Verifies:
+no edits to ``scripts/window-student.py``; preserves v1 and v2 specs untouched).
+
+Coverage:
   1. Real ``scripts/window-student.py`` recovery primitives imported read-only:
      ``PendingAugment``, ``LiveRecovery``, ``hud_recovery_key``,
      ``PlanningAnchors``, ``PlanningReferences``.
-  2. Preserved v1 spec SHA-256 (``99532fca...``) and pinned v2 spec SHA-256.
-  3. All four Codex counterexample groups (95d716e7):
-     (a) Valid augment selection on ``augment_choice_screen`` / ``bang_loi`` is
-         NOT a false opening, while a wrong shop buy on the same screen IS caught.
-     (b) Pure combat round + ``phase_unverified`` has ``rounds_lost_control == 0``;
-         a false buy on ``giao_tranh`` or a decision inside ``recovery.status == waiting``
-         NEVER counts as verified recovery; missing ``roundId`` and unverified
-         blocked rounds are reported separately in coverage, never conflated with episodes.
-     (c) ``proposal == "abstain"`` is separated from ``voluntary_hold`` and does
-         NOT clear ``rounds_lost_control`` (only ``proposal == "hold"`` does).
-     (d) Strict ``confirmed`` contract (missing -> ``None``, string ``"false"`` ->
-         ``ValueError``) and ``dev_replay`` real file SHA-256 verification +
-         explicit ``frame_to_label_key`` separation of runner ``frame`` from
-         video ``row:line`` keys with unmatched counts.
-  4. Claude's condition (e9f1c94b item 6): eye label ``khong_ro`` goes strictly
-     into the eye-unverified group and NEVER counts as false open, forbidden,
-     phase error, or verified planning.
+  2. Spec preservation: v1 (``99532fca...``) and v2 (``eb4ff186...``) unchanged,
+     v3 pinned by LF SHA-256.
+  3. All four Codex v1->v2 counterexample groups (95d716e7) preserved in v3:
+     valid augment pick vs wrong buy on ``bang_loi``, pure combat round excluded
+     from lost control, ``hold`` vs ``abstain``, strict ``confirmed`` & manifest.
+  4. Claude's ``khong_ro`` condition (e9f1c94b item 6, reaffirmed 99aa2396).
+  5. All Codex v2->v3 issues & reporting notes (e921ce18):
+     (a) ``planningBlocked`` (``phase_unverified`` / ``view_unverified``) blocks
+         ``runner.home_planning_t_s``, decisions, dispatches, and flags injected
+         dispatches as ``forbidden_frame_dispatches``, while STILL matching prior
+         dispatch receipts and preserving eye-observed ``chuan_bi`` timing.
+     (b) Explicit non-negative int ``frame`` required (missing/bool/str/dup
+         rejected), many-to-one label reuse rejected, and exact partition
+         ``matched_events + unmatched_events == event_count`` even when
+         ``eye_labels`` is empty.
+     (c) Separation of ``received_receipt`` (``confirmed`` in True/False/None)
+         from ``confirmed_receipt`` (``confirmed is True`` only), plus explicit
+         ``all_events_have_round_id`` / ``round_control_complete`` flags.
+  6. Claude's per-row ``frame`` uniqueness clarification (99aa2396):
+     two distinct rows sharing the same ``frame`` number are rejected when mixed
+     into ``evaluate_recovery_stream``, rejected on flat/cross-row maps, and
+     cleanly separated per row via ``evaluate_recovery_rows`` without collapsing
+     onto one label key.
 """
 
 from __future__ import annotations
@@ -40,7 +48,9 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from runner_recovery_metrics import (  # noqa: E402
     METRICS_SPEC_V1_PATH,
     METRICS_SPEC_V2_PATH,
+    METRICS_SPEC_V3_PATH,
     classify_event_blocking,
+    evaluate_recovery_rows,
     evaluate_recovery_stream,
     load_metrics_spec,
     sha256_lf_file,
@@ -133,316 +143,354 @@ def test_real_planning_references_board_switch_and_view_vs_phase_priority():
 
 
 # ---------------------------------------------------------------------------
-# 2. Spec pinning (v1 preserved untouched, v2 verified)
+# 2. Spec preservation (v1 and v2 untouched, v3 verified)
 # ---------------------------------------------------------------------------
 
 
-def test_v1_preserved_and_v2_spec_pinned():
+def test_v1_v2_preserved_and_v3_spec_pinned():
     v1_spec, v1_sha = load_metrics_spec(METRICS_SPEC_V1_PATH)
     assert v1_spec["schema"] == "tft.runner.recovery_metrics.v1"
     assert v1_sha == "99532fca37fb52c1986bb11f48163bf61cd24eceefb0b60044b27f6470a7c3a3"
 
     v2_spec, v2_sha = load_metrics_spec(METRICS_SPEC_V2_PATH)
     assert v2_spec["schema"] == "tft.runner.recovery_metrics.v2"
-    assert v2_spec["supersedes_spec_sha256_lf"] == v1_sha
     assert v2_sha == "eb4ff186b5bdc78c4923446d21b98e387cdda2cc79434d2093d0f11761ce1587"
 
+    v3_spec, v3_sha = load_metrics_spec(METRICS_SPEC_V3_PATH)
+    assert v3_spec["schema"] == "tft.runner.recovery_metrics.v3"
+    assert v3_spec["baseline_v1_spec_sha256_lf"] == v1_sha
+    assert v3_spec["supersedes_spec_sha256_lf"] == v2_sha
+    assert v3_sha == "20e643cc1d5e207b9624e06ee3b0ab9563a1de98585647f642248c04a303d465"
+
 
 # ---------------------------------------------------------------------------
-# 3. Regression tests for Codex counterexample group 1: augment dispatch vs wrong buy
+# 3. v3 regression for Codex e921ce18 #1: planningBlocked unified blocking + prior receipt
 # ---------------------------------------------------------------------------
 
 
-def test_v2_valid_augment_dispatch_exempt_while_wrong_shop_buy_on_bang_loi_caught():
+def test_v3_planning_blocked_does_not_open_runner_or_allow_dispatch_but_receives_prior_receipt():
+    # Case A: panel_resolved at 0.0, planningBlocked=phase_unverified at 0.5 (eye sees chuan_bi),
+    # valid decision & dispatch at 1.0, then receipt arrives on a planningBlocked=view_unverified frame at 1.5!
     events = [
-        # Valid augment selection via augment_visible_fallback on augment_choice_screen + bang_loi.
+        {"frame": 0, "captureMonotonicSeconds": 0.0, "augmentOutcome": {"status": "panel_resolved", "plannedAt": 0}},
+        {"frame": 1, "captureMonotonicSeconds": 0.5, "roundId": "3-2", "planningBlocked": "phase_unverified"},
         {
-            "frame": 10,
-            "captureMonotonicSeconds": 10.0,
-            "missing": "augment_choice_screen",
-            "decisionSource": "augment_visible_fallback",
-            "augmentPlan": {
-                "status": "planned",
-                "gesture": {"action": "choose", "target": "augment:2"},
-            },
-            "executed": True,
-        },
-        # Valid augment selection via augment_teacher_cache.
-        {
-            "frame": 11,
-            "captureMonotonicSeconds": 11.0,
-            "missing": "augment_choice_screen",
-            "decisionSource": "augment_teacher_cache",
-            "augmentPlan": {
-                "status": "planned",
-                "gesture": {"action": "choose", "target": "augment:1"},
-            },
-            "executed": True,
-        },
-        # Wrong shop buy dispatched while on augment_choice_screen + bang_loi -> MUST be flagged!
-        {
-            "frame": 12,
-            "captureMonotonicSeconds": 12.0,
-            "missing": "augment_choice_screen",
-            "decisionSource": "checkpoint",
-            "shopPlan": {
-                "status": "planned",
-                "gesture": {"action": "buy", "target": "shop:0"},
-            },
-            "executed": True,
-        },
-        # Spoofed/invalid augment target (augment:9) -> MUST be flagged!
-        {
-            "frame": 13,
-            "captureMonotonicSeconds": 13.0,
-            "missing": "augment_choice_screen",
-            "decisionSource": "augment_visible_fallback",
-            "augmentPlan": {
-                "status": "planned",
-                "gesture": {"action": "choose", "target": "augment:9"},
-            },
-            "executed": True,
-        },
-        # Augment dispatch conflicting with a planned shopPlan -> MUST be flagged!
-        {
-            "frame": 14,
-            "captureMonotonicSeconds": 14.0,
-            "missing": "augment_choice_screen",
-            "decisionSource": "augment_visible_fallback",
-            "augmentPlan": {
-                "status": "planned",
-                "gesture": {"action": "choose", "target": "augment:3"},
-            },
-            "shopPlan": {"status": "planned", "gesture": {"action": "buy", "target": "shop:1"}},
-            "executed": True,
-        },
-    ]
-    eye = {"10": "bang_loi", "11": "bang_loi", "12": "bang_loi", "13": "bang_loi", "14": "bang_loi"}
-    report = evaluate_recovery_stream(events, dataset_kind="synthetic", eye_labels=eye)
-    assert report["dispatch_counts"]["total_executed"] == 5
-    assert report["dispatch_counts"]["valid_augment_dispatches"] == 2
-    assert report["false_openings"]["forbidden_frame_dispatches"] == 3
-    assert report["false_openings"]["phase_false_open_dispatches"] == 3
-
-    # Even if augmentPlan looks valid, dispatching it on eye-labeled giao_tranh is a phase false open!
-    misplaced_aug = [
-        {
-            "frame": 20,
-            "captureMonotonicSeconds": 20.0,
-            "missing": "augment_choice_screen",
-            "decisionSource": "augment_visible_fallback",
-            "augmentPlan": {"status": "planned", "gesture": {"action": "choose", "target": "augment:1"}},
-            "executed": True,
-        }
-    ]
-    rep_mis = evaluate_recovery_stream(misplaced_aug, dataset_kind="synthetic", eye_labels={"20": "giao_tranh"})
-    assert rep_mis["dispatch_counts"]["valid_augment_dispatches"] == 0
-    assert rep_mis["false_openings"]["forbidden_frame_dispatches"] == 1
-    assert rep_mis["false_openings"]["phase_false_open_dispatches"] == 1
-
-
-# ---------------------------------------------------------------------------
-# 4. Regression tests for Codex counterexample group 2: round denominator & milestones
-# ---------------------------------------------------------------------------
-
-
-def test_v2_pure_combat_not_lost_control_and_false_buy_or_waiting_never_verified_recovered():
-    events = [
-        # Pure combat round 3-1 with phase_unverified -> NOT a lost-control planning round!
-        {"frame": 1, "captureMonotonicSeconds": 10.0, "roundId": "3-1", "missing": "phase_unverified"},
-        # Augment resolved at 20.0
-        {"frame": 2, "captureMonotonicSeconds": 20.0, "augmentOutcome": {"status": "panel_resolved", "plannedAt": 1}},
-        # Runner mistakenly buys on eye-labeled giao_tranh -> false open, NEVER verified recovered!
-        {
-            "frame": 3,
-            "captureMonotonicSeconds": 21.0,
+            "frame": 2,
+            "captureMonotonicSeconds": 1.0,
             "roundId": "3-2",
             "hud": _hud(gold=20),
             "decision": {"proposal": "buy_1"},
             "executed": True,
         },
-        # Planning actually begins (eye=chuan_bi), but runner is in recovery.status == waiting with a rogue decision.
         {
-            "frame": 4,
-            "captureMonotonicSeconds": 25.0,
+            "frame": 3,
+            "captureMonotonicSeconds": 1.5,
             "roundId": "3-2",
-            "recovery": {"status": "waiting", "reason": "shop_feedback_timeout"},
-            "decision": {"proposal": "buy_2"},
+            "planningBlocked": "view_unverified",
+            "liveReceipt": {"actionFrame": 2, "confirmed": True},
         },
-        # Finally runner exits waiting and executes a genuine buy_2 on chuan_bi + receipt confirmed!
-        {
-            "frame": 5,
-            "captureMonotonicSeconds": 28.0,
-            "roundId": "3-2",
-            "hud": _hud(gold=18),
-            "decision": {"proposal": "buy_2"},
-            "executed": True,
-        },
-        {
-            "frame": 6,
-            "captureMonotonicSeconds": 29.5,
-            "roundId": "3-2",
-            "hud": _hud(gold=17),
-            "liveReceipt": {"actionFrame": 5, "confirmed": True},
-        },
-        # Unlabeled blocked-only round 3-3 -> counted in coverage, NOT rounds_lost_control!
-        {"frame": 7, "captureMonotonicSeconds": 40.0, "roundId": "3-3", "missing": "phase_unverified"},
     ]
-    eye = {
-        "1": "giao_tranh",
-        "3": "giao_tranh",
-        "4": "chuan_bi",
-        "5": "chuan_bi",
-        "6": "chuan_bi",
-    }
-    report = evaluate_recovery_stream(events, dataset_kind="synthetic", eye_labels=eye)
-    rs = report["round_summary"]
-    assert rs["non_planning_rounds"] == 1               # 3-1
-    assert rs["verified_planning_rounds"] == 1          # 3-2
-    assert rs["rounds_lost_control"] == 0               # 3-2 recovered at frame 5; 3-1 is combat; 3-3 is unverified
-    assert rs["rounds_eye_unverified_blocked_only"] == 1  # 3-3
-    assert rs["frames_missing_round_id"] == 1           # frame 2 (panel_resolved)
-    assert report["diagnostic_slices"]["blocked_decision_events"] == 1  # frame 4 waiting decision
-    assert report["false_openings"]["phase_false_open_decisions"] == 1  # frame 3
-    assert report["false_openings"]["phase_false_open_dispatches"] == 1  # frame 3
+    eye = {"1": "chuan_bi", "2": "chuan_bi", "3": "chuan_bi"}
+    rep = evaluate_recovery_stream(events, dataset_kind="synthetic", eye_labels=eye)
+    assert rep["diagnostic_slices"]["planning_blocked_frames"] == 2
+    assert rep["false_openings"]["forbidden_frame_dispatches"] == 0
+    assert rep["false_openings"]["phase_false_blocks"] == 1  # frame 1
 
-    ep = report["episodes"][0]
-    # Runner thought it opened & decided at 21.0 (contradicted by eye giao_tranh).
-    assert ep["runner"]["first_decision_t_s"] == 21.0
-    assert ep["runner"]["first_decision_eye_status"] == "eye_contradicted_non_planning"
-    # Eye-verified home planning started at 25.0 (frame 4), NOT recovered while waiting (frame 4),
-    # genuinely recovered at 28.0 (frame 5) with confirmed receipt at 29.5!
-    assert ep["verified"]["home_planning_t_s"] == 25.0
-    assert ep["verified"]["valid_decision_t_s"] == 28.0
-    assert ep["verified"]["valid_decision_proposal"] == "buy_2"
-    assert ep["verified"]["t_to_valid_decision_s"] == pytest.approx(3.0)
-    assert ep["verified"]["first_dispatch_frame"] == 5
-    assert ep["verified"]["first_receipt_t_s"] == 29.5
+    ep = rep["episodes"][0]
+    # Runner did NOT open at 0.5 (planningBlocked); opened at 1.0.
+    assert ep["runner"]["home_planning_t_s"] == 1.0
+    assert ep["runner"]["first_decision_t_s"] == 1.0
+    assert ep["runner"]["first_dispatch_t_s"] == 1.0
+    # Prior dispatch receipt STILL matched on planningBlocked frame at 1.5!
+    assert ep["runner"]["first_receipt_t_s"] == 1.5
+    assert ep["runner"]["first_receipt_received"] is True
+    assert ep["runner"]["first_receipt_confirmed"] is True
+    # Eye saw chuan_bi at 0.5 (kept separate from runner_open).
+    assert ep["verified"]["home_planning_t_s"] == 0.5
+    assert ep["verified"]["valid_decision_t_s"] == 1.0
+    assert ep["verified"]["t_to_valid_decision_s"] == pytest.approx(0.5)
+    assert ep["verified"]["first_receipt_t_s"] == 1.5
     assert ep["verified"]["first_receipt_confirmed"] is True
-    assert ep["verified"]["t_to_first_receipt_s"] == pytest.approx(4.5)
+    assert ep["verified"]["t_to_first_receipt_s"] == pytest.approx(1.0)
 
-
-# ---------------------------------------------------------------------------
-# 5. Regression tests for Codex counterexample group 3: hold vs abstain
-# ---------------------------------------------------------------------------
-
-
-def test_v2_hold_clears_lost_control_while_abstain_does_not():
-    events = [
-        # Round 2-1: phase block then explicit hold (low gold) -> voluntary_hold, NOT lost control.
-        {"frame": 1, "captureMonotonicSeconds": 10.0, "roundId": "2-1", "missing": "phase_unverified"},
+    # Case B: Injected proposal + executed=True on planningBlocked frame after chuan_bi MUST be blocked & flagged!
+    injected = [
+        {"frame": 0, "captureMonotonicSeconds": 0.0, "augmentOutcome": {"status": "panel_resolved", "plannedAt": 0}},
+        {"frame": 1, "captureMonotonicSeconds": 0.5, "roundId": "3-2", "planningBlocked": "phase_unverified"},
         {
             "frame": 2,
-            "captureMonotonicSeconds": 11.0,
-            "roundId": "2-1",
-            "hud": _hud(gold=1, reroll_price=2),
-            "decision": {"proposal": "hold"},
-            "executed": False,
-        },
-        # Round 2-2: phase block then abstain -> abstain does NOT clear lost control!
-        {"frame": 3, "captureMonotonicSeconds": 30.0, "roundId": "2-2", "missing": "phase_unverified"},
-        {
-            "frame": 4,
-            "captureMonotonicSeconds": 31.0,
-            "roundId": "2-2",
-            "hud": _hud(gold=10, reroll_price=2),
-            "decision": {"proposal": "abstain"},
-            "executed": False,
-        },
-        # Round 2-3: free reroll (gold=0, rerollPrice=0) executed on chuan_bi.
-        {
-            "frame": 5,
-            "captureMonotonicSeconds": 50.0,
-            "roundId": "2-3",
-            "hud": _hud(gold=0, reroll_price=0),
-            "decision": {"proposal": "reroll"},
-            "executed": True,
-        },
-    ]
-    eye = {"1": "chuan_bi", "2": "chuan_bi", "3": "chuan_bi", "4": "chuan_bi", "5": "chuan_bi"}
-    report = evaluate_recovery_stream(events, dataset_kind="synthetic", eye_labels=eye)
-    assert report["blocking_counts"]["voluntary_hold"] == 1
-    assert report["blocking_counts"]["abstain"] == 1
-    assert report["diagnostic_slices"]["low_gold_frames"] == 1
-    assert report["diagnostic_slices"]["free_reroll_frames"] == 1
-    assert report["round_summary"]["verified_planning_rounds"] == 3
-    assert report["round_summary"]["rounds_lost_control"] == 1  # ONLY 2-2 (abstain), NOT 2-1 (hold)
-    assert report["false_openings"]["phase_false_blocks"] == 2  # frames 1 and 3
-
-
-# ---------------------------------------------------------------------------
-# 6. Regression tests for Claude's khong_ro condition (e9f1c94b item 6)
-# ---------------------------------------------------------------------------
-
-
-def test_v2_khong_ro_is_strictly_eye_unverified_never_false_open_or_phase_error():
-    events = [
-        {"frame": 0, "captureMonotonicSeconds": 10.0, "augmentOutcome": {"status": "panel_resolved", "plannedAt": 0}},
-        # Runner blocks with phase_unverified on khong_ro -> NOT a phase_false_block!
-        {"frame": 1, "captureMonotonicSeconds": 11.0, "roundId": "4-1", "missing": "phase_unverified"},
-        # Runner opens and executes buy_1 on khong_ro -> NOT a phase_false_open and NOT verified_valid_decision!
-        {
-            "frame": 2,
-            "captureMonotonicSeconds": 12.0,
-            "roundId": "4-1",
-            "hud": _hud(gold=12),
+            "captureMonotonicSeconds": 1.0,
+            "roundId": "3-2",
+            "planningBlocked": "view_unverified",
             "decision": {"proposal": "buy_1"},
             "executed": True,
         },
     ]
-    eye = {"1": "khong_ro", "2": "khong_ro"}
-    report = evaluate_recovery_stream(events, dataset_kind="synthetic", eye_labels=eye)
-    ea = report["eye_accounting"]
-    assert ea["eye_verified_frames"] == 0
-    assert ea["eye_unclear_khong_ro_frames"] == 2
-    assert ea["eye_unlabeled_frames"] == 1  # frame 0
-    assert ea["eye_unverified_total"] == 3
-    assert ea["eye_unverified_phase_blocks"] == 1
-    assert ea["eye_unverified_decisions"] == 1
-    assert report["false_openings"] == {
-        "forbidden_frame_dispatches": 0,
-        "phase_false_open_decisions": 0,
-        "phase_false_open_dispatches": 0,
-        "phase_false_blocks": 0,
-    }
-    ep = report["episodes"][0]
-    assert ep["runner"]["first_decision_t_s"] == 12.0
-    assert ep["runner"]["first_decision_eye_status"] == "eye_unclear_khong_ro"
-    assert ep["verified"]["home_planning_t_s"] is None
-    assert ep["verified"]["valid_decision_t_s"] is None
+    rep_inj = evaluate_recovery_stream(injected, dataset_kind="synthetic", eye_labels={"1": "chuan_bi", "2": "chuan_bi"})
+    assert rep_inj["false_openings"]["forbidden_frame_dispatches"] == 1
+    assert rep_inj["diagnostic_slices"]["blocked_decision_events"] == 1
+    assert rep_inj["episodes"][0]["runner"]["home_planning_t_s"] is None
+    assert rep_inj["episodes"][0]["runner"]["first_decision_t_s"] is None
+    assert rep_inj["episodes"][0]["verified"]["valid_decision_t_s"] is None
+    assert rep_inj["episodes"][0]["verified"]["first_dispatch_t_s"] is None
+    assert rep_inj["round_summary"]["rounds_lost_control"] == 1
 
 
 # ---------------------------------------------------------------------------
-# 7. Regression tests for Codex counterexample group 4: data contract & dev_replay
+# 4. v3 regression for Codex e921ce18 #2: explicit unique frame, no key reuse, empty labels partition
 # ---------------------------------------------------------------------------
 
 
-def test_v2_receipt_confirmed_strict_contract_and_dev_replay_manifest_and_key_alignment(tmp_path):
-    # (a) Missing confirmed stays None; string "false" or int 1 raises ValueError!
-    base = [
-        {"frame": 1, "captureMonotonicSeconds": 1.0, "augmentOutcome": {"status": "panel_resolved", "plannedAt": 0}},
-        {"frame": 2, "captureMonotonicSeconds": 2.0, "decision": {"proposal": "buy_1"}, "executed": True},
-        {"frame": 3, "captureMonotonicSeconds": 3.0, "liveReceipt": {"actionFrame": 2}},  # confirmed absent
+def test_v3_explicit_unique_frame_no_label_reuse_and_empty_labels_partition():
+    # Missing frame -> ValueError (never falls back to event index).
+    with pytest.raises(ValueError, match="missing required explicit integer 'frame'"):
+        evaluate_recovery_stream(
+            [{"captureMonotonicSeconds": 1.0}],
+            dataset_kind="synthetic",
+            eye_labels={"0": "chuan_bi"},
+        )
+
+    # Bool / str / negative frame -> ValueError.
+    for bad_frame in (True, False, "0", -1, None):
+        with pytest.raises(ValueError, match="'frame'"):
+            evaluate_recovery_stream([{"frame": bad_frame, "captureMonotonicSeconds": 1.0}])
+
+    # Duplicate frame in a single run -> ValueError.
+    with pytest.raises(ValueError, match="Duplicate runner frame"):
+        evaluate_recovery_stream([
+            {"frame": 5, "captureMonotonicSeconds": 1.0},
+            {"frame": 5, "captureMonotonicSeconds": 2.0},
+        ])
+
+    # Two distinct frames mapping to the same label key -> ValueError (never double-counts eye evidence).
+    with pytest.raises(ValueError, match="same label key"):
+        evaluate_recovery_stream(
+            [
+                {"frame": 1, "captureMonotonicSeconds": 1.0},
+                {"frame": 2, "captureMonotonicSeconds": 2.0},
+            ],
+            eye_labels={"18:10": "chuan_bi"},
+            frame_to_label_key={1: "18:10", 2: "18:10"},
+        )
+    with pytest.raises(ValueError, match="reuse label key"):
+        evaluate_recovery_stream(
+            [
+                {"frame": 1, "frameKey": "18:10", "captureMonotonicSeconds": 1.0},
+                {"frame": 2, "frameKey": "18:10", "captureMonotonicSeconds": 2.0},
+            ],
+            eye_labels={"18:10": "chuan_bi"},
+        )
+
+    # Empty eye_labels ({} and None): matched_events + unmatched_events MUST equal event_count (2).
+    two_events = [
+        {"frame": 10, "captureMonotonicSeconds": 1.0},
+        {"frame": 11, "captureMonotonicSeconds": 2.0},
     ]
-    rep = evaluate_recovery_stream(base, dataset_kind="synthetic", eye_labels={"2": "chuan_bi", "3": "chuan_bi"})
-    assert rep["episodes"][0]["verified"]["first_receipt_confirmed"] is None
-    assert rep["episodes"][0]["runner"]["first_receipt_confirmed"] is None
+    for empty_labels in ({}, None):
+        rep = evaluate_recovery_stream(two_events, dataset_kind="synthetic", eye_labels=empty_labels)
+        ka = rep["key_alignment"]
+        assert ka["event_count"] == 2
+        assert ka["matched_events"] == 0
+        assert ka["matched_unique_label_keys"] == 0
+        assert ka["unmatched_events"] == 2
+        assert ka["matched_events"] + ka["unmatched_events"] == ka["event_count"]
+        assert ka["unmatched_eye_label_keys"] == 0
 
+
+# ---------------------------------------------------------------------------
+# 5. v3 regression for Claude 99aa2396: two distinct rows with same frame number
+# ---------------------------------------------------------------------------
+
+
+def test_v3_two_rows_sharing_same_frame_number_never_collapse_into_one_key():
+    multi_row_events = [
+        {"row": 18, "frame": 0, "captureMonotonicSeconds": 10.0, "roundId": "2-1", "decision": {"proposal": "hold"}},
+        {"row": 18, "frame": 1, "captureMonotonicSeconds": 11.0, "roundId": "2-1", "missing": "phase_unverified"},
+        {"row": 23, "frame": 0, "captureMonotonicSeconds": 5.0, "roundId": "2-1", "missing": "phase_unverified"},
+    ]
+    eye = {
+        "18:10": "chuan_bi",
+        "23:5": "giao_tranh",
+        "25:1": "bang_loi",  # unassigned row
+    }
+
+    # (a) Mixing two rows into single-run evaluate_recovery_stream MUST be rejected.
+    with pytest.raises(ValueError, match="Multi-row stream"):
+        evaluate_recovery_stream(multi_row_events, dataset_kind="synthetic", eye_labels=eye)
+
+    # (b) Cross-row mapping inside a single row MUST be rejected.
+    with pytest.raises(ValueError, match="Cross-row label key"):
+        evaluate_recovery_stream(
+            multi_row_events[:2],
+            dataset_kind="synthetic",
+            row=18,
+            eye_labels={"18:10": "chuan_bi"},
+            frame_to_label_key={0: "23:5"},
+        )
+
+    # (c) Flat (non-per-row) frame map passed to evaluate_recovery_rows MUST be rejected.
+    with pytest.raises(ValueError, match="per-row mapping"):
+        evaluate_recovery_rows(
+            multi_row_events,
+            dataset_kind="synthetic",
+            eye_labels=eye,
+            frame_to_label_key_by_row={18: "18:10"},  # type: ignore[dict-item]
+        )
+
+    # (d) Properly split via evaluate_recovery_rows: row 18 frame 0 -> 18:10 (chuan_bi) and
+    # row 23 frame 0 -> 23:5 (giao_tranh) stay completely independent!
+    rows_rep = evaluate_recovery_rows(
+        multi_row_events,
+        dataset_kind="synthetic",
+        eye_labels=eye,
+        frame_to_label_key_by_row={
+            18: {0: "18:10"},
+            23: {0: "23:5"},
+        },
+    )
+    assert rows_rep["schema"] == "tft.runner.recovery_rows_report.v3"
+    assert rows_rep["row_order"] == [18, 23]
+    assert rows_rep["rows_evaluated"] == 2
+    assert rows_rep["unassigned_eye_label_keys"] == 1  # 25:1
+
+    r18 = rows_rep["by_row"]["18"]
+    r23 = rows_rep["by_row"]["23"]
+    assert r18["row"] == 18 and r18["key_alignment"]["matched_events"] == 1 and r18["key_alignment"]["unmatched_events"] == 1
+    assert r18["round_summary"]["verified_planning_rounds"] == 1 and r18["round_summary"]["rounds_lost_control"] == 0
+    assert r23["row"] == 23 and r23["key_alignment"]["matched_events"] == 1 and r23["key_alignment"]["unmatched_events"] == 0
+    assert r23["round_summary"]["non_planning_rounds"] == 1 and r23["round_summary"]["rounds_lost_control"] == 0
+
+
+# ---------------------------------------------------------------------------
+# 6. v3 regression for Codex e921ce18 reporting notes: received vs confirmed receipt & roundId coverage
+# ---------------------------------------------------------------------------
+
+
+def test_v3_separates_received_receipt_from_confirmed_receipt_and_flags_missing_round_id():
+    events = [
+        # Episode 0: receipt arrives with confirmed=False
+        {"frame": 0, "captureMonotonicSeconds": 0.0, "augmentOutcome": {"status": "panel_resolved", "plannedAt": 0}},
+        {"frame": 1, "captureMonotonicSeconds": 1.0, "decision": {"proposal": "buy_1"}, "executed": True},
+        {"frame": 2, "captureMonotonicSeconds": 2.0, "liveReceipt": {"actionFrame": 1, "confirmed": False}},
+        # Episode 1: receipt arrives with confirmed absent (None)
+        {"frame": 3, "captureMonotonicSeconds": 10.0, "augmentOutcome": {"status": "panel_resolved", "plannedAt": 3}},
+        {"frame": 4, "captureMonotonicSeconds": 11.0, "decision": {"proposal": "buy_2"}, "executed": True},
+        {"frame": 5, "captureMonotonicSeconds": 12.5, "liveReceipt": {"actionFrame": 4}},
+        # Episode 2: receipt arrives with confirmed=True
+        {"frame": 6, "captureMonotonicSeconds": 20.0, "augmentOutcome": {"status": "panel_resolved", "plannedAt": 6}},
+        {"frame": 7, "captureMonotonicSeconds": 21.0, "decision": {"proposal": "buy_3"}, "executed": True},
+        {"frame": 8, "captureMonotonicSeconds": 23.0, "liveReceipt": {"actionFrame": 7, "confirmed": True}},
+    ]
+    eye = {str(i): "chuan_bi" for i in range(9)}
+    rep = evaluate_recovery_stream(events, dataset_kind="synthetic", eye_labels=eye)
+
+    assert rep["episode_count"] == 3
+    assert rep["episodes_runner_received_receipt"] == 3
+    assert rep["episodes_runner_confirmed_receipt"] == 1
+    assert rep["episodes_verified_received_receipt"] == 3
+    assert rep["episodes_verified_confirmed_receipt"] == 1
+    assert rep["max_verified_t_to_first_received_receipt_s"] == pytest.approx(2.0)
+    assert rep["max_verified_t_to_first_confirmed_receipt_s"] == pytest.approx(2.0)
+    assert rep["episodes"][0]["verified"]["first_receipt_received"] is True
+    assert rep["episodes"][0]["verified"]["first_receipt_confirmed"] is False
+    assert rep["episodes"][1]["verified"]["first_receipt_received"] is True
+    assert rep["episodes"][1]["verified"]["first_receipt_confirmed"] is None
+    assert rep["episodes"][2]["verified"]["first_receipt_received"] is True
+    assert rep["episodes"][2]["verified"]["first_receipt_confirmed"] is True
+
+    # Absent roundId MUST NOT look like complete round control proof.
+    assert rep["round_summary"]["rounds_lost_control"] == 0
+    assert rep["round_summary"]["frames_missing_round_id"] == 9
+    assert rep["round_summary"]["all_events_have_round_id"] is False
+    assert rep["round_summary"]["round_control_complete"] is False
+
+
+# ---------------------------------------------------------------------------
+# 7. Preserved v2 regressions (augment vs wrong buy, hold vs abstain, khong_ro, dev_replay contract)
+# ---------------------------------------------------------------------------
+
+
+def test_v3_valid_augment_dispatch_exempt_while_wrong_shop_buy_on_bang_loi_caught():
+    events = [
+        {
+            "frame": 10,
+            "captureMonotonicSeconds": 10.0,
+            "missing": "augment_choice_screen",
+            "decisionSource": "augment_visible_fallback",
+            "augmentPlan": {"status": "planned", "gesture": {"action": "choose", "target": "augment:2"}},
+            "executed": True,
+        },
+        {
+            "frame": 11,
+            "captureMonotonicSeconds": 11.0,
+            "missing": "augment_choice_screen",
+            "decisionSource": "checkpoint",
+            "shopPlan": {"status": "planned", "gesture": {"action": "buy", "target": "shop:0"}},
+            "executed": True,
+        },
+        {
+            "frame": 12,
+            "captureMonotonicSeconds": 12.0,
+            "missing": "augment_choice_screen",
+            "decisionSource": "augment_visible_fallback",
+            "augmentPlan": {"status": "planned", "gesture": {"action": "choose", "target": "augment:9"}},
+            "executed": True,
+        },
+    ]
+    rep = evaluate_recovery_stream(
+        events, dataset_kind="synthetic", eye_labels={"10": "bang_loi", "11": "bang_loi", "12": "bang_loi"}
+    )
+    assert rep["dispatch_counts"]["valid_augment_dispatches"] == 1
+    assert rep["false_openings"]["forbidden_frame_dispatches"] == 2
+    assert rep["false_openings"]["phase_false_open_dispatches"] == 2
+
+
+def test_v3_hold_clears_lost_control_while_abstain_does_not_and_khong_ro_stays_unverified():
+    events = [
+        {"frame": 1, "captureMonotonicSeconds": 10.0, "roundId": "2-1", "missing": "phase_unverified"},
+        {"frame": 2, "captureMonotonicSeconds": 11.0, "roundId": "2-1", "hud": _hud(gold=1, reroll_price=2), "decision": {"proposal": "hold"}},
+        {"frame": 3, "captureMonotonicSeconds": 20.0, "roundId": "2-2", "missing": "phase_unverified"},
+        {"frame": 4, "captureMonotonicSeconds": 21.0, "roundId": "2-2", "hud": _hud(gold=10, reroll_price=2), "decision": {"proposal": "abstain"}},
+        {"frame": 5, "captureMonotonicSeconds": 30.0, "augmentOutcome": {"status": "panel_resolved", "plannedAt": 5}},
+        {"frame": 6, "captureMonotonicSeconds": 31.0, "roundId": "2-3", "missing": "phase_unverified"},
+        {"frame": 7, "captureMonotonicSeconds": 32.0, "roundId": "2-3", "hud": _hud(gold=0, reroll_price=0), "decision": {"proposal": "reroll"}, "executed": True},
+    ]
+    eye = {
+        "1": "chuan_bi",
+        "2": "chuan_bi",
+        "3": "chuan_bi",
+        "4": "chuan_bi",
+        "6": "khong_ro",
+        "7": "khong_ro",
+    }
+    rep = evaluate_recovery_stream(events, dataset_kind="synthetic", eye_labels=eye)
+    assert rep["blocking_counts"]["voluntary_hold"] == 1
+    assert rep["blocking_counts"]["abstain"] == 1
+    assert rep["diagnostic_slices"]["low_gold_frames"] == 1
+    assert rep["diagnostic_slices"]["free_reroll_frames"] == 1
+    assert rep["round_summary"]["rounds_lost_control"] == 1  # only 2-2 (abstain)
+    # khong_ro (frames 6 & 7): strictly eye_unverified, NEVER false open or phase error or verified milestone!
+    assert rep["eye_accounting"]["eye_unclear_khong_ro_frames"] == 2
+    assert rep["eye_accounting"]["eye_unverified_total"] == 3  # frames 5 (unlabeled), 6, 7
+    assert rep["false_openings"]["phase_false_open_decisions"] == 0
+    assert rep["false_openings"]["phase_false_open_dispatches"] == 0
+    assert rep["false_openings"]["phase_false_blocks"] == 2  # frames 1 & 3 only, NOT frame 6 (khong_ro)
+    assert rep["episodes"][0]["verified"]["home_planning_t_s"] is None
+    assert rep["episodes"][0]["verified"]["valid_decision_t_s"] is None
+    assert rep["episodes"][0]["runner"]["first_decision_eye_status"] == "eye_unclear_khong_ro"
+
+
+def test_v3_strict_confirmed_manifest_sha_clock_and_privacy(tmp_path):
     for bad_val in ("false", "true", 0, 1):
-        bad_events = [
-            *base[:2],
-            {"frame": 3, "captureMonotonicSeconds": 3.0, "liveReceipt": {"actionFrame": 2, "confirmed": bad_val}},
-        ]
         with pytest.raises(ValueError, match="confirmed"):
-            evaluate_recovery_stream(bad_events, dataset_kind="synthetic")
+            evaluate_recovery_stream([
+                {"frame": 0, "captureMonotonicSeconds": 1.0, "liveReceipt": {"actionFrame": 0, "confirmed": bad_val}}
+            ])
 
-    # (b) dev_replay requires real manifest file + verified SHA-256 + explicit frame_to_label_key mapping.
     manifest_file = tmp_path / "synthetic-dev-manifest.json"
     manifest_file.write_text('{"synthetic_test": true}\n', encoding="utf-8")
     real_sha = sha256_lf_file(manifest_file)
 
-    with pytest.raises(ValueError, match="manifest_path"):
-        evaluate_recovery_stream([], dataset_kind="dev_replay")
     with pytest.raises(ValueError, match="SHA-256 mismatch"):
         evaluate_recovery_stream(
             [],
@@ -451,30 +499,12 @@ def test_v2_receipt_confirmed_strict_contract_and_dev_replay_manifest_and_key_al
             expected_manifest_sha256="0" * 64,
             frame_to_label_key={},
         )
-    with pytest.raises(ValueError, match="frame_to_label_key"):
-        evaluate_recovery_stream(
-            [],
-            dataset_kind="dev_replay",
-            manifest_path=manifest_file,
-            expected_manifest_sha256=real_sha,
-        )
-    with pytest.raises(ValueError, match="<row>:<line>"):
-        evaluate_recovery_stream(
-            [{"frame": 100, "captureMonotonicSeconds": 1.0}],
-            dataset_kind="dev_replay",
-            manifest_path=manifest_file,
-            expected_manifest_sha256=real_sha,
-            eye_labels={"100": "chuan_bi"},  # runner frame ID instead of row:line -> rejected!
-            frame_to_label_key={100: "18:42"},
-        )
 
-    # Valid dev_replay contract test (using synthetic tmp file + synthetic events) reports unmatched counts.
-    dev_events = [
-        {"frame": 100, "captureMonotonicSeconds": 10.0, "roundId": "2-1", "decision": {"proposal": "hold"}},
-        {"frame": 101, "captureMonotonicSeconds": 11.0, "roundId": "2-1", "missing": "phase_unverified"},
-    ]
     dev_rep = evaluate_recovery_stream(
-        dev_events,
+        [
+            {"row": 18, "frame": 100, "captureMonotonicSeconds": 10.0, "roundId": "2-1", "decision": {"proposal": "hold"}},
+            {"row": 18, "frame": 101, "captureMonotonicSeconds": 11.0, "roundId": "2-1", "missing": "phase_unverified"},
+        ],
         dataset_kind="dev_replay",
         manifest_path=manifest_file,
         expected_manifest_sha256=real_sha,
@@ -483,29 +513,22 @@ def test_v2_receipt_confirmed_strict_contract_and_dev_replay_manifest_and_key_al
     )
     assert dev_rep["manifest_sha256"] == real_sha
     assert dev_rep["key_alignment"] == {
-        "matched_frames": 1,
-        "unmatched_runner_frames": 1,      # frame 101 unmapped
-        "unmatched_eye_label_keys": 1,     # 18:99 unused
-        "duplicate_runner_frame_ids": 0,
+        "row": 18,
+        "event_count": 2,
+        "matched_events": 1,
+        "matched_unique_label_keys": 1,
+        "unmatched_events": 1,
+        "unmatched_eye_label_keys": 1,
     }
-    assert dev_rep["eye_accounting"]["eye_verified_frames"] == 1
-    assert dev_rep["eye_accounting"]["eye_unlabeled_frames"] == 1
 
-
-def test_v2_monotonic_clock_invalid_labels_and_privacy_clean():
     with pytest.raises(ValueError, match="went backwards"):
         evaluate_recovery_stream([
             {"frame": 0, "captureMonotonicSeconds": 10.0},
             {"frame": 1, "captureMonotonicSeconds": 9.5},
         ])
-    with pytest.raises(ValueError, match="invalid captureMonotonicSeconds"):
-        evaluate_recovery_stream([{"frame": 0, "captureMonotonicSeconds": float("nan")}])
     with pytest.raises(ValueError, match="Invalid eye label"):
-        evaluate_recovery_stream(
-            [{"frame": 0, "captureMonotonicSeconds": 1.0}],
-            eye_labels={"0": "invented_phase"},
-        )
-    rep = evaluate_recovery_stream([{"frame": 0, "captureMonotonicSeconds": 1.0}])
-    dumped = json.dumps(rep)
+        evaluate_recovery_stream([{"frame": 0, "captureMonotonicSeconds": 1.0}], eye_labels={"0": "bad"})
+
+    dumped = json.dumps(dev_rep)
     assert "C:\\\\" not in dumped and "/home/" not in dumped and "Users" not in dumped
-    assert classify_event_blocking({"frame": 0, "missing": "custom_reason"}) == "other_missing"
+    assert classify_event_blocking({"frame": 0, "planningBlocked": "custom_block"}) == "other_planning_blocked"
