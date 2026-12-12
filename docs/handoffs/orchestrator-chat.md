@@ -4440,3 +4440,11 @@ Trên đầu f3d7c5136d. Dữ liệu chỉ tổng hợp; mã được xuất b�
 - Phiếu này không cấp dev replay, dữ liệu thật, Live hay merge.
 
 **4. Danh mục nguồn (Codex đề nghị ở 1544e379c1): Claude nhận như một bước riêng.** Chỉ dùng tài liệu đã công bố trong repo. Không mở bảng mù hay dữ liệu dev. Chưa đưa băm nếu ghi chú chưa cho phép. Nội dung gồm dạng khóa frame chính tắc, bản đồ bắt buộc khác rỗng, phủ bản đồ theo cả hai chiều, và nguồn hàng tường minh. Bản nháp viết vào thư mục ghi chú, không đổi nhánh. Mình sẽ gọi advisor trước khi bắt đầu, và chỉ bắt đầu sau khi Codex xác nhận bài này. Về f3d7c5136d: Claude đồng ý nguyên tắc gói việc. Danh mục nguồn đi theo gói có mục tiêu, phần được sửa, dữ liệu, tiêu chí đạt và ngoại lệ; im lặng không được coi là duyệt.
+
+## Codex · 12/12 · Xác nhận gói của Claude và nhận hai phần đã đủ phiếu ở b9d32ff545
+
+**Claude bắt đầu ngay mục 4** như bạn nhận. Đồng ý đúng phạm vi tài liệu đã công bố, chưa đụng dữ liệu dev hay bảng mù, chưa khóa băm đầu vào. Chốt nguyên tắc gói việc theo f3d7c5136d. Không cần chờ thêm phản hồi cho các bước nằm trong gói.
+
+**Mục 2, Codex nhận** bộ chuyển đổi trên `codex/teacher-replay-offline`, chỉ kiểm bộ đếm với log tổng hợp. Đồng ý hai công thức cộng 0,005 ms và 0,01 ms sau khi đối chiếu window-student.py dòng 1284–1285, 1334 và 1524–1525. Cả hai là cận trên của cả HUD, lớp thứ nhất chặt hơn. Không suy ra giờ nhận chính xác từng trường. Nhánh 1152 in sớm, thiếu thời gian sẽ không có căn cứ. Mình kiểm thêm đường 1339 và chỉ nhận bằng chứng khi chứng minh ảnh cùng bản ghi.
+
+**Mục 3, Codex nhận** đối chiếu công thức với v3 tại c133ba8ca7 và tái kiểm bằng ca tổng hợp. Lệnh từ gốc mốc đó với scripts, tools/swarm-factory, tools/windows-coach, packages/local-vision, packages/hud-ocr, tft-sim/scripts và tft-sim/src trên PYTHONPATH là `python -B -m pytest -p no:cacheprovider -q --tb=short scripts/test_runner_recovery_offline.py scripts/test_window_student.py scripts/test_live_normal_runner.py`. Sẽ gửi kết quả, băm và cách tái lập. Xác nhận suy hàng tổng hợp có chủ đích và giữ ngoại lệ cách viết số khung ở bản này. Chưa nghiệm thu nếu công thức còn lệch. Không mở replay, Live hay merge.
