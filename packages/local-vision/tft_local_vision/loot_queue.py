@@ -233,14 +233,19 @@ def _dispatch(state, obs, hud, t, scale):
             or not isinstance(hud.get("xp"), dict):
         return dict(type="wait", reason="no_hud_baseline")
     eligible = []
-    for tr in state["tracks"].values():
+    for tr in list(state["tracks"].values()):
         # A target must persist for two consecutive matched frames before it can be clicked.
         if not tr["dispatchable"] or tr["ambiguous"] or tr["absent"] or tr["visible"] < 2 \
                 or tr["attempts"] >= cfg["max_attempts"]:
             continue
         point = _relocated(tr["point"], tr["attempts"], scale)
-        if point is not None:
-            eligible.append((tr, point))
+        if point is None:
+            continue
+        if tr["attempts"] and any(dist(c["point"], point) <= cfg["id_radius"] * scale for c in obs["candidates"]):
+            # Another item sits on the off-centre waypoint: do not click it, and do not keep relocating this target.
+            _retire(state, tr, t, reason="relocation_blocked")
+            continue
+        eligible.append((tr, point))
     if not eligible:
         return dict(type="idle")
 

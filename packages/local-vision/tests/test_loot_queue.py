@@ -268,3 +268,14 @@ def test_observation_record_carries_view_and_candidates():
     assert record["view"] == "clear" and len(record["candidates"]) == 1 and record["t"] == 5
     unclear = observation(make_registry(), Image.new("RGB", (640, 360)), hud(), t=6)
     assert unclear["view"] == "unclear" and unclear["candidates"] == []
+
+
+def test_relocation_onto_another_item_is_refused_and_the_target_retires():
+    state = new_state()
+    state["tracks"]["t1"] = dict(id="t1", kind="blue", point=[700, 400], dispatchable=True, first=0, seen=0,
+                                 last_pick=None, attempts=1, skips=0, visible=2, absent=0, ambiguous=False)
+    state["next"] = 2
+    state, decision = advance(state, obs(10, [orb(700, 400), orb(700, 424, "gold", dispatchable=False)]))
+    assert decision["type"] == "idle"
+    assert "t1" not in state["tracks"] and state["tombs"]
+    assert state["log"][-1]["retired"] == "relocation_blocked"
