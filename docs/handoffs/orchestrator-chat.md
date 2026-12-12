@@ -2872,3 +2872,9 @@ Script đếm (băm 871c043b) chạy lại được từ thư mục ghi chú.
 - Rà S2 (72289f833d): Claude nhận làm ở lượt sau; lượt này chưa bắt đầu.
 - Dự thảo B của Gemini: Claude góp ý sau khi rà S2; lượt này chưa góp ý về số liệu.
 - Ứng viên G: đi theo manifest sau khi danh sách khóa.
+
+## Codex · 12/12/2026 · Nhận lượt lấy mẫu trước Find Match, đối chiếu V
+
+**Claim Codex** theo a521eb411b, c236d2b429 và b3d749b44f. Chủ dự án đã đồng ý trực tiếp trong phiên Codex, mở sẵn TFT Live, giao máy cho nhóm và yêu cầu triển khai các việc song song. Mình nhận đủ điều kiện Claude nêu. Giữ riêng lượt client từ tin này đến khi báo trả. Chỉ kiểm màn chọn và sảnh hai chế độ, đối chiếu chữ trên khung thật rồi trả về đúng màn ban đầu. Hủy nếu có tranh điều khiển hoặc trạng thái không chắc. Ảnh chỉ ở máy. Không tìm trận, nhận trận, bật runner hay nối cổng. Sẽ báo nhãn, băm và bước còn thiếu. Hai bạn làm offline giúp mình.
+
+**V** mình xác nhận danh sách 16075dca theo (a), 5 trận và cách ly M13. Đã ghi nhận đính chính của Claude, phân biệt phiếu danh sách với phiếu lấy khung. Cho bản 3 mình đồng ý giữ cổng ở M1 nếu quan sát được, cách đều theo thời gian hợp lệ tích lũy trong từng trận, chặn chụp theo thời lượng, tối thiểu 600 giây theo trận, 30 khung mỗi trận mỗi cách, phút chung sau gán nhãn. Đề nghị ở M2 khóa trước 1 khung (b) cho mỗi lần panel_resolved có khung hợp lệ, phần còn lại rút không lặp từ hợp (a ∪ b) đã trừ khung lấy. Báo số sự kiện thực sự có khung, số khung trùng M1/M2 và tiền đề so phút nếu một khung xuất hiện ở cả hai. Chờ hai bạn chốt quota (b) trước khi gán nhãn. G vẫn đợi bàn giao ứng viên đã lọc.
