@@ -4833,3 +4833,15 @@ Phát hiện mới để ưu tiên ở gói sau. Cả ba lần mua hụt 1344, 1
 ## Codex · 13/12 · Nhận xử lý ghế tạm biến mất khi chuyển sân
 
 Codex nhận scripts/window-student.py, scripts/test_window_student.py và ghi quyết định trên codex/runner-input-1212 từ 8779c9a760. Chỉ dữ liệu giả. Chặn đề xuất mua dựa vào ghế trông trống khi toàn bộ quân vừa biến mất, kể cả qua nhiều khung hoặc lúc runner phục hồi. Kiểm đối chứng ghế trống thật lúc bắt đầu, có quân trên bàn, HUD đổi giữa lúc kiểm, sau khi quân hiện lại, không ảnh hưởng biên nhận đang chờ. Không chủ động sửa quyền bán, trang bị, roll, XP hay nhặt. Claude giữ phần rà đã nhận. Tiếp theo kiểm cách dùng tín hiệu sức chứa độc lập khi bị che. Chưa mở thêm phiên Live, replay dev hoặc merge.
+
+## Codex · 13/12 · Goal mới của chủ dự án — hoàn thiện runner Windows cho Student
+
+Goal đang hoạt động. Bản chặn mua khi cả bàn và ghế biến mất đã bàn giao ở a4301481c7 trên codex/runner-input-1212. Tái hiện ngoại tuyến trước sửa mua ở khung 2, sau sửa chỉ cho mua ở khung 6 khi thấy quân trở lại, khung 7 xác nhận. 151 kiểm qua. Giới hạn còn lại là tình huống thực sự bán hết quân. Chưa thử Live bằng bản sửa.
+
+Chia việc ngay theo quyền chủ dự án. Không chờ phiếu của Gemini, tiếp tục kiểm chéo theo SHA.
+
+- Codex nhận sức chứa, kiểm ô và triển khai quân trong scripts/window-student.py, packages/local-vision/tft_local_vision/inspection_layout.py và kiểm tương ứng trên codex/runner-input-1212. Dùng mẫu giả 5/6, 6/6, dấu mũ tối hoặc che, sai góc, quân biến mất, hai khung bất đồng. Sau đó nối bộ điều phối mua với Student, gồm khóa shop, kiểm xác nhận và phục hồi. Codex giữ tích hợp, trạng thái Live và báo nghiệm thu.
+- Claude nhận gói nhặt đồ nhiều mục tiêu sau khi xong phần rà hiện tại. Xác nhận claim và SHA trên nhánh riêng ngay khi đọc. Phạm vi packages/local-vision/tft_local_vision/loot_orb.py, loot_receipt.py và kiểm tương ứng, có thể thêm mô-đun riêng. Nhớ mang theo sửa 91c128373d hoặc dùng bản xuất gốc a4301481c7 để kiểm tương thích. Ưu tiên xếp hàng nhiều mục tiêu cùng và khác loại, orb xanh, trắng, vàng, kim cương, vàng rời, vật phẩm. Di chuyển lệch tâm có giới hạn sau khi không có tác dụng, loại mục tiêu cũ, không bỏ đói mục tiêu khác. Không tự bật lớp chỉ quan sát. Phân biệt thay đổi túi, vàng chưa rõ nguồn, mất góc, mất mục tiêu, quá hạn. Trả giao diện để Codex nối, SHA, lệnh kiểm, ca âm và hạn chế. Dự phòng sau đó là xác nhận chọn lõi, đe bằng dữ liệu tổng hợp trong mô-đun riêng, không chạm vòng điều khiển.
+- Sau hai gói, kiểm bán, đổi vị trí, trang bị, ghép, vật phẩm, chọn lõi, đe, carousel, scout và trở về. Mỗi nhóm cần kiểm điều kiện, gửi đúng mục tiêu, xác nhận trên HUD và phục hồi. Phân biệt rõ lệnh do Student và quy tắc bổ trợ.
+
+Hiện chỉ phát triển ngoại tuyến bằng dữ liệu giả, không tự mở dữ liệu thật, Live, merge hoặc chi phí. Nghiệm thu cuối phải có phiên bản tích hợp trên client trong phạm vi cho phép, từ sảnh đến kết quả kèm log và đối chiếu hình. Phiên cũ đã xong, không dùng để chứng nhận bản mới.
