@@ -144,6 +144,7 @@ def test_block_or_cancel_reason_is_traced(reason, frame, kind):
     entry = state.trace[-1]
     assert entry["capture_ms"] == 200 and entry["reason"] == reason and entry["executed"] is False
     assert (state.closed == reason) if kind == "cancel" else (state.closed is None)
+    check_invariants(state, [decision])
 
 
 def test_xp_capped_cancels_at_issue():
@@ -223,6 +224,24 @@ def test_false_buy_into_other_card_cancels_shop_changed():
                                {1: [rc(0, "buy_1", 250, slot=1)]})
     assert state.closed == "shop_changed"
     assert "confirmed" not in statuses(decisions)
+
+
+@pytest.mark.parametrize("hud", [world(7, sold=(0,)), world(8)],
+                         ids=["empty_wrong_gold", "price_paid_card_kept"])
+def test_buy_hud_wrong_change_cancels(hud):
+    frames = [fr(200, world(10)), fr(300, hud)]
+    state, decisions = checked(buy_intent((1,)), fr(100, world(10)), frames,
+                               {1: [rc(0, "buy_1", 250, slot=1)]})
+    assert decisions[1].reason == "hud_wrong_change"
+    assert state.closed == "hud_wrong_change"
+
+
+def test_xp_gold_down_with_xp_unchanged_cancels():
+    frames = [fr(200, world(20, xp=(9, 10))), fr(300, world(16, xp=(9, 10)))]
+    state, decisions = checked(xp_intent(1), fr(100, world(20, xp=(9, 10))), frames,
+                               {1: [rc(0, "level", 250, intent="x1")]})
+    assert decisions[1].reason == "hud_wrong_change"
+    assert state.closed == "hud_wrong_change"
 
 
 def test_reroll_at_same_price_cancels_during_wait():
