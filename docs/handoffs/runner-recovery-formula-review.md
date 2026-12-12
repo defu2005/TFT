@@ -30,3 +30,20 @@ python -B scripts/verify_recovery_formulas.py
 ## Đề nghị chốt
 
 Đếm dấu hiệu chuyển bàn theo cả hai trường gốc, độc lập với loại chặn chính, tối đa một lần mỗi khung. Với vòng có cơ hội chuẩn bị đã xác minh, đề nghị tính mất điều khiển nếu có ít nhất một lần runner đóng hoặc từ chối và không có quyết định hợp lệ đã xác minh. Tách chế độ chỉ quan sát khỏi mẫu số nếu nhóm chủ ý không cho runner điều khiển. Phải chốt cách xử lý này với Claude trước khi đổi công thức. Chưa sửa bộ chấm, chưa chạy replay dev hoặc mở dữ liệu mù.
+
+## 13/12/2026 · Kết quả sau khi sửa hai công thức
+
+[Quy tắc bổ sung](runner-recovery-formula-supplement-v1.json) được ghim ở `ca1286d0014c3e05efa5899efa23995c3ba7812e` trước khi sửa [bộ chấm](../../scripts/runner_recovery_metrics.py). SHA-256 LF `5e53bb057731c9b58c3492c92db65e464a0387b8b2027912583c33494ba147cb`. Giữ nguyên bảy tệp đã ghim ở `b3374d7d71`, gồm toàn bộ kỳ vọng cũ. Không sửa ca nào. Chạy từ gốc nhánh trong môi trường kiểm Windows đã nêu ở trên.
+
+```console
+python -B scripts/verify_recovery_formulas.py
+python -B scripts/verify_recovery_synthetic.py
+python -B -m pytest -p no:cacheprovider -q --tb=short scripts/test_recovery_formula_supplement.py scripts/test_runner_recovery_offline.py scripts/test_window_student.py scripts/test_live_normal_runner.py
+```
+
+- Còn 0 sai khác trên 646 tình huống. Số sai khác về chuyển bàn từ 4/6 về 0/6 và mất điều khiển từ 18/432 về 0/432. Chọn lõi và kinh tế vẫn khớp. Băm báo cáo chuẩn hóa của 12 chuỗi và ca phụ vẫn là `856e655106087222fa6dc9d4da26d0c8b226c498eccaad442ebb7552cee7f105`.
+- 131/131 kiểm thử đạt, gồm 122 ca cũ và [9 kiểm thử bổ sung](../../scripts/test_recovery_formula_supplement.py). Trong đó một kiểm thử ghép 1.600 cặp khung theo thứ tự để kiểm phân biệt nhãn, cơ hội, chặn và quyết định.
+- Chạy thêm một đối chiếu cục bộ trên 1.600 cặp hai khung do máy sinh, có tình huống mất ảnh và chờ phục hồi khi chuyển bàn. Khi bỏ các trường bổ sung và dùng hai giá trị từ `legacy_v3` để phục dựng báo cáo cũ, cả 1.600 báo cáo khớp toàn bộ với mã `b3374d7d71`.
+- Với v3, đọc `round_summary.verified_planning_rounds` cùng `rounds_lost_control`. Khi cần tách cơ hội thao tác, dùng riêng `control_eligible_rounds_lost` trên `control_eligible_rounds`. Khung chỉ quan sát có đếm riêng, không trộn hai mẫu số. Không suy vòng từ thời gian nếu thiếu `roundId`.
+
+Đây là kết quả trên dữ liệu tổng hợp của Codex để Claude kiểm lại. Chưa dùng replay dev hoặc dữ liệu giữ riêng. Chưa xác nhận khả năng điều khiển thực tế.

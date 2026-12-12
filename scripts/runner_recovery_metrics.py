@@ -88,6 +88,8 @@ VALID_AUGMENT_SOURCES = frozenset({
 AUGMENT_TARGET_RE = re.compile(r"^augment:[123]$")
 INPUT_CONTRACT = METRICS_SPEC_V3_PATH.with_name("runner-recovery-input-contract-v1.json")
 INPUT_CONTRACT_SHA256 = "86fd4ce6a965e8ca37fe99c409988d0b726b12598263e0c4abf670d97af9e8f4"
+FORMULA_SUPPLEMENT = METRICS_SPEC_V3_PATH.with_name("runner-recovery-formula-supplement-v1.json")
+FORMULA_SHA256 = "5e53bb057731c9b58c3492c92db65e464a0387b8b2027912583c33494ba147cb"
 DEV_LABEL_KEY_RE = re.compile(r"([1-9][0-9]*):(0|[1-9][0-9]*)", re.ASCII)
 SHA256_HEX_RE = re.compile(r"^[0-9a-f]{64}$")
 AUGMENT_RESOLVED_STATUSES = frozenset({"panel_resolved", "matches_proposal"})
@@ -106,6 +108,20 @@ def _input_contract_hash() -> str:
         raise ValueError("Recovery input contract SHA-256 mismatch")
     if json.loads(raw)["keys"]["row_line_fullmatch_ascii"] != DEV_LABEL_KEY_RE.pattern:
         raise ValueError("Input contract and label key parser disagree")
+    return digest
+
+
+def _formula_hash(spec: Mapping[str, Any], spec_digest: str) -> str | None:
+    """Bind the two corrections only to the frozen v3 specification."""
+    if spec["schema"] != "tft.runner.recovery_metrics.v3":
+        return None
+    raw = FORMULA_SUPPLEMENT.read_bytes().replace(b"\r\n", b"\n")
+    digest = hashlib.sha256(raw).hexdigest()
+    if digest != FORMULA_SHA256:
+        raise ValueError("Recovery formula supplement SHA-256 mismatch")
+    frozen = json.loads(raw)["frozen_sha256_lf"]
+    if frozen["docs/handoffs/runner-recovery-metrics-v3.json"] != spec_digest:
+        raise ValueError("Recovery formula supplement requires frozen v3")
     return digest
 
 
@@ -542,8 +558,9 @@ def evaluate_recovery_stream(
         events, row, require_row=dataset_kind == "dev_replay",
         labels=eye_labels, frame_map=frame_to_label_key,
     )
-    _, spec_sha256 = load_metrics_spec(spec_path)
+    spec, spec_sha256 = load_metrics_spec(spec_path)
     input_contract_sha256 = _input_contract_hash()
+    supplement = _formula_hash(spec, spec_sha256)
     require_row_line = dataset_kind == "dev_replay"
 
     labels: dict[str, str] = {}
@@ -611,6 +628,8 @@ def evaluate_recovery_stream(
     matched_events = 0
     unmatched_events = 0
     frames_missing_round_id = 0
+    legacy_board_switches = 0
+    verified_observation_only_frames = 0
 
     episodes: list[RecoveryEpisode] = []
     active_ep: RecoveryEpisode | None = None
@@ -681,7 +700,11 @@ def evaluate_recovery_stream(
                 diagnostic_slices["free_reroll_frames"] += 1
             if type(gold) is int and gold < 2 and reroll_price != 0:
                 diagnostic_slices["low_gold_frames"] += 1
+        # A dropped capture or recovery wait can mask the view reason in the
+        # primary category. The diagnostic is a union, not a second category.
         if category == "view_unverified":
+            legacy_board_switches += 1
+        if event.get("missing") in VIEW_BLOCK_REASONS or planning_blocked in VIEW_BLOCK_REASONS:
             diagnostic_slices["board_switch_frames"] += 1
         if not runner_open:
             diagnostic_slices["forbidden_frames"] += 1
@@ -732,6 +755,9 @@ def evaluate_recovery_stream(
                 _validate_confirmed(rec_obj, idx)
 
         # Round-level tracking (explicit roundId ONLY, unified runner_open).
+        observing = event.get("missing") == "observation_only"
+        if eye == "chuan_bi" and observing:
+            verified_observation_only_frames += 1
         raw_round_id = event.get("roundId")
         if raw_round_id is None or (isinstance(raw_round_id, str) and not raw_round_id.strip()):
             frames_missing_round_id += 1
@@ -743,13 +769,21 @@ def evaluate_recovery_stream(
                     "saw_eye_chuan_bi": False,
                     "saw_eye_non_planning": False,
                     "saw_runner_open": False,
-                    "saw_block_or_abstain": False,
+                    "legacy_block_or_abstain": False,
+                    "verified_block_or_abstain": False,
+                    "eligible_planning": False,
+                    "eligible_block_or_abstain": False,
                     "saw_verified_valid_decision": False,
                     "saw_runner_valid_decision": False,
                 },
             )
             if eye == "chuan_bi":
                 rstate["saw_eye_chuan_bi"] = True
+                blocked = not runner_open or category == "abstain"
+                rstate["verified_block_or_abstain"] |= blocked
+                if not observing:
+                    rstate["eligible_planning"] = True
+                    rstate["eligible_block_or_abstain"] |= blocked
             elif eye in NON_PLANNING_EYE_LABELS:
                 rstate["saw_eye_non_planning"] = True
             if runner_open:
@@ -762,7 +796,8 @@ def evaluate_recovery_stream(
                 "capture_blocked",
                 "abstain",
             ):
-                rstate["saw_block_or_abstain"] = True
+                # Preserve the old six-category, any-phase rule for comparison.
+                rstate["legacy_block_or_abstain"] = True
             if has_valid_runner_decision:
                 rstate["saw_runner_valid_decision"] = True
                 if eye == "chuan_bi":
@@ -883,6 +918,9 @@ def evaluate_recovery_stream(
     # Round-level summaries (explicit denominator & coverage flags).
     verified_planning_rounds = 0
     rounds_lost_control = 0
+    legacy_rounds_lost = 0
+    control_eligible_rounds = 0
+    control_eligible_rounds_lost = 0
     non_planning_rounds = 0
     rounds_eye_unverified_open = 0
     rounds_eye_unverified_blocked_only = 0
@@ -890,14 +928,36 @@ def evaluate_recovery_stream(
     for rstate in rounds.values():
         if rstate["saw_eye_chuan_bi"]:
             verified_planning_rounds += 1
-            if rstate["saw_block_or_abstain"] and not rstate["saw_verified_valid_decision"]:
-                rounds_lost_control += 1
+            control_eligible_rounds += int(rstate["eligible_planning"])
+            if not rstate["saw_verified_valid_decision"]:
+                legacy_rounds_lost += int(rstate["legacy_block_or_abstain"])
+                rounds_lost_control += int(rstate["verified_block_or_abstain"])
+                control_eligible_rounds_lost += int(rstate["eligible_block_or_abstain"])
         elif rstate["saw_eye_non_planning"] and not rstate["saw_runner_open"]:
             non_planning_rounds += 1
         elif rstate["saw_runner_open"]:
             rounds_eye_unverified_open += 1
         else:
             rounds_eye_unverified_blocked_only += 1
+
+    extra_round_counts = {}
+    formula_metadata = {}
+    if supplement:
+        extra_round_counts = {
+            "verified_observation_only_frames": verified_observation_only_frames,
+            "observation_only_rounds": verified_planning_rounds - control_eligible_rounds,
+            "control_eligible_rounds": control_eligible_rounds,
+            "control_eligible_rounds_lost": control_eligible_rounds_lost,
+        }
+        formula_metadata = {
+            "formula_supplement_sha256": supplement,
+            "legacy_v3": {"rounds_lost_control": legacy_rounds_lost,
+                          "board_switch_frames": legacy_board_switches},
+        }
+    else:
+        # Explicit historical v1/v2 inputs keep the pre-supplement report.
+        diagnostic_slices["board_switch_frames"] = legacy_board_switches
+        rounds_lost_control = legacy_rounds_lost
 
     unmatched_eye_label_keys = len(set(labels) - matched_label_keys)
     ep_dicts = [ep.to_dict() for ep in episodes]
@@ -943,6 +1003,7 @@ def evaluate_recovery_stream(
 
     return {
         "schema": "tft.runner.recovery_report.v3",
+        **formula_metadata,
         "metrics_spec_sha256": spec_sha256,
         "input_contract_sha256": input_contract_sha256,
         "dataset_kind": dataset_kind,
@@ -962,6 +1023,7 @@ def evaluate_recovery_stream(
         "round_summary": {
             "distinct_rounds": len(rounds),
             "verified_planning_rounds": verified_planning_rounds,
+            **extra_round_counts,
             "rounds_lost_control": rounds_lost_control,
             "non_planning_rounds": non_planning_rounds,
             "rounds_eye_unverified_open": rounds_eye_unverified_open,
@@ -1021,8 +1083,9 @@ def evaluate_recovery_rows(
     verified_manifest_sha = _verify_manifest_if_dev(
         dataset_kind, manifest_path, expected_manifest_sha256
     )
-    _, spec_sha256 = load_metrics_spec(spec_path)
+    spec, spec_sha256 = load_metrics_spec(spec_path)
     input_contract_sha256 = _input_contract_hash()
+    supplement = _formula_hash(spec, spec_sha256)
 
     # Group events strictly by explicit positive int row (preserving order within each row).
     grouped_events: dict[int, list[Mapping[str, Any]]] = {}
@@ -1093,6 +1156,7 @@ def evaluate_recovery_rows(
 
     return {
         "schema": "tft.runner.recovery_rows_report.v3",
+        **({"formula_supplement_sha256": supplement} if supplement else {}),
         "metrics_spec_sha256": spec_sha256,
         "input_contract_sha256": input_contract_sha256,
         "dataset_kind": dataset_kind,
