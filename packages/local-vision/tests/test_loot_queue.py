@@ -66,7 +66,7 @@ def test_shadow_class_never_dispatches_or_takes_the_slot():
 
 
 @pytest.mark.parametrize("separation, expect_click", [(4, False), (8, False), (12, False), (16, True), (40, True)])
-def test_orbs_within_identity_radius_form_a_cluster_and_get_no_click(separation, expect_click):
+def test_same_kind_pair_clicks_only_beyond_the_identity_radius(separation, expect_click):
     pair = [orb(300, 200), orb(300 + separation, 200)]
     state, _ = advance(new_state(), obs(0, pair))
     _, decision = advance(state, obs(1, pair))
