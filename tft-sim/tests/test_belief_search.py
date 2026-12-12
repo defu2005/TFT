@@ -1,11 +1,75 @@
 ﻿import sys
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
 
 from tft_sim.belief_search import VALID_EVIDENCE_KINDS, evaluate_macro_actions
 from tft_sim.opponent_tracker import OpponentTracker
+from tft_sim import belief_search
+
+
+class ScoutAgeTests(unittest.TestCase):
+    state = {"gold": 40, "level": 7, "hp": 70, "target_champion": "Ahri", "target_cost": 4}
+
+    def setUp(self):
+        self.tracker = OpponentTracker()
+        self.tracker.ingest_lobby_hp(
+            [{"player": f"p{i}", "hp": 80} for i in range(7)] + [
+                {"player": "Me", "hp": 70}, {"player": "alias", "hp": 70, "is_self": True},
+                {"player": "out", "hp": 0},
+            ], t_sec=0,
+        )
+
+    def evaluate(self, **kwargs):
+        return evaluate_macro_actions(self.state, self.tracker, self_player=" me ", now_s=130, **kwargs)
+
+    def test_seven_never_seen_are_not_fourteen_and_raw_tracker_contract_is_preserved(self):
+        with patch.object(belief_search, "_simulate_action_evs", wraps=belief_search._simulate_action_evs) as sim:
+            result = self.evaluate()
+        args, low, high = [call.kwargs for call in sim.call_args_list]
+        self.assertEqual((args["stale_count"], args["unscouted_count"]), (0, 7))
+        self.assertEqual((low["known_taken"], high["known_taken"]), (0, 14))
+        self.assertEqual(result["contested_summary"]["stale_excluded"], 7)
+        self.assertEqual(result["best_action"], "hold_econ")
+
+    def test_mixed_ages_and_unknown_stars_count_once_in_both_bounds_and_voi(self):
+        for i, age in enumerate([5, 10, 20, 21]):
+            self.tracker.ingest_scout_observation(
+                f"p{i}", t_sec=130-age, units=[{"champion": "Ahri", "star": None if i == 0 else 1}],
+            )
+        # Equal action values isolate the information bonus from EVPI.
+        with patch.object(belief_search, "_simulate_action_evs",
+                          return_value=dict.fromkeys(belief_search._ACTIONS, 0.0)) as sim:
+            result = self.evaluate(max_staleness_s=10)
+        args, low, high = [call.kwargs for call in sim.call_args_list]
+        self.assertEqual((args["unscouted_count"], args["stale_count"], args["unknown_stars"]), (3, 2, 1))
+        self.assertEqual((args["known_taken"], low["known_taken"], high["known_taken"]), (2, 1, 13))
+        self.assertEqual(result["value_of_information"], 0.75)
+
+    def test_threshold_is_inclusive_for_both_tracker_queries_and_rollouts(self):
+        for i in range(7):
+            self.tracker.ingest_scout_observation(f"p{i}", t_sec=120, units=[{"champion": "Ahri", "star": 1}])
+        self.tracker.default_max_staleness_s = 5.0
+        self.assertEqual(self.evaluate(), self.evaluate(max_staleness_s=5))
+        for threshold, seen in ((5, 0), (10, 7), (20, 7)):
+            with self.subTest(threshold=threshold):
+                result = self.evaluate(max_staleness_s=threshold)
+                summary = result["contested_summary"]
+                self.assertEqual(summary["known_copies"], seen)
+                self.assertEqual(summary["target_contested_counts"][0]["known_copies"], seen)
+                self.assertEqual(summary["contested_risk"], "high" if seen else "low")
+                self.assertEqual(result["value_of_information"] == 0, bool(seen))
+
+    def test_default_120_zero_and_invalid_thresholds(self):
+        for i in range(7):
+            self.tracker.ingest_scout_observation(f"p{i}", t_sec=10)
+        self.assertEqual(self.evaluate()["value_of_information"], 0)
+        self.assertGreater(self.evaluate(max_staleness_s=0)["value_of_information"], 0)
+        for invalid in (True, -1, "5", float("nan"), float("inf")):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                self.evaluate(max_staleness_s=invalid)
 
 
 class BeliefSearchTests(unittest.TestCase):
