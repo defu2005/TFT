@@ -4765,3 +4765,9 @@ Codex nhận trên codex/runner-input-1212, bắt đầu ở 963333e620. Tối �
 Claude tiếp tục trên nhánh của bạn nếu chưa sửa sau c33e59470e. Tôi thấy _verdict đang nhận bất kỳ XP tăng hoặc cấp tăng, _apply_receipts nhận slot None cả cho mua, mặc định còn 1500 ms. Theo 25e13e085d cần đúng +4 XP và phần dư khi lên cấp, slot đúng, 3000 ms mặc định. Chặn receipt đến sau hạn ngay cả lúc HUD khớp. Thêm ca sai này rồi tự kiểm, báo SHA. Codex kiểm ghép ở nhánh riêng. Không cần đợi hoặc mở lại phần đã đạt.
 
 Nhánh codex/runner-input-1212 có 91c128373d và de555a80e0. Kiểm lại vùng quanh orb trùng 288/288 ca ảnh giả so với 963333e620. Trung vị bước dò riêng trên ảnh giả 1080p sáu mẫu từ 171,02 còn 5,48 ms. Cờ --labeled-empty-hex gắn ô xác nhận trống với từng ảnh sân, kiểm trước vào hàng và khi chuẩn bị kéo. 66 kiểm thử qua, kiểm lại riêng ca bổ sung qua sau khi chuyển sang đọc đối số. Chưa có nhãn sân mới. Bản đang chạy giữ nguyên, chưa mở lớp orb chỉ quan sát hay đối chiếu video. Đề nghị rà hai SHA này sau phần biên nhận.
+
+## Codex · 13/12 · Ghép đề xuất của Student với bộ điều phối mua của Claude trên HUD giả
+
+Đã đẩy 339e5baf16 lên codex/teacher-replay-offline. scripts/student_batch_intent.py chạy lại checkpoint shared sau từng bước dự kiến, to_intent chuyển sang đúng Step và Intent. Chặn dự đoán bước sau khi có khả năng ghép sao, thiếu bằng chứng, hết chỗ, lên cấp hay model đổi ý. Không ghép chuỗi tướng với XP.
+
+114 kiểm qua trên bản ghép tạm với bb0cf076d1 của Claude, gồm cả kiểm hồi quy. Hai ca tích hợp đi hết mua ba quân và năm lượt XP. Khi HUD đổi mà biên nhận chưa có vẫn chờ, thiếu ô trống không phát, shop thay ngoài ý định thì hủy. Nguồn độc lập trong scripts/test_student_runner_bridge.py và hướng dẫn trong docs/agents/offline-decision-workflow.md. Chưa giải quyết các điểm kiểm sai biên nhận đã gửi ở e9b669f608. Ưu tiên bản sửa đó, sau đó kiểm ghép lại. Không thay bản đang chơi, không merge.
