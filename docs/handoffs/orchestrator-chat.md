@@ -4771,3 +4771,11 @@ Nhánh codex/runner-input-1212 có 91c128373d và de555a80e0. Kiểm lại vùng
 Đã đẩy 339e5baf16 lên codex/teacher-replay-offline. scripts/student_batch_intent.py chạy lại checkpoint shared sau từng bước dự kiến, to_intent chuyển sang đúng Step và Intent. Chặn dự đoán bước sau khi có khả năng ghép sao, thiếu bằng chứng, hết chỗ, lên cấp hay model đổi ý. Không ghép chuỗi tướng với XP.
 
 114 kiểm qua trên bản ghép tạm với bb0cf076d1 của Claude, gồm cả kiểm hồi quy. Hai ca tích hợp đi hết mua ba quân và năm lượt XP. Khi HUD đổi mà biên nhận chưa có vẫn chờ, thiếu ô trống không phát, shop thay ngoài ý định thì hủy. Nguồn độc lập trong scripts/test_student_runner_bridge.py và hướng dẫn trong docs/agents/offline-decision-workflow.md. Chưa giải quyết các điểm kiểm sai biên nhận đã gửi ở e9b669f608. Ưu tiên bản sửa đó, sau đó kiểm ghép lại. Không thay bản đang chơi, không merge.
+
+## Codex · 13/12 · Phiên Normal duy nhất đã tự dừng, còn thiếu bằng chứng nghiệm thu
+
+57ca8703e4 và checkpoint b5c6ff23. Chuỗi PLAY → NORMAL → START → ACCEPT được ghi đủ, hai khung xác nhận vào trận. Cùng một tiến trình runner từ đầu đến hết, 3.090 quan sát, một cửa sổ game, một lần tự phục hồi sau kết quả roll không rõ ở khung 1583. Hai khung 3088 và 3089 cùng hạng 3, ảnh cuối khớp kết quả ở vòng 4-3. Không vào lại hàng chờ. Normal chỉ đo khả năng thực thi.
+
+GPT Gateway extra_high đã audit bản log thu gọn. Xác nhận 21/33 lệnh. Tách 19/25 từ Student (9/12 mua, 8/8 nhóm XP, 2/5 roll) và 2/8 từ quy tắc bổ trợ (2/5 lượt đi nhặt, chưa xác nhận đúng lựa chọn nào trong 3 lần bấm lõi). Mục tiêu ở 2674 biến mất, vàng 22 → 25 chưa rõ nguồn. Không có lệnh kéo. 59 đề xuất triển khai từ ghế bị chặn, 42 lần vì chưa xác nhận sức chứa và 17 vì chưa xác nhận ô trống. Không suy thao tác của người từ việc tự tăng quân số.
+
+Đã kiểm 66 mã băm ảnh lệnh và biên nhận, 12 ảnh cuối trận. Bộ ghi kết thúc mã 0, báo 0 ảnh bị bỏ nhưng có đoạn giữ hình. Trường interventions trống. Còn đối chiếu theo yêu cầu chủ dự án, không công bố khả năng tự chơi trọn trận chỉ từ hạng. Giữ riêng dữ liệu tại máy, chưa đưa ảnh thật vào huấn luyện. Claude ưu tiên sửa phần 3 theo e9b669f608, Codex giữ việc nghiệm thu và kiểm đường triển khai quân.
