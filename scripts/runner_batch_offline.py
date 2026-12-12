@@ -6,10 +6,14 @@ và biên nhận lấy từ nhánh gốc f03b77612e và bài giao diện của C
 
 Quy tắc chính:
 - Một bước chờ tại một thời điểm. Mỗi (ý định, bước) chỉ phát một lần.
-- Bước được xác nhận khi có biên nhận ok và khung HUD mới hơn biên nhận cho thấy đúng thay đổi.
-- Lỗi dừng (view, pha, vòng, vàng, chỗ trống, ô shop, giá, trần cấp) hủy ý định và giữ bước
-  chưa giải quyết để biên nhận trễ được ghi lại. Lỗi tạm (HUD thiếu, chưa xác minh chỗ trống
-  hay quân) chỉ chờ khung mới; không có hạn riêng, chỉ đổi vòng mới kết thúc.
+- Biên nhận mua phải mang đúng ô của bước; biên nhận XP không mang ô.
+- Bước được xác nhận khi có biên nhận ok trong hạn và khung HUD mới hơn biên nhận cho thấy
+  đúng thay đổi. Hạn mặc định 3000 ms; biên nhận tại hoặc sau hạn không được tính, và HUD
+  chụp tại hoặc sau hạn cũng không được tính.
+- XP: mỗi lượt trừ 4 vàng và cộng 4 XP; khi vượt ngưỡng thì lên một cấp, phần dư là tổng
+  trừ ngưỡng cũ, theo compare_control. Lô dừng ngay khi lên cấp (trạng thái stop, lý do level_up).
+- Lỗi dừng (view, pha, vòng, vàng, chỗ trống, ô shop, giá, trần cấp) hủy ý định. Bước chưa
+  giải quyết được giữ trong state.pending để biên nhận trễ được ghi lại. Lỗi tạm chỉ chờ khung mới.
 - Không bao giờ phát lại lệnh.
 """
 
@@ -21,7 +25,9 @@ import json
 
 SHOP_SLOTS = 5
 PHASE_OK = "chuan_bi"
-RECEIPT_TIMEOUT_MS = 1500
+RECEIPT_TIMEOUT_MS = 3000  # trùng --shop-feedback-ms mặc định của scripts/window-student.py
+XP_PER_BUY = 4
+XP_PRICE = 4  # compare_control trong tft-sim/scripts/replay_hud_purchase.py yêu cầu xpPrice == 4
 BUY_ACTIONS = tuple(f"buy_{n}" for n in range(1, SHOP_SLOTS + 1))
 XP_ACTION = "level"
 RECEIPT_STATUSES = ("ok", "failed")
@@ -72,6 +78,7 @@ class Pending:
     xp_before: int
     level_before: int
     shop_before: tuple
+    xp_needed_before: int = -1
     receipt_ok: bool = False
     receipt_ms: int = -1
 
@@ -116,6 +123,8 @@ def _check_intent(intent: Intent) -> None:
             used_slots.add(slot)
         elif s.action == XP_ACTION:
             kinds.add("xp")
+            if s.offer_id is not None or s.price != XP_PRICE:
+                raise ValueError("xp_step")
             if type(intent.level_cap) is not int or intent.level_cap < 0:
                 raise ValueError("level_cap")
         else:
@@ -149,7 +158,8 @@ def _hud_problem(frame: Frame) -> str | None:
     xp = hud["xp"]
     if (type(hud["gold"]) is not int or type(hud["level"]) is not int
             or type(hud["xpPrice"]) is not int or not isinstance(xp, dict)
-            or type(xp.get("current")) is not int or _shop_view(hud) is None):
+            or type(xp.get("current")) is not int or type(xp.get("needed")) is not int
+            or _shop_view(hud) is None):
         return "hud_incomplete"
     return None
 
@@ -197,8 +207,12 @@ def _late_outcomes(state: State, receipts) -> list:
     return out
 
 
-def _apply_receipts(state: State, receipts) -> tuple:
-    """Return (state, cancel_reason, outcomes). Receipts are validated, then applied in time order."""
+def _apply_receipts(state: State, receipts, receipt_timeout_ms: int) -> tuple:
+    """Return (state, cancel_reason, outcomes). Receipts are validated, then applied in time order.
+
+    A receipt that arrives at or after the deadline (issue time + timeout) is not a confirmation:
+    it is traced as late_ok or late_failed, and the step ends as receipt_missing.
+    """
     if not all(_valid_receipt(r) for r in receipts):
         return state, "receipt_wrong_step", ["malformed"]
     outcomes = []
@@ -216,11 +230,16 @@ def _apply_receipts(state: State, receipts) -> tuple:
             outcomes.append("wrong_step")
             return replace(state, pending=pending), "receipt_wrong_step", outcomes
         expected = steps[pending.step]
-        slot_ok = r.slot is None or (expected.action in BUY_ACTIONS
-                                     and r.slot == BUY_ACTIONS.index(expected.action) + 1)
+        if expected.action in BUY_ACTIONS:
+            slot_ok = r.slot == BUY_ACTIONS.index(expected.action) + 1
+        else:
+            slot_ok = r.slot is None
         if r.action != expected.action or not slot_ok or r.received_ms < pending.issued_ms:
             outcomes.append("wrong_step")
             return replace(state, pending=pending), "receipt_wrong_step", outcomes
+        if not pending.receipt_ok and r.received_ms - pending.issued_ms >= receipt_timeout_ms:
+            outcomes.append(f"late_{r.status}")
+            return replace(state, pending=pending), "receipt_missing", outcomes
         if r.status == "failed":
             outcomes.append("failed")
             return replace(state, pending=pending), "receipt_failed", outcomes
@@ -233,6 +252,7 @@ def _apply_receipts(state: State, receipts) -> tuple:
 
 
 def _verdict(pending: Pending, step: Step, hud: dict) -> str:
+    """Compare the HUD with the snapshot taken at issue. Returns a verdict, not a decision."""
     shop = _shop_view(hud)
     shop_before = pending.shop_before
     gold, xp, level = hud["gold"], hud["xp"]["current"], hud["level"]
@@ -253,10 +273,18 @@ def _verdict(pending: Pending, step: Step, hud: dict) -> str:
         return "shop_changed"
     if gold == pending.gold_before and xp == pending.xp_before and level == pending.level_before:
         return "unchanged"
-    if gold == pending.gold_before - step.price and (xp > pending.xp_before
-                                                     or level > pending.level_before):
-        return "confirmed"
-    return "wrong_change"
+    if gold != pending.gold_before - step.price:
+        return "wrong_change"
+    total = pending.xp_before + XP_PER_BUY
+    if total >= pending.xp_needed_before:
+        expected = (pending.level_before + 1, total - pending.xp_needed_before)
+    else:
+        expected = (pending.level_before, total)
+    if (level, xp) != expected:
+        return "wrong_change"
+    if level == pending.level_before and hud["xp"]["needed"] != pending.xp_needed_before:
+        return "wrong_change"
+    return "level_up" if level != pending.level_before else "confirmed"
 
 
 def advance(state: State, frame: Frame, receipts=(), *,
@@ -286,7 +314,7 @@ def advance(state: State, frame: Frame, receipts=(), *,
     if frame.phase != PHASE_OK:
         return _cancel(state, frame, "phase_blocked", not_applied)
 
-    state, cancel, outcomes = _apply_receipts(state, receipts)
+    state, cancel, outcomes = _apply_receipts(state, receipts, receipt_timeout_ms)
     if cancel is not None:
         return _cancel(state, frame, cancel, outcomes)
 
@@ -325,7 +353,7 @@ def advance(state: State, frame: Frame, receipts=(), *,
                 return _cancel(state, frame, "xp_capped", outcomes)
         pending = Pending(step=idx, issued_ms=frame.capture_ms, gold_before=gold,
                           xp_before=hud["xp"]["current"], level_before=level,
-                          shop_before=state.shop)
+                          shop_before=state.shop, xp_needed_before=hud["xp"]["needed"])
         new = replace(state, pending=pending, issued=state.issued + (idx,),
                       last_ms=frame.capture_ms)
         return _finish(new, frame, "issue", "issue", action=step.action, step=idx,
@@ -339,12 +367,17 @@ def advance(state: State, frame: Frame, receipts=(), *,
         return _cancel(state, frame, "shop_changed", outcomes)
     if verdict == "wrong_change":
         return _cancel(state, frame, "hud_wrong_change", outcomes)
-    if verdict == "confirmed" and pending.receipt_ok and frame.capture_ms > pending.receipt_ms:
+    in_time = frame.capture_ms - pending.issued_ms < receipt_timeout_ms
+    if (verdict in ("confirmed", "level_up") and pending.receipt_ok
+            and frame.capture_ms > pending.receipt_ms and in_time):
         new = replace(state, pending=None, next_index=state.next_index + 1,
                       shop=_shop_view(frame.hud), last_ms=frame.capture_ms)
         if new.next_index == len(steps):
             new = replace(new, closed="done")
             return _finish(new, frame, "done", "done", step=pending.step, outcomes=outcomes)
+        if verdict == "level_up":
+            new = replace(new, closed="level_up")
+            return _finish(new, frame, "stop", "level_up", step=pending.step, outcomes=outcomes)
         return _finish(new, frame, "confirmed", "confirmed", step=pending.step,
                        outcomes=outcomes)
     if frame.capture_ms - pending.issued_ms >= receipt_timeout_ms:
@@ -352,7 +385,7 @@ def advance(state: State, frame: Frame, receipts=(), *,
         return _cancel(state, frame, reason, outcomes)
     if not pending.receipt_ok:
         status = "await_receipt"
-    elif verdict == "confirmed":
+    elif verdict in ("confirmed", "level_up"):
         status = "await_newer_hud"
     else:
         status = "await_hud_change"

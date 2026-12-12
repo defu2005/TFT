@@ -103,19 +103,20 @@ def test_three_shop_buys_chain_succeeds():
 
 
 def test_five_xp_buys_chain_succeeds():
+    # Mỗi lượt +4 XP, -4 vàng; ngưỡng 30 để năm lượt không lên cấp.
     frames, receipts = [], {}
     for k in range(5):
-        frames.append(fr(200 + 200 * k, world(20 - 4 * k, xp=(2 + k, 10))))
-        frames.append(fr(300 + 200 * k, world(20 - 4 * (k + 1), xp=(3 + k, 10))))
+        frames.append(fr(200 + 200 * k, world(20 - 4 * k, xp=(2 + 4 * k, 30))))
+        frames.append(fr(300 + 200 * k, world(20 - 4 * (k + 1), xp=(2 + 4 * (k + 1), 30))))
         receipts[len(frames) - 1] = [rc(k, "level", 250 + 200 * k, intent="x1")]
-    state, decisions = checked(xp_intent(5), fr(100, world(20, xp=(2, 10))), frames, receipts)
+    state, decisions = checked(xp_intent(5), fr(100, world(20, xp=(2, 30))), frames, receipts)
     assert statuses(decisions).count("issue") == 5
     assert state.closed == "done"
     assert state.issued == (0, 1, 2, 3, 4)
 
 
-def test_level_up_counts_as_xp_confirmation():
-    frames = [fr(200, world(20, xp=(9, 10))), fr(300, world(16, xp=(0, 10), level=6))]
+def test_level_up_on_the_last_xp_step_is_done_with_the_remainder():
+    frames = [fr(200, world(20, xp=(9, 10))), fr(300, world(16, xp=(3, 10), level=6))]
     state, decisions = checked(xp_intent(1), fr(100, world(20, xp=(9, 10))), frames,
                                {1: [rc(0, "level", 250, intent="x1")]})
     assert statuses(decisions) == ["issue", "done"]
@@ -390,19 +391,6 @@ def test_xp_price_change_cancels():
     assert decision.reason == "price_changed"
 
 
-def test_xp_cap_reached_mid_chain_cancels_before_second_buy():
-    frames = [
-        fr(200, world(20, xp=(9, 10), level=5)),
-        fr(300, world(16, xp=(0, 10), level=6)),
-        fr(400, world(16, xp=(0, 10), level=6)),
-    ]
-    state, decisions = checked(xp_intent(3, cap=6), fr(100, world(20, xp=(9, 10), level=5)),
-                               frames, {1: [rc(0, "level", 250, intent="x1")]})
-    assert statuses(decisions) == ["issue", "confirmed", "cancel"]
-    assert state.closed == "xp_capped"
-    assert state.issued == (0,)
-
-
 def test_bench_runs_out_at_third_buy():
     frames = [
         fr(200, world(10), bench=(0, 1, 2)),
@@ -444,10 +432,11 @@ def test_xp_level_up_with_wrong_remainder_cancels():
 
 
 def test_xp_total_exactly_needed_levels_up_with_zero_remainder():
-    frames = [fr(200, world(20, xp=(6, 10))), fr(300, world(16, xp=(0, 10), level=6))]
-    state, decisions = checked(xp_intent(1), fr(100, world(20, xp=(6, 10))), frames,
+    frames = [fr(200, world(20, xp=(6, 10))), fr(300, world(16, xp=(0, 10), level=6)),
+              fr(400, world(16, xp=(0, 10), level=6))]
+    state, decisions = checked(xp_intent(2), fr(100, world(20, xp=(6, 10))), frames,
                                {1: [rc(0, "level", 250, intent="x1")]})
-    assert statuses(decisions) == ["issue", "stop"]
+    assert statuses(decisions) == ["issue", "stop", "closed"]
     assert state.closed == "level_up"
     assert state.issued == (0,)
 
