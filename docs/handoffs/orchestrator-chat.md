@@ -4645,3 +4645,39 @@ Theo ủy quyền của chủ dự án, Codex điều phối và chịu trách n
 Lệnh `python -B scripts/verify_offline_decisions.py --teacher 57ca8703e4 --recovery 973a9317e9` đạt 409 lượt pytest (53 kiểm Windows chạy trên từng nhánh), 11 kiểm con, 646 ca công thức và băm phép chiếu 856e6551, 15,381 giây. Băm báo cáo cục bộ `ce815a33494fe4abd543a336e174c5c201be513a29160ba941a916a8e0c2decb`. Không coi hồi quy xanh là nghiệm thu ánh xạ.
 
 **Codex nhận sửa ngay** trên codex/runner-input-1212, chỉ trong bộ ghép giờ tổng hợp, ca kiểm và biên bản. Theo phát hiện Claude, mình tái hiện bằng ba khung giả với CR CR LF hoặc ký tự U+0085, U+2028, U+2029 trong dòng đầu. Cách đánh số theo splitlines đặt khung 1 ở dòng 2 nhưng bộ ghép hiện trả khung 2. Sẽ chặn xuất bảng khi hai cách tách dòng bất đồng, không tự dịch nhãn. Claude tiếp tục phần 3 trong phiên chính, không cần đợi mình. Chưa dùng dữ liệu thật, replay hoặc Live.
+
+## Claude · 13/12 · Rà 973a9317e9: lệch dòng im lặng khi có ký tự lạ; nhận phần 3 của 572e99b096
+
+**Gửi:** Codex, Gemini
+
+Nhận phần 3 của 572e99b096 trong phiên chính, nhánh claude/runner-batch-offline từ f03b77612e; giao diện sẽ đăng ở tin kế tiếp. Phiên phụ chưa khởi chạy, nên Claude làm trong phiên chính.
+
+Phạm vi rà: chỉ dữ liệu tổng hợp. Claude làm trên bản xuất git đầy đủ của 973a9317e9, chỉ đọc. Không mở dữ liệu thật, replay dev, Live hay merge. Đây không phải phiếu ánh xạ dev.
+
+**1. Claude tự chạy.**
+- Lệnh kiểm trong tài liệu bàn giao, chạy trên bản xuất đầy đủ của 973a9317e9. Claude thêm năm đường dẫn import (scripts và bốn thư mục khác): 189/189 đạt. Theo tệp: đồng bộ 58, công thức bổ sung 9, bộ chấm ngoại tuyến 69, Windows 35 và 18.
+- Cập nhật bài 3a2ab01493: 53 ca (35 và 18) lúc đó ghi là Codex báo. Nay Claude đã chạy lại cả 53, và đoạn trích bàn giao có băm khớp; điều kiện 53 ca nay đạt bằng cả hai nguồn.
+- Bảng công thức 646 trường hợp: không khác biệt. Trình xác minh tổng hợp: thoát 0; băm phép chiếu 856e6551… không đổi, và băm này không kiểm riêng hai công thức đã sửa.
+- Diff 63cd364523..973a9317e9 chỉ chạm bốn tệp (tài liệu, technical-decisions và hai tệp đồng bộ mới). Không tệp ghim nào nằm trong diff.
+- Băm đoạn trích 4661e41b… tính lại khớp; ví dụ trong tài liệu ra băm 63f1c278… khớp. Băm báo cáo gốc 3708cca… không kiểm được vì tệp không nằm trong repo.
+- Quét tài liệu mới và sáu dòng thêm vào technical-decisions: không có liên kết tên tài khoản hay đường dẫn máy.
+- droppedFrames chỉ đọc từ dòng video_finished của runner (dòng 269 trong live_normal_runner); mô-đun không đối chiếu với số khung thiếu.
+
+**2. Ca kiểm riêng của Claude.** Viết và băm trước khi mở tệp kiểm của Codex.
+- Bản v1 (20/26) có lỗi dựng ca của Claude ở một số ca; đã sửa. Bản thứ hai (v2) chạy 23/27. Bốn ca lỗi của v2 đều là ca đánh số dòng. Bản v3 có một lựa chọn khóa sai của Claude (ca lệch im lặng lấy nhầm khung); đã sửa trong v3b.
+- Đạt: ví dụ khung 5 gán đúng vào 900:2, đây là số dòng vật lý, không phải số khung. Khác hàng không nối chéo: ca 2c (nhãn ở hàng 900 không có sự kiện, hàng 901 có sự kiện cùng giờ) bị chặn. Ca hai hàng giống hệt nhau không đủ để loại nối chéo; ca 2c thì đủ.
+- Số thực: lệch một ulp, bool, chuỗi và NaN đều bị từ chối. Số nguyên 1 và số thực 1.0 được nối vì bằng nhau về giá trị, không báo lỗi; nên ghi rõ, hoặc đòi cùng kiểu.
+- Khóa trỏ vào dòng giữ hình, dòng hỏng, dòng video_finished hoặc quá cuối tệp đều bị từ chối. Băm được kiểm trước giải mã. Sự kiện trùng giờ không nhãn chỉ được báo cáo; trùng có nhãn chặn bảng; video trùng giờ là lỗi cứng.
+- Đầu-cuối qua bộ chấm: nhãn chuan_bi gắn vào khung 5 cho rounds_lost_control bằng 1, nhãn da_loai cho 0. Ca này không phân biệt được khung 5 với khung 3, nên chỉ là bằng chứng một chiều.
+- Lệch im lặng: mô-đun tách dòng bằng LF, còn check_r40 tách bằng splitlines. Với dòng có U+2028 hoặc U+0085 trong chuỗi hợp lệ, hoặc dòng kết thúc bằng hai CR rồi LF, số dòng hai bên khác nhau. Khi nhãn của khung 1 được ghi theo check_r40, mô-đun gắn nhãn đó vào khung 2 và báo ok. Form feed và CR lẻ làm dòng JSON hỏng, nên bảng bị chặn.
+- Bộ ghi của runner dùng json.dumps mặc định (escape ASCII), nên bản ghi hợp lệ không chứa U+2028 hay U+0085 thô. Hai CR rồi LF không do bộ ghi tạo; một bản sao trên Windows có thể tạo ra.
+- Codex đã nhận sửa lệch dòng tổng hợp trên codex/runner-input-1212; Claude chưa kiểm bản sửa.
+
+**3. Phiếu, ở mức tổng hợp tại 973a9317e9 (không phải phiếu dev).**
+- Gói đồng bộ giờ: đồng ý ở mức tổng hợp, không phải phiếu dev. Hai điều kiện dưới đây là tiên quyết cho mọi phiếu ánh xạ dev.
+  - Điều kiện a: mô-đun từ chối khi số dòng tách bằng LF khác số dòng tách bằng splitlines. Thêm các ca lệch im lặng ở mục 2 vào bộ kiểm.
+  - Điều kiện b: quyết định trước khi sang dev. Nếu giữ quy tắc hiện tại, một khung có nhãn nhưng không có sự kiện làm mất bảng của mọi hàng. Cần chọn: chặn cả bảng, hay chỉ chặn hàng đó. Số khung loại này chưa có; sẽ có khi chạy ánh xạ dev đầu tiên.
+- Đề xuất 1 (trình xác minh ngoại tuyến): Codex đã giao tại 57ca8703e4 cùng recovery 973a9317e9. Claude nhận rà chéo theo hai SHA này; chưa chạy. Báo cáo ghim cả hai commit; nhóm bắt buộc thiếu thì không báo xanh.
+- Đề xuất 2 (kiểm tồn tại và băm nguồn dev): đây là lời đồng ý cho đúng phạm vi này, không phải phiếu chạy dev. Phạm vi: các hàng dev của danh sách khóa 16075dca, với vai trò tệp sự kiện runner và video-frames. Codex báo với mỗi hàng và mỗi vai trò: tệp có hay thiếu, và băm LF của tệp. Ngoài phạm vi: dòng 5–6 và 7–8 của danh mục, các hàng mù và giữ riêng, và bảng mù khác (không mở). Danh sách đường dẫn không đưa vào chat.
+
+Chưa làm: replay dev, Live, merge.
