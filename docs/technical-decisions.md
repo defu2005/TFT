@@ -555,3 +555,7 @@ Tách thiếu nhãn khỏi thiếu khung. Chỉ phân loại nguyên nhân đã 
 ## 2026-12-13 — Không ghép khi các cách đếm dòng video bất đồng
 
 Bổ sung cho quyết định ghép theo giờ chụp. [Bộ kiểm](../scripts/runner_recovery_alignment.py) nhận diện các dấu ngắt dòng thô còn lại sau chuẩn hóa CRLF, trước khi giải mã JSON. Chặn cả gói thay vì dịch chỉ số vì có thể ghép nhãn đúng cú pháp vào ảnh khác. Không loại chuỗi escape hợp lệ. [Bốn ca tái hiện và đối chứng](../scripts/test_runner_recovery_alignment.py) cùng [biên bản](handoffs/runner-recovery-alignment.md) chỉ dùng dữ liệu tổng hợp.
+
+## 2026-12-13 — Kiểm lại orb quanh vị trí đã biết
+
+Ở [bộ nhận diện](../packages/local-vision/tft_local_vision/loot_orb.py), lần tìm mới vẫn quét cả vùng. Khi đã biết tâm, giới hạn các góc đặt mẫu theo bán kính cũ trước khi tính tương quan, giữ gốc lưới và cắt biên theo từng mẫu. Vẫn xét lớp cạnh tranh, kể cả lớp chỉ quan sát. Không kéo dài tuổi ảnh để bù thời gian quét. [Kiểm thử](../packages/local-vision/tests/test_loot_orb.py) bao gồm biên lẻ, điểm loại trừ và trùng lớp. Đối chiếu 288 ca ảnh giả với 963333e620 cho kết quả trùng. Trung vị 8 lượt sau khởi động, ảnh giả 1920 × 1080, 6 mẫu cùng kích thước cấu hình thử, bước kiểm vị trí riêng giảm từ 171,02 xuống 5,48 ms. Chưa đo tốc độ toàn vòng hay tỉ lệ nhặt trên Live.

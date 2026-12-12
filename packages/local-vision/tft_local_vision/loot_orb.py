@@ -1,6 +1,6 @@
 """Locate calibrated loot in visible board screenshots."""
 import json
-from math import dist
+from math import ceil, dist, floor
 from pathlib import Path
 
 import numpy as np
@@ -56,28 +56,51 @@ class LootTemplate:
     def find(self, frame, **options):
         return self.observe(frame, **options)[1]
 
+    def _near_box(self, near):
+        """Bound the original center filter on the calibration's sampling grid."""
+        step = self.sample_step
+        left, top, right, bottom = self.search_box
+
+        def span(start, end, center, cells):
+            radius = cells * step // 3
+            first = max(0, ceil((center-radius-start)/step) - cells//2)
+            last = min((end-start+step-1)//step - cells,
+                       floor((center+radius-start)/step) - cells//2)
+            if first > last:
+                return None
+            return start + first*step, min(end, start + (last+cells)*step)
+
+        xs = span(left, right, near[0], self.width)
+        ys = span(top, bottom, near[1], self.height)
+        if xs and ys:
+            return xs[0], ys[0], xs[1], ys[1]
+        return None
+
     def observe(self, frame, *, near=None, allow_multiple=False, expected=None, excluded=()):
         if expected and expected != self.kind:
             return "unknown", None
         if frame.size != self.size:
             return "unknown", None
         step = self.sample_step
-        mask = loot_pixels(frame.crop(self.search_box), self.kind, step)
-        hits = np.fft.irfft2(np.fft.rfft2(mask, s=self.fft_shape, axes=(0, 1)) *
-                             self.template_fft, s=self.fft_shape, axes=(0, 1))
+        box = self.search_box if near is None else self._near_box(near)
+        if box is None:
+            return "absent", None
+        mask = loot_pixels(frame.crop(box), self.kind, step)
+        shape, kernel = self.fft_shape, self.template_fft
+        if near is not None:
+            # Only the valid convolution is used. Wraparound affects the discarded border.
+            shape = tuple(1 << (n-1).bit_length() for n in mask.shape)
+            kernel = np.fft.rfft2(self.template[::-1, ::-1], s=shape, axes=(0, 1))
+        hits = np.fft.irfft2(np.fft.rfft2(mask, s=shape, axes=(0, 1)) *
+                             kernel, s=shape, axes=(0, 1))
         hits = np.rint(hits[self.height-1:mask.shape[0], self.width-1:mask.shape[1]])
         counts = np.pad(mask, ((1, 0), (1, 0))).cumsum(axis=0).cumsum(axis=1)
         h, w = self.height, self.width
         area = counts[h:, w:] - counts[:-h, w:] - counts[h:, :-w] + counts[:-h, :-w]
         scores = hits / (area + self.template_area - hits)
-        left, top, _, _ = self.search_box
+        left, top, _, _ = box
         xs = left + (np.arange(scores.shape[1]) + w//2) * step
         ys = top + (np.arange(scores.shape[0]) + h//2) * step
-        if near is not None:
-            # A different visible orb cannot prove this target was still present.
-            center_x, center_y = near
-            within_target = (abs(ys-center_y)[:, None] <= h*step//3) & (abs(xs-center_x)[None, :] <= w*step//3)
-            scores = np.where(within_target, scores, 0)
         for x, y in excluded:
             duplicate = (abs(ys-y)[:, None] <= h*step//3) & (abs(xs-x)[None, :] <= w*step//3)
             scores[duplicate] = 0

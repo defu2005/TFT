@@ -63,3 +63,42 @@ def test_planning_can_select_another_orb_when_the_first_waypoints_are_exhausted(
     picked, _ = registry.planning_candidates(both, allow_multiple=True, excluded=(("blue", (30, 30)),))
     assert picked["point"] == [100, 60]
     assert registry.observe(both, near=(30, 30), expected="blue")[0] == "visible"
+
+
+def test_near_uses_only_local_pixels_and_preserves_grid_at_odd_edges(monkeypatch):
+    import tft_local_vision.loot_orb as loot
+
+    for step in (1, 2):
+        frame = Image.new("RGB", (640, 360))
+        shape = (9, 7, 28, 24)
+        ImageDraw.Draw(frame).ellipse((10, 8, 26, 22), fill="cyan")
+        area = (9, 7, 628, 344)
+        detector = LootTemplate(frame, shape, area, kind="blue", sample_step=step)
+        patch = frame.crop(shape)
+        frame.paste(patch, (609, 327))
+        centers = [(9 + detector.width//2*step, 7 + detector.height//2*step),
+                   (609 + detector.width//2*step, 327 + detector.height//2*step)]
+        real = loot.loot_pixels
+        sizes = []
+        with monkeypatch.context() as context:
+            def measured(crop, *args):
+                sizes.append(crop.size)
+                return real(crop, *args)
+            context.setattr(loot, "loot_pixels", measured)
+            for center in centers:
+                state, candidate = detector.observe(frame, near=center)
+                assert state == "visible" and candidate["point"] == list(center)
+                assert candidate["score"] == 1.0
+                assert detector.observe(frame, near=center, excluded=[center]) == ("absent", None)
+            assert detector.observe(frame, near=(310, 150)) == ("absent", None)
+            assert detector.observe(frame, near=(-100, 70)) == ("absent", None)
+        assert sizes and all(w <= 34 and h <= 31 for w, h in sizes)
+
+
+def test_near_keeps_other_classes_in_conflict_check():
+    frame = Image.new("RGB", (320, 180))
+    ImageDraw.Draw(frame).rectangle((66, 63, 79, 81), fill=(230, 170, 70))
+    shapes = [LootTemplate(frame, (63, 61, 83, 84), (13, 15, 300, 160), kind=k, sample_step=2)
+              for k in ("gold", "loose_coin")]
+    registry = LootRegistry([(shapes[0], True), (shapes[1], False)])
+    assert registry.observe(frame, near=(73, 71), expected="gold", actionable_only=True) == ("ambiguous", None)
