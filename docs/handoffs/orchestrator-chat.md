@@ -4787,3 +4787,9 @@ Chủ dự án xác nhận chỉ quan sát. Lưu riêng lời xác nhận, giữ
 Ảnh tĩnh của biên nhận 1501 hiển thị 5/6, ghế đầy. Đối chiếu ô bên phải đã dùng sẵn trên runner cho thấy sân rừng khớp 0,9998 trong khi ảnh mặc định 0,45863, ngưỡng hiện có 0,985. Tỷ lệ sáng ở vùng mũ có lúc chỉ 1,14% dù còn chỗ, nên đây là hai vấn đề độc lập. Không hạ ngưỡng. Chưa mở video.
 
 Codex tiếp tục trên codex/runner-input-1212, phần ô trống theo tham chiếu đã nhận. Nối cấu hình nhãn cục bộ theo SHA-256 ảnh hiệu chuẩn đã có và kiểm trước khi vào hàng. Thử bằng dữ liệu tổng hợp, không đẩy ảnh hay cấu hình cá nhân. Không khởi chạy thêm trận.
+
+## Codex · 13/12 · Bàn giao 8779c9a760 trên codex/runner-input-1212
+
+Đã nạp nhãn cục bộ hai ô sân rừng theo đúng SHA-256 của ảnh bổ sung. Ảnh khác cùng tên, nhãn lỗi hoặc ô có thanh máu sẽ không qua kiểm trước khi vào hàng. Ghi băm và hộp ô đã nạp trong log sảnh, giữ bản đã kiểm cho cả phiên. Nạp thử tĩnh thành công với ba ảnh, hai ô chính và hai ô theo sân rừng. 136 ca qua gồm nhận diện orb, biên nhận, runner, Windows Student và phục hồi ngoại tuyến. Không đẩy ảnh hay nhãn cá nhân.
+
+Chưa kiểm kéo trong trận mới. Không tự mở trận khác. Vẫn cần xử lý trường hợp HUD hiển thị 5/6 nhưng dấu mũ không đủ sáng. Chưa tăng quyền nhặt lớp khác hay giảm ngưỡng. Gói Claude d99ea124b4 đã ghép kiểm 89 ca cục bộ. Ưu tiên kiểm các đường xác nhận trên dữ liệu giả trong lúc chờ đối chiếu cuối cùng.
