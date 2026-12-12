@@ -1,0 +1,47 @@
+{
+  "schema": "tft.runner.recovery_formula_supplement.v1",
+  "scope": "Offline formula correction. Verified on synthetic inputs only. No replay or live authorization.",
+  "baseline_commit": "b3374d7d71c70da501e436d3262b67976c84d97f",
+  "frozen_sha256_lf": {
+    "scripts/verify_recovery_formulas.py": "e8825ff22bccd39daead242cae6d3d3b194a1489d07dab47258976aacf77e437",
+    "scripts/verify_recovery_synthetic.py": "7a753f07bb80a3a70afe6a16c325620715edafe236c4cc4400c3b96095832dd7",
+    "scripts/test_runner_recovery_offline.py": "6165072a38ca8ac474485f45979bd6c49d7258e9758f675913c74710af88794a",
+    "docs/handoffs/runner-recovery-input-contract-v1.json": "86fd4ce6a965e8ca37fe99c409988d0b726b12598263e0c4abf670d97af9e8f4",
+    "docs/handoffs/runner-recovery-metrics-v1.json": "99532fca37fb52c1986bb11f48163bf61cd24eceefb0b60044b27f6470a7c3a3",
+    "docs/handoffs/runner-recovery-metrics-v2.json": "eb4ff186b5bdc78c4923446d21b98e387cdda2cc79434d2093d0f11761ce1587",
+    "docs/handoffs/runner-recovery-metrics-v3.json": "20e643cc1d5e207b9624e06ee3b0ab9563a1de98585647f642248c04a303d465"
+  },
+  "changed_expectations": [],
+  "board_switch_frames": {
+    "fields": [
+      "missing",
+      "planningBlocked"
+    ],
+    "reasons": [
+      "view_unverified",
+      "context_resolution_changed"
+    ],
+    "rule": "Count the union of the two reason checks once per event regardless of primary category or eye label. Keep the existing primary classification and runner-open predicate."
+  },
+  "round_summary": {
+    "verified_planning_rounds": "Count each explicit nonempty roundId once if any frame has eye label chuan_bi. Include observation_only here for the frozen v3 denominator.",
+    "rounds_lost_control": "In such a round consider only eye-labeled chuan_bi frames. Count the round once if any such frame is runner-closed or classified abstain and none has an open valid decision (including hold). All other labels and unlabeled frames can neither establish loss nor clear it.",
+    "verified_observation_only_frames": "Count frames labeled chuan_bi with missing == observation_only even if roundId is absent. All observation-only frames are also counted by blocking_counts.observation_only.",
+    "observation_only_rounds": "Count verified planning rounds in which every chuan_bi frame is observation_only.",
+    "control_eligible_rounds": "Count verified planning rounds with at least one chuan_bi frame other than observation_only.",
+    "control_eligible_rounds_lost": "Apply the same loss test to only the non-observation chuan_bi frames in each eligible round. Observation-only frames never establish loss for this measure.",
+    "missing_round_id": "Excluded from round counts. Existing frame coverage remains unchanged."
+  },
+  "legacy_v3": {
+    "board_switch_frames": "Pre-correction count based solely on primary view_unverified category.",
+    "block_categories": [
+      "phase_unverified",
+      "view_unverified",
+      "other_planning_blocked",
+      "recovery_waiting",
+      "capture_blocked",
+      "abstain"
+    ],
+    "rounds_lost_control": "Retain the pre-correction total. In a verified planning round, any old block category anywhere in the round and no verified valid decision meant loss. This field is for comparison only."
+  }
+}

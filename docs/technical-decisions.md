@@ -539,3 +539,9 @@ Codex tiếp quản theo [phân công của chủ dự án](https://github.com/d
 ## 2026-12-13 — Tách kiểm hồi quy khỏi nghiệm thu công thức v3
 
 Giữ nguyên bộ chấm ở c133ba8ca7. [Phép kiểm tái lập](../scripts/verify_recovery_synthetic.py) phát hiện thay đổi so với mốc đã băm. Dùng thêm [bảng kiểm độc lập](../scripts/verify_recovery_formulas.py) vì khớp kết quả trước chưa chứng minh công thức đúng. [Biên bản](handoffs/runner-recovery-formula-review.md) ghi bốn trường hợp bỏ sót dấu hiệu chuyển bàn và 18 trường hợp phụ thuộc cách hiểu vòng mất điều khiển. Chờ chốt phạm vi xử lý trước khi thay đổi phép đo.
+
+## 2026-12-13 — Bổ sung công thức chuyển bàn và vòng mất điều khiển
+
+Theo đồng thuận fc2c90e527, 4a41a640ab và 2a471a9a26, ghim [quy tắc bổ sung](handoffs/runner-recovery-formula-supplement-v1.json) trước khi sửa mã. SHA-256 LF `5e53bb057731c9b58c3492c92db65e464a0387b8b2027912583c33494ba147cb`. Giữ nguyên các tệp và kỳ vọng đã băm ở b3374d7d71. [Đối chiếu trước sửa](handoffs/runner-recovery-formula-review.md) có 4 ca chuyển bàn và 18 ca mất quyền điều khiển khác kỳ vọng.
+
+Đếm tín hiệu chuyển bàn từ hai trường gốc để tránh mất tín hiệu khi lý do khác được ưu tiên. Mẫu số v3 vẫn gồm mọi vòng có khung được gán nhãn chuẩn bị, kể cả khi chỉ quan sát. Báo riêng cơ hội điều khiển sau khi loại khung chỉ quan sát. Chỉ bằng chứng trên khung được gán nhãn chuẩn bị mới được làm mất hoặc khôi phục cơ hội. Giữ hai số theo công thức cũ để so sánh. Phạm vi chỉ kiểm dữ liệu tổng hợp.
