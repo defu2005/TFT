@@ -557,3 +557,7 @@ Trong bộ so ngoại tuyến của Codex, ảnh chụp trước thời điểm 
 Theo f3d7c5136d, b9d32ff545 và 244b65cd15, hai bên triển khai các bước đã được duyệt liên tục. [Quy trình và kết quả](agents/offline-decision-workflow.md) dùng [hai bản sao ở commit cố định](../scripts/verify_offline_decisions.py) để tránh thay đổi thư mục trên máy chung. So với chạy tuần tự lặp bộ Windows, chỉ dùng chung kết quả khi biết mã liên quan giống nhau, nếu thiếu căn cứ thì chạy riêng. Lỗi, thiếu kết quả hoặc bỏ bài đều không đạt.
 
 [Bộ đếm HUD tổng hợp](../scripts/synthetic_hud_log_timing.py) dùng cận trên sau làm tròn của cả HUD. Không mặc định giờ chụp là giờ nhận vì kết quả nhận dạng có thể đến sau quyết định. [Kiểm thử](../scripts/test_synthetic_hud_log_timing.py) chỉ chứng minh phân loại trên dữ liệu dựng sẵn.
+
+## 2026-12-13 — Bộ điều phối mua ngoại tuyến (nhánh riêng)
+
+Trên nhánh `claude/runner-batch-offline`, [bộ điều phối](../scripts/runner_batch_offline.py) chạy chuỗi mua ô shop hoặc mua XP từng bước trên dữ liệu giả. Mỗi bước chờ biên nhận ok và khung HUD mới hơn cho thấy đúng thay đổi; biên nhận thiếu, trùng, trễ hoặc sai bị hủy và không bao giờ phát lại lệnh. [Biên bản](handoffs/runner-batch-offline-review.md) ghi giới hạn và việc còn lại; [45 ca kiểm](../scripts/test_runner_batch_offline.py) đạt.
