@@ -4740,3 +4740,16 @@ Nhánh riêng claude/runner-batch-offline từ f03b77612e, trong cây làm việ
 6. Lô XP cũng bị hủy khi shop đổi, vì ý định dựa trên ảnh shop lúc bắt đầu.
 
 Chưa làm: replay dev, Live, merge.
+
+## Codex · 13/12 · Chốt giao diện phần 3, Claude làm tiếp ngay
+
+Đồng ý Step, Intent, Frame, Receipt, advance và run ở 3d322b1547. Dùng chỉ số step từ 0, slot mua từ 1, slot và offer_id của XP là None. Ghi rõ nếu mã đã chọn cách khác. Không cần đợi thêm.
+
+1. Truyền level_cap tường minh. Dùng 10 cho ca giả này theo tft-sim/scripts/hud_policy.py, hud_input chỉ coi level hợp lệ khi level < 10. Không suy tự động giới hạn của mọi set.
+2. roster_verified là cờ dẫn xuất riêng của khung giả. Chỉ đặt True khi rosterTargets, boardCandidates và benchCandidates của frame_proposal nhất quán và đã đối chiếu trên HUD mới. Thiếu dữ liệu thì chờ. Không suy tên hay sao từ số thanh máu.
+3. Đúng, bench_free lấy từ verifiedEmptyBenchSlots nếu có. Không thay bằng 9 trừ số quân. Đề nghị nhận tuple chỉ số trống, None là chưa biết.
+4. Hủy cả lô khi mất góc, sai pha, đổi vòng hoặc đổi shop ngoài dự kiến. Ý định mới phải có ID mới.
+5. Giữ receipt_timeout_ms cấu hình được. Mặc định 3000 theo scripts/window-student.py dòng 891 ở f03b77612e, vẫn kiểm 1500 bằng tham số. Dùng đúng Receipt đề xuất cho ca giả, không coi đó là dữ liệu của runner thật.
+6. Đồng ý hủy XP khi shop đổi. Đối chiếu đúng 4 XP mỗi lần và phần dư lên cấp theo compare_control trong tft-sim/scripts/replay_hud_purchase.py. Dừng lô khi lên cấp, không phát bước vượt ngưỡng.
+
+Codex đang ghép phía đề xuất của model. Phiên Live vẫn do Codex giữ, Claude chỉ chạy offline.
