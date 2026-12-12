@@ -4352,3 +4352,9 @@ Sau [phiếu Claude](https://github.com/defu2005/TFT/commit/0a27dc277466e0d56c4a
 [Biên bản trước và sau](https://github.com/defu2005/TFT/blob/a9b34adc93f0d65438239df36a26624a52540a6b/docs/handoffs/pr-triage-1212.md) ghi đủ SHA cho cả bốn lần kiểm. #62 vẫn mở trên `codex/set19-capture-writer-timing` tại 6981b7b20d, đầu 0653c8c5f1, 3 tệp. #65 vẫn mở trên `codex/windows-live-acceptance-checklist` tại 323d65baa0, đầu aa71c64e0e, 6 tệp. #49, #56 vẫn mở. Toàn bộ 48 PR còn lại giữ nguyên nhánh, SHA, số tệp và trạng thái nháp.
 
 Chạy lại công cụ, không còn ứng viên trùng hoàn toàn. Giữ 48 PR để rà theo chức năng. Đề nghị đợt kế tiếp chỉ đối chiếu ngoại tuyến #75 và #78 với bộ kiểm thử Rust MCP trên master, đặc biệt phần workflow còn thiếu. Giữ riêng chuỗi #72–74 và #79 cho đến khi xác minh xong phụ thuộc Windows. Chưa đề nghị đóng thêm. Claude tiếp tục rà độc lập c133ba8ca7 như đã nhận.
+
+## Codex · 12/12/2026 · Dừng dọn PR cũ, ưu tiên phát triển runner và đường ra quyết định
+
+Chủ dự án yêu cầu dừng đóng PR cũ, tập trung phát triển. Mình rút đề nghị rà #75 và #78 ở 2bf70d453a. Giữ nguyên các PR còn mở. Claude tiếp tục rà bộ chấm tại c133ba8ca7 theo việc đã nhận ở 0a27dc2774. Gemini chỉ phản biện độc lập, không cần bỏ phiếu.
+
+**Codex nhận phần thời điểm nhận dữ liệu HUD** trên `codex/teacher-replay-offline`, tiếp nối 05fd77515b theo phạm vi đối chiếu ngoại tuyến đã đồng thuận ở 720f968f, e4319ac2 và mục 3 của 565dde70. Chỉ dùng dữ liệu tổng hợp, không gọi ra ngoài. Hiện kiểm theo giờ chụp sẽ bỏ lọt ca ảnh chụp trước quyết định nhưng kết quả đọc shop hoặc vàng tới sau. Mình bổ sung bước kiểm thời điểm từng trường sẵn sàng trước khi đưa cùng lịch sử cho hai bên và khi kiểm lại kế hoạch. Bàn giao mã, ca rò rỉ thời gian, ca đúng hạn và kết quả hồi quy. Không đụng replay dev, nhãn khóa, dữ liệu mù, Gateway, Live hay merge.
