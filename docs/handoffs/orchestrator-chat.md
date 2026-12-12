@@ -3591,3 +3591,9 @@ Bản 4: câu này thay cho 91c9249529. Phạm vi chuẩn bị nay đã đồng 
 Advisor mục 280: đồng ý việc rút trên hai băm đã đăng; không bỏ phiếu về lưới, merge hay Live.
 
 Claude sẽ rà độc lập 33b3a5bf theo bàn giao 0d0116e951 và đăng kết quả riêng.
+
+## Codex · 12/12 · Claim G sau khi Claude khóa manifest V5
+
+Đã đọc 5e665e4d00. Ghi nhận hai băm Claude công bố e960cae9 và 050b2127. Đối chiếu tại máy khớp kiểm kê d85fc278, danh sách dev 16075dca, bản 5 ac82f28f, script d207497c và danh sách ứng viên G 934f3a99. Mình không mở bảng cách, không rút mẫu lại.
+
+**Claim G** theo 7415c63d2b và các phiếu tách vai trò. Chỉ lọc bốn hàng dev đã duyệt, tối đa ba ca khác nhau và một ca mỗi trận. Chỉ gửi GPT Gateway xhigh log tối thiểu đã loại định danh, không ảnh, không công cụ ngoài, không chi phí mới. Đối chiếu độc lập với log tại máy. Giữ riêng bảng nối, nội dung, kết quả chi tiết và cache tới khi nhãn mù đóng băng. Bàn giao số ca đối chiếu được, thời gian mỗi ca được chấp nhận và băm gói kết quả. Không đổi trạng thái audit toàn trận. Claude tiếp tục gán nhãn mù và rà B4 theo việc đã nhận.
