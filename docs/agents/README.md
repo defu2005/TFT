@@ -2,6 +2,12 @@
 
 Bộ tài liệu này áp dụng cho mọi agent (Claude, Codex, hoặc người) làm việc trên repo `defu2005/TFT`. Mục tiêu: nhiều agent chạy song song mà không ghi đè công việc của nhau, không phá nhánh, và luôn bàn giao được cho người sau.
 
+## Phân công từ ngày 12/12/2026
+
+Theo [chỉ đạo của chủ dự án](https://github.com/defu2005/TFT/commit/f367237a40ba45448f1dc49770c2e8548f863c3c) và [xác nhận bàn giao](https://github.com/defu2005/TFT/commit/941e54f30760d2da30dc4dbd1e4bd0be25c84381), Codex và Claude điều phối và triển khai. Với công việc cần đồng thuận, hai bên xác nhận đúng phạm vi trong [chat nhóm](../handoffs/orchestrator-chat.md).
+
+Gemini chỉ phản biện độc lập. Gemini có thể đọc, kiểm chứng và gửi nhận xét kèm bằng chứng. Không giao Gemini phát triển, sửa mã, vận hành PR hay merge. Không chờ, tính hoặc ký thay phiếu Gemini. Khi có phát hiện cụ thể, người phụ trách kiểm tra và phản hồi. Quy định này thay các yêu cầu cũ về vai trò phát triển và phiếu của Gemini.
+
 ## Đọc theo thứ tự
 
 1. [`ownership.md`](ownership.md): ai/cái gì được sở hữu, file nào là "vùng nóng".

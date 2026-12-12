@@ -49,6 +49,12 @@
 
 Mỗi nhánh là một PR riêng. Chạy đủ bộ test sau mỗi lần merge.
 
+## Theo dõi PR tới khi hoàn tất
+
+- Khi nhận PR, ghi trong chat nhóm người điều phối, phạm vi, nhánh gốc, SHA đầu nhánh, PR phụ thuộc, bằng chứng kiểm thử và bước tiếp theo. Người nhận theo tới lúc tích hợp, đóng có giải thích hoặc bàn giao rõ người tiếp nhận.
+- Nếu phần thay đổi riêng đã có trên master, đối chiếu từng tệp, chế độ tệp và chức năng, kiểm các nhận xét còn hiệu lực và ghi lại mốc kiểm. Với PR con, chụp đích, SHA đích, SHA đầu nhánh và số tệp ngay trước và sau khi đóng PR cha. Giữ nhánh đang được dùng.
+- Chỉ xử lý phạm vi đã thống nhất. Ghi lý do trên PR và báo kết quả vào nhóm. [Đợt rà ngày 12/12/2026](../handoffs/pr-triage-1212.md) minh họa cách lập bảng bằng chứng.
+
 ## Dọn nhánh
 
 - Không xóa nhánh của người khác. Chỉ xóa nhánh mình tạo, và chỉ sau khi đã merge hoặc người điều phối đồng ý.

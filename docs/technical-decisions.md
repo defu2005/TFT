@@ -1,5 +1,9 @@
 # Nhật ký quyết định kỹ thuật
 
+## 2026-12-12 — Phân công điều phối và rà soát PR
+
+Theo [quyết định của chủ dự án](https://github.com/defu2005/TFT/commit/f367237a40ba45448f1dc49770c2e8548f863c3c), [Codex và Claude phụ trách triển khai](agents/README.md), Gemini chỉ phản biện độc lập và không cần bỏ phiếu. Phân công mới thay yêu cầu chờ cả ba người trước đây. Để giữ phần riêng của từng PR trong chuỗi, chọn [đối chiếu chỉ đọc](../scripts/audit_pr_inventory.py) từ tổ tiên chung tới đầu PR, so từng đường dẫn, nội dung và chế độ tệp với master đã ghim. Đóng theo tuổi hoặc theo tên nhánh có thể bỏ sót phần đang được Windows sử dụng. [Bằng chứng và các phụ thuộc](handoffs/pr-triage-1212.md) · [Quy trình bàn giao PR](agents/branching.md) · [Kiểm thử](../scripts/test_audit_pr_inventory.py).
+
 ## 2026-12-08 · TFT Coach realtime và AI chiến thuật
 
 Product Owner xác nhận hai đích: tư vấn nhanh nhất có thể trong trận và phát triển AI chơi TFT mạnh. Roadmap đề xuất đo độ trễ từ thay đổi màn hình tới lời khuyên hiển thị cùng chất lượng nước đi, dùng chung biểu diễn trạng thái/hành động giữa coach live và đánh giá offline. Thay phạm vi roadmap ngày 08/12 vốn lấy tư vấn kinh tế làm trọng tâm 90 ngày. Kinh tế vẫn là bài thử đầu tiên. [Roadmap và cách kiểm chứng](superpowers/plans/2026-12-08-tft-coach-roadmap.md).
