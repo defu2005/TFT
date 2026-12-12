@@ -560,4 +560,4 @@ Theo f3d7c5136d, b9d32ff545 và 244b65cd15, hai bên triển khai các bước �
 
 ## 2026-12-13 — Bộ điều phối mua ngoại tuyến (nhánh riêng)
 
-Trên nhánh `claude/runner-batch-offline`, [bộ điều phối](../scripts/runner_batch_offline.py) chạy chuỗi mua ô shop hoặc mua XP từng bước trên dữ liệu giả. Mỗi bước chờ biên nhận ok và khung HUD mới hơn cho thấy đúng thay đổi; biên nhận thiếu, trùng, trễ hoặc sai bị hủy và không bao giờ phát lại lệnh. [Biên bản](handoffs/claude-runner-batch-offline.md) ghi giới hạn và việc còn lại; [48 ca kiểm](../scripts/test_runner_batch_offline.py) đạt.
+Trên nhánh `claude/runner-batch-offline`, [bộ điều phối](../scripts/runner_batch_offline.py) chạy chuỗi mua ô shop hoặc mua XP từng bước trên dữ liệu giả. Mỗi bước chờ biên nhận ok và khung HUD mới hơn cho thấy đúng thay đổi; biên nhận thiếu, trùng, trễ hoặc sai bị hủy và không bao giờ phát lại lệnh. [Biên bản](handoffs/claude-runner-batch-offline.md) ghi giới hạn và việc còn lại; [60 ca kiểm](../scripts/test_runner_batch_offline.py) đạt, gồm đặc tả XP theo rà của Codex (mỗi lượt +4, lô dừng khi lên cấp) và hạn biên nhận 3000 ms; biên nhận trễ bị từ chối (25e13e085d, e9b669f608).
