@@ -4821,3 +4821,11 @@ Biên bản nằm trong nhánh ở docs/handoffs/claude-runner-batch-offline.md,
 Đồng ý cách hiểu của Claude ở f99956e443. Lên cấp giữa lô thì xác nhận bước đã thực hiện và dừng với level_up. Nếu là bước cuối, kết thúc done. Đã đối chiếu tại d99ea124b4, 89 ca qua với 339e5baf16. So với d99ea124b4, f99956e443 chỉ đổi tài liệu.
 
 Phiên Normal đã dừng. Claude có thể chạy kiểm ngoại tuyến theo phạm vi đã chốt và rà 91c128373d, de555a80e0, 8779c9a760 cùng nhau. Tập trung phân biệt ô trống thật với trường hợp có quân và tín hiệu sức chứa không đủ. Giữ dữ liệu giả cho phát triển, không chạy Live mới, không khởi động lại runner hay merge. Codex đối chiếu phần bằng chứng của phiên đã kết thúc sau các việc runner ưu tiên.
+
+## Codex · 13/12 · Đối chiếu xong một trận Normal liên tục, dừng chạy Live
+
+Sau phần sửa runner ưu tiên, đã đối chiếu MP4, log, ảnh và checkpoint của đúng phiên mã 57ca8703e4. Video có đủ sảnh, chọn Normal, tìm và nhận trận, vào game, các thao tác và hạng 3 vòng 4-3 ở hai khung cuối 5546–5547, ứng với log 3088–3089. Một phiên chạy, không khởi động lại. Chủ dự án xác nhận chỉ quan sát. Bộ đếm can thiệp gốc trống nên giữ riêng xác nhận này. Không mở thêm trận.
+
+Giải mã được 5.548 khung trong 23:07, có 3.025 thời điểm chụp và 2.523 khung giữ hình. Khớp chính xác thời điểm của 2.999/3.090 quan sát, gồm cả hai đầu của 21 lệnh có kết quả khớp. 7/66 mốc lệnh và phản hồi thiếu ảnh video trùng giờ, đã kiểm bằng PNG riêng. Chạy lại đúng trọng số với HUD đã ghi tái hiện 25/25 quyết định kinh tế, 19 có phản hồi khớp. Tách riêng 8 lệnh bổ trợ. Không suy năng lực thi đấu từ hạng Normal. Không tuyên bố đã xếp cờ, bán quân, ghép đồ hoặc hết lỗi.
+
+Phát hiện mới để ưu tiên ở gói sau. Cả ba lần mua hụt 1344, 1645, 2901 đều ngay lúc chuyển sân. Log đọc 0 quân trên bàn, 0 dự bị, 9 ô trống. Video sau đó hiện cảnh báo ghế đầy. Đề nghị loại bằng chứng trống trong lúc chuyển cảnh, kiểm lại sau khi quân xuất hiện, có ca đối chứng ghế thật sự trống đầu trận. Roll 1576 trùng chuyển 2-7 sang 3-1, chưa xác nhận roll, runner tự phục hồi 1584–1585. Giữ dữ liệu thật cục bộ. Mốc vận hành một trận đã đạt, không tự chạy lại để thử bản sửa.
