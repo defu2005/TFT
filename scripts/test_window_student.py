@@ -956,3 +956,84 @@ def test_local_calibration_follows_only_the_identical_extra_reference(tmp_path):
     with pytest.raises(ValueError, match="calibration"):
         module.planning_targets(args)
     assert cells[0].empty.getpixel((20, 20)) == (255, 255, 255)
+
+
+def test_normal_buy_waits_through_apparent_full_roster_loss(tmp_path, monkeypatch, capsys):
+    """Synthetic runner loop, including a genuine empty bench after the roster returns."""
+    from contextlib import nullcontext
+    import json
+    import numpy as np
+    import pbe_mouse
+    import propose_hud_image
+
+    image = Image.new("RGB", (1280, 720))
+    draw = ImageDraw.Draw(image)
+    draw.point((20, 20), fill="white")
+    draw.point((40, 40), fill="white")
+    reference, checkpoint = tmp_path/"ref.png", tmp_path/"student.npz"
+    image.save(reference)
+    np.savez(checkpoint, w=np.zeros((15, 32)), v=np.zeros((32, 26)))
+    capture = SimpleNamespace(hwnd=1, pid=2, read=lambda: image, same_window=lambda: True, lost=False)
+    monkeypatch.setattr(module.runpy, "run_path", lambda _: {"WindowCapture": lambda *_: capture})
+    sent = []
+    monkeypatch.setattr(pbe_mouse, "PbeMouse", lambda *_a, **_kw: SimpleNamespace(
+        dispatch=lambda plan, size: sent.append(plan)))
+    verified = []
+    monkeypatch.setattr(module, "verify_planning_frame",
+                        lambda _c, _i, decision, **kw: verified.append(decision["rosterTargets"]))
+
+    def state(board, bench, proposal):
+        return dict(boardCandidates=board, benchCandidates=bench, proposal=proposal,
+                    rosterTargets=[f"bench:{i}" for i in range(bench)] +
+                                  [f"hex:bar-{500+i*80}-310" for i in range(board)],
+                    verifiedEmptyBenchSlots=list(range(bench, 9)))
+
+    sequence = iter([state(3, 9, "hold"), *[state(0, 0, "buy_1") for _ in range(4)],
+                     state(3, 0, "buy_1"), state(3, 0, "buy_1")])
+    monkeypatch.setattr(propose_hud_image, "frame_proposal", lambda *a, **kw: next(sequence))
+    hud = dict(set=19, hudDetected=True, gold=5, level=4, xp={"current": 2, "needed": 10},
+               shopSlots=[{"id": "test", "price": 1}] * 5)
+
+    def read(_frame, *, deadline=None):
+        if sent:
+            return dict(hud, gold=4, shopSlots=[{"kind": "empty"}, *hud["shopSlots"][1:]])
+        return hud.copy()
+
+    monkeypatch.setattr(module, "open_reader", lambda _: nullcontext(read))
+    module.main(argv=["--window-handle", "1", "--checkpoint", str(checkpoint), "--samples", "8",
+                      "--self-planning", "--planning-reference", str(reference), "--view-box",
+                      "18", "18", "23", "23", "--phase-box", "38", "38", "43", "43",
+                      "--live-normal-single-action", "--evidence-dir", str(tmp_path/"events")])
+    rows = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    assert [r["frame"] for r in rows if r["executed"]] == [6]
+    assert [r["shopPlan"]["reason"] for r in rows[2:5]] == ["roster_disappeared"] * 3
+    assert all(r["decision"]["proposal"] == "buy_1" for r in rows[1:5])
+    assert len(sent) == len(verified) == 1 and len(verified[0]) == 3
+    assert rows[7]["liveReceipt"] == {"actionFrame": 6, "confirmed": True}
+
+
+def test_normal_roster_history_blocks_only_purchases_after_loss():
+    guard = module.NormalRosterHistory()
+    empty = dict(boardCandidates=0, benchCandidates=0, verifiedEmptyBenchSlots=list(range(9)),
+                 rosterTargets=[], proposal="buy_4")
+    assert guard.observe(empty) is None
+    assert guard.observe(dict(empty, boardCandidates=1, rosterTargets=["hex:bar-500-310"])) is None
+    assert guard.observe({"missing": "view_unverified"}) is None
+    for action in ("roll", "level", "hold"):
+        assert guard.observe(dict(empty, proposal=action)) is None
+    assert guard.observe(empty) == "roster_disappeared"
+    assert guard.observe(dict(empty, benchCandidates=1, rosterTargets=["bench:0"],
+                              verifiedEmptyBenchSlots=list(range(1, 9)))) is None
+    assert guard.observe(empty) == "roster_disappeared"
+    assert module.NormalRosterHistory(resumed=True).observe(empty) == "roster_disappeared"
+    assert module.NormalRosterHistory().observe(empty) is None
+
+
+def test_normal_first_purchase_receipt_arms_history_without_another_roster_frame():
+    guard = module.NormalRosterHistory()
+    empty = dict(boardCandidates=0, benchCandidates=0, proposal="buy_2")
+    guard.receipt({"status": "no_observed_effect", "proposedTarget": "shop:1"})
+    guard.receipt({"status": "matches_proposal", "proposedTarget": "control:xp"})
+    assert guard.observe(empty) is None
+    guard.receipt({"status": "matches_proposal", "proposedTarget": "shop:1"})
+    assert guard.observe(empty) == "roster_disappeared"

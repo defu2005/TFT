@@ -265,6 +265,28 @@ class PlanningReferences:
         return failure
 
 
+class NormalRosterHistory:
+    """A portal can hide the entire roster while exposing the empty bench texture."""
+
+    def __init__(self, *, resumed=False):
+        # A resumed session cannot establish that this is an empty starting board.
+        self.seen_units = resumed
+
+    def receipt(self, outcome):
+        if outcome.get("status") == "matches_proposal" and outcome.get("proposedTarget", "").startswith("shop:"):
+            self.seen_units = True
+
+    def observe(self, decision):
+        board, bench = decision.get("boardCandidates"), decision.get("benchCandidates")
+        if type(board) is not int or type(bench) is not int:
+            return None
+        if board > 0 or bench > 0:
+            self.seen_units = True
+        elif self.seen_units and board == bench == 0 and decision.get("proposal", "").startswith("buy_"):
+            return "roster_disappeared"
+        return None
+
+
 class UnionBenchVacancy:
     """Empty slots verified by any labelled bench reference; each arena needs its own floor template."""
 
@@ -1105,6 +1127,8 @@ def main(*, local_canvas=None, argv=None, frame_sink=None, stop_requested=None, 
         dispatch_stopped_reason = "observation_requested" if args.live_normal_observe_only else None
         capture_gap_started = None
         recovery = LiveRecovery() if args.live_normal_recover else None
+        # Keep this history across observer resets, view gaps and receipt recovery.
+        roster_history = NormalRosterHistory(resumed=recovery_seed is not None) if live_normal else None
         if recovery is not None and recovery_seed is not None:
             hud_key = hud_recovery_key(recovery_seed.get("hud") or {})
             if recovery_seed.get("augmentVisibleFallback"):
@@ -1345,7 +1369,10 @@ def main(*, local_canvas=None, argv=None, frame_sink=None, stop_requested=None, 
                                 else {"missing": "window_lost"})
                     policy_end = time.perf_counter()
                     hud["resolution"] = list(image.size)
+                    purchase_block = roster_history.observe(decision) if roster_history is not None else None
                     def verify():
+                        if purchase_block:
+                            return purchase_block
                         refreshed_at = time.perf_counter()
                         def recheck(fresh):
                             started = time.perf_counter()
@@ -1398,6 +1425,8 @@ def main(*, local_canvas=None, argv=None, frame_sink=None, stop_requested=None, 
                         record["hud"] = hud
                         record["advisoryDecision"] = propose(image, hud, model)
                 feedback = record.get("unresolvedPlan") or record.get("shopPlan", {}).get("observedOutcome")
+                if roster_history is not None and feedback:
+                    roster_history.receipt(feedback)
                 shop_failed = False
                 if shop_deadline is not None and (feedback or "missing" in record):
                     shop_deadline = None
