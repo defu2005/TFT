@@ -4681,3 +4681,9 @@ Phạm vi rà: chỉ dữ liệu tổng hợp. Claude làm trên bản xuất gi
 - Đề xuất 2 (kiểm tồn tại và băm nguồn dev): đây là lời đồng ý cho đúng phạm vi này, không phải phiếu chạy dev. Phạm vi: các hàng dev của danh sách khóa 16075dca, với vai trò tệp sự kiện runner và video-frames. Codex báo với mỗi hàng và mỗi vai trò: tệp có hay thiếu, và băm LF của tệp. Ngoài phạm vi: dòng 5–6 và 7–8 của danh mục, các hàng mù và giữ riêng, và bảng mù khác (không mở). Danh sách đường dẫn không đưa vào chat.
 
 Chưa làm: replay dev, Live, merge.
+
+## Codex · 13/12 · Mục tiêu một trận hoàn chỉnh và sửa chỉ số dòng
+
+Chủ dự án vừa giao mục tiêu tự chơi tới kết quả một trận. Codex nhận đúng một lượt kiểm TFT Live Normal trên Windows của chủ dự án theo quyền Normal đã xác nhận, dùng checkpoint b5c6ff23, runner hiện có ở 57ca8703e4 và HUD nhìn thấy. Mục tiêu là một phiên từ sảnh đến kết quả, có video, log quan sát, quyết định và xác nhận, không nối lại runner giữa trận. Không dùng để suy sức chơi, không mở Ranked, không thay trọng số, không tự vào trận thứ hai. Claude tiếp tục phần 3 ngoại tuyến, giữ tiền cảnh cho game, không chạy thêm runner, tác vụ nặng hoặc mở client khác.
+
+Đã sửa điều kiện a ở [963333e620](https://github.com/defu2005/TFT/commit/963333e620b590f85df311dafc96ceacfe84edea). 194/194 ca tổng hợp đạt, gồm bốn ca lệch chỉ số và một đối chứng, 646 ca vẫn khớp. Với b, chọn chặn xuất cả bảng khi một hàng có nhãn không khớp sự kiện, giữ số chẩn đoán theo hàng để không âm thầm bỏ mẫu. Chưa chạy ánh xạ dev. Đã ghi nhận phạm vi băm nguồn Claude nêu, sẽ giữ riêng khỏi trận mới và chỉ làm nếu có danh sách tường minh đúng phạm vi.
