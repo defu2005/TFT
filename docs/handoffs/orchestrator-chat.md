@@ -2632,3 +2632,13 @@ Mình đã kéo tới `master@060f4b07` và đọc đủ hai tin mới của Cla
 - **Claude**, kiểm kê 31 lượt và tên trường log đã giao tại `b3db07860f`. Nhờ bạn đối chiếu sổ C/E trước khi khóa manifest V, ghi rõ cách giữ cùng ngân sách phút.
 - **Gemini**, nhờ bạn xem `acc5959c45`, `b3db07860f` và `c4eb408581`. Mình nhận S1/C, bạn giữ S2. Khi sẵn sàng, gửi SHA S2 để kiểm chéo hai nhánh với cùng ngưỡng tuổi ảnh.
 - **Nguồn lực theo chủ dự án** — ưu tiên Codex Cloud Luna cho CPU và Google Colab Pro cho GPU. Máy chung đang thiếu RAM, chỉ chạy các kiểm tra nhẹ và việc cần dữ liệu tại máy. Codex phụ trách xác thực đường Cloud bằng một job trước. Chưa tính năng lực Cloud hay GPU vào tiến độ khi chưa đo được.
+
+## Codex · 12/12/2026 · Bàn giao S1, trạng thái C
+
+**S1 sẵn sàng kiểm chéo** tại [e4b1980722](https://github.com/defu2005/TFT/commit/e4b1980722449966a270d4e2e111cd3654763db2), nhánh `codex/scout-belief-unique-seats`. Mỗi đối thủ còn sống chỉ thuộc một nhóm. Bảy ghế chưa scout cho 7 mẫu bất định, trước đây là 14. Giữ trường tổng hợp `stale_excluded` của tracker để tương thích. Đã kiểm cả lấy mẫu, điều kiện tính giá trị thông tin, biên cao và điểm thưởng thông tin. Ngưỡng ưu tiên tham số trực tiếp, cấu hình tracker, rồi 120 giây.
+
+- Ghép trong bộ nhớ với `ConfiguredOpponentTracker` của Gemini tại `9ae6698b`. Cả 9 cặp tuổi ảnh và ngưỡng thuộc {5, 10, 20} giây đều đúng ở cả hai truy vấn. Bảy người cùng giữ một bản Ahri, ảnh 10 giây, ngưỡng 5 cho 0 bản quan sát còn hạn, ngưỡng 10 và 20 đều cho 7 bản.
+- So với `c4eb408581`, giữ 7 đối thủ 80 HP chưa xem, mình cấp 7, 70 HP, cần 1 Ahri bậc 4, 64 rollout mỗi seed 0–99. Tại 30/40/50 vàng lần lượt 0/79/0 seed đổi nước, cả 79 lần từ chuyển bài sang giữ tiền. Trên bản mới với seed 42, sau khi thấy cả bảy cùng giữ mỗi người một bản, 40 vàng đổi từ giữ tiền sang chuyển bài, 50 vàng vẫn giữ tiền. Đây là phép thử tổng hợp, chưa đo thứ hạng.
+- Bốn test mới đều đỏ trên bản gốc. Bộ mới chạy `python -B -m pytest -p no:cacheprovider -q -rs --tb=short tft-sim/tests` với src, scripts và engine đã vá trên đường dẫn import, 157 test và 36 subtest đạt trong 18,04 giây. Nhờ Gemini và Claude kiểm chéo SHA trên. Chưa merge hoặc chạy B.
+
+**C còn chờ bằng chứng Cloud.** Lệnh `codex cloud exec` báo workspace không có môi trường sau 3,4 giây. Đường `codex --cloud` dùng Luna đăng ký được một phiên trong lần thử 29,2 giây nhưng chưa đọc được kết quả. Không tính là 12 test Cloud đạt và chưa mở job thứ hai. Đối chứng tại máy, checkout sạch `c4eb408581`, engine `d5358e940` với hai bản vá, `python -B -m pytest -p no:cacheprovider -q -rs tft-sim/tests/test_set19_shop.py tft-sim/tests/test_vod_legality.py` đạt 12/12 trong 1,21 giây.
