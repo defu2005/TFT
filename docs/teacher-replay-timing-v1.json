@@ -1,0 +1,30 @@
+{
+  "schema": "tft.teacher.replay.timing.v1",
+  "scope": "offline_synthetic_only",
+  "external_calls": 0,
+  "unit": "one paired decision on one immutable prefix",
+  "timeline": {
+    "clock": "captureMonotonicSeconds, strictly increasing in one segment, decimal seconds",
+    "history": "end at or before decision_s. Reject later history, overlaps, duplicate times and a capture after the cut, before either policy is called.",
+    "ready": "decision_s + own latency_s. Include the decision frame only for a zero latency response at the exact same time. Never round to nearest frame.",
+    "expiry": "decision_s + shared ttl_s, exclusive. Both latency and capture time must fit.",
+    "first": "First observation at or after ready, never skip to a later valid frame. No temporal interpolation.",
+    "cancellation": "Any observed invalidation from decision to first observation inclusive is sticky, including shop changes that revert. Ignore later observations.",
+    "missing": "Unknown phase, view, shop or legal set cannot authorize an action. A gap before response with no observation at or after ready is insufficient_followup unless already cancelled or expired."
+  },
+  "input": {
+    "phase": "chuan_bi required. Other verified phases end planning. khong_ro is unverified.",
+    "home_view": "True required. False or None fails.",
+    "shop": "An immutable five-slot token including offers and prices or None. Recheck every intervening observation. Identical tokens cannot rule out unobserved changes.",
+    "legal": "Closed set of allowed intentions, supplied by the observation adapter. No inference of game legality from missing data.",
+    "available": "Only as-of observations, never outcomes, labels, rewards or future frames. Unknown is not zero."
+  },
+  "measures": {
+    "sample": "same case, decision clock and TTL for both arms. Timing fixtures supplied in seconds, no real latency or strength measurement.",
+    "precedence": "abstention, initial evidence, response deadline, first observed veto in chronological order before expiry, late frame or insufficient followup. At a frame check view, phase, shop and legal set in order.",
+    "percentiles": "nearest rank ceil(q*N), per arm, seconds, all responses including abstentions. Also separate known cache hits and misses. Empty subsets null.",
+    "cache": "hits/(hits + misses), report unknown or not applicable separately",
+    "valid": "would_execute or explicit legal hold divided by proposals. Report cancellations by first reason, abstentions separately.",
+    "agreement": "intent equality among pairs with both proposals. No placement, quality or student labels."
+  }
+}
