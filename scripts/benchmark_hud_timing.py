@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 from collections import Counter
 from dataclasses import asdict, dataclass, replace
+from decimal import Decimal
 import json
 from pathlib import Path
 import sys
@@ -16,7 +17,7 @@ from repro_hud_student import (canonical_json_sha256, load_and_verify_checkpoint
 from propose_hud_image import frame_proposal
 from hud_policy import action_name, hud_input
 from replay_hud_purchase import prepare_shop_action
-from teacher_replay_offline import Observation, Response, compare, summarize
+from teacher_replay_offline import HudTimes, Observation, Response, compare, summarize
 
 SHA = "b5c6ff237932ccdfc113b76deeab458cefbfc65efc6f4daba9e6e28caf8a20aa"
 PROFILE = ROOT / "packages/hud-ocr/profiles/set19-1080p.json"
@@ -89,7 +90,7 @@ def teacher_stub(history):
     return Response(action, 0.45)
 
 
-def trial(screens, weights, boxes, *, infer=frame_proposal, clock=perf_counter_ns):
+def trial(screens, weights, boxes, *, infer=frame_proposal, clock=perf_counter_ns, hud_times=None):
     start = screens[0]
     frame, before = start.render(), start.hud()
     first = {}
@@ -104,8 +105,11 @@ def trial(screens, weights, boxes, *, infer=frame_proposal, clock=perf_counter_n
         return Response(proposal.get("proposal"), elapsed / 1e9)
 
     future = {i / 4: s for i, s in enumerate(screens[1:], 1)}
+    if hud_times is None:
+        hud_times = tuple(HudTimes.instant(t) for t in (0, *future))
     pair = compare([start.observation(0)], [s.observation(t) for t, s in future.items()],
-                   decision_s=0, ttl_s=TTL, checkpoint=student, teacher=teacher_stub)
+                   decision_s=0, ttl_s=TTL, checkpoint=student, teacher=teacher_stub,
+                   hud_times=hud_times)
     result = pair.checkpoint
     if result.reason != "would_execute":
         return pair, {"status": result.reason}
@@ -124,9 +128,11 @@ def trial(screens, weights, boxes, *, infer=frame_proposal, clock=perf_counter_n
         gesture = plan["gesture"]
         if gesture["executed"] is not False:
             raise RuntimeError("expected a dry plan")
-        if int(result.checked_at_s * 1e9) + elapsed >= int(TTL * 1e9):
+        finish = Decimal(str(result.hud_ready_s)) + Decimal(elapsed) / 1_000_000_000
+        next_frame = next((t for t in future if t > result.checked_at_s), TTL)
+        if finish >= Decimal(str(TTL)):
             record["status"] = "recheck_expired"
-        elif elapsed >= 250_000_000:
+        elif finish >= Decimal(str(next_frame)):
             record["status"] = "recheck_superseded"
         else:
             record.update(target=gesture["target"], repeats=gesture.get("repeats", 1))
@@ -164,7 +170,7 @@ def benchmark(path, rounds):
                 fixture_sha256=canonical_json_sha256({k: list(map(asdict, v)) for k, v in cases.items()}),
                 profile_sha256_lf=sha256_text_lf(PROFILE),
                 clock="perf_counter_ns, warm frame_proposal only, no rendering, capture or OCR",
-                timeline="synthetic 250 ms observations, 1 s exclusive TTL",
+                timeline="synthetic 250 ms observations, instant HUD, 1 s exclusive TTL",
                 teacher_kind="fixed 450 ms stub, no cache measurement or quality inference",
                 external_calls=0, dispatched=0, rounds=rounds, paired_timing=summarize(pairs),
                 student_shop_checks=dict(Counter(r["student_shop_check"]["status"] for r in rows)),

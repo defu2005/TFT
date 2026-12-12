@@ -5,9 +5,10 @@ from collections import Counter
 from dataclasses import dataclass
 from decimal import Decimal
 from math import isfinite
-from typing import Callable
+from typing import Callable, Sequence
 
 SPEC_SHA256 = "6d8e3d66439034361f4d257fcd07417c48c4997fbbdfe959576c91be60b0d5aa"
+AVAILABILITY_SHA256 = "65c8700280d553f8671da49d931463549e8d9e9f80c675947f622887d1d0123b"
 PHASES = ("chuan_bi", "bang_loi", "giao_tranh", "vong_chon_chung",
           "da_loai", "man_khac", "khong_ro")
 ACCEPTED = ("would_execute", "hold")
@@ -48,6 +49,34 @@ class Observation:
 
 
 @dataclass(frozen=True, slots=True)
+class HudTimes:
+    """Availability metadata kept outside both policy inputs, even for old frames."""
+    capture_s: float
+    phase: float
+    home_view: float
+    shop: float
+    legal: float
+    gold: float
+    level: float
+    auxiliary: float  # latest remaining input, e.g. HP, XP, roster or image
+
+    @classmethod
+    def instant(cls, t):
+        """Only for synthetic cases that explicitly assume zero delivery time."""
+        return cls(t, t, t, t, t, t, t, t)
+
+    @property
+    def fields(self):
+        return (self.phase, self.home_view, self.shop, self.legal,
+                self.gold, self.level, self.auxiliary)
+
+    def __post_init__(self):
+        captured = _seconds(self.capture_s)
+        if any(_seconds(t) < captured for t in self.fields):
+            raise ValueError("HUD data available before capture")
+
+
+@dataclass(frozen=True, slots=True)
 class Response:
     action: str | None
     latency_s: float
@@ -67,6 +96,8 @@ class Result:
     reason: str
     # The first eligible-time observation or earlier veto, never an execution receipt.
     checked_at_s: float | None = None
+    # The selected capture can be older than the last needed OCR result.
+    hud_ready_s: float | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -96,7 +127,26 @@ def _veto(frame, shop, action):
     return None
 
 
-def _replay(start, future, cut, expires, response):
+def _availability(past, future, cut, hud_times):
+    frames = past + future
+    if hud_times is None:  # v1 synthetic fixtures predate delivery metadata
+        return tuple(f.captureMonotonicSeconds for f in frames)
+    clocks = tuple(hud_times)
+    if len(clocks) != len(frames):
+        raise ValueError("require one HUD timing row per frame")
+    received = []
+    for i, (frame, times) in enumerate(zip(frames, clocks)):
+        if type(times) is not HudTimes or times.capture_s != frame.captureMonotonicSeconds:
+            raise ValueError("HUD timing row does not match capture")
+        last = max(times.fields)
+        if i < len(past) and _seconds(last) > cut:
+            raise ValueError("HUD field crosses decision cut")
+        received.append(last)
+    return tuple(received)
+
+
+def _replay(frames, received, cut, expires, response):
+    start = frames[0]
     if type(response) is not Response:
         raise TypeError("expected timed response")
     if response.action is None:
@@ -107,20 +157,27 @@ def _replay(start, future, cut, expires, response):
     ready = cut + _seconds(response.latency_s)
     if ready >= expires:
         return Result(response, "response_expired")
-    for frame in (start, *future):
+    for i, frame in enumerate(frames):
         ts = frame.captureMonotonicSeconds
         time = _seconds(ts)
         if time >= expires:
             return Result(response, "frame_expired", ts)
+        delivered = _seconds(received[i])
+        if delivered >= expires:
+            return Result(response, "hud_expired", ts)
+        if i + 1 < len(frames) and delivered >= _seconds(frames[i + 1].captureMonotonicSeconds):
+            return Result(response, "hud_superseded", ts)
         rejected = _veto(frame, start.shop, response.action)
         if rejected:
-            return Result(response, rejected, ts)
+            return Result(response, rejected, ts, received[i])
         if time >= ready:
-            return Result(response, "hold" if response.action == "hold" else "would_execute", ts)
+            reason = "hold" if response.action == "hold" else "would_execute"
+            return Result(response, reason, ts, received[i])
     return Result(response, "insufficient_followup")
 
 
-def compare(history, followup, *, decision_s, ttl_s, checkpoint: Policy, teacher: Policy):
+def compare(history, followup, *, decision_s, ttl_s, checkpoint: Policy, teacher: Policy,
+            hud_times: Sequence[HudTimes] | None = None):
     """Reject leaks rather than silently dropping injected events. Lookahead is verifier-only."""
     past, future = tuple(history), tuple(followup)
     cut, ttl = _seconds(decision_s), _seconds(ttl_s)
@@ -137,10 +194,12 @@ def compare(history, followup, *, decision_s, ttl_s, checkpoint: Policy, teacher
             if previous is not None and ts <= previous:
                 raise ValueError("out of order or duplicate timestamp")
             previous = ts
+    received = _availability(past, future, cut, hud_times)[len(past) - 1:]
+    frames = (past[-1], *future)
     # Both calls finish before the verifier inspects any later HUD state.
     first, second = checkpoint(past), teacher(past)
-    return Pair(_replay(past[-1], future, cut, cut + ttl, first),
-                _replay(past[-1], future, cut, cut + ttl, second))
+    return Pair(_replay(frames, received, cut, cut + ttl, first),
+                _replay(frames, received, cut, cut + ttl, second))
 
 
 def _ratio(num, den):
@@ -175,7 +234,8 @@ def summarize(pairs):
     pairs = tuple(pairs)
     intents = [(p.checkpoint.response.action, p.teacher.response.action) for p in pairs]
     comparable = [(a, b) for a, b in intents if a is not None and b is not None]
-    return dict(spec_sha256=SPEC_SHA256, scope="synthetic_only", pairs=len(pairs),
+    return dict(spec_sha256=SPEC_SHA256, availability_sha256=AVAILABILITY_SHA256,
+                scope="synthetic_only", pairs=len(pairs),
                 checkpoint=_report([p.checkpoint for p in pairs]),
                 teacher=_report([p.teacher for p in pairs]), comparable=len(comparable),
                 intent_agreement=_ratio(sum(a == b for a, b in comparable), len(comparable)))

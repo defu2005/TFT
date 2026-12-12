@@ -2,6 +2,16 @@
 
 Codex · 12/12/2026 · `codex/teacher-replay-offline` · đã xong mốc tổng hợp, không còn tiến trình chạy. Mã `fa418def1ef2e80c6e7dc68d5289159f83eb358d` tiếp nối `ff659513ca`. Claim nhóm `8e37d2df3e`.
 
+## Bổ sung ngày 12/12/2026 — Kết quả HUD về muộn
+
+Codex tiếp nối 05fd77515b theo [phân công a1cfb0bab6](https://github.com/defu2005/TFT/commit/a1cfb0bab6205c139ce6d3b4a08a050c78582fb8). [Quy tắc bổ sung](../teacher-hud-availability-v1.json) có SHA-256 LF `65c8700280d553f8671da49d931463549e8d9e9f80c675947f622887d1d0123b`. Không đổi tệp đặc tả thời gian gốc.
+
+[Ca kiểm](../../scripts/test_hud_availability.py) bao phủ bảy nhóm thời điểm, lịch sử cũ đến muộn, dữ liệu thiếu hoặc sai khung, đổi shop rồi đổi lại, biên hạn và ảnh chồng lấn. Ví dụ lúc 250 ms đã có ảnh. Nếu dữ liệu shop đến lúc 450 ms và kiểm lại mất 50 ms thì đã chạm khung 500 ms, phải hủy. Nếu chỉ mất 49 ms thì vẫn kịp. Không tính giờ trả OCR làm giờ chụp. Phần đối chiếu bảy nhóm dùng cùng lịch sử bất biến. Nếu không truyền bảng thời điểm, chỉ hỗ trợ giả định tức thời cho ca tổng hợp cũ.
+
+Để tái kiểm, dùng lệnh pytest ở dưới với thêm `scripts/test_hud_availability.py`, đặt biến checkpoint theo hướng dẫn và thêm `src` của TFT_GOAT tại `d5358e9402569f745bea81b61c5aed0500c57d66` vào PYTHONPATH. Bộ đầy đủ đạt 159 bài và 11 kiểm tra con, không bỏ qua. Sáu ca dùng checkpoint thật và độ trễ gài sẵn trong bộ mới kiểm hạn của lần đọc và lập lệnh.
+
+Chạy lại 13 ca × 20 lượt với HUD cấp ngay. Toàn bộ 260 lượt khớp báo cáo cũ về cặp ý định, lý do quyết định, trạng thái kế hoạch, mục tiêu và số lần thao tác. Có 80 kế hoạch hợp lệ, không gửi lệnh. Trong 240 lượt có đề xuất, trung vị là 19,16 ms và P95 là 25,36 ms. Với 120 lượt tới bước lập lệnh, trung vị là 20,00 ms và P95 là 29,83 ms. Báo cáo cục bộ `tft-coach/audits/hud-availability-1212/instant.json`, SHA-256 `0f62c857df047364076b59852977bc8a526aa5834a9ddf018454b3a63cd98bf1`. Mốc này chỉ kiểm hồi quy. Chưa đo thời gian OCR thật, chưa so sức chơi, chưa dùng teacher thật hay mở replay dev. Tiếp theo cần đối chiếu nguồn giờ nhận từ log trước khi áp dụng lên replay.
+
 ## Chạy lại
 
 Đọc [quy tắc thời gian](../teacher-replay-timing-v1.json) và [nhật ký](../technical-decisions.md). Dùng môi trường Python của dự án có NumPy, Pillow và pytest. Đặt biến môi trường `TFT_HUD_CHECKPOINT` trỏ đến tệp trọng số đã khóa bên ngoài Git. Không dùng tên báo cáo đã tồn tại.

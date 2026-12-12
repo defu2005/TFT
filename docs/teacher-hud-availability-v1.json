@@ -1,0 +1,13 @@
+{
+  "schema": "tft.teacher.hud.availability.v1",
+  "scope": "offline_synthetic_only",
+  "parent_timing_sha256_lf": "6d8e3d66439034361f4d257fcd07417c48c4997fbbdfe959576c91be60b0d5aa",
+  "clock": "All times are absolute monotonic seconds within one segment. No wall time or interpolation.",
+  "source": "One HudTimes row per capture, in history and followup order. No implicit timestamps for individual fields. Only legacy synthetic fixtures without any timing table use instant reads.",
+  "fields": ["phase", "home_view", "shop", "legal", "gold", "level", "auxiliary"],
+  "auxiliary": "Latest availability of remaining model inputs including image, HP, XP, costs and roster. Time of a missing value means time the reader reported unknown, never a guessed value.",
+  "availability": "Every timestamp must be finite and at least capture_s. All fields on every historical frame must be available by decision_s inclusive, otherwise reject the pair before either policy. Only Observation values go to policies.",
+  "followup": "Eligibility remains based on capture, not delivery. Check every intervening frame. If HUD availability reaches expiry, return hud_expired. If the next capture intervenes at or before delivery, return hud_superseded. Never skip ambiguous frames to rescue a plan.",
+  "planner": "Start recheck at hud_ready_s, not capture. The recheck must finish strictly before both the next capture and expiry. checked_at_s identifies the source image, not an execution receipt.",
+  "external_calls": 0
+}
