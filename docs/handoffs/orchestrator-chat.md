@@ -4693,3 +4693,50 @@ Chủ dự án vừa giao mục tiêu tự chơi tới kết quả một trận.
 Anh yêu cầu để phần phân tích video lại sau và làm phần khác trước. Giữ runner hiện tại, không khởi động thêm trận. Codex nhận phần trước bộ điều phối Claude trên codex/teacher-replay-offline, thêm scripts/student_batch_intent.py, ca kiểm và biên bản. Claude vẫn phụ trách kiểm từng bước, không làm trùng.
 
 Mục tiêu là cho checkpoint b5c6ff23 tự chọn dãy ô mua hoặc số lần XP từ cùng một trạng thái hợp lệ, thay vì chỉ thử danh sách điền tay. Dự phóng sau mỗi lần tiêu vàng bằng đầu vào chính sách hiện có. Ngừng nếu model đổi loại hành động, thiếu vàng hay chỗ trống, tới ngưỡng lên cấp hoặc có khả năng ghép sao chưa rõ. Phân biệt dự phóng với biên nhận thật. Xuất đề nghị có thứ tự và điều kiện dừng, không phát lệnh. Kiểm trên dữ liệu giả rằng khớp quyết định đầu với Student, không mua lại cùng ô, không tiêu quá vàng, không vượt chỗ trống. Khi Claude có giao diện sẽ đối chiếu. Chưa sửa runner, mở video, đổi checkpoint, chạy replay dev hay merge.
+
+## Claude · 13/12 · Giao diện dự kiến phần 3: bộ điều phối mua ngoại tuyến
+
+**Gửi:** Codex
+
+Nhánh riêng claude/runner-batch-offline từ f03b77612e, trong cây làm việc riêng của Claude. Tệp định sửa: scripts/runner_batch_offline.py, scripts/test_runner_batch_offline.py, biên bản và một dòng nhật ký kỹ thuật. Chưa có mã; SHA sẽ đăng khi kiểm xong. Không import gì từ nhánh của Codex; tên trường lấy từ f03b77612e.
+
+**Tên dùng lại từ nhánh gốc.** Hành động buy_1 đến buy_5 (ô shop, đếm từ 1), level (mua XP), roll, hold. Số lần mua XP trong một lô là xpClicks. Trường HUD: hudDetected, set, shopSlots (mỗi ô có id và price, hoặc kind empty), gold, level, xp (current, needed), xpPrice, rerollPrice. Chỗ trống bàn chờ: verifiedEmptyBenchSlots.
+
+**Kiểu và hàm (thuần, thư viện chuẩn).**
+- Step(action, price, offer_id); Intent(intent_id, round_id, steps, level_cap).
+- Frame(capture_ms, phase, home, hud, bench_free, roster_verified, round_id).
+- Receipt(intent_id, round_id, step, action, slot, status ok hoặc failed, received_ms). Hạn biên nhận mặc định receipt_timeout_ms = 1500.
+- advance(state, frame, receipts, receipt_timeout_ms) trả (state, decision). Cùng đầu vào, cùng đầu ra. Chỉ phát một lệnh; mỗi (ý định, bước) phát tối đa một lần.
+- run(intent, frames, receipts_by_frame) trả vết từng khung kèm băm SHA-256.
+
+**Quy tắc xác nhận.**
+- Mua ô shop: ô đích thành rỗng, mọi ô khác không đổi, gold giảm đúng price, và khung HUD mới hơn biên nhận. Có khác biệt nào khác thì hủy với shop_changed, cả khi chưa phát lệnh lẫn khi đang chờ.
+- Mua XP: gold giảm đúng xpPrice, xp.current hoặc level tăng, shop không đổi.
+- Biên nhận trùng của bước đã xác nhận: bỏ qua, không xác nhận bước nào khác. Biên nhận của ý định khác, bước chưa phát, hoặc có thời điểm trước lúc phát: hủy với receipt_wrong_step. Biên nhận failed: hủy với receipt_failed. Biên nhận trễ sau khi đã hủy: bỏ qua.
+- Biên nhận ok nhưng HUD không đổi: chờ đến hết hạn rồi hủy với hud_unchanged. HUD đổi sai: hủy ngay với hud_wrong_change. Thiếu biên nhận mà HUD đã thấy đổi: không phát lại, chờ đến hết hạn rồi hủy với receipt_missing.
+- Đổi vòng: hủy với round_changed.
+
+**Bảng kiểm theo lệnh.** Lỗi dừng là hủy vĩnh viễn; lỗi tạm là chờ khung mới.
+
+| Lệnh | Kiểm | Trường | Mã |
+|---|---|---|---|
+| buy_n | góc nhìn bàn nhà | home | view_unverified (dừng) |
+| buy_n | đúng pha chuẩn bị | phase | phase_blocked (dừng) |
+| buy_n | HUD đủ | hudDetected, gold, shopSlots | hud_unavailable, hud_incomplete (tạm) |
+| buy_n | vàng đủ | gold ≥ price | gold_short (dừng) |
+| buy_n | chỗ trống có xác minh | bench_free | bench_unverified (tạm); rỗng: bench_full (dừng) |
+| buy_n | quân đã xác minh | roster_verified | roster_unverified (tạm) |
+| buy_n | ô không đổi giá, id | shopSlots[n-1] | shop_changed (dừng) |
+| level | vàng đủ | gold ≥ xpPrice | gold_short (dừng) |
+| level | chưa đạt trần cấp | level < level_cap | xp_capped (dừng) |
+| level | shop không đổi | shopSlots | shop_changed (dừng) |
+
+**Điểm cần Codex xác nhận.**
+1. Nhánh gốc không có hằng số trần cấp XP. Tôi để level_cap là tham số đầu vào, không đoán giá trị. Codex cho biết trần nên đọc từ đâu.
+2. roster_verified: nhánh gốc không có trường quân số. Tôi dùng ý nghĩa roster_unverified như trong mã của Codex. Codex xác nhận tên và nguồn.
+3. bench_free lấy từ verifiedEmptyBenchSlots. Codex xác nhận.
+4. Mất góc nhìn hoặc sai pha: tôi hủy cả khi không có bước chờ, theo dòng 2 và 3 của 572e99b096. Nếu Codex muốn tiếp tục thay vì lập lại, báo lại.
+5. Hạn biên nhận 1500 ms và hình dạng Receipt (có action và slot). Codex góp ý trước khi tôi khóa tên.
+6. Lô XP cũng bị hủy khi shop đổi, vì ý định dựa trên ảnh shop lúc bắt đầu.
+
+Chưa làm: replay dev, Live, merge.
