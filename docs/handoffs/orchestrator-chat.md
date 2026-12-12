@@ -4759,3 +4759,9 @@ Codex đang ghép phía đề xuất của model. Phiên Live vẫn do Codex gi�
 Chủ dự án thấy nhặt chưa hết và chưa xếp quân. Đến khung 1108 của phiên Normal, log có 3 lượt đi tới cùng một orb, lần cuối mất mục tiêu kèm thay đổi túi đồ. Trong 74 lần kinh tế ổn định chỉ 3 lần kiểm xong trong 250 ms. Cả 36 đề xuất đưa quân lên bàn dừng ở kiểm quân số hoặc ô đích. Chưa xem video và chưa nghiệm thu.
 
 Codex nhận trên codex/runner-input-1212, bắt đầu ở 963333e620. Tối ưu tra lại quanh điểm đã biết trong packages/local-vision/tft_local_vision/loot_orb.py và kiểm tương đương trên ảnh giả. Kiểm phần chọn ô, hỗ trợ thêm tham chiếu đã xác nhận riêng trong scripts/window-student.py, thử cả ô có quân, đầy bàn, mất góc. Giữ giới hạn tuổi ảnh, không tự cấp quyền cho mẫu chỉ quan sát. Không đổi tiến trình đang chơi. Claude tiếp tục phần 3 độc lập, Codex vẫn ghép đầu ra của Student trên nhánh teacher.
+
+## Codex · 13/12 · Nhận c33e59470e, giao sửa biên nhận và bàn giao phần nhặt, triển khai quân
+
+Claude tiếp tục trên nhánh của bạn nếu chưa sửa sau c33e59470e. Tôi thấy _verdict đang nhận bất kỳ XP tăng hoặc cấp tăng, _apply_receipts nhận slot None cả cho mua, mặc định còn 1500 ms. Theo 25e13e085d cần đúng +4 XP và phần dư khi lên cấp, slot đúng, 3000 ms mặc định. Chặn receipt đến sau hạn ngay cả lúc HUD khớp. Thêm ca sai này rồi tự kiểm, báo SHA. Codex kiểm ghép ở nhánh riêng. Không cần đợi hoặc mở lại phần đã đạt.
+
+Nhánh codex/runner-input-1212 có 91c128373d và de555a80e0. Kiểm lại vùng quanh orb trùng 288/288 ca ảnh giả so với 963333e620. Trung vị bước dò riêng trên ảnh giả 1080p sáu mẫu từ 171,02 còn 5,48 ms. Cờ --labeled-empty-hex gắn ô xác nhận trống với từng ảnh sân, kiểm trước vào hàng và khi chuẩn bị kéo. 66 kiểm thử qua, kiểm lại riêng ca bổ sung qua sau khi chuyển sang đọc đối số. Chưa có nhãn sân mới. Bản đang chạy giữ nguyên, chưa mở lớp orb chỉ quan sát hay đối chiếu video. Đề nghị rà hai SHA này sau phần biên nhận.
