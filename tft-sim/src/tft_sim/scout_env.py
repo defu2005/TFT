@@ -593,6 +593,7 @@ def play_scout_lobby(
     config_b: ScoutBudgetConfig | None = None,
     groups: Mapping[str, str] | None = None,
     max_steps: int = MAX_STEPS,
+    step_observer: Callable[[int, int], None] | None = None,
     action_observer: Callable[[int, Mapping[str, int]], None] | None = None,
 ) -> ScoutLobbyResult:
     """Run one 8-seat lobby enforcing partial observability and per-seat planning budgets.
@@ -616,6 +617,9 @@ def play_scout_lobby(
     result = ScoutLobbyResult(seed=seed, simulator_set=cfg_a.simulator_set)
     step = 0
     while env.agents and step < max_steps:
+        if step_observer is not None:
+            # Two scalar coordinates for failures before a full action map exists.
+            step_observer(env._state.round_index, step)
         actions: dict[str, int] = {}
         for seat in list(env.agents):
             mask = infos[seat]["action_mask"]

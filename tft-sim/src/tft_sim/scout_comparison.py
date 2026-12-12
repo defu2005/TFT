@@ -34,7 +34,7 @@ def validate_counts(arm, cost, eligible, measured, opponents, decisions):
         raise ValueError("Unexpected scout observation")
 
 
-def run_arm(env, seed: int, arm: str, cost: float):
+def run_arm(env, seed: int, arm: str, cost: float, *, step_observer=None):
     """Return an evaluator-only report. Each call constructs fresh policies and memory."""
     cfg = budget(arm, cost)
     seat = seat_for(seed)
@@ -60,6 +60,7 @@ def run_arm(env, seed: int, arm: str, cost: float):
         env, seed, lambda: policy, stateless_scout_factory(tempo_adapter),
         policy_seed=int(digest([POLICY_SEED, seed])[:16], 16),
         config_a=cfg, config_b=budget("A", cost), groups=roles, action_observer=record,
+        step_observer=step_observer,
     )
     if not result.completed or set(result.seat_stats) != set(roles):
         raise ValueError("Incomplete eight-seat lobby")

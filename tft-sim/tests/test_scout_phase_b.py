@@ -19,7 +19,7 @@ UNIT = "TFT17_Akali"
 OTHER = "TFT17_Belveth"
 
 
-def sample(seed, opponent, arm, gold=30):
+def sample(seed, opponent, arm, gold=30, cost=2.0, step_observer=None):
     seat = seat_for(seed)
     players = {f"player_{i}": _FakePlayer(gold=0, level=6) for i in range(8)}
     players[seat].board = [_FakeUnit(UNIT)] + [_FakeUnit("TFT17_Aatrox") for _ in range(5)]
@@ -34,7 +34,7 @@ def sample(seed, opponent, arm, gold=30):
 
     env = _FakeTftEnv(lambda _: players, {n: _FakeChamp(PRICES[n]) for n in (UNIT, OTHER, "TFT17_Aatrox")},
                       max_rounds=14, mutate_on_step=unlock)
-    return run_arm(env, seed, arm, 2.0)
+    return run_arm(env, seed, arm, cost, step_observer=step_observer)
 
 
 def obs():

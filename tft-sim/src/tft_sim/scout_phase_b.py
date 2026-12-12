@@ -32,6 +32,16 @@ def load_prices():
 PRICES = load_prices()
 
 
+class IncompleteMacroInput(ValueError):
+    """A missing observation stops the arm before an engine action is emitted."""
+
+    def __init__(self, missing_fields, round_index: int, step: int):
+        super().__init__("Incomplete macro input")
+        self.missing_fields = tuple(missing_fields)
+        self.round_index = round_index
+        self.step = step
+
+
 @dataclass(frozen=True)
 class Opportunity:
     step: int
@@ -125,7 +135,7 @@ class ScoutMacroPolicyV1:
                     max_staleness_s=obs.max_staleness_s, seed=seed, rollouts=64,
                 )
                 if result["abstained"]:
-                    raise ValueError("Incomplete macro input")
+                    raise IncompleteMacroInput(result["missing_fields"], obs.round_index, self.step)
                 self.macro_round, self.macro = obs.round_index, result["best_action"]
                 self.decisions.append(dict(step=self.step, round=obs.round_index, seed=seed,
                                            macro=self.macro, snapshots=len(obs.scouted_boards),
